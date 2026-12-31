@@ -69,11 +69,7 @@
         "width": 6
       },
       "designation": "GT2 belt, 40 teeth, 6 wide",
-      "size": [
-        26.217,
-        26.217,
-        6
-      ],
+      "size": [26.217, 26.217, 6],
       "solids": 1,
       "volume": {
         "from": 633.1429,
@@ -92,11 +88,7 @@
         "width": 10
       },
       "designation": "GT2 belt, 800 teeth, 10 wide",
-      "size": [
-        510.048,
-        510.048,
-        10
-      ],
+      "size": [510.048, 510.048, 10],
       "solids": 1,
       "volume": {
         "from": 21611.7182,
@@ -115,11 +107,7 @@
         "width": 9
       },
       "designation": "GT2 belt, 200 teeth, 9 wide",
-      "size": [
-        128.076,
-        128.076,
-        9
-      ],
+      "size": [128.076, 128.076, 9],
       "solids": 1,
       "volume": {
         "from": 4844.6264,
@@ -138,11 +126,7 @@
         "width": 6
       },
       "designation": "HTD3M belt, 40 teeth, 6 wide",
-      "size": [
-        39.895,
-        39.895,
-        6
-      ],
+      "size": [39.895, 39.895, 6],
       "solids": 1,
       "volume": {
         "from": 1662.3174,
@@ -161,11 +145,7 @@
         "width": 15
       },
       "designation": "HTD3M belt, 800 teeth, 15 wide",
-      "size": [
-        765.642,
-        765.642,
-        15
-      ],
+      "size": [765.642, 765.642, 15],
       "solids": 1,
       "volume": {
         "from": 84594.1936,
@@ -184,11 +164,7 @@
         "width": 9
       },
       "designation": "HTD3M belt, 200 teeth, 9 wide",
-      "size": [
-        192.684,
-        192.684,
-        9
-      ],
+      "size": [192.684, 192.684, 9],
       "solids": 1,
       "volume": {
         "from": 12654.1161,
@@ -207,11 +183,7 @@
         "width": 9
       },
       "designation": "HTD5M belt, 40 teeth, 9 wide",
-      "size": [
-        65.999,
-        65.999,
-        9
-      ],
+      "size": [65.999, 65.999, 9],
       "solids": 1,
       "volume": {
         "from": 6549.1554,
@@ -230,11 +202,7 @@
         "width": 15
       },
       "designation": "HTD5M belt, 800 teeth, 15 wide",
-      "size": [
-        1275.577,
-        1275.577,
-        15
-      ],
+      "size": [1275.577, 1275.577, 15],
       "solids": 1,
       "volume": {
         "from": 223183.2591,
@@ -251,9 +219,7 @@
         "profile": "GT2",
         "width": 15
       },
-      "refused": [
-        "notAmong width"
-      ],
+      "refused": ["notAmong width"],
       "from": "The datasheet: a closed GT2 belt is 6, 9 or 10 wide here"
     },
     {
@@ -261,9 +227,7 @@
         "profile": "HTD5M",
         "width": 6
       },
-      "refused": [
-        "notAmong width"
-      ],
+      "refused": ["notAmong width"],
       "from": "The datasheet: HTD5M starts at 9"
     },
     {
@@ -271,9 +235,7 @@
         "profile": "GT2",
         "teeth": 39
       },
-      "refused": [
-        "below teeth"
-      ],
+      "refused": ["below teeth"],
       "from": "The datasheet: the least is 40"
     },
     {
@@ -281,9 +243,7 @@
         "profile": "GT2",
         "teeth": 801
       },
-      "refused": [
-        "above teeth"
-      ],
+      "refused": ["above teeth"],
       "from": "The datasheet: the greatest is 800"
     }
   ]

@@ -170,6 +170,8 @@ pub struct Build {
     /// is not empty the model on screen is wrong somewhere.
     pub degradations: Vec<String>,
     pub echoes: Vec<String>,
+    /// The circuits of its boards, as Circuit JSON: which components there are and what is wired to what.
+    pub circuits: Vec<String>,
     /// Distinct part shapes computed by this build, and those reused from earlier ones.
     pub rebuilt_parts: u32,
     pub reused_parts: u32,
@@ -450,6 +452,7 @@ impl State {
             warnings,
             degradations,
             echoes: plan.echoes.clone(),
+            circuits: plan.circuits.clone(),
             rebuilt_parts: rebuilt,
             reused_parts,
             planned_files: 0,

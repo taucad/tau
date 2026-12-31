@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-use rev_zero_core::warehouse::remote::{PartsOffer, PartsSource, parts_folder};
+use rev_zero_core::warehouse::remote::{PartsTheirs, PartsSource, parts_folder};
 use rev_zero_core::warehouse::store::{Files, LOCK, Lock, PartsPrim, PartsRefusal, PartsRemedy, PartsWhy, PartsWish, index_of};
 use rev_zero_core::{
     PartsAnswer, PartsPlanned, ProjectFile, SceneAnswer, SceneChange, SceneHost, VersionAuthor, VersionHost, VersionLink, Versions, read_version_link,
@@ -164,7 +164,7 @@ impl Project {
         }
     }
 
-    fn offer(&self, source: &Arc<PartsSource>, name: &str) -> Result<PartsOffer, Failure> {
+    fn offer(&self, source: &Arc<PartsSource>, name: &str) -> Result<PartsTheirs, Failure> {
         let offers = self.host.parts_in(Arc::clone(source));
         Ok(offers.iter().find(|offer| offer.name == name).cloned().ok_or_else(|| format!("no {name} in {offers:?}"))?)
     }

@@ -10,6 +10,13 @@ export const defaultParams = {
 const CHAMFER = 0.5;
 
 export default function main({ d, length } = defaultParams) {
-  return draw([0, 0]).hLine(d / 2 - CHAMFER).line(CHAMFER, CHAMFER).vLine(length - 2 * CHAMFER).line(-CHAMFER, CHAMFER).hLineTo(0).close()
-    .sketchOnPlane('XZ').revolve();
+  return draw([0, 0])
+    .hLine(d / 2 - CHAMFER)
+    .line(CHAMFER, CHAMFER)
+    .vLine(length - 2 * CHAMFER)
+    .line(-CHAMFER, CHAMFER)
+    .hLineTo(0)
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve();
 }

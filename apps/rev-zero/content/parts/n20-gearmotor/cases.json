@@ -40,11 +40,7 @@
         "encoder": false
       },
       "designation": "Micro gear motor, gearbox 9",
-      "size": [
-        35.2,
-        12.0,
-        10.0
-      ],
+      "size": [35.2, 12.0, 10.0],
       "solids": 3,
       "volume": {
         "from": 1973.6722,
@@ -62,11 +58,7 @@
         "encoder": true
       },
       "designation": "Micro gear motor, gearbox 9",
-      "size": [
-        42.0,
-        13.6,
-        13.0
-      ],
+      "size": [42.0, 13.6, 13.0],
       "solids": 4,
       "volume": {
         "from": 3154.7073,
@@ -84,11 +76,7 @@
         "encoder": false
       },
       "designation": "Micro gear motor, gearbox 12.5",
-      "size": [
-        38.7,
-        12.0,
-        10.0
-      ],
+      "size": [38.7, 12.0, 10.0],
       "solids": 3,
       "volume": {
         "from": 1995.1136,
@@ -106,11 +94,7 @@
         "encoder": true
       },
       "designation": "Micro gear motor, gearbox 12.5",
-      "size": [
-        45.5,
-        13.6,
-        13.0
-      ],
+      "size": [45.5, 13.6, 13.0],
       "solids": 4,
       "volume": {
         "from": 3176.1487,
@@ -126,9 +110,7 @@
       "set": {
         "gearbox": 10
       },
-      "refused": [
-        "notAmong gearbox"
-      ],
+      "refused": ["notAmong gearbox"],
       "from": "The datasheet: gearboxes are 9 or 12.5 long"
     }
   ]

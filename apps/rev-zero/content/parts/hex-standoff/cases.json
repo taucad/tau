@@ -59,11 +59,7 @@
         "length": 4
       },
       "designation": "M2x4 female-female brass",
-      "size": [
-        4,
-        4.619,
-        4
-      ],
+      "size": [4, 4.619, 4],
       "solids": 1,
       "volume": {
         "from": 46.2626,
@@ -83,11 +79,7 @@
         "length": 40
       },
       "designation": "M2x40 female-female aluminium",
-      "size": [
-        4,
-        4.619,
-        40
-      ],
+      "size": [4, 4.619, 40],
       "solids": 1,
       "volume": {
         "from": 523.7768,
@@ -107,11 +99,7 @@
         "length": 4
       },
       "designation": "M2x4 male-female steel",
-      "size": [
-        4,
-        4.619,
-        9
-      ],
+      "size": [4, 4.619, 9],
       "solids": 1,
       "volume": {
         "from": 65.3737,
@@ -131,11 +119,7 @@
         "length": 40
       },
       "designation": "M2x40 male-female nylon",
-      "size": [
-        4,
-        4.619,
-        45
-      ],
+      "size": [4, 4.619, 45],
       "solids": 1,
       "volume": {
         "from": 548.5579,
@@ -155,11 +139,7 @@
         "length": 4
       },
       "designation": "M2.5x4 female-female brass",
-      "size": [
-        5,
-        5.774,
-        4
-      ],
+      "size": [5, 5.774, 4],
       "solids": 1,
       "volume": {
         "from": 71.4794,
@@ -179,11 +159,7 @@
         "length": 40
       },
       "designation": "M2.5x40 female-female aluminium",
-      "size": [
-        5,
-        5.774,
-        40
-      ],
+      "size": [5, 5.774, 40],
       "solids": 1,
       "volume": {
         "from": 816.6026,
@@ -203,11 +179,7 @@
         "length": 4
       },
       "designation": "M2.5x4 male-female steel",
-      "size": [
-        5,
-        5.774,
-        9
-      ],
+      "size": [5, 5.774, 9],
       "solids": 1,
       "volume": {
         "from": 101.6705,
@@ -227,11 +199,7 @@
         "length": 40
       },
       "designation": "M2.5x40 male-female nylon",
-      "size": [
-        5,
-        5.774,
-        45
-      ],
+      "size": [5, 5.774, 45],
       "solids": 1,
       "volume": {
         "from": 856.1493,
@@ -251,11 +219,7 @@
         "length": 4
       },
       "designation": "M3x4 female-female brass",
-      "size": [
-        5.5,
-        6.351,
-        4
-      ],
+      "size": [5.5, 6.351, 4],
       "solids": 1,
       "volume": {
         "from": 82.822,
@@ -275,11 +239,7 @@
         "length": 40
       },
       "designation": "M3x40 female-female aluminium",
-      "size": [
-        5.5,
-        6.351,
-        40
-      ],
+      "size": [5.5, 6.351, 40],
       "solids": 1,
       "volume": {
         "from": 969.8366,
@@ -299,11 +259,7 @@
         "length": 4
       },
       "designation": "M3x4 male-female steel",
-      "size": [
-        5.5,
-        6.351,
-        10
-      ],
+      "size": [5.5, 6.351, 10],
       "solids": 1,
       "volume": {
         "from": 133.5454,
@@ -323,11 +279,7 @@
         "length": 40
       },
       "designation": "M3x40 male-female nylon",
-      "size": [
-        5.5,
-        6.351,
-        46
-      ],
+      "size": [5.5, 6.351, 46],
       "solids": 1,
       "volume": {
         "from": 1039.1725,
@@ -347,11 +299,7 @@
         "length": 6
       },
       "designation": "M4x6 female-female brass",
-      "size": [
-        7,
-        8.083,
-        6
-      ],
+      "size": [7, 8.083, 6],
       "solids": 1,
       "volume": {
         "from": 198.1939,
@@ -371,11 +319,7 @@
         "length": 40
       },
       "designation": "M4x40 female-female aluminium",
-      "size": [
-        7,
-        8.083,
-        40
-      ],
+      "size": [7, 8.083, 40],
       "solids": 1,
       "volume": {
         "from": 1531.225,
@@ -395,11 +339,7 @@
         "length": 6
       },
       "designation": "M4x6 male-female steel",
-      "size": [
-        7,
-        8.083,
-        14
-      ],
+      "size": [7, 8.083, 14],
       "solids": 1,
       "volume": {
         "from": 320.6054,
@@ -419,11 +359,7 @@
         "length": 40
       },
       "designation": "M4x40 male-female nylon",
-      "size": [
-        7,
-        8.083,
-        48
-      ],
+      "size": [7, 8.083, 48],
       "solids": 1,
       "volume": {
         "from": 1694.0921,
@@ -443,11 +379,7 @@
         "length": 12
       },
       "designation": "M3x12 female-female brass",
-      "size": [
-        5.5,
-        6.351,
-        12
-      ],
+      "size": [5.5, 6.351, 12],
       "solids": 1,
       "volume": {
         "from": 250.9836,
@@ -467,11 +399,7 @@
         "length": 12.5
       },
       "designation": "M3x12.5 female-female nylon",
-      "size": [
-        5.5,
-        6.351,
-        12.5
-      ],
+      "size": [5.5, 6.351, 12.5],
       "solids": 1,
       "volume": {
         "from": 263.8202,
@@ -487,9 +415,7 @@
       "set": {
         "thread": "M5"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet has M2, M2.5, M3 and M4"
     },
     {
@@ -497,9 +423,7 @@
         "thread": "M4",
         "length": 5
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: with M4 the body is at least 6 long"
     },
     {
@@ -507,9 +431,7 @@
         "thread": "M3",
         "length": 45
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: a body is at most 40 long"
     },
     {
@@ -517,9 +439,7 @@
         "thread": "M3",
         "s": 5
       },
-      "refused": [
-        "notFree s"
-      ],
+      "refused": ["notFree s"],
       "from": "The datasheet: the width across flats is fixed by the thread"
     },
     {
@@ -527,9 +447,7 @@
         "thread": "M3",
         "ends": "male-male"
       },
-      "refused": [
-        "notAmong ends"
-      ],
+      "refused": ["notAmong ends"],
       "from": "The datasheet has a hole or a stud below, and always a hole on top"
     }
   ]

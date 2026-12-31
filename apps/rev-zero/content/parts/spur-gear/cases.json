@@ -44,11 +44,7 @@
         "bore": 5
       },
       "designation": "Spur gear m1 x 20 x 10, bore 5",
-      "size": [
-        22.0,
-        22.0,
-        10.0
-      ],
+      "size": [22.0, 22.0, 10.0],
       "solids": 1,
       "volume": {
         "from": 2821.9204,
@@ -68,11 +64,7 @@
         "bore": 2
       },
       "designation": "Spur gear m0.5 x 12 x 2, bore 2",
-      "size": [
-        7.0,
-        7.0,
-        2.0
-      ],
+      "size": [7.0, 7.0, 2.0],
       "solids": 1,
       "volume": {
         "from": 47.0551,
@@ -92,11 +84,7 @@
         "bore": 2
       },
       "designation": "Spur gear m1 x 8 x 60, bore 2",
-      "size": [
-        10.0,
-        10.0,
-        60.0
-      ],
+      "size": [10.0, 10.0, 60.0],
       "solids": 1,
       "volume": {
         "from": 2616.1682,
@@ -116,11 +104,7 @@
         "bore": 2
       },
       "designation": "Spur gear m0.5 x 120 x 60, bore 2",
-      "size": [
-        61.0,
-        61.0,
-        60.0
-      ],
+      "size": [61.0, 61.0, 60.0],
       "solids": 1,
       "volume": {
         "from": 165825.0586,
@@ -140,11 +124,7 @@
         "bore": 40
       },
       "designation": "Spur gear m3 x 120 x 30, bore 40",
-      "size": [
-        366.0,
-        366.0,
-        30.0
-      ],
+      "size": [366.0, 366.0, 30.0],
       "solids": 1,
       "volume": {
         "from": 2951201.7474,
@@ -164,11 +144,7 @@
         "bore": 5
       },
       "designation": "Spur gear m0.8 x 17 x 8, bore 5",
-      "size": [
-        15.1154,
-        15.1754,
-        8.0
-      ],
+      "size": [15.1154, 15.1754, 8.0],
       "solids": 1,
       "volume": {
         "from": 955.1699,
@@ -188,11 +164,7 @@
         "bore": 10
       },
       "designation": "Spur gear m1.25 x 41 x 12, bore 10",
-      "size": [
-        53.7034,
-        53.7386,
-        12.0
-      ],
+      "size": [53.7034, 53.7386, 12.0],
       "solids": 1,
       "volume": {
         "from": 23161.6393,
@@ -212,11 +184,7 @@
         "bore": 8
       },
       "designation": "Spur gear m1.5 x 30 x 15, bore 8",
-      "size": [
-        48.0,
-        47.84,
-        15.0
-      ],
+      "size": [48.0, 47.84, 15.0],
       "solids": 1,
       "volume": {
         "from": 22379.1512,
@@ -236,11 +204,7 @@
         "bore": 12
       },
       "designation": "Spur gear m2 x 24 x 20, bore 12",
-      "size": [
-        52.0,
-        52.0,
-        20.0
-      ],
+      "size": [52.0, 52.0, 20.0],
       "solids": 1,
       "volume": {
         "from": 32682.239,
@@ -260,11 +224,7 @@
         "bore": 15
       },
       "designation": "Spur gear m2.5 x 18 x 25, bore 15",
-      "size": [
-        50.0,
-        49.5077,
-        25.0
-      ],
+      "size": [50.0, 49.5077, 25.0],
       "solids": 1,
       "volume": {
         "from": 33697.9582,
@@ -284,11 +244,7 @@
         "bore": 10
       },
       "designation": "Spur gear m3 x 8 x 60, bore 10",
-      "size": [
-        30.0,
-        30.0,
-        60.0
-      ],
+      "size": [30.0, 30.0, 60.0],
       "solids": 1,
       "volume": {
         "from": 20585.7026,
@@ -304,63 +260,49 @@
       "set": {
         "teeth": 7
       },
-      "refused": [
-        "below teeth"
-      ],
+      "refused": ["below teeth"],
       "from": "The datasheet: from 8 teeth"
     },
     {
       "set": {
         "teeth": 121
       },
-      "refused": [
-        "above teeth"
-      ],
+      "refused": ["above teeth"],
       "from": "The datasheet: up to 120 teeth"
     },
     {
       "set": {
         "teeth": 20.5
       },
-      "refused": [
-        "offStep teeth"
-      ],
+      "refused": ["offStep teeth"],
       "from": "The datasheet: teeth are counted"
     },
     {
       "set": {
         "m": 1.75
       },
-      "refused": [
-        "notAmong m"
-      ],
+      "refused": ["notAmong m"],
       "from": "The datasheet: 1.75 is of the second series, which the part does not have"
     },
     {
       "set": {
         "width": 1
       },
-      "refused": [
-        "below width"
-      ],
+      "refused": ["below width"],
       "from": "The datasheet: from 2 mm"
     },
     {
       "set": {
         "width": 61
       },
-      "refused": [
-        "above width"
-      ],
+      "refused": ["above width"],
       "from": "The datasheet: up to 60 mm"
     },
     {
       "set": {
         "bore": 1
       },
-      "refused": [
-        "below bore"
-      ],
+      "refused": ["below bore"],
       "from": "The datasheet: from 2 mm"
     },
     {
@@ -368,9 +310,7 @@
         "teeth": 60,
         "bore": 41
       },
-      "refused": [
-        "above bore"
-      ],
+      "refused": ["above bore"],
       "from": "The datasheet: up to 40 mm"
     },
     {
@@ -378,9 +318,7 @@
         "teeth": 20,
         "bore": 16
       },
-      "refused": [
-        "unfit A module of metal is left between the bore and the root of the teeth"
-      ],
+      "refused": ["unfit A module of metal is left between the bore and the root of the teeth"],
       "from": "The root circle is 20 - 2.5 = 17.5, and the bore with a module on both sides is 18"
     }
   ]

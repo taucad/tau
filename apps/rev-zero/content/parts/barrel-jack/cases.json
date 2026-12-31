@@ -72,11 +72,7 @@
         "mount": "on the board"
       },
       "designation": "DC barrel jack 5.5 x 2.1, on the board",
-      "size": [
-        14.4,
-        9.4,
-        14.5
-      ],
+      "size": [14.4, 9.4, 14.5],
       "solids": 5,
       "volume": {
         "from": 895.7376,
@@ -94,11 +90,7 @@
         "mount": "in a panel"
       },
       "designation": "DC barrel jack 5.5 x 2.1, in a panel",
-      "size": [
-        18.3,
-        15,
-        17.3205
-      ],
+      "size": [18.3, 15, 17.3205],
       "solids": 6,
       "volume": {
         "from": 1476.1171,
@@ -116,11 +108,7 @@
         "mount": "on the board"
       },
       "designation": "DC barrel jack 5.5 x 2.5, on the board",
-      "size": [
-        14.4,
-        9.4,
-        14.5
-      ],
+      "size": [14.4, 9.4, 14.5],
       "solids": 5,
       "volume": {
         "from": 908.6138,
@@ -138,11 +126,7 @@
         "mount": "in a panel"
       },
       "designation": "DC barrel jack 5.5 x 2.5, in a panel",
-      "size": [
-        18.3,
-        15,
-        17.3205
-      ],
+      "size": [18.3, 15, 17.3205],
       "solids": 6,
       "volume": {
         "from": 1488.9934,
@@ -160,11 +144,7 @@
         "mount": "on the board"
       },
       "designation": "DC barrel jack 3.5 x 1.35, on the board",
-      "size": [
-        11.1,
-        5.5,
-        10.4
-      ],
+      "size": [11.1, 5.5, 10.4],
       "solids": 5,
       "volume": {
         "from": 302.0879,
@@ -181,18 +161,14 @@
         "size": "3.5 x 1.35",
         "mount": "in a panel"
       },
-      "refused": [
-        "notAmong mount"
-      ],
+      "refused": ["notAmong mount"],
       "from": "The datasheet: no data sheet of a jack for this plug in a panel was read, so it has none"
     },
     {
       "set": {
         "size": "4.0 x 1.7"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: this plug is none of its sizes"
     },
     {
@@ -200,9 +176,7 @@
         "size": "5.5 x 2.1",
         "pin": 2.5
       },
-      "refused": [
-        "notFree pin"
-      ],
+      "refused": ["notFree pin"],
       "from": "The datasheet: the centre pin is fixed by the size"
     },
     {
@@ -212,9 +186,7 @@
       "typed": {
         "size": "5.5 x 2.5"
       },
-      "refused": [
-        "notFree size"
-      ],
+      "refused": ["notFree size"],
       "from": "The datasheet: a size is chosen, not typed"
     }
   ]

@@ -29,7 +29,15 @@ export default function main({ style, slot, b, h, h2, l, m, d, pitch } = default
       .revolve();
   const along = (profile) => profile.sketchOnPlane('YZ', -m).extrude(l);
   if (style === 'ball') {
-    const body = along(draw([b / 2, 0]).lineTo([b / 2, -h / 10]).lineTo([b * 0.18, -h]).lineTo([-b * 0.18, -h]).lineTo([-b / 2, -h / 10]).lineTo([-b / 2, 0]).close());
+    const body = along(
+      draw([b / 2, 0])
+        .lineTo([b / 2, -h / 10])
+        .lineTo([b * 0.18, -h])
+        .lineTo([-b * 0.18, -h])
+        .lineTo([-b / 2, -h / 10])
+        .lineTo([-b / 2, 0])
+        .close(),
+    );
     const ball = makeSphere(b / 6).translate(l - m - b / 4, 0, b / 6 - h - h2);
     return body.fuse(ball).cut(hole(-h - 1, 0, d / 2, core + 0.01));
   }
@@ -50,8 +58,21 @@ export default function main({ style, slot, b, h, h2, l, m, d, pitch } = default
   // Two corners across from each other are round, so that the nut turns a quarter in the slot and then stops.
   const plan = (width) => {
     const [x, y, r] = [l / 2, width / 2, Math.min(l, width) * 0.48];
-    return draw([-x, -y]).lineTo([x - r, -y]).tangentArcTo([x, r - y]).lineTo([x, y]).lineTo([r - x, y]).tangentArcTo([-x, y - r]).close();
+    return draw([-x, -y])
+      .lineTo([x - r, -y])
+      .tangentArcTo([x, r - y])
+      .lineTo([x, y])
+      .lineTo([r - x, y])
+      .tangentArcTo([-x, y - r])
+      .close();
   };
-  const seen = plan(b).sketchOnPlane('XY', -h).extrude(h).fuse(plan(2 * neck).sketchOnPlane('XY', -h).extrude(h + h2));
+  const seen = plan(b)
+    .sketchOnPlane('XY', -h)
+    .extrude(h)
+    .fuse(
+      plan(2 * neck)
+        .sketchOnPlane('XY', -h)
+        .extrude(h + h2),
+    );
   return along(body).intersect(seen).cut(thread);
 }

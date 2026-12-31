@@ -48,11 +48,7 @@
         "long": false
       },
       "designation": "LM6UU",
-      "size": [
-        12,
-        12,
-        19
-      ],
+      "size": [12, 12, 19],
       "solids": 2,
       "volume": {
         "from": 1524.8163,
@@ -70,11 +66,7 @@
         "long": true
       },
       "designation": "LM6LUU",
-      "size": [
-        12,
-        12,
-        35
-      ],
+      "size": [12, 12, 35],
       "solids": 2,
       "volume": {
         "from": 2854.841,
@@ -92,11 +84,7 @@
         "long": false
       },
       "designation": "LM8UU",
-      "size": [
-        15,
-        15,
-        24
-      ],
+      "size": [15, 15, 24],
       "solids": 2,
       "volume": {
         "from": 2878.607,
@@ -114,11 +102,7 @@
         "long": true
       },
       "designation": "LM8LUU",
-      "size": [
-        15,
-        15,
-        45
-      ],
+      "size": [15, 15, 45],
       "solids": 2,
       "volume": {
         "from": 5480.9295,
@@ -136,11 +120,7 @@
         "long": false
       },
       "designation": "LM10UU",
-      "size": [
-        19,
-        19,
-        29
-      ],
+      "size": [19, 19, 29],
       "solids": 2,
       "volume": {
         "from": 5625.3055,
@@ -158,11 +138,7 @@
         "long": true
       },
       "designation": "LM10LUU",
-      "size": [
-        19,
-        19,
-        55
-      ],
+      "size": [19, 19, 55],
       "solids": 2,
       "volume": {
         "from": 10848.4232,
@@ -180,11 +156,7 @@
         "long": false
       },
       "designation": "LM12UU",
-      "size": [
-        21,
-        21,
-        30
-      ],
+      "size": [21, 21, 30],
       "solids": 2,
       "volume": {
         "from": 6630.7518,
@@ -202,11 +174,7 @@
         "long": true
       },
       "designation": "LM12LUU",
-      "size": [
-        21,
-        21,
-        57
-      ],
+      "size": [21, 21, 57],
       "solids": 2,
       "volume": {
         "from": 12802.8975,
@@ -224,11 +192,7 @@
         "long": false
       },
       "designation": "LM16UU",
-      "size": [
-        28,
-        28,
-        37
-      ],
+      "size": [28, 28, 37],
       "solids": 2,
       "volume": {
         "from": 14557.1692,
@@ -246,11 +210,7 @@
         "long": true
       },
       "designation": "LM16LUU",
-      "size": [
-        28,
-        28,
-        70
-      ],
+      "size": [28, 28, 70],
       "solids": 2,
       "volume": {
         "from": 27968.2513,
@@ -266,9 +226,7 @@
       "set": {
         "size": "LM9UU"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: there is no LM9UU"
     },
     {
@@ -276,9 +234,7 @@
         "size": "LM8UU",
         "L": 30
       },
-      "refused": [
-        "notFree L"
-      ],
+      "refused": ["notFree L"],
       "from": "The datasheet: the length is fixed by the size and the form"
     },
     {
@@ -289,9 +245,7 @@
       "typed": {
         "long": true
       },
-      "refused": [
-        "notFree long"
-      ],
+      "refused": ["notFree long"],
       "from": "The datasheet: a switch is chosen, not typed; the selection is false and the flag written is true"
     }
   ]

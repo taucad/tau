@@ -105,11 +105,7 @@
         "button": true
       },
       "designation": "Cell AAA",
-      "size": [
-        10.5,
-        10.5,
-        44.5
-      ],
+      "size": [10.5, 10.5, 44.5],
       "solids": 3,
       "volume": {
         "from": 3678.5867,
@@ -127,11 +123,7 @@
         "button": true
       },
       "designation": "Cell AA",
-      "size": [
-        14.5,
-        14.5,
-        50.5
-      ],
+      "size": [14.5, 14.5, 50.5],
       "solids": 3,
       "volume": {
         "from": 7967.3767,
@@ -149,11 +141,7 @@
         "button": true
       },
       "designation": "Cell C",
-      "size": [
-        26.2,
-        26.2,
-        50.0
-      ],
+      "size": [26.2, 26.2, 50.0],
       "solids": 3,
       "volume": {
         "from": 25474.414,
@@ -171,11 +159,7 @@
         "button": true
       },
       "designation": "Cell D",
-      "size": [
-        34.2,
-        34.2,
-        61.5
-      ],
+      "size": [34.2, 34.2, 61.5],
       "solids": 3,
       "volume": {
         "from": 53764.3886,
@@ -193,11 +177,7 @@
         "button": false
       },
       "designation": "Cell 14500, flat top",
-      "size": [
-        14.3,
-        14.3,
-        49.5
-      ],
+      "size": [14.3, 14.3, 49.5],
       "solids": 3,
       "volume": {
         "from": 7740.0949,
@@ -215,11 +195,7 @@
         "button": true
       },
       "designation": "Cell 14500, button top",
-      "size": [
-        14.3,
-        14.3,
-        50.5
-      ],
+      "size": [14.3, 14.3, 50.5],
       "solids": 3,
       "volume": {
         "from": 7767.8037,
@@ -237,11 +213,7 @@
         "button": false
       },
       "designation": "Cell 18650, flat top",
-      "size": [
-        18.55,
-        18.55,
-        65.25
-      ],
+      "size": [18.55, 18.55, 65.25],
       "solids": 3,
       "volume": {
         "from": 17200.2902,
@@ -259,11 +231,7 @@
         "button": true
       },
       "designation": "Cell 18650, button top",
-      "size": [
-        18.6,
-        18.6,
-        69
-      ],
+      "size": [18.6, 18.6, 69],
       "solids": 3,
       "volume": {
         "from": 18042.215,
@@ -281,11 +249,7 @@
         "button": false
       },
       "designation": "Cell 21700, flat top",
-      "size": [
-        21.25,
-        21.25,
-        70.8
-      ],
+      "size": [21.25, 21.25, 70.8],
       "solids": 3,
       "volume": {
         "from": 24506.8909,
@@ -303,11 +267,7 @@
         "button": true
       },
       "designation": "Cell 21700, button top",
-      "size": [
-        21.5,
-        21.5,
-        76
-      ],
+      "size": [21.5, 21.5, 76],
       "solids": 3,
       "volume": {
         "from": 26590.217,
@@ -324,18 +284,14 @@
         "size": "AA",
         "button": false
       },
-      "refused": [
-        "notAmong button"
-      ],
+      "refused": ["notAmong button"],
       "from": "The datasheet: an AA cell always has its raised pole"
     },
     {
       "set": {
         "size": "CR123A"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: no such size"
     },
     {
@@ -343,9 +299,7 @@
         "size": "18650",
         "length": 70
       },
-      "refused": [
-        "notFree length"
-      ],
+      "refused": ["notFree length"],
       "from": "The datasheet: the length is fixed by the cell"
     }
   ]

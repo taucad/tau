@@ -37,11 +37,7 @@
         "material": "8"
       },
       "designation": "ISO 4161 - M5 - 8",
-      "size": [
-        11.8,
-        11.8,
-        5.0
-      ],
+      "size": [11.8, 11.8, 5.0],
       "solids": 1,
       "volume": {
         "from": 221.8602,
@@ -59,11 +55,7 @@
         "material": "10"
       },
       "designation": "ISO 4161 - M6 - 10",
-      "size": [
-        14.2,
-        14.2,
-        6.0
-      ],
+      "size": [14.2, 14.2, 6.0],
       "solids": 1,
       "volume": {
         "from": 413.2211,
@@ -81,11 +73,7 @@
         "material": "A2-70"
       },
       "designation": "ISO 4161 - M8 - A2-70",
-      "size": [
-        17.9,
-        17.9,
-        8.0
-      ],
+      "size": [17.9, 17.9, 8.0],
       "solids": 1,
       "volume": {
         "from": 868.4303,
@@ -103,11 +91,7 @@
         "material": "8"
       },
       "designation": "ISO 4161 - M10 - 8",
-      "size": [
-        21.8,
-        21.8,
-        10.0
-      ],
+      "size": [21.8, 21.8, 10.0],
       "solids": 1,
       "volume": {
         "from": 1412.0385,
@@ -125,11 +109,7 @@
         "material": "10"
       },
       "designation": "ISO 4161 - M12 - 10",
-      "size": [
-        26.0,
-        26.0,
-        12.0
-      ],
+      "size": [26.0, 26.0, 12.0],
       "solids": 1,
       "volume": {
         "from": 2443.4988,
@@ -145,9 +125,7 @@
       "set": {
         "thread": "M4"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: there is no M4 here"
     },
     {
@@ -155,9 +133,7 @@
         "thread": "M6",
         "dc": 14
       },
-      "refused": [
-        "notFree dc"
-      ],
+      "refused": ["notFree dc"],
       "from": "The datasheet: this size is fixed by the thread"
     },
     {
@@ -165,9 +141,7 @@
         "thread": "M6",
         "material": "6"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: 6 is none of its materials"
     },
     {
@@ -177,9 +151,7 @@
       "typed": {
         "thread": "M8"
       },
-      "refused": [
-        "notFree thread"
-      ],
+      "refused": ["notFree thread"],
       "from": "The datasheet: a thread is chosen, not typed; the selection is M6 and the value written is M8"
     }
   ]

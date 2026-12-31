@@ -91,6 +91,7 @@ pub(crate) fn compose(
         warnings: Vec::new(),
         degradations: Vec::new(),
         echoes: Vec::new(),
+        circuits: Vec::new(),
         rebuilt_parts: 0,
         reused_parts: 0,
         planned_files: 0,
@@ -117,6 +118,10 @@ pub(crate) fn compose(
         };
         build.degradations.extend(model.errors.iter().map(owned));
         build.echoes.extend_from_slice(&model.echoes);
+        // Only the first item is what a study asks about.
+        if is_first {
+            build.circuits.extend_from_slice(&model.circuits);
+        }
         for (register, _) in drawing.draws.iter().flat_map(|looked| &looked.under) {
             if let Register::File(path) = register {
                 files.insert(path.clone());

@@ -51,11 +51,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 127 - B M2 - spring steel",
-      "size": [
-        4.3977,
-        4.4,
-        0.5
-      ],
+      "size": [4.3977, 4.4, 0.5],
       "solids": 1,
       "volume": {
         "from": 5.6181,
@@ -73,11 +69,7 @@
         "material": "A2"
       },
       "designation": "DIN 127 - B M2.5 - A2",
-      "size": [
-        5.0972,
-        5.1,
-        0.6
-      ],
+      "size": [5.0972, 5.1, 0.6],
       "solids": 1,
       "volume": {
         "from": 8.6856,
@@ -95,11 +87,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 127 - B M3 - spring steel",
-      "size": [
-        6.1959,
-        6.2,
-        0.8
-      ],
+      "size": [6.1959, 6.2, 0.8],
       "solids": 1,
       "volume": {
         "from": 17.229,
@@ -117,11 +105,7 @@
         "material": "A2"
       },
       "designation": "DIN 127 - B M4 - A2",
-      "size": [
-        7.5957,
-        7.6,
-        0.9
-      ],
+      "size": [7.5957, 7.6, 0.9],
       "solids": 1,
       "volume": {
         "from": 27.6347,
@@ -139,11 +123,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 127 - B M5 - spring steel",
-      "size": [
-        9.1937,
-        9.2,
-        1.2
-      ],
+      "size": [9.1937, 9.2, 1.2],
       "solids": 1,
       "volume": {
         "from": 52.7763,
@@ -161,11 +141,7 @@
         "material": "A2"
       },
       "designation": "DIN 127 - B M6 - A2",
-      "size": [
-        11.7913,
-        11.8,
-        1.6
-      ],
+      "size": [11.7913, 11.8, 1.6],
       "solids": 1,
       "volume": {
         "from": 122.1992,
@@ -183,11 +159,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 127 - B M8 - spring steel",
-      "size": [
-        14.7892,
-        14.8,
-        2
-      ],
+      "size": [14.7892, 14.8, 2],
       "solids": 1,
       "volume": {
         "from": 228.7434,
@@ -205,11 +177,7 @@
         "material": "A2"
       },
       "designation": "DIN 127 - B M10 - A2",
-      "size": [
-        18.0893,
-        18.1,
-        2.2
-      ],
+      "size": [18.0893, 18.1, 2.2],
       "solids": 1,
       "volume": {
         "from": 368.3354,
@@ -227,11 +195,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 127 - B M12 - spring steel",
-      "size": [
-        21.0881,
-        21.1,
-        2.5
-      ],
+      "size": [21.0881, 21.1, 2.5],
       "solids": 1,
       "volume": {
         "from": 546.0788,
@@ -247,9 +211,7 @@
       "set": {
         "thread": "M7"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: there is no M7 here"
     },
     {
@@ -257,9 +219,7 @@
         "thread": "M3",
         "s": 1
       },
-      "refused": [
-        "notFree s"
-      ],
+      "refused": ["notFree s"],
       "from": "The datasheet: the thickness is fixed by the thread"
     },
     {
@@ -267,9 +227,7 @@
         "thread": "M3",
         "material": "A4"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: A4 is none of its materials"
     }
   ]

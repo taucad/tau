@@ -45,11 +45,7 @@
         "material": "8.8"
       },
       "designation": "ISO 4017 - M3 x 6 - 8.8",
-      "size": [
-        5.5,
-        6.3509,
-        8.0
-      ],
+      "size": [5.5, 6.3509, 8.0],
       "solids": 1,
       "volume": {
         "from": 92.0475,
@@ -68,11 +64,7 @@
         "material": "10.9"
       },
       "designation": "ISO 4017 - M3 x 30 - 10.9",
-      "size": [
-        5.5,
-        6.3509,
-        32.0
-      ],
+      "size": [5.5, 6.3509, 32.0],
       "solids": 1,
       "volume": {
         "from": 258.3006,
@@ -91,11 +83,7 @@
         "material": "A2-70"
       },
       "designation": "ISO 4017 - M4 x 8 - A2-70",
-      "size": [
-        7.0,
-        8.0829,
-        10.8
-      ],
+      "size": [7.0, 8.0829, 10.8],
       "solids": 1,
       "volume": {
         "from": 212.9652,
@@ -114,11 +102,7 @@
         "material": "A4-70"
       },
       "designation": "ISO 4017 - M4 x 40 - A4-70",
-      "size": [
-        7.0,
-        8.0829,
-        42.8
-      ],
+      "size": [7.0, 8.0829, 42.8],
       "solids": 1,
       "volume": {
         "from": 607.0466,
@@ -137,11 +121,7 @@
         "material": "8.8"
       },
       "designation": "ISO 4017 - M5 x 10 - 8.8",
-      "size": [
-        8.0,
-        9.2376,
-        13.5
-      ],
+      "size": [8.0, 9.2376, 13.5],
       "solids": 1,
       "volume": {
         "from": 379.392,
@@ -160,11 +140,7 @@
         "material": "10.9"
       },
       "designation": "ISO 4017 - M5 x 50 - 10.9",
-      "size": [
-        8.0,
-        9.2376,
-        53.5
-      ],
+      "size": [8.0, 9.2376, 53.5],
       "solids": 1,
       "volume": {
         "from": 1149.0822,
@@ -183,11 +159,7 @@
         "material": "A2-70"
       },
       "designation": "ISO 4017 - M6 x 12 - A2-70",
-      "size": [
-        10.0,
-        11.547,
-        16.0
-      ],
+      "size": [10.0, 11.547, 16.0],
       "solids": 1,
       "volume": {
         "from": 665.9992,
@@ -206,11 +178,7 @@
         "material": "A4-70"
       },
       "designation": "ISO 4017 - M6 x 60 - A4-70",
-      "size": [
-        10.0,
-        11.547,
-        64.0
-      ],
+      "size": [10.0, 11.547, 64.0],
       "solids": 1,
       "volume": {
         "from": 1996.0239,
@@ -229,11 +197,7 @@
         "material": "8.8"
       },
       "designation": "ISO 4017 - M8 x 16 - 8.8",
-      "size": [
-        13.0,
-        15.0111,
-        21.3
-      ],
+      "size": [13.0, 15.0111, 21.3],
       "solids": 1,
       "volume": {
         "from": 1535.5274,
@@ -252,11 +216,7 @@
         "material": "10.9"
       },
       "designation": "ISO 4017 - M8 x 80 - 10.9",
-      "size": [
-        13.0,
-        15.0111,
-        85.3
-      ],
+      "size": [13.0, 15.0111, 85.3],
       "solids": 1,
       "volume": {
         "from": 4688.1784,
@@ -275,11 +235,7 @@
         "material": "A2-70"
       },
       "designation": "ISO 4017 - M10 x 20 - A2-70",
-      "size": [
-        16.0,
-        18.4752,
-        26.4
-      ],
+      "size": [16.0, 18.4752, 26.4],
       "solids": 1,
       "volume": {
         "from": 2906.3996,
@@ -298,11 +254,7 @@
         "material": "A4-70"
       },
       "designation": "ISO 4017 - M10 x 100 - A4-70",
-      "size": [
-        16.0,
-        18.4752,
-        106.4
-      ],
+      "size": [16.0, 18.4752, 106.4],
       "solids": 1,
       "volume": {
         "from": 9063.9212,
@@ -321,11 +273,7 @@
         "material": "8.8"
       },
       "designation": "ISO 4017 - M12 x 25 - 8.8",
-      "size": [
-        18.0,
-        20.7846,
-        32.5
-      ],
+      "size": [18.0, 20.7846, 32.5],
       "solids": 1,
       "volume": {
         "from": 4797.1802,
@@ -344,11 +292,7 @@
         "material": "10.9"
       },
       "designation": "ISO 4017 - M12 x 120 - 10.9",
-      "size": [
-        18.0,
-        20.7846,
-        127.5
-      ],
+      "size": [18.0, 20.7846, 127.5],
       "solids": 1,
       "volume": {
         "from": 15326.5421,
@@ -365,9 +309,7 @@
         "thread": "M4",
         "length": 45
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: with thread M4 the length goes from 8 to 40"
     },
     {
@@ -375,9 +317,7 @@
         "thread": "M4",
         "length": 6
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: with thread M4 the length goes from 8 to 40"
     },
     {
@@ -385,18 +325,14 @@
         "thread": "M4",
         "length": 16.5
       },
-      "refused": [
-        "notAmong length"
-      ],
+      "refused": ["notAmong length"],
       "from": "The datasheet: the length is one of those listed, and 16.5 is none of them"
     },
     {
       "set": {
         "thread": "M7"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: there is no M7 here"
     },
     {
@@ -404,9 +340,7 @@
         "thread": "M4",
         "s": 8
       },
-      "refused": [
-        "notFree s"
-      ],
+      "refused": ["notFree s"],
       "from": "The datasheet: this size is fixed by the thread"
     },
     {
@@ -414,9 +348,7 @@
         "thread": "M4",
         "material": "12.9"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: 12.9 is none of its materials"
     },
     {
@@ -426,9 +358,7 @@
       "typed": {
         "thread": "M5"
       },
-      "refused": [
-        "notFree thread"
-      ],
+      "refused": ["notFree thread"],
       "from": "The datasheet: a thread is chosen, not typed; the selection is M4 and the value written is M5"
     }
   ]

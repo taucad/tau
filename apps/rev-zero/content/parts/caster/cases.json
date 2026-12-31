@@ -76,11 +76,7 @@
         "wheel": "25"
       },
       "designation": "Swivel caster 25, plate 35 x 30",
-      "size": [
-        39.0,
-        30.0,
-        36.0
-      ],
+      "size": [39.0, 30.0, 36.0],
       "solids": 5,
       "volume": {
         "from": 10869.0391,
@@ -98,11 +94,7 @@
         "wheel": "32"
       },
       "designation": "Swivel caster 32, plate 38 x 32",
-      "size": [
-        46.0,
-        32.0,
-        42.5
-      ],
+      "size": [46.0, 32.0, 42.5],
       "solids": 5,
       "volume": {
         "from": 16646.72,
@@ -120,11 +112,7 @@
         "wheel": "38"
       },
       "designation": "Swivel caster 38, plate 46 x 38",
-      "size": [
-        55.0,
-        38.0,
-        50.5
-      ],
+      "size": [55.0, 38.0, 50.5],
       "solids": 5,
       "volume": {
         "from": 27131.7718,
@@ -142,11 +130,7 @@
         "wheel": "50"
       },
       "designation": "Swivel caster 50, plate 60 x 60",
-      "size": [
-        78.0,
-        60.0,
-        71.0
-      ],
+      "size": [78.0, 60.0, 71.0],
       "solids": 5,
       "volume": {
         "from": 67919.8564,
@@ -164,11 +148,7 @@
         "wheel": "75"
       },
       "designation": "Swivel caster 75, plate 60 x 60",
-      "size": [
-        96.5,
-        60.0,
-        100.0
-      ],
+      "size": [96.5, 60.0, 100.0],
       "solids": 5,
       "volume": {
         "from": 143855.3875,
@@ -186,11 +166,7 @@
         "wheel": "100"
       },
       "designation": "Swivel caster 100, plate 60 x 60",
-      "size": [
-        113.0,
-        60.0,
-        123.0
-      ],
+      "size": [113.0, 60.0, 123.0],
       "solids": 5,
       "volume": {
         "from": 225801.2992,
@@ -208,11 +184,7 @@
         "wheel": "50"
       },
       "designation": "Swivel caster 50, threaded pin M10 x 30",
-      "size": [
-        69.5,
-        43.0,
-        99.0
-      ],
+      "size": [69.5, 43.0, 99.0],
       "solids": 5,
       "volume": {
         "from": 62772.0147,
@@ -230,11 +202,7 @@
         "wheel": "75"
       },
       "designation": "Swivel caster 75, threaded pin M10 x 30",
-      "size": [
-        88.0,
-        43.0,
-        128.0
-      ],
+      "size": [88.0, 43.0, 128.0],
       "solids": 5,
       "volume": {
         "from": 138707.5458,
@@ -252,11 +220,7 @@
         "wheel": "100"
       },
       "designation": "Swivel caster 100, threaded pin M10 x 30",
-      "size": [
-        104.5,
-        43.0,
-        151.0
-      ],
+      "size": [104.5, 43.0, 151.0],
       "solids": 5,
       "volume": {
         "from": 220653.4575,
@@ -273,27 +237,21 @@
         "mount": "stem",
         "wheel": "25"
       },
-      "refused": [
-        "notAmong wheel"
-      ],
+      "refused": ["notAmong wheel"],
       "from": "The datasheet: the small wheels come with a plate alone"
     },
     {
       "set": {
         "wheel": "40"
       },
-      "refused": [
-        "notAmong wheel"
-      ],
+      "refused": ["notAmong wheel"],
       "from": "The datasheet: the series goes from 38 to 50"
     },
     {
       "set": {
         "mount": "bolt"
       },
-      "refused": [
-        "notAmong mount"
-      ],
+      "refused": ["notAmong mount"],
       "from": "The datasheet: plate or stem"
     },
     {
@@ -302,9 +260,7 @@
         "wheel": "50",
         "height": 70
       },
-      "refused": [
-        "notFree height"
-      ],
+      "refused": ["notFree height"],
       "from": "The datasheet: the height is fixed by the wheel"
     }
   ]

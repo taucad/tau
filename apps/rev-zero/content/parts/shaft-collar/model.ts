@@ -14,8 +14,17 @@ export const defaultParams = {
 export default function main({ d, outside, width, s, at, head } = defaultParams) {
   const [bore, r, h] = [d / 2, outside / 2, width / 2];
   const [edge, mouth] = [at ? 0.5 : Math.min(0.5, width / 12), 0.2];
-  const ring = draw([bore, h - mouth]).lineTo([bore + mouth, h]).lineTo([r - edge, h]).lineTo([r, h - edge]).lineTo([r, edge - h]).lineTo([r - edge, -h]).lineTo([bore + mouth, -h]).lineTo([bore, mouth - h]).close()
-    .sketchOnPlane('XZ').revolve();
+  const ring = draw([bore, h - mouth])
+    .lineTo([bore + mouth, h])
+    .lineTo([r - edge, h])
+    .lineTo([r, h - edge])
+    .lineTo([r, edge - h])
+    .lineTo([r - edge, -h])
+    .lineTo([bore + mouth, -h])
+    .lineTo([bore, mouth - h])
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve();
   if (!at) return ring.cut(makeCylinder(s / 2, outside, [0, 0, 0], [1, 0, 0]));
 
   // One slit, and across it a screw: its thread below, a clear hole and the seat of its head above.

@@ -61,11 +61,7 @@
         "toothed": true
       },
       "designation": "GT2 idler 16-3-6, toothed",
-      "size": [
-        13,
-        13,
-        8.5
-      ],
+      "size": [13, 13, 8.5],
       "solids": 3,
       "volume": {
         "from": 519.5547,
@@ -83,11 +79,7 @@
         "toothed": false
       },
       "designation": "GT2 idler 16-3-6, smooth",
-      "size": [
-        13,
-        13,
-        8.5
-      ],
+      "size": [13, 13, 8.5],
       "solids": 3,
       "volume": {
         "from": 592.895,
@@ -105,11 +97,7 @@
         "toothed": true
       },
       "designation": "GT2 idler 20-3-6, toothed",
-      "size": [
-        18,
-        18,
-        8.5
-      ],
+      "size": [18, 18, 8.5],
       "solids": 3,
       "volume": {
         "from": 956.9764,
@@ -127,11 +115,7 @@
         "toothed": false
       },
       "designation": "GT2 idler 20-3-6, smooth",
-      "size": [
-        18,
-        18,
-        8.5
-      ],
+      "size": [18, 18, 8.5],
       "solids": 3,
       "volume": {
         "from": 1048.9592,
@@ -149,11 +133,7 @@
         "toothed": true
       },
       "designation": "GT2 idler 20-4-6, toothed",
-      "size": [
-        18,
-        18,
-        8.5
-      ],
+      "size": [18, 18, 8.5],
       "solids": 3,
       "volume": {
         "from": 924.6494,
@@ -171,11 +151,7 @@
         "toothed": false
       },
       "designation": "GT2 idler 20-4-6, smooth",
-      "size": [
-        18,
-        18,
-        8.5
-      ],
+      "size": [18, 18, 8.5],
       "solids": 3,
       "volume": {
         "from": 1016.6322,
@@ -193,11 +169,7 @@
         "toothed": true
       },
       "designation": "GT2 idler 20-5-6, toothed",
-      "size": [
-        18,
-        18,
-        8.5
-      ],
+      "size": [18, 18, 8.5],
       "solids": 3,
       "volume": {
         "from": 883.0861,
@@ -215,11 +187,7 @@
         "toothed": false
       },
       "designation": "GT2 idler 20-5-6, smooth",
-      "size": [
-        18,
-        18,
-        8.5
-      ],
+      "size": [18, 18, 8.5],
       "solids": 3,
       "volume": {
         "from": 975.0689,
@@ -237,11 +205,7 @@
         "toothed": true
       },
       "designation": "GT2 idler 20-5-10, toothed",
-      "size": [
-        18,
-        18,
-        13
-      ],
+      "size": [18, 18, 13],
       "solids": 3,
       "volume": {
         "from": 1056.4405,
@@ -259,11 +223,7 @@
         "toothed": false
       },
       "designation": "GT2 idler 20-5-10, smooth",
-      "size": [
-        18,
-        18,
-        13
-      ],
+      "size": [18, 18, 13],
       "solids": 3,
       "volume": {
         "from": 1212.1037,
@@ -280,9 +240,7 @@
         "size": "20-5-9",
         "toothed": true
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "No source was found for an idler for a belt of 9"
     },
     {
@@ -291,9 +249,7 @@
         "toothed": true,
         "bore": 6
       },
-      "refused": [
-        "notFree bore"
-      ],
+      "refused": ["notFree bore"],
       "from": "The datasheet: the bore is fixed by the size"
     }
   ]

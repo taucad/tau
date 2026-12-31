@@ -6,6 +6,7 @@
 //! [`keep`] finds what has to be solved for it and what is there already.
 
 mod balance;
+mod circuit;
 mod desk;
 mod electric;
 mod equation;
@@ -59,6 +60,8 @@ pub const USUAL_ACCURACY: f64 = 0.05;
 /// Loads, ways to hold it, mixes and limits, of each. A phone solves for every load.
 const MOST: usize = 64;
 const LONGEST_NAME: usize = 200;
+/// How often something may be switched or swing while a circuit is followed.
+const MOST_TURNS: f64 = 2_000.0;
 
 /// A question about a model. Lengths are millimetres with Z up, as everywhere in Rev0.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -269,6 +272,16 @@ pub fn study_problems(study: &Study) -> Vec<String> {
                 _ => format!("{name}: a knock takes more than 0 ms."),
             });
         }
+    }
+    for load in study.loads.iter().filter(|load| matches!(load.what, StudyCause::Pulses | StudyCause::Alternates)) {
+        let (name, word) = (format!("load “{}”", load.name), cause_row(load.what).word);
+        check(load.amount.first().is_none_or(|volts| *volts != 0.0), &|| format!("{name}: “{word}” needs a voltage."));
+        check(load.amount.get(1).is_none_or(|often| *often > 0.0), &|| format!("{name}: “{word}” takes more than 0 times a second."));
+        check(load.amount.get(2).is_none_or(|share| *share >= 0.01 && *share <= 0.99), &|| {
+            format!("{name}: it is on for a share of the time, from 0.01 to 0.99.")
+        });
+        let turns = study.seconds.zip(load.amount.get(1)).map_or(0.0, |(seconds, often)| seconds * often);
+        check(turns <= MOST_TURNS, &|| format!("{name}: {turns:.0} times are too many to follow. Take a shorter time in “seconds”, for at most {MOST_TURNS:.0}."));
     }
     if study.kind == StudyKind::Heat {
         let has = |how| study.held.iter().any(|held| held.how == how);

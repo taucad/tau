@@ -10,9 +10,7 @@ export const defaultParams = {
 const thick = 1.6;
 // The chips of each: where the middle lies, and how long, deep and high it is.
 const chips = {
-  'Zero': [
-    [-2.8, -2, 12, 12, 1.2],
-  ],
+  Zero: [[-2.8, -2, 12, 12, 1.2]],
   'Zero W': [
     [-6.8, -2, 12, 12, 1.2],
     [10.9, -1.6, 4.9, 2.9, 0.6],
@@ -45,18 +43,40 @@ const socket = (wide, high, deep, slant) => {
     .lineTo([0.02, 0.3])
     .close();
   const shell = strip.sketchOnPlane('YZ').extrude(deep - 1);
-  const back = draw([slant - half, 0]).lineTo([half - slant, 0]).lineTo([half, slant]).lineTo([half, high]).lineTo([-half, high]).lineTo([-half, slant]).close().sketchOnPlane('YZ', deep - 1).extrude(1);
+  const back = draw([slant - half, 0])
+    .lineTo([half - slant, 0])
+    .lineTo([half, slant])
+    .lineTo([half, high])
+    .lineTo([-half, high])
+    .lineTo([-half, slant])
+    .close()
+    .sketchOnPlane('YZ', deep - 1)
+    .extrude(1);
   const tongue = makeBaseBox(deep - 1.5, 0.55 * wide, 0.6).translate((deep - 0.5) / 2, 0, high / 2 - 0.3);
   return makeCompound([shell, back, tongue]);
 };
 
 export default function main({ model, high } = defaultParams) {
   const holes = [-29, 29].flatMap((x) => [-11.5, 11.5].map((y) => drawCircle(1.375).translate(x, y)));
-  const board = holes.reduce((plate, hole) => plate.cut(hole), drawRoundedRectangle(65, 30, 3)).sketchOnPlane('XY').extrude(thick);
+  const board = holes
+    .reduce((plate, hole) => plate.cut(hole), drawRoundedRectangle(65, 30, 3))
+    .sketchOnPlane('XY')
+    .extrude(thick);
   const block = ([x, y, wide, deep, tall]) => makeBaseBox(wide, deep, tall).translate(x, y, thick);
   const facing = (shape, x, out) => shape.rotate(90).translate(x, -15 - out, thick);
 
-  const gate = draw([-4.05, 0]).vLine(1.4).hLine(11.9).vLine(-1.4).hLine(-0.4).vLine(1.1).hLine(-11.1).vLine(-1.1).close().translate(0, thick).sketchOnPlane('YZ', -30.75).extrude(9.75);
+  const gate = draw([-4.05, 0])
+    .vLine(1.4)
+    .hLine(11.9)
+    .vLine(-1.4)
+    .hLine(-0.4)
+    .vLine(1.1)
+    .hLine(-11.1)
+    .vLine(-1.1)
+    .close()
+    .translate(0, thick)
+    .sketchOnPlane('YZ', -30.75)
+    .extrude(9.75);
   const card = makeCompound([gate, block([-20.225, 1.9, 1.55, 11.9, 1.4])]);
   const usb = facing(socket(7.6, 2.6, 5.7, 1), 8.9, 1.2);
   const camera = block([30.6, 0, 3.3, 16, 1.2]);

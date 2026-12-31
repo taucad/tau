@@ -45,11 +45,7 @@
         "material": "S235"
       },
       "designation": "Hollow section EN 10219-2 - 20x20x2 x 10 - S235",
-      "size": [
-        20,
-        20,
-        10
-      ],
+      "size": [20, 20, 10],
       "solids": 1,
       "volume": {
         "from": 1310.2513,
@@ -68,11 +64,7 @@
         "material": "S355"
       },
       "designation": "Hollow section EN 10219-2 - 25x25x2 x 6000 - S355",
-      "size": [
-        25,
-        25,
-        6000
-      ],
+      "size": [25, 25, 6000],
       "solids": 1,
       "volume": {
         "from": 1021350.7776,
@@ -91,11 +83,7 @@
         "material": "S235"
       },
       "designation": "Hollow section EN 10219-2 - 30x30x2 x 1000 - S235",
-      "size": [
-        30,
-        30,
-        1000
-      ],
+      "size": [30, 30, 1000],
       "solids": 1,
       "volume": {
         "from": 209425.1296,
@@ -114,11 +102,7 @@
         "material": "S355"
       },
       "designation": "Hollow section EN 10219-2 - 40x40x3 x 250 - S355",
-      "size": [
-        40,
-        40,
-        250
-      ],
+      "size": [40, 40, 250],
       "solids": 1,
       "volume": {
         "from": 103101.6354,
@@ -137,11 +121,7 @@
         "material": "S235"
       },
       "designation": "Hollow section EN 10219-2 - 50x50x3 x 2000 - S235",
-      "size": [
-        50,
-        50,
-        2000
-      ],
+      "size": [50, 50, 2000],
       "solids": 1,
       "volume": {
         "from": 1060013.0832,
@@ -160,11 +140,7 @@
         "material": "S355"
       },
       "designation": "Hollow section EN 10219-2 - 40x20x2 x 500 - S355",
-      "size": [
-        40,
-        20,
-        500
-      ],
+      "size": [40, 20, 500],
       "solids": 1,
       "volume": {
         "from": 104712.5648,
@@ -183,11 +159,7 @@
         "material": "S235"
       },
       "designation": "Hollow section EN 10219-2 - 50x30x3 x 750 - S235",
-      "size": [
-        50,
-        30,
-        750
-      ],
+      "size": [50, 30, 750],
       "solids": 1,
       "volume": {
         "from": 309304.9062,
@@ -206,11 +178,7 @@
         "material": "S355"
       },
       "designation": "Hollow section EN 10219-2 - 60x40x3 x 1500 - S355",
-      "size": [
-        60,
-        40,
-        1500
-      ],
+      "size": [60, 40, 1500],
       "solids": 1,
       "volume": {
         "from": 795009.8124,
@@ -226,45 +194,35 @@
       "set": {
         "section": "100x100x5"
       },
-      "refused": [
-        "notAmong section"
-      ],
+      "refused": ["notAmong section"],
       "from": "The datasheet: 100x100x5 is not one of the sections kept here"
     },
     {
       "set": {
         "length": 9
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: a piece is at least 10 mm long"
     },
     {
       "set": {
         "length": 6001
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: a bar is at most 6 m long"
     },
     {
       "set": {
         "t": 4
       },
-      "refused": [
-        "notFree t"
-      ],
+      "refused": ["notFree t"],
       "from": "The datasheet: the wall is fixed by the section"
     },
     {
       "set": {
         "material": "S275"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: the steels are S235 and S355"
     }
   ]

@@ -18,7 +18,13 @@ export default function main({ style, w, h } = defaultParams) {
     const ball = (r * r + cap * cap) / (2 * cap);
     const angle = Math.asin(r / ball) / 2;
     const half: [number, number] = [ball * Math.sin(angle), ball * (1 - Math.cos(angle))];
-    return draw([0, 0]).threePointsArcTo([r, cap], half).lineTo([r, h]).lineTo([0, h]).close().sketchOnPlane('XZ').revolve();
+    return draw([0, 0])
+      .threePointsArcTo([r, cap], half)
+      .lineTo([r, h])
+      .lineTo([0, h])
+      .close()
+      .sketchOnPlane('XZ')
+      .revolve();
   }
   // The sides lean in by three twentieths of the height, and the edge at the floor is broken by a fifth of it.
   const [edge, floor] = [h / 5, r - 0.15 * h];
@@ -32,5 +38,9 @@ export default function main({ style, w, h } = defaultParams) {
   // A square foot is what its two outlines and its rounded square have in common.
   const outline = half.fuse(half.mirror([0, 1], [0, 0], 'plane'));
   const across = (plane) => outline.sketchOnPlane(plane, -r).extrude(w);
-  return drawRoundedRectangle(w, w, w / 10).sketchOnPlane('XY').extrude(h).intersect(across('XZ')).intersect(across('YZ'));
+  return drawRoundedRectangle(w, w, w / 10)
+    .sketchOnPlane('XY')
+    .extrude(h)
+    .intersect(across('XZ'))
+    .intersect(across('YZ'));
 }

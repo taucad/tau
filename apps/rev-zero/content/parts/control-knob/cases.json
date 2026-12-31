@@ -41,11 +41,7 @@
         "shaft": "6 mm D"
       },
       "designation": "Knob 10 x 8, 6 mm D",
-      "size": [
-        10,
-        10,
-        8
-      ],
+      "size": [10, 10, 8],
       "solids": 1,
       "volume": {
         "from": 272.231,
@@ -64,11 +60,7 @@
         "shaft": "6 mm knurled"
       },
       "designation": "Knob 10 x 8, 6 mm knurled",
-      "size": [
-        10,
-        10,
-        8
-      ],
+      "size": [10, 10, 8],
       "solids": 1,
       "volume": {
         "from": 277.2275,
@@ -87,11 +79,7 @@
         "shaft": "6.35 mm round"
       },
       "designation": "Knob 10 x 8, 6.35 mm round",
-      "size": [
-        10,
-        10,
-        8
-      ],
+      "size": [10, 10, 8],
       "solids": 1,
       "volume": {
         "from": 222.722,
@@ -110,11 +98,7 @@
         "shaft": "6 mm D"
       },
       "designation": "Knob 16.2 x 13.9, 6 mm D",
-      "size": [
-        16.2,
-        16.2,
-        13.9
-      ],
+      "size": [16.2, 16.2, 13.9],
       "solids": 1,
       "volume": {
         "from": 1661.6544,
@@ -133,11 +117,7 @@
         "shaft": "6 mm knurled"
       },
       "designation": "Knob 16.2 x 13.9, 6 mm knurled",
-      "size": [
-        16.2,
-        16.2,
-        13.9
-      ],
+      "size": [16.2, 16.2, 13.9],
       "solids": 1,
       "volume": {
         "from": 1671.2572,
@@ -156,11 +136,7 @@
         "shaft": "6.35 mm round"
       },
       "designation": "Knob 50 x 30, 6.35 mm round",
-      "size": [
-        50,
-        50,
-        30
-      ],
+      "size": [50, 50, 30],
       "solids": 1,
       "volume": {
         "from": 39915.7741,
@@ -179,11 +155,7 @@
         "shaft": "6 mm D"
       },
       "designation": "Knob 50 x 30, 6 mm D",
-      "size": [
-        50,
-        50,
-        30
-      ],
+      "size": [50, 50, 30],
       "solids": 1,
       "volume": {
         "from": 40189.6471,
@@ -202,11 +174,7 @@
         "shaft": "6.35 mm round"
       },
       "designation": "Knob 25 x 16, 6.35 mm round",
-      "size": [
-        25,
-        25,
-        16
-      ],
+      "size": [25, 25, 16],
       "solids": 1,
       "volume": {
         "from": 4950.4712,
@@ -222,45 +190,35 @@
       "set": {
         "diameter": 9
       },
-      "refused": [
-        "below diameter"
-      ],
+      "refused": ["below diameter"],
       "from": "The datasheet: from 10"
     },
     {
       "set": {
         "diameter": 51
       },
-      "refused": [
-        "above diameter"
-      ],
+      "refused": ["above diameter"],
       "from": "The datasheet: up to 50"
     },
     {
       "set": {
         "height": 7
       },
-      "refused": [
-        "below height"
-      ],
+      "refused": ["below height"],
       "from": "The datasheet: from 8"
     },
     {
       "set": {
         "height": 31
       },
-      "refused": [
-        "above height"
-      ],
+      "refused": ["above height"],
       "from": "The datasheet: up to 30"
     },
     {
       "set": {
         "shaft": "8 mm"
       },
-      "refused": [
-        "notAmong shaft"
-      ],
+      "refused": ["notAmong shaft"],
       "from": "The datasheet: none for 8 mm"
     },
     {
@@ -268,9 +226,7 @@
         "shaft": "6 mm D",
         "bore": 5
       },
-      "refused": [
-        "notFree bore"
-      ],
+      "refused": ["notFree bore"],
       "from": "The datasheet: the bore is fixed by the shaft"
     }
   ]

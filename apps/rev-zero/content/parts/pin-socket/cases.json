@@ -63,11 +63,7 @@
         "rows": 1
       },
       "designation": "Pin socket 2.54 mm, 1 x 1",
-      "size": [
-        3.04,
-        2.5,
-        11.6
-      ],
+      "size": [3.04, 2.5, 11.6],
       "solids": 2,
       "volume": {
         "from": 59.712,
@@ -86,11 +82,7 @@
         "rows": 1
       },
       "designation": "Pin socket 2.54 mm, 1 x 4",
-      "size": [
-        10.66,
-        2.5,
-        11.6
-      ],
+      "size": [10.66, 2.5, 11.6],
       "solids": 5,
       "volume": {
         "from": 207.6105,
@@ -109,11 +101,7 @@
         "rows": 1
       },
       "designation": "Pin socket 2.54 mm, 1 x 20",
-      "size": [
-        51.3,
-        2.5,
-        11.6
-      ],
+      "size": [51.3, 2.5, 11.6],
       "solids": 21,
       "volume": {
         "from": 996.4026,
@@ -132,11 +120,7 @@
         "rows": 2
       },
       "designation": "Pin socket 2.54 mm, 2 x 40",
-      "size": [
-        102.1,
-        5.08,
-        11.6
-      ],
+      "size": [102.1, 5.08, 11.6],
       "solids": 81,
       "volume": {
         "from": 4032.825,
@@ -155,11 +139,7 @@
         "rows": 2
       },
       "designation": "Pin socket 2.00 mm, 2 x 1",
-      "size": [
-        2.4,
-        4,
-        7.0
-      ],
+      "size": [2.4, 4, 7.0],
       "solids": 3,
       "volume": {
         "from": 37.1628,
@@ -178,11 +158,7 @@
         "rows": 1
       },
       "designation": "Pin socket 2.00 mm, 1 x 10",
-      "size": [
-        20.4,
-        2.5,
-        7.0
-      ],
+      "size": [20.4, 2.5, 7.0],
       "solids": 11,
       "volume": {
         "from": 198.4561,
@@ -201,11 +177,7 @@
         "rows": 2
       },
       "designation": "Pin socket 2.00 mm, 2 x 40",
-      "size": [
-        80.4,
-        4,
-        7.0
-      ],
+      "size": [80.4, 4, 7.0],
       "solids": 81,
       "volume": {
         "from": 1223.5594,
@@ -221,45 +193,35 @@
       "set": {
         "pitch": "1.27"
       },
-      "refused": [
-        "notAmong pitch"
-      ],
+      "refused": ["notAmong pitch"],
       "from": "The datasheet: there is no pitch of 1.27 here"
     },
     {
       "set": {
         "pins": 0
       },
-      "refused": [
-        "below pins"
-      ],
+      "refused": ["below pins"],
       "from": "The datasheet: a row has from 1 to 40 pins"
     },
     {
       "set": {
         "pins": 41
       },
-      "refused": [
-        "above pins"
-      ],
+      "refused": ["above pins"],
       "from": "The datasheet: a row has from 1 to 40 pins"
     },
     {
       "set": {
         "rows": 0
       },
-      "refused": [
-        "below rows"
-      ],
+      "refused": ["below rows"],
       "from": "The datasheet: one row or two"
     },
     {
       "set": {
         "rows": 3
       },
-      "refused": [
-        "above rows"
-      ],
+      "refused": ["above rows"],
       "from": "The datasheet: one row or two"
     },
     {
@@ -267,9 +229,7 @@
         "pitch": "2.00",
         "height": 8.5
       },
-      "refused": [
-        "notFree height"
-      ],
+      "refused": ["notFree height"],
       "from": "The datasheet: the body is fixed by the pitch"
     }
   ]

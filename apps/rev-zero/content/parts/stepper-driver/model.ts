@@ -10,7 +10,9 @@ export const defaultParams = {
 
 export default function main({ long, wide, thick } = defaultParams) {
   // Two rows of eight holes, taken out in one cut.
-  const holes = [6.35, -6.35].flatMap((y) => Array.from({ length: 8 }, (_, i) => makeCylinder(0.51, thick, [2.54 * (i - 3.5), y, 0])));
+  const holes = [6.35, -6.35].flatMap((y) =>
+    Array.from({ length: 8 }, (_, i) => makeCylinder(0.51, thick, [2.54 * (i - 3.5), y, 0])),
+  );
   const board = makeBaseBox(long, wide, thick).cut(makeCompound(holes));
   const block = (x, y, length, depth, high) => makeBaseBox(length, depth, high).translate(x, y, thick);
   return [

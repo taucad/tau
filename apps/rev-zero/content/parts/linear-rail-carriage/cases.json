@@ -33,11 +33,7 @@
         "length": "C"
       },
       "designation": "MGN7C",
-      "size": [
-        22.5,
-        17,
-        6.5
-      ],
+      "size": [22.5, 17, 6.5],
       "solids": 3,
       "volume": {
         "from": 1751.3375,
@@ -55,11 +51,7 @@
         "length": "H"
       },
       "designation": "MGN7H",
-      "size": [
-        30.8,
-        17,
-        6.5
-      ],
+      "size": [30.8, 17, 6.5],
       "solids": 3,
       "volume": {
         "from": 2437.4404,
@@ -77,11 +69,7 @@
         "length": "C"
       },
       "designation": "MGN9C",
-      "size": [
-        28.9,
-        20,
-        8
-      ],
+      "size": [28.9, 20, 8],
       "solids": 3,
       "volume": {
         "from": 3085.971,
@@ -99,11 +87,7 @@
         "length": "H"
       },
       "designation": "MGN9H",
-      "size": [
-        39.9,
-        20,
-        8
-      ],
+      "size": [39.9, 20, 8],
       "solids": 3,
       "volume": {
         "from": 4331.8156,
@@ -121,11 +105,7 @@
         "length": "C"
       },
       "designation": "MGN12C",
-      "size": [
-        34.7,
-        27,
-        10
-      ],
+      "size": [34.7, 27, 10],
       "solids": 3,
       "volume": {
         "from": 6706.0899,
@@ -143,11 +123,7 @@
         "length": "H"
       },
       "designation": "MGN12H",
-      "size": [
-        45.4,
-        27,
-        10
-      ],
+      "size": [45.4, 27, 10],
       "solids": 3,
       "volume": {
         "from": 8858.5511,
@@ -165,11 +141,7 @@
         "length": "C"
       },
       "designation": "MGN15C",
-      "size": [
-        42.1,
-        32,
-        12
-      ],
+      "size": [42.1, 32, 12],
       "solids": 3,
       "volume": {
         "from": 11531.7792,
@@ -187,11 +159,7 @@
         "length": "H"
       },
       "designation": "MGN15H",
-      "size": [
-        58.8,
-        32,
-        12
-      ],
+      "size": [58.8, 32, 12],
       "solids": 3,
       "volume": {
         "from": 16249.6061,
@@ -208,9 +176,7 @@
         "size": "MGN12",
         "length": "L"
       },
-      "refused": [
-        "notAmong length"
-      ],
+      "refused": ["notAmong length"],
       "from": "The catalogue: a block is C or H"
     },
     {
@@ -219,9 +185,7 @@
         "length": "C",
         "W": 30
       },
-      "refused": [
-        "notFree W"
-      ],
+      "refused": ["notFree W"],
       "from": "The datasheet: the width is fixed by the size"
     }
   ]

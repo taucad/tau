@@ -65,11 +65,7 @@
         "bore": "3"
       },
       "designation": "Shaft collar DIN 705 A 3",
-      "size": [
-        7.0,
-        7.0,
-        5.0
-      ],
+      "size": [7.0, 7.0, 5.0],
       "solids": 1,
       "volume": {
         "from": 142.9065,
@@ -87,11 +83,7 @@
         "bore": "4"
       },
       "designation": "Shaft collar DIN 705 A 4",
-      "size": [
-        8.0,
-        8.0,
-        5.0
-      ],
+      "size": [8.0, 8.0, 5.0],
       "solids": 1,
       "volume": {
         "from": 169.3412,
@@ -109,11 +101,7 @@
         "bore": "5"
       },
       "designation": "Shaft collar DIN 705 A 5",
-      "size": [
-        10.0,
-        10.0,
-        6.0
-      ],
+      "size": [10.0, 10.0, 6.0],
       "solids": 1,
       "volume": {
         "from": 318.9097,
@@ -131,11 +119,7 @@
         "bore": "6"
       },
       "designation": "Shaft collar DIN 705 A 6",
-      "size": [
-        12.0,
-        12.0,
-        8.0
-      ],
+      "size": [12.0, 12.0, 8.0],
       "solids": 1,
       "volume": {
         "from": 614.0378,
@@ -153,11 +137,7 @@
         "bore": "8"
       },
       "designation": "Shaft collar DIN 705 A 8",
-      "size": [
-        16.0,
-        16.0,
-        8.0
-      ],
+      "size": [16.0, 16.0, 8.0],
       "solids": 1,
       "volume": {
         "from": 1113.3982,
@@ -175,11 +155,7 @@
         "bore": "10"
       },
       "designation": "Shaft collar DIN 705 A 10",
-      "size": [
-        20.0,
-        20.0,
-        10.0
-      ],
+      "size": [20.0, 20.0, 10.0],
       "solids": 1,
       "volume": {
         "from": 2183.6821,
@@ -197,11 +173,7 @@
         "bore": "12"
       },
       "designation": "Shaft collar DIN 705 A 12",
-      "size": [
-        22.0,
-        22.0,
-        12.0
-      ],
+      "size": [22.0, 22.0, 12.0],
       "solids": 1,
       "volume": {
         "from": 2965.8998,
@@ -219,11 +191,7 @@
         "bore": "15"
       },
       "designation": "Shaft collar DIN 705 A 15",
-      "size": [
-        25.0,
-        25.0,
-        12.0
-      ],
+      "size": [25.0, 25.0, 12.0],
       "solids": 1,
       "volume": {
         "from": 3515.3598,
@@ -241,11 +209,7 @@
         "bore": "16"
       },
       "designation": "Shaft collar DIN 705 A 16",
-      "size": [
-        28.0,
-        28.0,
-        12.0
-      ],
+      "size": [28.0, 28.0, 12.0],
       "solids": 1,
       "volume": {
         "from": 4661.588,
@@ -263,11 +227,7 @@
         "bore": "20"
       },
       "designation": "Shaft collar DIN 705 A 20",
-      "size": [
-        32.0,
-        32.0,
-        14.0
-      ],
+      "size": [32.0, 32.0, 14.0],
       "solids": 1,
       "volume": {
         "from": 6496.3961,
@@ -285,11 +245,7 @@
         "bore": "25"
       },
       "designation": "Shaft collar DIN 705 A 25",
-      "size": [
-        40.0,
-        40.0,
-        16.0
-      ],
+      "size": [40.0, 40.0, 16.0],
       "solids": 1,
       "volume": {
         "from": 11541.8651,
@@ -307,11 +263,7 @@
         "bore": "3"
       },
       "designation": "Clamp collar 3",
-      "size": [
-        16.0,
-        16.0,
-        9.0
-      ],
+      "size": [16.0, 16.0, 9.0],
       "solids": 1,
       "volume": {
         "from": 1526.5431,
@@ -329,11 +281,7 @@
         "bore": "4"
       },
       "designation": "Clamp collar 4",
-      "size": [
-        16.0,
-        16.0,
-        9.0
-      ],
+      "size": [16.0, 16.0, 9.0],
       "solids": 1,
       "volume": {
         "from": 1481.7195,
@@ -351,11 +299,7 @@
         "bore": "5"
       },
       "designation": "Clamp collar 5",
-      "size": [
-        16.0,
-        16.0,
-        9.0
-      ],
+      "size": [16.0, 16.0, 9.0],
       "solids": 1,
       "volume": {
         "from": 1423.0992,
@@ -373,11 +317,7 @@
         "bore": "6"
       },
       "designation": "Clamp collar 6",
-      "size": [
-        16.0,
-        16.0,
-        9.0
-      ],
+      "size": [16.0, 16.0, 9.0],
       "solids": 1,
       "volume": {
         "from": 1350.6887,
@@ -395,11 +335,7 @@
         "bore": "8"
       },
       "designation": "Clamp collar 8",
-      "size": [
-        18.0,
-        18.0,
-        9.0
-      ],
+      "size": [18.0, 18.0, 9.0],
       "solids": 1,
       "volume": {
         "from": 1611.4744,
@@ -417,11 +353,7 @@
         "bore": "10"
       },
       "designation": "Clamp collar 10",
-      "size": [
-        24.0,
-        24.0,
-        9.0
-      ],
+      "size": [24.0, 24.0, 9.0],
       "solids": 1,
       "volume": {
         "from": 3011.1572,
@@ -439,11 +371,7 @@
         "bore": "12"
       },
       "designation": "Clamp collar 12",
-      "size": [
-        28.0,
-        28.0,
-        11.0
-      ],
+      "size": [28.0, 28.0, 11.0],
       "solids": 1,
       "volume": {
         "from": 4905.5404,
@@ -461,11 +389,7 @@
         "bore": "15"
       },
       "designation": "Clamp collar 15",
-      "size": [
-        34.0,
-        34.0,
-        13.0
-      ],
+      "size": [34.0, 34.0, 13.0],
       "solids": 1,
       "volume": {
         "from": 8427.1154,
@@ -483,11 +407,7 @@
         "bore": "16"
       },
       "designation": "Clamp collar 16",
-      "size": [
-        34.0,
-        34.0,
-        13.0
-      ],
+      "size": [34.0, 34.0, 13.0],
       "solids": 1,
       "volume": {
         "from": 8129.1858,
@@ -505,11 +425,7 @@
         "bore": "20"
       },
       "designation": "Clamp collar 20",
-      "size": [
-        40.0,
-        40.0,
-        15.0
-      ],
+      "size": [40.0, 40.0, 15.0],
       "solids": 1,
       "volume": {
         "from": 12475.7976,
@@ -527,11 +443,7 @@
         "bore": "25"
       },
       "designation": "Clamp collar 25",
-      "size": [
-        45.0,
-        45.0,
-        15.0
-      ],
+      "size": [45.0, 45.0, 15.0],
       "solids": 1,
       "volume": {
         "from": 14665.8286,
@@ -548,9 +460,7 @@
         "style": "clamp",
         "bore": "7"
       },
-      "refused": [
-        "notAmong bore"
-      ],
+      "refused": ["notAmong bore"],
       "from": "The datasheet: there is no bore of 7"
     },
     {
@@ -558,10 +468,7 @@
         "style": "clip",
         "bore": "5"
       },
-      "refused": [
-        "notAmong style",
-        "notAmong bore"
-      ],
+      "refused": ["notAmong style", "notAmong bore"],
       "from": "The datasheet: a collar is held by a set screw or clamped"
     }
   ]

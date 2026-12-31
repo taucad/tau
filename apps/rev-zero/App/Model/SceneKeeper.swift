@@ -1004,7 +1004,7 @@ nonisolated extension SceneChange {
 
 private extension Build {
     nonisolated static let nothing = Build(
-        instances: [], parts: [], handles: [], pictures: [], bounds: nil, triangleCount: 0, warnings: [], degradations: [], echoes: [],
+        instances: [], parts: [], handles: [], pictures: [], bounds: nil, triangleCount: 0, warnings: [], degradations: [], echoes: [], circuits: [],
         rebuiltParts: 0, reusedParts: 0, plannedFiles: 0, readFiles: [], milliseconds: 0
     )
 }

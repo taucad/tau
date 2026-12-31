@@ -60,11 +60,7 @@
         "revision": "R3"
       },
       "designation": "A000066",
-      "size": [
-        74.98,
-        53.34,
-        12.5
-      ],
+      "size": [74.98, 53.34, 12.5],
       "solids": 12,
       "volume": {
         "from": 8987.5871,
@@ -147,11 +143,7 @@
         "revision": "R4 Minima"
       },
       "designation": "ABX00080",
-      "size": [
-        68.58,
-        53.34,
-        5.3
-      ],
+      "size": [68.58, 53.34, 5.3],
       "solids": 4,
       "volume": {
         "from": 3792.1521,
@@ -231,11 +223,7 @@
         "revision": "R4 WiFi"
       },
       "designation": "ABX00087",
-      "size": [
-        68.58,
-        53.34,
-        5.3
-      ],
+      "size": [68.58, 53.34, 5.3],
       "solids": 6,
       "volume": {
         "from": 4827.4085,
@@ -324,9 +312,7 @@
       "set": {
         "revision": "R2"
       },
-      "refused": [
-        "notAmong revision"
-      ],
+      "refused": ["notAmong revision"],
       "from": "The datasheet: the R2 is none of its revisions"
     },
     {
@@ -334,9 +320,7 @@
         "revision": "R3",
         "thick": 2
       },
-      "refused": [
-        "notFree thick"
-      ],
+      "refused": ["notFree thick"],
       "from": "The datasheet: the thickness is fixed by the revision"
     }
   ]

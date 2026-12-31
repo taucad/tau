@@ -21,10 +21,18 @@ export const facts = (p = defaultParams) => ({
 export default function main({ shape, size, width, height, hole } = defaultParams) {
   if (shape === 'block') return drawRectangle(size, width).sketchOnPlane('XY').extrude(height).chamfer(edge);
   const outer = size / 2;
-  const rim = draw([outer - edge, 0]).lineTo([outer, edge]).lineTo([outer, height - edge]).lineTo([outer - edge, height]);
+  const rim = draw([outer - edge, 0])
+    .lineTo([outer, edge])
+    .lineTo([outer, height - edge])
+    .lineTo([outer - edge, height]);
   const inner = hole / 2;
-  const half = shape === 'disc'
-    ? rim.lineTo([0, height]).lineTo([0, 0])
-    : rim.lineTo([inner + edge, height]).lineTo([inner, height - edge]).lineTo([inner, edge]).lineTo([inner + edge, 0]);
+  const half =
+    shape === 'disc'
+      ? rim.lineTo([0, height]).lineTo([0, 0])
+      : rim
+          .lineTo([inner + edge, height])
+          .lineTo([inner, height - edge])
+          .lineTo([inner, edge])
+          .lineTo([inner + edge, 0]);
   return half.close().sketchOnPlane('XZ').revolve();
 }

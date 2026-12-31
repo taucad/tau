@@ -62,11 +62,7 @@
         "length": 150
       },
       "designation": "SFU1204 x 150",
-      "size": [
-        42,
-        30,
-        150
-      ],
+      "size": [42, 30, 150],
       "solids": 2,
       "volume": {
         "from": 30034.1715,
@@ -84,11 +80,7 @@
         "length": 150
       },
       "designation": "SFU1605 x 150",
-      "size": [
-        48,
-        40,
-        150
-      ],
+      "size": [48, 40, 150],
       "solids": 2,
       "volume": {
         "from": 52241.0946,
@@ -106,11 +98,7 @@
         "length": 1500
       },
       "designation": "SFU1605 x 1500",
-      "size": [
-        48,
-        40,
-        1500
-      ],
+      "size": [48, 40, 1500],
       "solids": 2,
       "volume": {
         "from": 318246.0278,
@@ -128,11 +116,7 @@
         "length": 150
       },
       "designation": "SFU1610 x 150",
-      "size": [
-        48,
-        40,
-        150
-      ],
+      "size": [48, 40, 150],
       "solids": 2,
       "volume": {
         "from": 55085.8696,
@@ -150,11 +134,7 @@
         "length": 1500
       },
       "designation": "SFU2005 x 1500",
-      "size": [
-        58,
-        44,
-        1500
-      ],
+      "size": [58, 44, 1500],
       "solids": 2,
       "volume": {
         "from": 495522.8445,
@@ -171,18 +151,14 @@
         "size": "1605",
         "length": 100
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The two ends and the nut of 1605 need 115, and those of 2005 124"
     },
     {
       "set": {
         "size": "1604"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: no 1604 here"
     },
     {
@@ -190,9 +166,7 @@
         "size": "1605",
         "lead": 10
       },
-      "refused": [
-        "notFree lead"
-      ],
+      "refused": ["notFree lead"],
       "from": "The datasheet: a lead of 10 is the size 1610"
     }
   ]

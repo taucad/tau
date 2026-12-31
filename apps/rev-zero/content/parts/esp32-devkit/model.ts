@@ -37,7 +37,15 @@ const socket = (wide, high, deep, slant) => {
     .lineTo([0.02, 0.3])
     .close();
   const shell = strip.sketchOnPlane('YZ').extrude(deep - 1);
-  const back = draw([slant - half, 0]).lineTo([half - slant, 0]).lineTo([half, slant]).lineTo([half, high]).lineTo([-half, high]).lineTo([-half, slant]).close().sketchOnPlane('YZ', deep - 1).extrude(1);
+  const back = draw([slant - half, 0])
+    .lineTo([half - slant, 0])
+    .lineTo([half, slant])
+    .lineTo([half, high])
+    .lineTo([-half, high])
+    .lineTo([-half, slant])
+    .close()
+    .sketchOnPlane('YZ', deep - 1)
+    .extrude(1);
   const tongue = makeBaseBox(deep - 1.5, 0.55 * wide, 0.6).translate((deep - 0.5) / 2, 0, high / 2 - 0.3);
   return makeCompound([shell, back, tongue]);
 };
@@ -51,7 +59,11 @@ export default function main({ model, long, wide } = defaultParams) {
     { shape: makeBaseBox(long, wide, thick), name: 'Board', color: '#26282c' },
     { shape: makeCompound([block(chip, 5, 5, 0.9), block(regulator, 6.5, 3.6, 1.6)]), name: 'Chips', color: '#3a3d42' },
     { shape: makeCompound([y, -y].map((at) => block([x, at], 4.2, 3.2, 1.6))), name: 'Buttons', color: '#c4c7cc' },
-    { shape: makeCompound([y, -y].map((at) => makeCylinder(0.8, 0.4, [x, at, thick + 1.6]))), name: 'Caps', color: '#efe9da' },
+    {
+      shape: makeCompound([y, -y].map((at) => makeCylinder(0.8, 0.4, [x, at, thick + 1.6]))),
+      name: 'Caps',
+      color: '#efe9da',
+    },
     { shape: makeCompound(usb.map((at) => plug.clone().translate(0, at, 0))), name: 'USB', color: '#b8b8b8' },
   ];
 }

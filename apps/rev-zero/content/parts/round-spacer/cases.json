@@ -39,11 +39,7 @@
         "length": 1
       },
       "designation": "Spacer M2 2.2x4x1 brass",
-      "size": [
-        4,
-        4,
-        1
-      ],
+      "size": [4, 4, 1],
       "solids": 1,
       "volume": {
         "from": 8.3989,
@@ -62,11 +58,7 @@
         "length": 40
       },
       "designation": "Spacer M2 2.2x4x40 brass",
-      "size": [
-        4,
-        4,
-        40
-      ],
+      "size": [4, 4, 40],
       "solids": 1,
       "volume": {
         "from": 343.3988,
@@ -85,11 +77,7 @@
         "length": 1
       },
       "designation": "Spacer M2.5 2.6x4.5x1 brass",
-      "size": [
-        4.5,
-        4.5,
-        1
-      ],
+      "size": [4.5, 4.5, 1],
       "solids": 1,
       "volume": {
         "from": 10.1645,
@@ -108,11 +96,7 @@
         "length": 40
       },
       "designation": "Spacer M2.5 2.6x4.5x40 brass",
-      "size": [
-        4.5,
-        4.5,
-        40
-      ],
+      "size": [4.5, 4.5, 40],
       "solids": 1,
       "volume": {
         "from": 415.1062,
@@ -131,11 +115,7 @@
         "length": 1
       },
       "designation": "Spacer M3 3.2x6x1 brass",
-      "size": [
-        6,
-        6,
-        1
-      ],
+      "size": [6, 6, 1],
       "solids": 1,
       "volume": {
         "from": 19.544,
@@ -154,11 +134,7 @@
         "length": 40
       },
       "designation": "Spacer M3 3.2x6x40 brass",
-      "size": [
-        6,
-        6,
-        40
-      ],
+      "size": [6, 6, 40],
       "solids": 1,
       "volume": {
         "from": 792.8055,
@@ -177,11 +153,7 @@
         "length": 1
       },
       "designation": "Spacer M4 4.3x8x1 brass",
-      "size": [
-        8,
-        8,
-        1
-      ],
+      "size": [8, 8, 1],
       "solids": 1,
       "volume": {
         "from": 34.6499,
@@ -200,11 +172,7 @@
         "length": 40
       },
       "designation": "Spacer M4 4.3x8x40 brass",
-      "size": [
-        8,
-        8,
-        40
-      ],
+      "size": [8, 8, 40],
       "solids": 1,
       "volume": {
         "from": 1400.7654,
@@ -223,11 +191,7 @@
         "length": 1
       },
       "designation": "Spacer M5 5.4x10x1 brass",
-      "size": [
-        10,
-        10,
-        1
-      ],
+      "size": [10, 10, 1],
       "solids": 1,
       "volume": {
         "from": 54.0507,
@@ -246,11 +210,7 @@
         "length": 40
       },
       "designation": "Spacer M5 5.4x10x40 brass",
-      "size": [
-        10,
-        10,
-        40
-      ],
+      "size": [10, 10, 40],
       "solids": 1,
       "volume": {
         "from": 2180.52,
@@ -269,11 +229,7 @@
         "length": 1
       },
       "designation": "Spacer M6 6.3x11x1 brass",
-      "size": [
-        11,
-        11,
-        1
-      ],
+      "size": [11, 11, 1],
       "solids": 1,
       "volume": {
         "from": 62.0509,
@@ -292,11 +248,7 @@
         "length": 40
       },
       "designation": "Spacer M6 6.3x11x40 brass",
-      "size": [
-        11,
-        11,
-        40
-      ],
+      "size": [11, 11, 40],
       "solids": 1,
       "volume": {
         "from": 2502.8078,
@@ -315,11 +267,7 @@
         "length": 1
       },
       "designation": "Spacer M2.5 2.6x4.5x1 steel",
-      "size": [
-        4.5,
-        4.5,
-        1
-      ],
+      "size": [4.5, 4.5, 1],
       "solids": 1,
       "volume": {
         "from": 10.1645,
@@ -338,11 +286,7 @@
         "length": 40
       },
       "designation": "Spacer M2.5 2.6x4.5x40 steel",
-      "size": [
-        4.5,
-        4.5,
-        40
-      ],
+      "size": [4.5, 4.5, 40],
       "solids": 1,
       "volume": {
         "from": 415.1062,
@@ -361,11 +305,7 @@
         "length": 1
       },
       "designation": "Spacer M3 3.4x5x1 steel",
-      "size": [
-        5,
-        5,
-        1
-      ],
+      "size": [5, 5, 1],
       "solids": 1,
       "volume": {
         "from": 10.086,
@@ -384,11 +324,7 @@
         "length": 40
       },
       "designation": "Spacer M3 3.4x5x40 steel",
-      "size": [
-        5,
-        5,
-        40
-      ],
+      "size": [5, 5, 40],
       "solids": 1,
       "volume": {
         "from": 413.5268,
@@ -407,11 +343,7 @@
         "length": 1
       },
       "designation": "Spacer M4 4.4x6x1 steel",
-      "size": [
-        6,
-        6,
-        1
-      ],
+      "size": [6, 6, 1],
       "solids": 1,
       "volume": {
         "from": 12.4875,
@@ -430,11 +362,7 @@
         "length": 40
       },
       "designation": "Spacer M4 4.4x6x40 steel",
-      "size": [
-        6,
-        6,
-        40
-      ],
+      "size": [6, 6, 40],
       "solids": 1,
       "volume": {
         "from": 511.9856,
@@ -453,11 +381,7 @@
         "length": 1
       },
       "designation": "Spacer M5 5.6x8x1 steel",
-      "size": [
-        8,
-        8,
-        1
-      ],
+      "size": [8, 8, 1],
       "solids": 1,
       "volume": {
         "from": 24.704,
@@ -476,11 +400,7 @@
         "length": 40
       },
       "designation": "Spacer M5 5.6x8x40 steel",
-      "size": [
-        8,
-        8,
-        40
-      ],
+      "size": [8, 8, 40],
       "solids": 1,
       "volume": {
         "from": 1004.4888,
@@ -499,11 +419,7 @@
         "length": 1
       },
       "designation": "Spacer M6 6.4x10x1 steel",
-      "size": [
-        10,
-        10,
-        1
-      ],
+      "size": [10, 10, 1],
       "solids": 1,
       "volume": {
         "from": 44.9376,
@@ -522,11 +438,7 @@
         "length": 40
       },
       "designation": "Spacer M6 6.4x10x40 steel",
-      "size": [
-        10,
-        10,
-        40
-      ],
+      "size": [10, 10, 40],
       "solids": 1,
       "volume": {
         "from": 1817.1955,
@@ -545,11 +457,7 @@
         "length": 1
       },
       "designation": "Spacer M8 8.4x12x1 steel",
-      "size": [
-        12,
-        12,
-        1
-      ],
+      "size": [12, 12, 1],
       "solids": 1,
       "volume": {
         "from": 55.898,
@@ -568,11 +476,7 @@
         "length": 40
       },
       "designation": "Spacer M8 8.4x12x40 steel",
-      "size": [
-        12,
-        12,
-        40
-      ],
+      "size": [12, 12, 40],
       "solids": 1,
       "volume": {
         "from": 2260.4139,
@@ -591,11 +495,7 @@
         "length": 1
       },
       "designation": "Spacer M2 2.4x4x1 aluminium",
-      "size": [
-        4,
-        4,
-        1
-      ],
+      "size": [4, 4, 1],
       "solids": 1,
       "volume": {
         "from": 7.6846,
@@ -614,11 +514,7 @@
         "length": 40
       },
       "designation": "Spacer M2 2.4x4x40 aluminium",
-      "size": [
-        4,
-        4,
-        40
-      ],
+      "size": [4, 4, 40],
       "solids": 1,
       "volume": {
         "from": 315.0681,
@@ -637,11 +533,7 @@
         "length": 1
       },
       "designation": "Spacer M2.5 2.7x4.5x1 aluminium",
-      "size": [
-        4.5,
-        4.5,
-        1
-      ],
+      "size": [4.5, 4.5, 1],
       "solids": 1,
       "volume": {
         "from": 9.7535,
@@ -660,11 +552,7 @@
         "length": 40
       },
       "designation": "Spacer M2.5 2.7x4.5x40 aluminium",
-      "size": [
-        4.5,
-        4.5,
-        40
-      ],
+      "size": [4.5, 4.5, 40],
       "solids": 1,
       "volume": {
         "from": 398.7857,
@@ -683,11 +571,7 @@
         "length": 1
       },
       "designation": "Spacer M3 3.3x5.5x1 aluminium",
-      "size": [
-        5.5,
-        5.5,
-        1
-      ],
+      "size": [5.5, 5.5, 1],
       "solids": 1,
       "volume": {
         "from": 14.6303,
@@ -706,11 +590,7 @@
         "length": 40
       },
       "designation": "Spacer M3 3.3x5.5x40 aluminium",
-      "size": [
-        5.5,
-        5.5,
-        40
-      ],
+      "size": [5.5, 5.5, 40],
       "solids": 1,
       "volume": {
         "from": 595.7772,
@@ -729,11 +609,7 @@
         "length": 1
       },
       "designation": "Spacer M4 4.2x7x1 aluminium",
-      "size": [
-        7,
-        7,
-        1
-      ],
+      "size": [7, 7, 1],
       "solids": 1,
       "volume": {
         "from": 23.7927,
@@ -752,11 +628,7 @@
         "length": 40
       },
       "designation": "Spacer M4 4.2x7x40 aluminium",
-      "size": [
-        7,
-        7,
-        40
-      ],
+      "size": [7, 7, 40],
       "solids": 1,
       "volume": {
         "from": 965.1546,
@@ -775,11 +647,7 @@
         "length": 1
       },
       "designation": "Spacer M5 5.2x8x1 aluminium",
-      "size": [
-        8,
-        8,
-        1
-      ],
+      "size": [8, 8, 1],
       "solids": 1,
       "volume": {
         "from": 28.0414,
@@ -798,11 +666,7 @@
         "length": 40
       },
       "designation": "Spacer M5 5.2x8x40 aluminium",
-      "size": [
-        8,
-        8,
-        40
-      ],
+      "size": [8, 8, 40],
       "solids": 1,
       "volume": {
         "from": 1137.5036,
@@ -821,11 +685,7 @@
         "length": 1
       },
       "designation": "Spacer M6 6.4x10x1 aluminium",
-      "size": [
-        10,
-        10,
-        1
-      ],
+      "size": [10, 10, 1],
       "solids": 1,
       "volume": {
         "from": 44.9376,
@@ -844,11 +704,7 @@
         "length": 40
       },
       "designation": "Spacer M6 6.4x10x40 aluminium",
-      "size": [
-        10,
-        10,
-        40
-      ],
+      "size": [10, 10, 40],
       "solids": 1,
       "volume": {
         "from": 1817.1955,
@@ -867,11 +723,7 @@
         "length": 1
       },
       "designation": "Spacer M2.5 3x4.5x1 stainless",
-      "size": [
-        4.5,
-        4.5,
-        1
-      ],
+      "size": [4.5, 4.5, 1],
       "solids": 1,
       "volume": {
         "from": 8.4281,
@@ -890,11 +742,7 @@
         "length": 40
       },
       "designation": "Spacer M2.5 3x4.5x40 stainless",
-      "size": [
-        4.5,
-        4.5,
-        40
-      ],
+      "size": [4.5, 4.5, 40],
       "solids": 1,
       "volume": {
         "from": 346.1297,
@@ -913,11 +761,7 @@
         "length": 1
       },
       "designation": "Spacer M3 3.4x5x1 stainless",
-      "size": [
-        5,
-        5,
-        1
-      ],
+      "size": [5, 5, 1],
       "solids": 1,
       "volume": {
         "from": 10.086,
@@ -936,11 +780,7 @@
         "length": 40
       },
       "designation": "Spacer M3 3.4x5x40 stainless",
-      "size": [
-        5,
-        5,
-        40
-      ],
+      "size": [5, 5, 40],
       "solids": 1,
       "volume": {
         "from": 413.5268,
@@ -959,11 +799,7 @@
         "length": 1
       },
       "designation": "Spacer M4 4.4x6x1 stainless",
-      "size": [
-        6,
-        6,
-        1
-      ],
+      "size": [6, 6, 1],
       "solids": 1,
       "volume": {
         "from": 12.4875,
@@ -982,11 +818,7 @@
         "length": 40
       },
       "designation": "Spacer M4 4.4x6x40 stainless",
-      "size": [
-        6,
-        6,
-        40
-      ],
+      "size": [6, 6, 40],
       "solids": 1,
       "volume": {
         "from": 511.9856,
@@ -1005,11 +837,7 @@
         "length": 1
       },
       "designation": "Spacer M5 6x8x1 stainless",
-      "size": [
-        8,
-        8,
-        1
-      ],
+      "size": [8, 8, 1],
       "solids": 1,
       "volume": {
         "from": 21.1203,
@@ -1028,11 +856,7 @@
         "length": 40
       },
       "designation": "Spacer M5 6x8x40 stainless",
-      "size": [
-        8,
-        8,
-        40
-      ],
+      "size": [8, 8, 40],
       "solids": 1,
       "volume": {
         "from": 861.622,
@@ -1051,11 +875,7 @@
         "length": 1
       },
       "designation": "Spacer M6 7x10x1 stainless",
-      "size": [
-        10,
-        10,
-        1
-      ],
+      "size": [10, 10, 1],
       "solids": 1,
       "volume": {
         "from": 38.7308,
@@ -1074,11 +894,7 @@
         "length": 40
       },
       "designation": "Spacer M6 7x10x40 stainless",
-      "size": [
-        10,
-        10,
-        40
-      ],
+      "size": [10, 10, 40],
       "solids": 1,
       "volume": {
         "from": 1569.6446,
@@ -1095,9 +911,7 @@
         "material": "stainless",
         "screw": "M2"
       },
-      "refused": [
-        "notAmong screw"
-      ],
+      "refused": ["notAmong screw"],
       "from": "The maker has no stainless spacer for M2"
     },
     {
@@ -1105,9 +919,7 @@
         "material": "brass",
         "screw": "M8"
       },
-      "refused": [
-        "notAmong screw"
-      ],
+      "refused": ["notAmong screw"],
       "from": "The maker has no brass spacer for M8"
     },
     {
@@ -1116,10 +928,7 @@
         "screw": "M3",
         "length": 45
       },
-      "refused": [
-        "above length",
-        "notAmong length"
-      ],
+      "refused": ["above length", "notAmong length"],
       "from": "The datasheet: at most 40 long, and 45 is not in its list"
     },
     {
@@ -1128,10 +937,7 @@
         "screw": "M3",
         "length": 0.5
       },
-      "refused": [
-        "below length",
-        "notAmong length"
-      ],
+      "refused": ["below length", "notAmong length"],
       "from": "The datasheet: at least 1 long, and 0.5 is not in its list"
     },
     {
@@ -1140,9 +946,7 @@
         "screw": "M3",
         "length": 7
       },
-      "refused": [
-        "notAmong length"
-      ],
+      "refused": ["notAmong length"],
       "from": "The datasheet lists sixteen common lengths, and 7 is not among them"
     },
     {
@@ -1151,9 +955,7 @@
         "screw": "M3",
         "outside": 6
       },
-      "refused": [
-        "notFree outside"
-      ],
+      "refused": ["notFree outside"],
       "from": "The datasheet: the outside is fixed by screw and material"
     }
   ]

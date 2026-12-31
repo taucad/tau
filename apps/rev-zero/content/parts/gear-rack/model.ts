@@ -19,19 +19,35 @@ export default function main({ module_mm: m, length, width, height } = defaultPa
   const [pitch, root, round] = [Math.PI * m, height - 2.25 * m, 0.38 * m];
   const half = (z) => pitch / 4 - (z - height + m) * Math.tan(slope);
   const middle = half(root + round) + round / Math.cos(slope);
-  const onRound = (degrees) => [middle + round * Math.cos((degrees * Math.PI) / 180), root + round + round * Math.sin((degrees * Math.PI) / 180)];
+  const onRound = (degrees) => [
+    middle + round * Math.cos((degrees * Math.PI) / 180),
+    root + round + round * Math.sin((degrees * Math.PI) / 180),
+  ];
   const [join, bend, foot] = [onRound(200), onRound(235), onRound(270)];
 
-  const [tip, edge] = [[half(height), height], [half(root), root]];
+  const [tip, edge] = [
+    [half(height), height],
+    [half(root), root],
+  ];
 
   const teeth = Math.ceil(length / pitch - 1e-9);
-  const sides = Array.from({ length: teeth }, (_, i) => [-1, 1].map((side) => ([x, z]) => [(i + 0.5) * pitch + side * x, z]));
+  const sides = Array.from({ length: teeth }, (_, i) =>
+    [-1, 1].map((side) => ([x, z]) => [(i + 0.5) * pitch + side * x, z]),
+  );
   const pen = draw([0, 0]).lineTo([0, root]);
-  const bar = () => pen.lineTo([length, 0]).close().sketchOnPlane('XZ').extrude(width).translateY(width / 2);
+  const bar = () =>
+    pen
+      .lineTo([length, 0])
+      .close()
+      .sketchOnPlane('XZ')
+      .extrude(width)
+      .translateY(width / 2);
 
   // A long rack has no radius at the root, because hundreds of them take too long to show. Its last corners end at the length.
   if (teeth > 60) {
-    const corners = sides.flatMap(([left, right]) => [left(edge), left(tip), right(tip), right(edge)]).concat([[teeth * pitch, root]]);
+    const corners = sides
+      .flatMap(([left, right]) => [left(edge), left(tip), right(tip), right(edge)])
+      .concat([[teeth * pitch, root]]);
     const over = corners.findIndex(([x]) => x >= length - 1e-9);
     for (const corner of corners.slice(0, over)) pen.lineTo(corner);
     const [[x0, z0], [x1, z1]] = [corners[over - 1], corners[over]];
@@ -39,7 +55,13 @@ export default function main({ module_mm: m, length, width, height } = defaultPa
     return bar();
   }
   for (const [left, right] of sides) {
-    pen.lineTo(left(foot)).threePointsArcTo(left(join), left(bend)).lineTo(left(tip)).lineTo(right(tip)).lineTo(right(join)).threePointsArcTo(right(foot), right(bend));
+    pen
+      .lineTo(left(foot))
+      .threePointsArcTo(left(join), left(bend))
+      .lineTo(left(tip))
+      .lineTo(right(tip))
+      .lineTo(right(join))
+      .threePointsArcTo(right(foot), right(bend));
   }
   const over = teeth * pitch - length;
   if (over < 1e-6) return bar();

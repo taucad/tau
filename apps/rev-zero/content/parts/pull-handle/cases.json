@@ -46,11 +46,7 @@
         "height": 25
       },
       "designation": "Bar handle 64 x 8 x 25",
-      "size": [
-        124,
-        8,
-        25
-      ],
+      "size": [124, 8, 25],
       "solids": 1,
       "volume": {
         "from": 6864.3636,
@@ -69,11 +65,7 @@
         "height": 35
       },
       "designation": "Bar handle 96 x 12 x 35",
-      "size": [
-        156,
-        12,
-        35
-      ],
+      "size": [156, 12, 35],
       "solids": 1,
       "volume": {
         "from": 20714.2736,
@@ -92,11 +84,7 @@
         "height": 35
       },
       "designation": "Bar handle 128 x 12 x 35",
-      "size": [
-        188,
-        12,
-        35
-      ],
+      "size": [188, 12, 35],
       "solids": 1,
       "volume": {
         "from": 24261.006,
@@ -115,11 +103,7 @@
         "height": 35
       },
       "designation": "Bar handle 160 x 12 x 35",
-      "size": [
-        220,
-        12,
-        35
-      ],
+      "size": [220, 12, 35],
       "solids": 1,
       "volume": {
         "from": 27807.7385,
@@ -138,11 +122,7 @@
         "height": 50
       },
       "designation": "Bar handle 192 x 16 x 50",
-      "size": [
-        252,
-        16,
-        50
-      ],
+      "size": [252, 16, 50],
       "solids": 1,
       "volume": {
         "from": 59965.1318,
@@ -158,45 +138,35 @@
       "set": {
         "centres": 100
       },
-      "refused": [
-        "notAmong centres"
-      ],
+      "refused": ["notAmong centres"],
       "from": "The datasheet: 100 is none of the spacings"
     },
     {
       "set": {
         "diameter": 20
       },
-      "refused": [
-        "above diameter"
-      ],
+      "refused": ["above diameter"],
       "from": "The datasheet: up to 16"
     },
     {
       "set": {
         "diameter": 7
       },
-      "refused": [
-        "below diameter"
-      ],
+      "refused": ["below diameter"],
       "from": "The datasheet: from 8"
     },
     {
       "set": {
         "height": 20
       },
-      "refused": [
-        "below height"
-      ],
+      "refused": ["below height"],
       "from": "The datasheet: from 25"
     },
     {
       "set": {
         "height": 51
       },
-      "refused": [
-        "above height"
-      ],
+      "refused": ["above height"],
       "from": "The datasheet: up to 50"
     }
   ]

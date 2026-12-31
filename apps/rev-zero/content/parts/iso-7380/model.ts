@@ -20,7 +20,9 @@ export default function main({ d, pitch, dk, dL, k, rf, s, t, length } = default
   const dome = (x: number) => middle + Math.sqrt(rf ** 2 - x ** 2);
   const between = (dk + dL) / 4;
   const tip = 0.6134 * pitch;
-  const socket = drawPolysides(s / Math.sqrt(3), 6).sketchOnPlane('XY', k - t).extrude(t);
+  const socket = drawPolysides(s / Math.sqrt(3), 6)
+    .sketchOnPlane('XY', k - t)
+    .extrude(t);
   return draw([0, k])
     .lineTo([dL / 2, k])
     .threePointsArcTo([dk / 2, dome(dk / 2)], [between, dome(between)])

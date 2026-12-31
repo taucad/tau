@@ -31,5 +31,8 @@ export default function main({ d, pitch, s, h, m, dk, dw, t } = defaultParams) {
     .close()
     .sketchOnPlane('XZ')
     .revolve();
-  return drawPolysides(s * slope, 6).sketchOnPlane('XY').extrude(h).intersect(turned);
+  return drawPolysides(s * slope, 6)
+    .sketchOnPlane('XY')
+    .extrude(h)
+    .intersect(turned);
 }

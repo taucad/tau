@@ -60,11 +60,7 @@
         "size": "130"
       },
       "designation": "DC motor 130",
-      "size": [
-        20.1,
-        15.1,
-        38.0
-      ],
+      "size": [20.1, 15.1, 38.0],
       "solids": 2,
       "volume": {
         "from": 6871.1104,
@@ -81,11 +77,7 @@
         "size": "370"
       },
       "designation": "DC motor 370",
-      "size": [
-        24.4,
-        24.4,
-        49.9
-      ],
+      "size": [24.4, 24.4, 49.9],
       "solids": 4,
       "volume": {
         "from": 14159.5437,
@@ -102,11 +94,7 @@
         "size": "380"
       },
       "designation": "DC motor 380",
-      "size": [
-        27.7,
-        27.7,
-        60.3
-      ],
+      "size": [27.7, 27.7, 60.3],
       "solids": 4,
       "volume": {
         "from": 22614.7806,
@@ -123,11 +111,7 @@
         "size": "540"
       },
       "designation": "DC motor 540",
-      "size": [
-        35.8,
-        35.8,
-        69.0
-      ],
+      "size": [35.8, 35.8, 69.0],
       "solids": 4,
       "volume": {
         "from": 49892.3109,
@@ -144,11 +128,7 @@
         "size": "775"
       },
       "designation": "DC motor 775",
-      "size": [
-        42.1,
-        42.1,
-        92.2
-      ],
+      "size": [42.1, 42.1, 92.2],
       "solids": 4,
       "volume": {
         "from": 92585.8637,
@@ -164,9 +144,7 @@
       "set": {
         "size": "550"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: there is no 550"
     }
   ]

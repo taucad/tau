@@ -299,6 +299,8 @@ pub(crate) struct Plan {
     pub echoes: Vec<String>,
     /// Every use of a part from the warehouse, also of those that are not built (D731). `used_at` finds the one of a part.
     pub used: Vec<Arc<Used>>,
+    /// The circuits of its boards, as Circuit JSON: which components there are and what is wired to what.
+    pub circuits: Vec<String>,
 }
 
 /// One placed part. A kernel keeps the place out of the recipe wherever it can: all copies of a shape then have one key, and

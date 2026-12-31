@@ -22,5 +22,10 @@ export default function main({ d1, d2, s, r } = defaultParams) {
     .close()
     .sketchOnPlane('XZ')
     .revolve();
-  return ring.cut(drawRectangle(d2, s * 0.4).translate(d2 / 2, 0).sketchOnPlane('XY').extrude(s));
+  return ring.cut(
+    drawRectangle(d2, s * 0.4)
+      .translate(d2 / 2, 0)
+      .sketchOnPlane('XY')
+      .extrude(s),
+  );
 }

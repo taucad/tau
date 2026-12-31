@@ -37,7 +37,7 @@ impl Owner {
         if !door::brings(&missing(&before), &missing(&after)) {
             return Some(Ok(with));
         }
-        self.plan_parts(version, &PartsWish::Take { parts: Vec::new() }, with)
+        self.plan_parts(version, &PartsWish::Take { parts: Vec::new() }, with, self.shelf.library.as_deref())
     }
 
     /// What the assistant can be told of parts, as a version has them.

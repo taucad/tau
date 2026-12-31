@@ -52,11 +52,7 @@
         "length": 6
       },
       "designation": "DIN 6885 - A 2x2 x 6",
-      "size": [
-        6,
-        2,
-        2
-      ],
+      "size": [6, 2, 2],
       "solids": 1,
       "volume": {
         "from": 21.4876,
@@ -75,11 +71,7 @@
         "length": 20
       },
       "designation": "DIN 6885 - B 2x2 x 20",
-      "size": [
-        20,
-        2,
-        2
-      ],
+      "size": [20, 2, 2],
       "solids": 1,
       "volume": {
         "from": 77.3068,
@@ -98,11 +90,7 @@
         "length": 6
       },
       "designation": "DIN 6885 - B 3x3 x 6",
-      "size": [
-        6,
-        3,
-        3
-      ],
+      "size": [6, 3, 3],
       "solids": 1,
       "volume": {
         "from": 52.4791,
@@ -121,11 +109,7 @@
         "length": 36
       },
       "designation": "DIN 6885 - A 3x3 x 36",
-      "size": [
-        36,
-        3,
-        3
-      ],
+      "size": [36, 3, 3],
       "solids": 1,
       "volume": {
         "from": 309.9578,
@@ -144,11 +128,7 @@
         "length": 8
       },
       "designation": "DIN 6885 - A 4x4 x 8",
-      "size": [
-        8,
-        4,
-        4
-      ],
+      "size": [8, 4, 4],
       "solids": 1,
       "volume": {
         "from": 111.4726,
@@ -167,11 +147,7 @@
         "length": 45
       },
       "designation": "DIN 6885 - B 4x4 x 45",
-      "size": [
-        45,
-        4,
-        4
-      ],
+      "size": [45, 4, 4],
       "solids": 1,
       "volume": {
         "from": 703.1521,
@@ -190,11 +166,7 @@
         "length": 10
       },
       "designation": "DIN 6885 - B 5x5 x 10",
-      "size": [
-        10,
-        5,
-        5
-      ],
+      "size": [10, 5, 5],
       "solids": 1,
       "volume": {
         "from": 243.2033,
@@ -213,11 +185,7 @@
         "length": 56
       },
       "designation": "DIN 6885 - A 5x5 x 56",
-      "size": [
-        56,
-        5,
-        5
-      ],
+      "size": [56, 5, 5],
       "solids": 1,
       "volume": {
         "from": 1338.5337,
@@ -236,11 +204,7 @@
         "length": 14
       },
       "designation": "DIN 6885 - A 6x6 x 14",
-      "size": [
-        14,
-        6,
-        6
-      ],
+      "size": [14, 6, 6],
       "solids": 1,
       "volume": {
         "from": 446.3906,
@@ -259,11 +223,7 @@
         "length": 70
       },
       "designation": "DIN 6885 - B 6x6 x 70",
-      "size": [
-        70,
-        6,
-        6
-      ],
+      "size": [70, 6, 6],
       "solids": 1,
       "volume": {
         "from": 2460.3308,
@@ -282,11 +242,7 @@
         "length": 18
       },
       "designation": "DIN 6885 - B 8x7 x 18",
-      "size": [
-        18,
-        8,
-        7
-      ],
+      "size": [18, 8, 7],
       "solids": 1,
       "volume": {
         "from": 984.6958,
@@ -305,11 +261,7 @@
         "length": 90
       },
       "designation": "DIN 6885 - A 8x7 x 90",
-      "size": [
-        90,
-        8,
-        7
-      ],
+      "size": [90, 8, 7],
       "solids": 1,
       "volume": {
         "from": 4833.4289,
@@ -328,11 +280,7 @@
         "length": 22
       },
       "designation": "DIN 6885 - A 10x8 x 22",
-      "size": [
-        22,
-        10,
-        8
-      ],
+      "size": [22, 10, 8],
       "solids": 1,
       "volume": {
         "from": 1547.9943,
@@ -351,11 +299,7 @@
         "length": 110
       },
       "designation": "DIN 6885 - B 10x8 x 110",
-      "size": [
-        110,
-        10,
-        8
-      ],
+      "size": [110, 10, 8],
       "solids": 1,
       "volume": {
         "from": 8586.5353,
@@ -372,9 +316,7 @@
         "section": "2x2",
         "length": 22
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: with 2x2 the length goes from 6 to 20"
     },
     {
@@ -382,9 +324,7 @@
         "section": "8x7",
         "length": 16
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: with 8x7 the length goes from 18 to 90"
     },
     {
@@ -392,18 +332,14 @@
         "section": "5x5",
         "length": 30
       },
-      "refused": [
-        "notAmong length"
-      ],
+      "refused": ["notAmong length"],
       "from": "The standard lists 28 and 32, and no 30"
     },
     {
       "set": {
         "section": "8x8"
       },
-      "refused": [
-        "notAmong section"
-      ],
+      "refused": ["notAmong section"],
       "from": "The standard has 8x7 and no 8x8"
     },
     {
@@ -411,9 +347,7 @@
         "section": "6x6",
         "form": "C"
       },
-      "refused": [
-        "notAmong form"
-      ],
+      "refused": ["notAmong form"],
       "from": "The datasheet has the forms A and B alone"
     },
     {
@@ -421,9 +355,7 @@
         "section": "6x6",
         "h": 7
       },
-      "refused": [
-        "notFree h"
-      ],
+      "refused": ["notFree h"],
       "from": "The datasheet: the height is fixed by the section"
     }
   ]

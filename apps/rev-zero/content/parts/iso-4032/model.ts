@@ -26,5 +26,9 @@ export default function main({ d, da, s, m } = defaultParams) {
     .close()
     .sketchOnPlane('XZ')
     .revolve()
-    .intersect(drawPolysides(s / Math.sqrt(3), 6).sketchOnPlane('XY').extrude(m));
+    .intersect(
+      drawPolysides(s / Math.sqrt(3), 6)
+        .sketchOnPlane('XY')
+        .extrude(m),
+    );
 }

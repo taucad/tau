@@ -12,7 +12,8 @@ export const defaultParams = {
 
 export default function main({ b, h, c, length, form } = defaultParams) {
   const [x, y] = [length / 2 - b / 2, b / 2];
-  const round = () => draw([-x, -y]).lineTo([x, -y]).tangentArcTo([x, y]).lineTo([-x, y]).tangentArcTo([-x, -y]).close();
+  const round = () =>
+    draw([-x, -y]).lineTo([x, -y]).tangentArcTo([x, y]).lineTo([-x, y]).tangentArcTo([-x, -y]).close();
   return (form === 'A' ? round() : drawRectangle(length, b))
     .sketchOnPlane('XY')
     .extrude(h)

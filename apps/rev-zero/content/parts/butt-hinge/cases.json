@@ -46,11 +46,7 @@
         "size": "25 x 25"
       },
       "designation": "Butt hinge 25 x 25, steel, fixed pin",
-      "size": [
-        25,
-        5.0,
-        25
-      ],
+      "size": [25, 5.0, 25],
       "solids": 3,
       "volume": {
         "from": 982.9607,
@@ -67,11 +63,7 @@
         "size": "38 x 34"
       },
       "designation": "Butt hinge 38 x 34, steel, fixed pin",
-      "size": [
-        34,
-        5.6,
-        38
-      ],
+      "size": [34, 5.6, 38],
       "solids": 3,
       "volume": {
         "from": 2075.4388,
@@ -88,11 +80,7 @@
         "size": "63 x 44"
       },
       "designation": "Butt hinge 63 x 44, steel, fixed pin",
-      "size": [
-        44,
-        6.8,
-        63
-      ],
+      "size": [44, 6.8, 63],
       "solids": 3,
       "volume": {
         "from": 5440.7263,
@@ -109,11 +97,7 @@
         "size": "75 x 50"
       },
       "designation": "Butt hinge 75 x 50, steel, fixed pin",
-      "size": [
-        50,
-        7.3,
-        75
-      ],
+      "size": [50, 7.3, 75],
       "solids": 3,
       "volume": {
         "from": 7431.5238,
@@ -130,11 +114,7 @@
         "size": "90 x 60"
       },
       "designation": "Butt hinge 90 x 60, steel, fixed pin",
-      "size": [
-        60,
-        8.7,
-        90
-      ],
+      "size": [60, 8.7, 90],
       "solids": 3,
       "volume": {
         "from": 12456.5094,
@@ -151,11 +131,7 @@
         "size": "100 x 70"
       },
       "designation": "Butt hinge 100 x 70, steel, fixed pin",
-      "size": [
-        70,
-        9.3,
-        100
-      ],
+      "size": [70, 9.3, 100],
       "solids": 3,
       "volume": {
         "from": 16174.4037,
@@ -171,18 +147,14 @@
       "set": {
         "size": "80 x 50"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The table has no such hinge"
     },
     {
       "set": {
         "leaf": 2
       },
-      "refused": [
-        "notFree leaf"
-      ],
+      "refused": ["notFree leaf"],
       "from": "The datasheet: the thickness is fixed by the size"
     }
   ]

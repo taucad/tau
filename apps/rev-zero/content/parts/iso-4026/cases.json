@@ -52,11 +52,7 @@
         "material": "45H"
       },
       "designation": "ISO 4026 - M1.6 x 2 - 45H",
-      "size": [
-        1.6,
-        1.6,
-        2.0
-      ],
+      "size": [1.6, 1.6, 2.0],
       "solids": 1,
       "volume": {
         "from": 3.2179,
@@ -75,11 +71,7 @@
         "material": "A2-21H"
       },
       "designation": "ISO 4026 - M1.6 x 8 - A2-21H",
-      "size": [
-        1.6,
-        1.6,
-        8.0
-      ],
+      "size": [1.6, 1.6, 8.0],
       "solids": 1,
       "volume": {
         "from": 14.7077,
@@ -98,11 +90,7 @@
         "material": "45H"
       },
       "designation": "ISO 4026 - M2 x 2 - 45H",
-      "size": [
-        2.0,
-        2.0,
-        2.0
-      ],
+      "size": [2.0, 2.0, 2.0],
       "solids": 1,
       "volume": {
         "from": 4.796,
@@ -121,11 +109,7 @@
         "material": "A2-21H"
       },
       "designation": "ISO 4026 - M2 x 10 - A2-21H",
-      "size": [
-        2.0,
-        2.0,
-        10.0
-      ],
+      "size": [2.0, 2.0, 10.0],
       "solids": 1,
       "volume": {
         "from": 28.8073,
@@ -144,11 +128,7 @@
         "material": "45H"
       },
       "designation": "ISO 4026 - M2.5 x 2.5 - 45H",
-      "size": [
-        2.5,
-        2.5,
-        2.5
-      ],
+      "size": [2.5, 2.5, 2.5],
       "solids": 1,
       "volume": {
         "from": 9.1998,
@@ -167,11 +147,7 @@
         "material": "A2-21H"
       },
       "designation": "ISO 4026 - M2.5 x 12 - A2-21H",
-      "size": [
-        2.5,
-        2.5,
-        12.0
-      ],
+      "size": [2.5, 2.5, 12.0],
       "solids": 1,
       "volume": {
         "from": 53.7527,
@@ -190,11 +166,7 @@
         "material": "45H"
       },
       "designation": "ISO 4026 - M3 x 3 - 45H",
-      "size": [
-        3.0,
-        3.0,
-        3.0
-      ],
+      "size": [3.0, 3.0, 3.0],
       "solids": 1,
       "volume": {
         "from": 17.0591,
@@ -213,11 +185,7 @@
         "material": "A2-21H"
       },
       "designation": "ISO 4026 - M3 x 16 - A2-21H",
-      "size": [
-        3.0,
-        3.0,
-        16.0
-      ],
+      "size": [3.0, 3.0, 16.0],
       "solids": 1,
       "volume": {
         "from": 105.5852,
@@ -236,11 +204,7 @@
         "material": "45H"
       },
       "designation": "ISO 4026 - M4 x 4 - 45H",
-      "size": [
-        4.0,
-        4.0,
-        4.0
-      ],
+      "size": [4.0, 4.0, 4.0],
       "solids": 1,
       "volume": {
         "from": 40.0833,
@@ -259,11 +223,7 @@
         "material": "A2-21H"
       },
       "designation": "ISO 4026 - M4 x 20 - A2-21H",
-      "size": [
-        4.0,
-        4.0,
-        20.0
-      ],
+      "size": [4.0, 4.0, 20.0],
       "solids": 1,
       "volume": {
         "from": 233.7292,
@@ -282,11 +242,7 @@
         "material": "45H"
       },
       "designation": "ISO 4026 - M5 x 5 - 45H",
-      "size": [
-        5.0,
-        5.0,
-        5.0
-      ],
+      "size": [5.0, 5.0, 5.0],
       "solids": 1,
       "volume": {
         "from": 79.9737,
@@ -305,11 +261,7 @@
         "material": "A2-21H"
       },
       "designation": "ISO 4026 - M5 x 25 - A2-21H",
-      "size": [
-        5.0,
-        5.0,
-        25.0
-      ],
+      "size": [5.0, 5.0, 25.0],
       "solids": 1,
       "volume": {
         "from": 459.5144,
@@ -328,11 +280,7 @@
         "material": "45H"
       },
       "designation": "ISO 4026 - M6 x 6 - 45H",
-      "size": [
-        6.0,
-        6.0,
-        6.0
-      ],
+      "size": [6.0, 6.0, 6.0],
       "solids": 1,
       "volume": {
         "from": 139.528,
@@ -351,11 +299,7 @@
         "material": "A2-21H"
       },
       "designation": "ISO 4026 - M6 x 30 - A2-21H",
-      "size": [
-        6.0,
-        6.0,
-        30.0
-      ],
+      "size": [6.0, 6.0, 30.0],
       "solids": 1,
       "volume": {
         "from": 793.0828,
@@ -374,11 +318,7 @@
         "material": "45H"
       },
       "designation": "ISO 4026 - M8 x 8 - 45H",
-      "size": [
-        8.0,
-        8.0,
-        8.0
-      ],
+      "size": [8.0, 8.0, 8.0],
       "solids": 1,
       "volume": {
         "from": 302.1697,
@@ -397,11 +337,7 @@
         "material": "A2-21H"
       },
       "designation": "ISO 4026 - M8 x 40 - A2-21H",
-      "size": [
-        8.0,
-        8.0,
-        40.0
-      ],
+      "size": [8.0, 8.0, 40.0],
       "solids": 1,
       "volume": {
         "from": 1878.4952,
@@ -420,11 +356,7 @@
         "material": "45H"
       },
       "designation": "ISO 4026 - M10 x 10 - 45H",
-      "size": [
-        10.0,
-        10.0,
-        10.0
-      ],
+      "size": [10.0, 10.0, 10.0],
       "solids": 1,
       "volume": {
         "from": 598.9793,
@@ -443,11 +375,7 @@
         "material": "A2-21H"
       },
       "designation": "ISO 4026 - M10 x 50 - A2-21H",
-      "size": [
-        10.0,
-        10.0,
-        50.0
-      ],
+      "size": [10.0, 10.0, 50.0],
       "solids": 1,
       "volume": {
         "from": 3677.7401,
@@ -466,11 +394,7 @@
         "material": "45H"
       },
       "designation": "ISO 4026 - M12 x 12 - 45H",
-      "size": [
-        12.0,
-        12.0,
-        12.0
-      ],
+      "size": [12.0, 12.0, 12.0],
       "solids": 1,
       "volume": {
         "from": 1112.2799,
@@ -489,11 +413,7 @@
         "material": "A2-21H"
       },
       "designation": "ISO 4026 - M12 x 60 - A2-21H",
-      "size": [
-        12.0,
-        12.0,
-        60.0
-      ],
+      "size": [12.0, 12.0, 60.0],
       "solids": 1,
       "volume": {
         "from": 6334.6077,
@@ -510,9 +430,7 @@
         "thread": "M4",
         "length": 25
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: with thread M4 the length goes from 4 to 20"
     },
     {
@@ -520,9 +438,7 @@
         "thread": "M4",
         "length": 3
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: with thread M4 the length goes from 4 to 20"
     },
     {
@@ -530,18 +446,14 @@
         "thread": "M4",
         "length": 8.5
       },
-      "refused": [
-        "notAmong length"
-      ],
+      "refused": ["notAmong length"],
       "from": "The datasheet: the length is one of those listed, and 8.5 is none of them"
     },
     {
       "set": {
         "thread": "M7"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: there is no M7 here"
     },
     {
@@ -549,9 +461,7 @@
         "thread": "M4",
         "s": 2.5
       },
-      "refused": [
-        "notFree s"
-      ],
+      "refused": ["notFree s"],
       "from": "The datasheet: this size is fixed by the thread"
     },
     {
@@ -559,9 +469,7 @@
         "thread": "M4",
         "material": "8.8"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: 8.8 is none of its materials"
     },
     {
@@ -571,9 +479,7 @@
       "typed": {
         "thread": "M5"
       },
-      "refused": [
-        "notFree thread"
-      ],
+      "refused": ["notFree thread"],
       "from": "The datasheet: a thread is chosen, not typed; the selection is M4 and the value written is M5"
     }
   ]

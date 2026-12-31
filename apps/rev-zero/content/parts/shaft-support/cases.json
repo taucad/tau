@@ -46,11 +46,7 @@
         "size": "SK8"
       },
       "designation": "SK8",
-      "size": [
-        14,
-        42,
-        32.8
-      ],
+      "size": [14, 42, 32.8],
       "solids": 1,
       "volume": {
         "from": 8648.4684,
@@ -67,11 +63,7 @@
         "size": "SK10"
       },
       "designation": "SK10",
-      "size": [
-        14,
-        42,
-        32.8
-      ],
+      "size": [14, 42, 32.8],
       "solids": 1,
       "volume": {
         "from": 8274.2933,
@@ -88,11 +80,7 @@
         "size": "SK12"
       },
       "designation": "SK12",
-      "size": [
-        14,
-        42,
-        37.5
-      ],
+      "size": [14, 42, 37.5],
       "solids": 1,
       "volume": {
         "from": 9787.1881,
@@ -109,11 +97,7 @@
         "size": "SK16"
       },
       "designation": "SK16",
-      "size": [
-        16,
-        48,
-        44
-      ],
+      "size": [16, 48, 44],
       "solids": 1,
       "volume": {
         "from": 16032.4801,
@@ -130,11 +114,7 @@
         "size": "SHF8"
       },
       "designation": "SHF8",
-      "size": [
-        10,
-        43,
-        24
-      ],
+      "size": [10, 43, 24],
       "solids": 1,
       "volume": {
         "from": 4274.23,
@@ -151,11 +131,7 @@
         "size": "SHF10"
       },
       "designation": "SHF10",
-      "size": [
-        10,
-        43,
-        24
-      ],
+      "size": [10, 43, 24],
       "solids": 1,
       "volume": {
         "from": 4006.9621,
@@ -172,11 +148,7 @@
         "size": "SHF12"
       },
       "designation": "SHF12",
-      "size": [
-        13,
-        47,
-        28
-      ],
+      "size": [13, 47, 28],
       "solids": 1,
       "volume": {
         "from": 7433.3795,
@@ -192,9 +164,7 @@
       "set": {
         "size": "SK9"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: there is no SK9"
     },
     {
@@ -202,9 +172,7 @@
         "size": "SK8",
         "d": 9
       },
-      "refused": [
-        "notFree d"
-      ],
+      "refused": ["notFree d"],
       "from": "The datasheet: the bore is fixed by the size"
     }
   ]

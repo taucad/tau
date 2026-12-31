@@ -53,11 +53,7 @@
         "mount": "16 pin, on the board"
       },
       "designation": "USB-C socket, 16 pin, on the board",
-      "size": [
-        7.73,
-        8.94,
-        4.26
-      ],
+      "size": [7.73, 8.94, 4.26],
       "solids": 22,
       "volume": {
         "from": 124.5908,
@@ -74,11 +70,7 @@
         "mount": "6 pin, power only"
       },
       "designation": "USB-C socket, 6 pin, power only",
-      "size": [
-        6.8,
-        8.94,
-        4.16
-      ],
+      "size": [6.8, 8.94, 4.16],
       "solids": 11,
       "volume": {
         "from": 108.9147,
@@ -95,11 +87,7 @@
         "mount": "mid-mount"
       },
       "designation": "USB-C socket, mid-mount",
-      "size": [
-        7.2,
-        11.54,
-        3.16
-      ],
+      "size": [7.2, 11.54, 3.16],
       "solids": 20,
       "volume": {
         "from": 102.5484,
@@ -115,9 +103,7 @@
       "set": {
         "mount": "vertical"
       },
-      "refused": [
-        "notAmong mount"
-      ],
+      "refused": ["notAmong mount"],
       "from": "The datasheet: an upright socket is none of its forms"
     },
     {
@@ -125,9 +111,7 @@
         "mount": "mid-mount",
         "length": 8
       },
-      "refused": [
-        "notFree length"
-      ],
+      "refused": ["notFree length"],
       "from": "The datasheet: the length is fixed by the form"
     }
   ]

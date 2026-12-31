@@ -65,11 +65,7 @@
         "size": "0.91 in"
       },
       "designation": "OLED display 0.91 in",
-      "size": [
-        35.8,
-        12,
-        2.41
-      ],
+      "size": [35.8, 12, 2.41],
       "solids": 3,
       "volume": {
         "from": 897.729,
@@ -98,11 +94,7 @@
         "size": "0.96 in"
       },
       "designation": "OLED display 0.96 in",
-      "size": [
-        26,
-        26,
-        2.7
-      ],
+      "size": [26, 26, 2.7],
       "solids": 3,
       "volume": {
         "from": 1361.8858,
@@ -131,11 +123,7 @@
         "size": "1.3 in"
       },
       "designation": "OLED display 1.3 in",
-      "size": [
-        35.4,
-        33.5,
-        2.7
-      ],
+      "size": [35.4, 33.5, 2.7],
       "solids": 3,
       "volume": {
         "from": 2463.6032,
@@ -163,18 +151,14 @@
       "set": {
         "size": "1.5 in"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: 1.5 in is none of its sizes"
     },
     {
       "set": {
         "long": 30
       },
-      "refused": [
-        "notFree long"
-      ],
+      "refused": ["notFree long"],
       "from": "The datasheet: the length is fixed by the size"
     }
   ]

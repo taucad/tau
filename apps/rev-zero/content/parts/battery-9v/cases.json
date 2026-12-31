@@ -41,11 +41,7 @@
     {
       "set": {},
       "designation": "6LR61",
-      "size": [
-        26.5,
-        17.5,
-        48.5
-      ],
+      "size": [26.5, 17.5, 48.5],
       "solids": 5,
       "volume": {
         "from": 20836.134,
@@ -61,18 +57,14 @@
       "set": {
         "height": 50
       },
-      "refused": [
-        "notFree height"
-      ],
+      "refused": ["notFree height"],
       "from": "The datasheet: a 9 V battery has one size"
     },
     {
       "set": {
         "size": "9V"
       },
-      "refused": [
-        "unknown size"
-      ],
+      "refused": ["unknown size"],
       "from": "The datasheet: it has no sizes to choose from"
     }
   ]

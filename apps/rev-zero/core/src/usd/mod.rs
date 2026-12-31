@@ -247,6 +247,7 @@ impl Usd {
         plan.warnings.extend(child.warnings.iter().map(|warning| place(&format!("“{source}”: {warning}"))));
         plan.errors.extend(child.errors.iter().cloned());
         plan.echoes.extend(child.echoes.iter().cloned());
+        plan.circuits.extend(child.circuits.iter().cloned());
         let look = look::of(prim, input.files).map_err(failed)?;
         plan.show(&look);
         plan.parts.extend(child.parts.iter().map(|part| Part {

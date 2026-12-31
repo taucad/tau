@@ -8,5 +8,8 @@ export const defaultParams = {
 };
 
 export default function main({ inside, cord } = defaultParams) {
-  return drawCircle(cord / 2).translate((inside + cord) / 2, 0).sketchOnPlane('XZ').revolve();
+  return drawCircle(cord / 2)
+    .translate((inside + cord) / 2, 0)
+    .sketchOnPlane('XZ')
+    .revolve();
 }

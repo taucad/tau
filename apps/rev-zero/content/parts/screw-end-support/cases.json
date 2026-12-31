@@ -75,11 +75,7 @@
         "size": "BK10"
       },
       "designation": "BK10",
-      "size": [
-        34,
-        60,
-        39
-      ],
+      "size": [34, 60, 39],
       "solids": 4,
       "volume": {
         "from": 48540.8767,
@@ -97,11 +93,7 @@
         "size": "BK12"
       },
       "designation": "BK12",
-      "size": [
-        34,
-        60,
-        43
-      ],
+      "size": [34, 60, 43],
       "solids": 4,
       "volume": {
         "from": 51680.636,
@@ -119,11 +111,7 @@
         "size": "BF10"
       },
       "designation": "BF10",
-      "size": [
-        20,
-        60,
-        39
-      ],
+      "size": [20, 60, 39],
       "solids": 1,
       "volume": {
         "from": 32389.5673,
@@ -150,11 +138,7 @@
         "size": "BF12"
       },
       "designation": "BF12",
-      "size": [
-        20,
-        60,
-        43
-      ],
+      "size": [20, 60, 43],
       "solids": 1,
       "volume": {
         "from": 32628.7651,
@@ -181,11 +165,7 @@
         "size": "KP08"
       },
       "designation": "KP08",
-      "size": [
-        14.5,
-        55,
-        29
-      ],
+      "size": [14.5, 55, 29],
       "solids": 2,
       "volume": {
         "from": 8527.5609,
@@ -203,11 +183,7 @@
         "size": "KFL08"
       },
       "designation": "KFL08",
-      "size": [
-        12,
-        48,
-        27
-      ],
+      "size": [12, 48, 27],
       "solids": 2,
       "volume": {
         "from": 5107.4652,
@@ -224,9 +200,7 @@
       "set": {
         "size": "BK15"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: BK15 is not in this part"
     },
     {
@@ -234,9 +208,7 @@
         "size": "KP08",
         "d": 10
       },
-      "refused": [
-        "notFree d"
-      ],
+      "refused": ["notFree d"],
       "from": "The datasheet: the bore is fixed by the size"
     }
   ]

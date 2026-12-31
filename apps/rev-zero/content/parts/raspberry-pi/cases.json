@@ -54,11 +54,7 @@
         "model": "4 B"
       },
       "designation": "Raspberry Pi 4 Model B",
-      "size": [
-        88,
-        58.5,
-        17.4
-      ],
+      "size": [88, 58.5, 17.4],
       "solids": 29,
       "volume": {
         "from": 16057.7415,
@@ -97,11 +93,7 @@
         "model": "5"
       },
       "designation": "Raspberry Pi 5",
-      "size": [
-        88.45,
-        57.7,
-        17.4
-      ],
+      "size": [88.45, 57.7, 17.4],
       "solids": 32,
       "volume": {
         "from": 15454.3715,
@@ -139,18 +131,14 @@
       "set": {
         "model": "3 B+"
       },
-      "refused": [
-        "notAmong model"
-      ],
+      "refused": ["notAmong model"],
       "from": "The datasheet: the 4 B and the 5 alone"
     },
     {
       "set": {
         "model": 5
       },
-      "refused": [
-        "notAmong model"
-      ],
+      "refused": ["notAmong model"],
       "from": "The datasheet: a number is not one of the two names"
     }
   ]

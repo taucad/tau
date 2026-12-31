@@ -60,11 +60,7 @@
         "shaft": 15
       },
       "designation": "Potentiometer 9 mm, knurled shaft of 15",
-      "size": [
-        11.4,
-        12.5,
-        18.8
-      ],
+      "size": [11.4, 12.5, 18.8],
       "solids": 9,
       "volume": {
         "from": 870.1823,
@@ -83,11 +79,7 @@
         "shaft": 30
       },
       "designation": "Potentiometer 9 mm, knurled shaft of 30",
-      "size": [
-        11.4,
-        12.5,
-        33.8
-      ],
+      "size": [11.4, 12.5, 33.8],
       "solids": 9,
       "volume": {
         "from": 1285.815,
@@ -106,11 +98,7 @@
         "shaft": 15
       },
       "designation": "Potentiometer 9 mm, D shaft of 15",
-      "size": [
-        11.4,
-        12.5,
-        18.8
-      ],
+      "size": [11.4, 12.5, 18.8],
       "solids": 9,
       "volume": {
         "from": 865.5132,
@@ -129,11 +117,7 @@
         "shaft": 20
       },
       "designation": "Potentiometer 9 mm, D shaft of 20",
-      "size": [
-        11.4,
-        12.5,
-        23.8
-      ],
+      "size": [11.4, 12.5, 23.8],
       "solids": 9,
       "volume": {
         "from": 998.6404,
@@ -152,11 +136,7 @@
         "shaft": 25
       },
       "designation": "Potentiometer 9 mm, D shaft of 25",
-      "size": [
-        11.4,
-        12.5,
-        28.8
-      ],
+      "size": [11.4, 12.5, 28.8],
       "solids": 9,
       "volume": {
         "from": 1110.099,
@@ -175,11 +155,7 @@
         "shaft": 30
       },
       "designation": "Potentiometer 9 mm, D shaft of 30",
-      "size": [
-        11.4,
-        12.5,
-        33.8
-      ],
+      "size": [11.4, 12.5, 33.8],
       "solids": 9,
       "volume": {
         "from": 1248.6433,
@@ -198,11 +174,7 @@
         "shaft": 15
       },
       "designation": "Potentiometer 16 mm, knurled shaft of 15",
-      "size": [
-        17,
-        22,
-        24.1
-      ],
+      "size": [17, 22, 24.1],
       "solids": 9,
       "volume": {
         "from": 2416.2286,
@@ -221,11 +193,7 @@
         "shaft": 25
       },
       "designation": "Potentiometer 16 mm, knurled shaft of 25",
-      "size": [
-        17,
-        22,
-        34.1
-      ],
+      "size": [17, 22, 34.1],
       "solids": 9,
       "volume": {
         "from": 2636.5667,
@@ -244,11 +212,7 @@
         "shaft": 15
       },
       "designation": "Potentiometer 16 mm, D shaft of 15",
-      "size": [
-        17,
-        22,
-        24.1
-      ],
+      "size": [17, 22, 24.1],
       "solids": 9,
       "volume": {
         "from": 2434.2327,
@@ -267,11 +231,7 @@
         "shaft": 25
       },
       "designation": "Potentiometer 16 mm, D shaft of 25",
-      "size": [
-        17,
-        22,
-        34.1
-      ],
+      "size": [17, 22, 34.1],
       "solids": 9,
       "volume": {
         "from": 2673.4014,
@@ -290,11 +250,7 @@
         "shaft": 15
       },
       "designation": "Potentiometer 16 mm, round shaft of 15",
-      "size": [
-        17,
-        22,
-        24.1
-      ],
+      "size": [17, 22, 24.1],
       "solids": 9,
       "volume": {
         "from": 2470.7982,
@@ -313,11 +269,7 @@
         "shaft": 25
       },
       "designation": "Potentiometer 16 mm, round shaft of 25",
-      "size": [
-        17,
-        22,
-        34.1
-      ],
+      "size": [17, 22, 34.1],
       "solids": 9,
       "volume": {
         "from": 2747.8867,
@@ -336,11 +288,7 @@
         "shaft": 15
       },
       "designation": "Rotary encoder EC11, D shaft of 15",
-      "size": [
-        14,
-        14.2,
-        25.2
-      ],
+      "size": [14, 14.2, 25.2],
       "solids": 9,
       "volume": {
         "from": 1374.7587,
@@ -359,11 +307,7 @@
         "shaft": 30
       },
       "designation": "Rotary encoder EC11, D shaft of 30",
-      "size": [
-        14,
-        14.2,
-        40.2
-      ],
+      "size": [14, 14.2, 40.2],
       "solids": 9,
       "volume": {
         "from": 1783.3178,
@@ -382,11 +326,7 @@
         "shaft": 15
       },
       "designation": "Rotary encoder EC11, knurled shaft of 15",
-      "size": [
-        14,
-        14.2,
-        25.2
-      ],
+      "size": [14, 14.2, 25.2],
       "solids": 9,
       "volume": {
         "from": 1350.9039,
@@ -405,11 +345,7 @@
         "shaft": 30
       },
       "designation": "Rotary encoder EC11, knurled shaft of 30",
-      "size": [
-        14,
-        14.2,
-        40.2
-      ],
+      "size": [14, 14.2, 40.2],
       "solids": 9,
       "volume": {
         "from": 1723.9476,
@@ -426,9 +362,7 @@
         "kind": "9 mm",
         "end": "round"
       },
-      "refused": [
-        "notAmong end"
-      ],
+      "refused": ["notAmong end"],
       "from": "The datasheet: the 9 mm one has no round shaft"
     },
     {
@@ -436,9 +370,7 @@
         "kind": "EC11 encoder",
         "end": "round"
       },
-      "refused": [
-        "notAmong end"
-      ],
+      "refused": ["notAmong end"],
       "from": "The datasheet: the encoder has no round shaft"
     },
     {
@@ -447,10 +379,7 @@
         "end": "D",
         "shaft": 30
       },
-      "refused": [
-        "above shaft",
-        "notAmong shaft"
-      ],
+      "refused": ["above shaft", "notAmong shaft"],
       "from": "The datasheet: the 16 mm one ends at 25"
     },
     {
@@ -459,10 +388,7 @@
         "end": "D",
         "shaft": 12
       },
-      "refused": [
-        "below shaft",
-        "notAmong shaft"
-      ],
+      "refused": ["below shaft", "notAmong shaft"],
       "from": "The datasheet: the shortest shaft is 15"
     },
     {
@@ -471,18 +397,14 @@
         "end": "knurled",
         "shaft": 25
       },
-      "refused": [
-        "notAmong shaft"
-      ],
+      "refused": ["notAmong shaft"],
       "from": "The datasheet: the maker does not offer this knurled shaft"
     },
     {
       "set": {
         "kind": "24 mm"
       },
-      "refused": [
-        "notAmong kind"
-      ],
+      "refused": ["notAmong kind"],
       "from": "The datasheet: no such control"
     }
   ]

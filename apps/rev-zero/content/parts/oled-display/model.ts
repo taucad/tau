@@ -24,14 +24,25 @@ export default function main({ size, long, wide, thick, seen_long, seen_wide } =
   if (holes.length) {
     const [x, y, across] = holes;
     plate = plate.cut(drawRectangle(notch[0], 2 * notch[1]).translate(0, -wide / 2));
-    plate = [[-x, -y], [-x, y], [x, -y], [x, y]].reduce((rest, at) => rest.cut(drawCircle(across / 2).translate(at)), plate);
+    plate = [
+      [-x, -y],
+      [-x, y],
+      [x, -y],
+      [x, y],
+    ].reduce((rest, at) => rest.cut(drawCircle(across / 2).translate(at)), plate);
   }
   const top = thick + glass[2];
   // The picture is a thin tile let into the glass.
   const tile = makeBaseBox(seen_long, seen_wide, 0.1).translate(picture[0], picture[1], top - 0.1);
   return [
     { shape: plate.sketchOnPlane('XY').extrude(thick), name: 'Board', color: '#1f4e8c' },
-    { shape: makeBaseBox(...glass).translate(middle, 0, thick).cut(tile), name: 'Glass', color: '#3b4046' },
+    {
+      shape: makeBaseBox(...glass)
+        .translate(middle, 0, thick)
+        .cut(tile),
+      name: 'Glass',
+      color: '#3b4046',
+    },
     { shape: tile, name: 'Picture', color: '#0b0d10' },
   ];
 }

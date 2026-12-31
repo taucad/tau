@@ -67,11 +67,7 @@
         "size": "micro 9 g"
       },
       "designation": "Servo, micro 9 g",
-      "size": [
-        32.3,
-        12.2,
-        30.3
-      ],
+      "size": [32.3, 12.2, 30.3],
       "solids": 2,
       "volume": {
         "from": 6854.8485,
@@ -88,11 +84,7 @@
         "size": "standard"
       },
       "designation": "Servo, standard",
-      "size": [
-        53.4,
-        19.8,
-        41.1
-      ],
+      "size": [53.4, 19.8, 41.1],
       "solids": 2,
       "volume": {
         "from": 28235.8811,
@@ -108,9 +100,7 @@
       "set": {
         "size": "giant"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: micro and standard"
     }
   ]

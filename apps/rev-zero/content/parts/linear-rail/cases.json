@@ -34,11 +34,7 @@
         "length": 50
       },
       "designation": "MGN7 rail x 50",
-      "size": [
-        50,
-        7,
-        4.8
-      ],
+      "size": [50, 7, 4.8],
       "solids": 1,
       "volume": {
         "from": 1397.197,
@@ -56,11 +52,7 @@
         "length": 600
       },
       "designation": "MGN7 rail x 600",
-      "size": [
-        600,
-        7,
-        4.8
-      ],
+      "size": [600, 7, 4.8],
       "solids": 1,
       "volume": {
         "from": 16597.1179,
@@ -78,11 +70,7 @@
         "length": 50
       },
       "designation": "MGN9 rail x 50",
-      "size": [
-        50,
-        9,
-        6.5
-      ],
+      "size": [50, 9, 6.5],
       "solids": 1,
       "volume": {
         "from": 2291.4609,
@@ -100,11 +88,7 @@
         "length": 1000
       },
       "designation": "MGN9 rail x 1000",
-      "size": [
-        1000,
-        9,
-        6.5
-      ],
+      "size": [1000, 9, 6.5],
       "solids": 1,
       "volume": {
         "from": 47081.8894,
@@ -122,11 +106,7 @@
         "length": 50
       },
       "designation": "MGN12 rail x 50",
-      "size": [
-        50,
-        12,
-        8
-      ],
+      "size": [50, 12, 8],
       "solids": 1,
       "volume": {
         "from": 4037.8489,
@@ -144,11 +124,7 @@
         "length": 1000
       },
       "designation": "MGN12 rail x 1000",
-      "size": [
-        1000,
-        12,
-        8
-      ],
+      "size": [1000, 12, 8],
       "solids": 1,
       "volume": {
         "from": 80756.977,
@@ -166,11 +142,7 @@
         "length": 50
       },
       "designation": "MGN15 rail x 50",
-      "size": [
-        50,
-        15,
-        10
-      ],
+      "size": [50, 15, 10],
       "solids": 1,
       "volume": {
         "from": 6627.8539,
@@ -188,11 +160,7 @@
         "length": 1000
       },
       "designation": "MGN15 rail x 1000",
-      "size": [
-        1000,
-        15,
-        10
-      ],
+      "size": [1000, 15, 10],
       "solids": 1,
       "volume": {
         "from": 131674.3393,
@@ -209,9 +177,7 @@
         "size": "MGN7",
         "length": 1000
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The catalogue: the longest MGN7 rail is 600"
     },
     {
@@ -219,18 +185,14 @@
         "size": "MGN12",
         "length": 40
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: the least length here is 50"
     },
     {
       "set": {
         "size": "MGN20"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The catalogue: the series ends at 15"
     }
   ]

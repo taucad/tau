@@ -17,15 +17,33 @@ export const defaultParams = {
 };
 
 // A strip is one place of it, set side by side: a block that can be broken off at its notches, and a pin for each row.
-export default function main({ pins, rows, angled, grid, pin, one, two, height, above, below, setback } = defaultParams) {
+export default function main({
+  pins,
+  rows,
+  angled,
+  grid,
+  pin,
+  one,
+  two,
+  height,
+  above,
+  below,
+  setback,
+} = defaultParams) {
   const width = rows === 1 ? one : two;
   const edge = (width - (rows - 1) * grid) / 2;
   const half = pin / 2;
   const tip = pin / 4;
   const outline = drawRectangle(grid, width).chamfer(grid / 8);
   const block = angled
-    ? outline.translate(0, width / 2).sketchOnPlane('XZ', setback).extrude(height)
-    : outline.translate(0, width / 2 - edge).sketchOnPlane('XY').extrude(height);
+    ? outline
+        .translate(0, width / 2)
+        .sketchOnPlane('XZ', setback)
+        .extrude(height)
+    : outline
+        .translate(0, width / 2 - edge)
+        .sketchOnPlane('XY')
+        .extrude(height);
 
   const straight = (row) =>
     makeBaseBox(pin, pin, below + height + above)
@@ -51,7 +69,10 @@ export default function main({ pins, rows, angled, grid, pin, one, two, height, 
   };
   const row = Array.from({ length: rows }, (_, at) => (angled ? bent(at) : straight(at)));
 
-  const along = (shapes) => makeCompound(Array.from({ length: pins }, (_, at) => shapes.map((shape) => shape.clone().translate(at * grid, 0, 0))).flat());
+  const along = (shapes) =>
+    makeCompound(
+      Array.from({ length: pins }, (_, at) => shapes.map((shape) => shape.clone().translate(at * grid, 0, 0))).flat(),
+    );
   return [
     { shape: along([block]), name: 'Body', color: '#1d1d1f' },
     { shape: along(row), name: 'Pins', color: '#d4af37' },

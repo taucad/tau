@@ -16,8 +16,22 @@ export const defaultParams = {
 // The bore is as wide as the screw outside, because the threads of both are left out.
 export default function main({ d, body, flange, thick, over, below, circle, hole } = defaultParams) {
   const top = thick + over;
-  const turned = draw([d / 2 + 0.5, -below]).hLineTo(body / 2).vLineTo(0).hLineTo(flange / 2).customCorner(0.3, 'chamfer').vLineTo(thick).customCorner(0.3, 'chamfer')
-    .hLineTo(body / 2).vLineTo(top).customCorner(0.3, 'chamfer').hLineTo(d / 2 + 0.5).line(-0.5, -0.5).vLineTo(0.5 - below).close().sketchOnPlane('XZ').revolve();
+  const turned = draw([d / 2 + 0.5, -below])
+    .hLineTo(body / 2)
+    .vLineTo(0)
+    .hLineTo(flange / 2)
+    .customCorner(0.3, 'chamfer')
+    .vLineTo(thick)
+    .customCorner(0.3, 'chamfer')
+    .hLineTo(body / 2)
+    .vLineTo(top)
+    .customCorner(0.3, 'chamfer')
+    .hLineTo(d / 2 + 0.5)
+    .line(-0.5, -0.5)
+    .vLineTo(0.5 - below)
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve();
   const holes = [0, 90, 180, 270].map((turn) => makeCylinder(hole / 2, thick, [circle / 2, 0, 0]).rotate(turn));
   return turned.cutAll(holes);
 }

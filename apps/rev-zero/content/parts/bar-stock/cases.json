@@ -53,11 +53,7 @@
         "material": "S235"
       },
       "designation": "Round EN 10060 - 10 x 10 - S235",
-      "size": [
-        10,
-        10,
-        10
-      ],
+      "size": [10, 10, 10],
       "solids": 1,
       "volume": {
         "from": 769.6902,
@@ -77,11 +73,7 @@
         "material": "S355"
       },
       "designation": "Round EN 10060 - 20 x 1000 - S355",
-      "size": [
-        20,
-        20,
-        1000
-      ],
+      "size": [20, 20, 1000],
       "solids": 1,
       "volume": {
         "from": 307876.0801,
@@ -101,11 +93,7 @@
         "material": "S235"
       },
       "designation": "Round EN 10060 - 100 x 6000 - S235",
-      "size": [
-        100,
-        100,
-        6000
-      ],
+      "size": [100, 100, 6000],
       "solids": 1,
       "volume": {
         "from": 46181412.0078,
@@ -125,11 +113,7 @@
         "material": "S355"
       },
       "designation": "Square EN 10059 - 8 x 6000 - S355",
-      "size": [
-        8,
-        8,
-        6000
-      ],
+      "size": [8, 8, 6000],
       "solids": 1,
       "volume": {
         "from": 383616.0,
@@ -149,11 +133,7 @@
         "material": "S235"
       },
       "designation": "Square EN 10059 - 20 x 250 - S235",
-      "size": [
-        20,
-        20,
-        250
-      ],
+      "size": [20, 20, 250],
       "solids": 1,
       "volume": {
         "from": 99900.0,
@@ -173,11 +153,7 @@
         "material": "S235"
       },
       "designation": "Square EN 10059 - 100 x 10 - S235",
-      "size": [
-        100,
-        100,
-        10
-      ],
+      "size": [100, 100, 10],
       "solids": 1,
       "volume": {
         "from": 99900.0,
@@ -198,11 +174,7 @@
         "material": "S235"
       },
       "designation": "Flat EN 10058 - 20 x 5 x 10 - S235",
-      "size": [
-        20,
-        5,
-        10
-      ],
+      "size": [20, 5, 10],
       "solids": 1,
       "volume": {
         "from": 999.0,
@@ -223,11 +195,7 @@
         "material": "S355"
       },
       "designation": "Flat EN 10058 - 20 x 15 x 300 - S355",
-      "size": [
-        20,
-        15,
-        300
-      ],
+      "size": [20, 15, 300],
       "solids": 1,
       "volume": {
         "from": 89910.0,
@@ -248,11 +216,7 @@
         "material": "S235"
       },
       "designation": "Flat EN 10058 - 25 x 5 x 6000 - S235",
-      "size": [
-        25,
-        5,
-        6000
-      ],
+      "size": [25, 5, 6000],
       "solids": 1,
       "volume": {
         "from": 749250.0,
@@ -273,11 +237,7 @@
         "material": "S355"
       },
       "designation": "Flat EN 10058 - 25 x 15 x 300 - S355",
-      "size": [
-        25,
-        15,
-        300
-      ],
+      "size": [25, 15, 300],
       "solids": 1,
       "volume": {
         "from": 112387.5,
@@ -298,11 +258,7 @@
         "material": "S235"
       },
       "designation": "Flat EN 10058 - 30 x 5 x 500 - S235",
-      "size": [
-        30,
-        5,
-        500
-      ],
+      "size": [30, 5, 500],
       "solids": 1,
       "volume": {
         "from": 74925.0,
@@ -323,11 +279,7 @@
         "material": "S355"
       },
       "designation": "Flat EN 10058 - 30 x 25 x 300 - S355",
-      "size": [
-        30,
-        25,
-        300
-      ],
+      "size": [30, 25, 300],
       "solids": 1,
       "volume": {
         "from": 224775.0,
@@ -348,11 +300,7 @@
         "material": "S235"
       },
       "designation": "Flat EN 10058 - 40 x 5 x 500 - S235",
-      "size": [
-        40,
-        5,
-        500
-      ],
+      "size": [40, 5, 500],
       "solids": 1,
       "volume": {
         "from": 99900.0,
@@ -373,11 +321,7 @@
         "material": "S355"
       },
       "designation": "Flat EN 10058 - 40 x 30 x 300 - S355",
-      "size": [
-        40,
-        30,
-        300
-      ],
+      "size": [40, 30, 300],
       "solids": 1,
       "volume": {
         "from": 359640.0,
@@ -398,11 +342,7 @@
         "material": "S235"
       },
       "designation": "Flat EN 10058 - 50 x 5 x 500 - S235",
-      "size": [
-        50,
-        5,
-        500
-      ],
+      "size": [50, 5, 500],
       "solids": 1,
       "volume": {
         "from": 124875.0,
@@ -423,11 +363,7 @@
         "material": "S355"
       },
       "designation": "Flat EN 10058 - 50 x 30 x 300 - S355",
-      "size": [
-        50,
-        30,
-        300
-      ],
+      "size": [50, 30, 300],
       "solids": 1,
       "volume": {
         "from": 449550.0,
@@ -448,11 +384,7 @@
         "material": "S235"
       },
       "designation": "Flat EN 10058 - 60 x 5 x 500 - S235",
-      "size": [
-        60,
-        5,
-        500
-      ],
+      "size": [60, 5, 500],
       "solids": 1,
       "volume": {
         "from": 149850.0,
@@ -473,11 +405,7 @@
         "material": "S355"
       },
       "designation": "Flat EN 10058 - 60 x 40 x 300 - S355",
-      "size": [
-        60,
-        40,
-        300
-      ],
+      "size": [60, 40, 300],
       "solids": 1,
       "volume": {
         "from": 719280.0,
@@ -498,11 +426,7 @@
         "material": "S235"
       },
       "designation": "Flat EN 10058 - 80 x 5 x 500 - S235",
-      "size": [
-        80,
-        5,
-        500
-      ],
+      "size": [80, 5, 500],
       "solids": 1,
       "volume": {
         "from": 199800.0,
@@ -523,11 +447,7 @@
         "material": "S355"
       },
       "designation": "Flat EN 10058 - 80 x 60 x 300 - S355",
-      "size": [
-        80,
-        60,
-        300
-      ],
+      "size": [80, 60, 300],
       "solids": 1,
       "volume": {
         "from": 1438560.0,
@@ -548,11 +468,7 @@
         "material": "S235"
       },
       "designation": "Flat EN 10058 - 100 x 5 x 500 - S235",
-      "size": [
-        100,
-        5,
-        500
-      ],
+      "size": [100, 5, 500],
       "solids": 1,
       "volume": {
         "from": 249750.0,
@@ -573,11 +489,7 @@
         "material": "S355"
       },
       "designation": "Flat EN 10058 - 100 x 60 x 300 - S355",
-      "size": [
-        100,
-        60,
-        300
-      ],
+      "size": [100, 60, 300],
       "solids": 1,
       "volume": {
         "from": 1798200.0,
@@ -594,9 +506,7 @@
         "section": "round",
         "size": 17
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "EN 10060 has 16 and 18 and no 17 among its preferred diameters"
     },
     {
@@ -604,10 +514,7 @@
         "section": "round",
         "size": 8
       },
-      "refused": [
-        "below size",
-        "notAmong size"
-      ],
+      "refused": ["below size", "notAmong size"],
       "from": "EN 10060 starts at 10; thinner round bar is drawn and not rolled"
     },
     {
@@ -615,9 +522,7 @@
         "section": "square",
         "size": 24.5
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "EN 10059 has no such side"
     },
     {
@@ -626,10 +531,7 @@
         "width": "20",
         "thickness": 20
       },
-      "refused": [
-        "above thickness",
-        "notAmong thickness"
-      ],
+      "refused": ["above thickness", "notAmong thickness"],
       "from": "EN 10058 ends at a thickness of 15 for a width of 20"
     },
     {
@@ -638,10 +540,7 @@
         "width": "30",
         "thickness": 4
       },
-      "refused": [
-        "below thickness",
-        "notAmong thickness"
-      ],
+      "refused": ["below thickness", "notAmong thickness"],
       "from": "EN 10058 starts at a thickness of 5"
     },
     {
@@ -649,9 +548,7 @@
         "section": "flat",
         "width": "23"
       },
-      "refused": [
-        "notAmong width"
-      ],
+      "refused": ["notAmong width"],
       "from": "EN 10058 has no width of 23"
     },
     {
@@ -659,18 +556,14 @@
         "section": "round",
         "thickness": 5
       },
-      "refused": [
-        "notFree thickness"
-      ],
+      "refused": ["notFree thickness"],
       "from": "A round bar has no thickness"
     },
     {
       "set": {
         "section": "hexagon"
       },
-      "refused": [
-        "notAmong section"
-      ],
+      "refused": ["notAmong section"],
       "from": "The datasheet: a bar is round, square or flat"
     },
     {
@@ -678,9 +571,7 @@
         "section": "round",
         "length": 9
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: a piece is at least 10 mm long"
     },
     {
@@ -688,9 +579,7 @@
         "section": "round",
         "length": 6001
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: a bar is at most 6 m long"
     }
   ]

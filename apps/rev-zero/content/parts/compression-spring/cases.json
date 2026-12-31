@@ -31,11 +31,7 @@
         "ends": "closed"
       },
       "designation": "Compression spring 1 x 10 x 30, 8 coils, closed",
-      "size": [
-        10.0,
-        10.0,
-        30.0
-      ],
+      "size": [10.0, 10.0, 30.0],
       "solids": 1,
       "volume": {
         "from": 827.0243,
@@ -56,11 +52,7 @@
         "ends": "closed-ground"
       },
       "designation": "Compression spring 0.2 x 2 x 3, 2 coils, closed-ground",
-      "size": [
-        2.0,
-        2.0,
-        3.0
-      ],
+      "size": [2.0, 2.0, 3.0],
       "solids": 1,
       "volume": {
         "from": 3.3081,
@@ -81,11 +73,7 @@
         "ends": "closed"
       },
       "designation": "Compression spring 5 x 60 x 200, 20 coils, closed",
-      "size": [
-        60.0,
-        60.0,
-        200.0
-      ],
+      "size": [60.0, 60.0, 200.0],
       "solids": 1,
       "volume": {
         "from": 168467.906,
@@ -106,11 +94,7 @@
         "ends": "closed-ground"
       },
       "designation": "Compression spring 5 x 20 x 40, 2 coils, closed-ground",
-      "size": [
-        20.0,
-        20.0,
-        40.0
-      ],
+      "size": [20.0, 20.0, 40.0],
       "solids": 1,
       "volume": {
         "from": 9189.1585,
@@ -131,11 +115,7 @@
         "ends": "closed"
       },
       "designation": "Compression spring 0.2 x 60 x 200, 40 coils, closed",
-      "size": [
-        60.0,
-        60.0,
-        200.0
-      ],
+      "size": [60.0, 60.0, 200.0],
       "solids": 1,
       "volume": {
         "from": 7326.8224,
@@ -151,72 +131,56 @@
       "set": {
         "wire": 0.1
       },
-      "refused": [
-        "below wire"
-      ],
+      "refused": ["below wire"],
       "from": "The datasheet: 0.2 to 5"
     },
     {
       "set": {
         "wire": 5.1
       },
-      "refused": [
-        "above wire"
-      ],
+      "refused": ["above wire"],
       "from": "The datasheet: 0.2 to 5"
     },
     {
       "set": {
         "outside": 1.9
       },
-      "refused": [
-        "below outside"
-      ],
+      "refused": ["below outside"],
       "from": "The datasheet: 2 to 60"
     },
     {
       "set": {
         "outside": 61
       },
-      "refused": [
-        "above outside"
-      ],
+      "refused": ["above outside"],
       "from": "The datasheet: 2 to 60"
     },
     {
       "set": {
         "length": 2
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: 3 to 200"
     },
     {
       "set": {
         "length": 201
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: 3 to 200"
     },
     {
       "set": {
         "coils": 1
       },
-      "refused": [
-        "below coils"
-      ],
+      "refused": ["below coils"],
       "from": "The datasheet: 2 to 40"
     },
     {
       "set": {
         "coils": 41
       },
-      "refused": [
-        "above coils"
-      ],
+      "refused": ["above coils"],
       "from": "The datasheet: 2 to 40"
     },
     {
@@ -225,9 +189,7 @@
         "outside": 10,
         "length": 60
       },
-      "refused": [
-        "unfit The outside is at least four times the wire"
-      ],
+      "refused": ["unfit The outside is at least four times the wire"],
       "from": "Four times 3 is 12. The 11 coils need 33 of the 60, so only this rule is broken"
     },
     {
@@ -237,9 +199,7 @@
         "length": 15,
         "coils": 20
       },
-      "refused": [
-        "unfit The coils do not touch at the free length"
-      ],
+      "refused": ["unfit The coils do not touch at the free length"],
       "from": "20 coils and the closed ones at the ends are longer than 15 already"
     }
   ]

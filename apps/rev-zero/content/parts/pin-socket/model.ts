@@ -18,9 +18,26 @@ export const defaultParams = {
 };
 
 // A hole and a tail are made once and placed many times, and all holes are cut at once.
-export default function main({ pins, rows, grid, one, two, height, spare, depth, hole, blade, thick, below } = defaultParams) {
+export default function main({
+  pins,
+  rows,
+  grid,
+  one,
+  two,
+  height,
+  spare,
+  depth,
+  hole,
+  blade,
+  thick,
+  below,
+} = defaultParams) {
   const everywhere = (shape) =>
-    makeCompound(Array.from({ length: pins * rows }, (_, at) => shape.clone().translate(Math.floor(at / rows) * grid, (at % rows) * grid, 0)));
+    makeCompound(
+      Array.from({ length: pins * rows }, (_, at) =>
+        shape.clone().translate(Math.floor(at / rows) * grid, (at % rows) * grid, 0),
+      ),
+    );
 
   // The mouth slopes at 45 degrees and is as wide as leaves a wall between two.
   const mouth = grid * 0.7;

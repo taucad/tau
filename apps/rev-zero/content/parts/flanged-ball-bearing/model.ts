@@ -30,16 +30,14 @@ export default function main({ d, D, B, Df, Bf, closure } = defaultParams) {
       name: 'Outer ring',
     },
     {
-      shape: turned(
-        draw([bore, 0])
-          .lineTo([inner, 0])
-          .lineTo([inner, B])
-          .lineTo([bore, B]),
-      ),
+      shape: turned(draw([bore, 0]).lineTo([inner, 0]).lineTo([inner, B]).lineTo([bore, B])),
       name: 'Inner ring',
     },
     {
-      shape: drawCircle(outer).cut(drawCircle(inner)).sketchOnPlane('XY', (B - between) / 2).extrude(between),
+      shape: drawCircle(outer)
+        .cut(drawCircle(inner))
+        .sketchOnPlane('XY', (B - between) / 2)
+        .extrude(between),
       name: closure === 'open' ? 'Balls and cage' : 'Shields',
     },
   ];

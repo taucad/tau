@@ -44,11 +44,7 @@
         "material": "200 HV"
       },
       "designation": "ISO 7093-1 - M3 - 200 HV",
-      "size": [
-        9,
-        9,
-        0.8
-      ],
+      "size": [9, 9, 0.8],
       "solids": 1,
       "volume": {
         "from": 43.5706,
@@ -66,11 +62,7 @@
         "material": "300 HV"
       },
       "designation": "ISO 7093-1 - M4 - 300 HV",
-      "size": [
-        12,
-        12,
-        1
-      ],
+      "size": [12, 12, 1],
       "solids": 1,
       "volume": {
         "from": 96.6038,
@@ -88,11 +80,7 @@
         "material": "A2"
       },
       "designation": "ISO 7093-1 - M5 - A2",
-      "size": [
-        15,
-        15,
-        1
-      ],
+      "size": [15, 15, 1],
       "solids": 1,
       "volume": {
         "from": 151.5597,
@@ -110,11 +98,7 @@
         "material": "A4"
       },
       "designation": "ISO 7093-1 - M6 - A4",
-      "size": [
-        18,
-        18,
-        1.6
-      ],
+      "size": [18, 18, 1.6],
       "solids": 1,
       "volume": {
         "from": 348.565,
@@ -132,11 +116,7 @@
         "material": "200 HV"
       },
       "designation": "ISO 7093-1 - M8 - 200 HV",
-      "size": [
-        24,
-        24,
-        2
-      ],
+      "size": [24, 24, 2],
       "solids": 1,
       "volume": {
         "from": 778.0644,
@@ -154,11 +134,7 @@
         "material": "300 HV"
       },
       "designation": "ISO 7093-1 - M10 - 300 HV",
-      "size": [
-        30,
-        30,
-        2.5
-      ],
+      "size": [30, 30, 2.5],
       "solids": 1,
       "volume": {
         "from": 1519.6571,
@@ -176,11 +152,7 @@
         "material": "A2"
       },
       "designation": "ISO 7093-1 - M12 - A2",
-      "size": [
-        37,
-        37,
-        3
-      ],
+      "size": [37, 37, 3],
       "solids": 1,
       "volume": {
         "from": 2770.8847,
@@ -196,9 +168,7 @@
       "set": {
         "thread": "M2"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: the large series begins at M3"
     },
     {
@@ -206,9 +176,7 @@
         "thread": "M5",
         "h": 1.2
       },
-      "refused": [
-        "notFree h"
-      ],
+      "refused": ["notFree h"],
       "from": "The datasheet: the thickness is fixed by the thread; 1.2 was that of DIN 9021"
     },
     {
@@ -216,9 +184,7 @@
         "thread": "M3",
         "material": "brass"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: brass is none of its materials"
     }
   ]

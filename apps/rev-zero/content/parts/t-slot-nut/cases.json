@@ -31,11 +31,7 @@
         "thread": "M3"
       },
       "designation": "T-slot nut drop-in 5, M3",
-      "size": [
-        11.5,
-        8,
-        4.8
-      ],
+      "size": [11.5, 8, 4.8],
       "solids": 1,
       "volume": {
         "from": 240.1468,
@@ -53,11 +49,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut drop-in 5, M4",
-      "size": [
-        11.5,
-        8,
-        4.8
-      ],
+      "size": [11.5, 8, 4.8],
       "solids": 1,
       "volume": {
         "from": 226.111,
@@ -75,11 +67,7 @@
         "thread": "M5"
       },
       "designation": "T-slot nut drop-in 5, M5",
-      "size": [
-        11.5,
-        8,
-        4.8
-      ],
+      "size": [11.5, 8, 4.8],
       "solids": 1,
       "volume": {
         "from": 206.4343,
@@ -97,11 +85,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut drop-in 5 stainless, M4",
-      "size": [
-        11.5,
-        8,
-        4.8
-      ],
+      "size": [11.5, 8, 4.8],
       "solids": 1,
       "volume": {
         "from": 226.111,
@@ -119,11 +103,7 @@
         "thread": "M5"
       },
       "designation": "T-slot nut drop-in 5 stainless, M5",
-      "size": [
-        11.5,
-        8,
-        4.8
-      ],
+      "size": [11.5, 8, 4.8],
       "solids": 1,
       "volume": {
         "from": 206.4343,
@@ -141,11 +121,7 @@
         "thread": "M3"
       },
       "designation": "T-slot nut drop-in 6, M3",
-      "size": [
-        17,
-        11,
-        6.9
-      ],
+      "size": [17, 11, 6.9],
       "solids": 1,
       "volume": {
         "from": 758.7005,
@@ -163,11 +139,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut drop-in 6, M4",
-      "size": [
-        17,
-        11,
-        6.9
-      ],
+      "size": [17, 11, 6.9],
       "solids": 1,
       "volume": {
         "from": 737.7288,
@@ -185,11 +157,7 @@
         "thread": "M5"
       },
       "designation": "T-slot nut drop-in 6, M5",
-      "size": [
-        17,
-        11,
-        6.9
-      ],
+      "size": [17, 11, 6.9],
       "solids": 1,
       "volume": {
         "from": 707.0756,
@@ -207,11 +175,7 @@
         "thread": "M6"
       },
       "designation": "T-slot nut drop-in 6, M6",
-      "size": [
-        17,
-        11,
-        6.9
-      ],
+      "size": [17, 11, 6.9],
       "solids": 1,
       "volume": {
         "from": 674.2074,
@@ -229,11 +193,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut drop-in 8, M4",
-      "size": [
-        23,
-        14,
-        8.6
-      ],
+      "size": [23, 14, 8.6],
       "solids": 1,
       "volume": {
         "from": 1529.8669,
@@ -251,11 +211,7 @@
         "thread": "M5"
       },
       "designation": "T-slot nut drop-in 8, M5",
-      "size": [
-        23,
-        14,
-        8.6
-      ],
+      "size": [23, 14, 8.6],
       "solids": 1,
       "volume": {
         "from": 1494.1453,
@@ -273,11 +229,7 @@
         "thread": "M6"
       },
       "designation": "T-slot nut drop-in 8, M6",
-      "size": [
-        23,
-        14,
-        8.6
-      ],
+      "size": [23, 14, 8.6],
       "solids": 1,
       "volume": {
         "from": 1455.2676,
@@ -295,11 +247,7 @@
         "thread": "M8"
       },
       "designation": "T-slot nut drop-in 8, M8",
-      "size": [
-        23,
-        14,
-        8.6
-      ],
+      "size": [23, 14, 8.6],
       "solids": 1,
       "volume": {
         "from": 1348.1409,
@@ -317,11 +265,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut drop-in 8 stainless, M4",
-      "size": [
-        23,
-        14,
-        8.6
-      ],
+      "size": [23, 14, 8.6],
       "solids": 1,
       "volume": {
         "from": 1529.8669,
@@ -339,11 +283,7 @@
         "thread": "M5"
       },
       "designation": "T-slot nut drop-in 8 stainless, M5",
-      "size": [
-        23,
-        14,
-        8.6
-      ],
+      "size": [23, 14, 8.6],
       "solids": 1,
       "volume": {
         "from": 1494.1453,
@@ -361,11 +301,7 @@
         "thread": "M6"
       },
       "designation": "T-slot nut drop-in 8 stainless, M6",
-      "size": [
-        23,
-        14,
-        8.6
-      ],
+      "size": [23, 14, 8.6],
       "solids": 1,
       "volume": {
         "from": 1455.2676,
@@ -383,11 +319,7 @@
         "thread": "M8"
       },
       "designation": "T-slot nut drop-in 8 stainless, M8",
-      "size": [
-        23,
-        14,
-        8.6
-      ],
+      "size": [23, 14, 8.6],
       "solids": 1,
       "volume": {
         "from": 1348.1409,
@@ -405,11 +337,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut drop-in 10, M4",
-      "size": [
-        20,
-        14,
-        5.3
-      ],
+      "size": [20, 14, 5.3],
       "solids": 1,
       "volume": {
         "from": 1210.4293,
@@ -427,11 +355,7 @@
         "thread": "M5"
       },
       "designation": "T-slot nut drop-in 10, M5",
-      "size": [
-        20,
-        14,
-        5.3
-      ],
+      "size": [20, 14, 5.3],
       "solids": 1,
       "volume": {
         "from": 1183.014,
@@ -449,11 +373,7 @@
         "thread": "M6"
       },
       "designation": "T-slot nut drop-in 10, M6",
-      "size": [
-        20,
-        14,
-        5.3
-      ],
+      "size": [20, 14, 5.3],
       "solids": 1,
       "volume": {
         "from": 1152.8092,
@@ -471,11 +391,7 @@
         "thread": "M8"
       },
       "designation": "T-slot nut drop-in 10, M8",
-      "size": [
-        20,
-        14,
-        5.3
-      ],
+      "size": [20, 14, 5.3],
       "solids": 1,
       "volume": {
         "from": 1068.199,
@@ -493,11 +409,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut slide-in 6, M4",
-      "size": [
-        10,
-        9.6,
-        4
-      ],
+      "size": [10, 9.6, 4],
       "solids": 1,
       "volume": {
         "from": 281.8138,
@@ -515,11 +427,7 @@
         "thread": "M5"
       },
       "designation": "T-slot nut slide-in 6, M5",
-      "size": [
-        10,
-        9.6,
-        4
-      ],
+      "size": [10, 9.6, 4],
       "solids": 1,
       "volume": {
         "from": 260.9802,
@@ -537,11 +445,7 @@
         "thread": "M6"
       },
       "designation": "T-slot nut slide-in 6, M6",
-      "size": [
-        10,
-        9.6,
-        4
-      ],
+      "size": [10, 9.6, 4],
       "solids": 1,
       "volume": {
         "from": 239.1568,
@@ -559,11 +463,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut slide-in 8, M4",
-      "size": [
-        16,
-        15.8,
-        6
-      ],
+      "size": [16, 15.8, 6],
       "solids": 1,
       "volume": {
         "from": 1117.1535,
@@ -581,11 +481,7 @@
         "thread": "M5"
       },
       "designation": "T-slot nut slide-in 8, M5",
-      "size": [
-        16,
-        15.8,
-        6
-      ],
+      "size": [16, 15.8, 6],
       "solids": 1,
       "volume": {
         "from": 1086.1942,
@@ -603,11 +499,7 @@
         "thread": "M6"
       },
       "designation": "T-slot nut slide-in 8, M6",
-      "size": [
-        16,
-        15.8,
-        6
-      ],
+      "size": [16, 15.8, 6],
       "solids": 1,
       "volume": {
         "from": 1052.1684,
@@ -625,11 +517,7 @@
         "thread": "M8"
       },
       "designation": "T-slot nut slide-in 8, M8",
-      "size": [
-        16,
-        15.8,
-        6
-      ],
+      "size": [16, 15.8, 6],
       "solids": 1,
       "volume": {
         "from": 959.2062,
@@ -647,11 +535,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut slide-in 10, M4",
-      "size": [
-        20,
-        19.5,
-        10.5
-      ],
+      "size": [20, 19.5, 10.5],
       "solids": 1,
       "volume": {
         "from": 2808.8284,
@@ -669,11 +553,7 @@
         "thread": "M5"
       },
       "designation": "T-slot nut slide-in 10, M5",
-      "size": [
-        20,
-        19.5,
-        10.5
-      ],
+      "size": [20, 19.5, 10.5],
       "solids": 1,
       "volume": {
         "from": 2755.0863,
@@ -691,11 +571,7 @@
         "thread": "M6"
       },
       "designation": "T-slot nut slide-in 10, M6",
-      "size": [
-        20,
-        19.5,
-        10.5
-      ],
+      "size": [20, 19.5, 10.5],
       "solids": 1,
       "volume": {
         "from": 2696.4971,
@@ -713,11 +589,7 @@
         "thread": "M8"
       },
       "designation": "T-slot nut slide-in 10, M8",
-      "size": [
-        20,
-        19.5,
-        10.5
-      ],
+      "size": [20, 19.5, 10.5],
       "solids": 1,
       "volume": {
         "from": 2531.8426,
@@ -735,11 +607,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut hammer 6, M4",
-      "size": [
-        5.9,
-        11.5,
-        4
-      ],
+      "size": [5.9, 11.5, 4],
       "solids": 1,
       "volume": {
         "from": 175.4547,
@@ -757,11 +625,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut hammer 6 stainless, M4",
-      "size": [
-        5.9,
-        11.5,
-        4
-      ],
+      "size": [5.9, 11.5, 4],
       "solids": 1,
       "volume": {
         "from": 175.4547,
@@ -779,11 +643,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut hammer 8, M4",
-      "size": [
-        8,
-        16.5,
-        6.0
-      ],
+      "size": [8, 16.5, 6.0],
       "solids": 1,
       "volume": {
         "from": 554.8352,
@@ -801,11 +661,7 @@
         "thread": "M5"
       },
       "designation": "T-slot nut hammer 8, M5",
-      "size": [
-        8,
-        16.5,
-        6.0
-      ],
+      "size": [8, 16.5, 6.0],
       "solids": 1,
       "volume": {
         "from": 523.8759,
@@ -823,11 +679,7 @@
         "thread": "M6"
       },
       "designation": "T-slot nut hammer 8, M6",
-      "size": [
-        8,
-        16.5,
-        6.0
-      ],
+      "size": [8, 16.5, 6.0],
       "solids": 1,
       "volume": {
         "from": 489.8501,
@@ -845,11 +697,7 @@
         "thread": "M6"
       },
       "designation": "T-slot nut hammer 8 stainless, M6",
-      "size": [
-        8,
-        16.5,
-        6.0
-      ],
+      "size": [8, 16.5, 6.0],
       "solids": 1,
       "volume": {
         "from": 489.8501,
@@ -867,11 +715,7 @@
         "thread": "M4"
       },
       "designation": "T-slot nut hammer 10, M4",
-      "size": [
-        9.8,
-        19.4,
-        8.7
-      ],
+      "size": [9.8, 19.4, 8.7],
       "solids": 1,
       "volume": {
         "from": 1126.4289,
@@ -889,11 +733,7 @@
         "thread": "M5"
       },
       "designation": "T-slot nut hammer 10, M5",
-      "size": [
-        9.8,
-        19.4,
-        8.7
-      ],
+      "size": [9.8, 19.4, 8.7],
       "solids": 1,
       "volume": {
         "from": 1081.7999,
@@ -911,11 +751,7 @@
         "thread": "M6"
       },
       "designation": "T-slot nut hammer 10, M6",
-      "size": [
-        9.8,
-        19.4,
-        8.7
-      ],
+      "size": [9.8, 19.4, 8.7],
       "solids": 1,
       "volume": {
         "from": 1033.0361,
@@ -933,11 +769,7 @@
         "thread": "M8"
       },
       "designation": "T-slot nut hammer 10, M8",
-      "size": [
-        9.8,
-        19.4,
-        8.7
-      ],
+      "size": [9.8, 19.4, 8.7],
       "solids": 1,
       "volume": {
         "from": 896.0892,
@@ -955,11 +787,7 @@
         "thread": "M6"
       },
       "designation": "T-slot nut hammer 10 stainless, M6",
-      "size": [
-        9.8,
-        19.4,
-        8.7
-      ],
+      "size": [9.8, 19.4, 8.7],
       "solids": 1,
       "volume": {
         "from": 1033.0361,
@@ -977,11 +805,7 @@
         "thread": "M8"
       },
       "designation": "T-slot nut hammer 10 stainless, M8",
-      "size": [
-        9.8,
-        19.4,
-        8.7
-      ],
+      "size": [9.8, 19.4, 8.7],
       "solids": 1,
       "volume": {
         "from": 896.0892,
@@ -998,9 +822,7 @@
         "nut": "drop-in 5",
         "thread": "M6"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The maker has no M6 for slot 5"
     },
     {
@@ -1008,18 +830,14 @@
         "nut": "hammer 8 stainless",
         "thread": "M4"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The maker has the stainless one with M6 alone"
     },
     {
       "set": {
         "nut": "slide-in 5"
       },
-      "refused": [
-        "notAmong nut"
-      ],
+      "refused": ["notAmong nut"],
       "from": "The maker has them for the slots 6, 8 and 10"
     },
     {
@@ -1028,9 +846,7 @@
         "thread": "M5",
         "b": 13
       },
-      "refused": [
-        "notFree b"
-      ],
+      "refused": ["notFree b"],
       "from": "The datasheet: the width is fixed by the nut"
     }
   ]

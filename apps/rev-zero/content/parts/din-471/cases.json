@@ -44,11 +44,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 471 - 3 x 0.4 - spring steel",
-      "size": [
-        4.8,
-        5.3613,
-        0.4
-      ],
+      "size": [4.8, 5.3613, 0.4],
       "solids": 1,
       "volume": {
         "from": 4.3816,
@@ -66,11 +62,7 @@
         "material": "stainless"
       },
       "designation": "DIN 471 - 4 x 0.4 - stainless",
-      "size": [
-        5.4,
-        6.769,
-        0.4
-      ],
+      "size": [5.4, 6.769, 0.4],
       "solids": 1,
       "volume": {
         "from": 6.3504,
@@ -88,11 +80,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 471 - 5 x 0.6 - spring steel",
-      "size": [
-        6.46,
-        8.2742,
-        0.6
-      ],
+      "size": [6.46, 8.2742, 0.6],
       "solids": 1,
       "volume": {
         "from": 13.7317,
@@ -110,11 +98,7 @@
         "material": "stainless"
       },
       "designation": "DIN 471 - 6 x 0.7 - stainless",
-      "size": [
-        7.68,
-        9.5672,
-        0.7
-      ],
+      "size": [7.68, 9.5672, 0.7],
       "solids": 1,
       "volume": {
         "from": 20.7139,
@@ -132,11 +116,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 471 - 8 x 0.8 - spring steel",
-      "size": [
-        9.8,
-        12.0739,
-        0.8
-      ],
+      "size": [9.8, 12.0739, 0.8],
       "solids": 1,
       "volume": {
         "from": 35.2679,
@@ -154,11 +134,7 @@
         "material": "stainless"
       },
       "designation": "DIN 471 - 10 x 1 - stainless",
-      "size": [
-        12.18,
-        14.3645,
-        1
-      ],
+      "size": [12.18, 14.3645, 1],
       "solids": 1,
       "volume": {
         "from": 56.9419,
@@ -176,11 +152,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 471 - 12 x 1 - spring steel",
-      "size": [
-        13.88,
-        16.0589,
-        1
-      ],
+      "size": [13.88, 16.0589, 1],
       "solids": 1,
       "volume": {
         "from": 63.169,
@@ -198,11 +170,7 @@
         "material": "stainless"
       },
       "designation": "DIN 471 - 15 x 1 - stainless",
-      "size": [
-        17.32,
-        19.5655,
-        1
-      ],
+      "size": [17.32, 19.5655, 1],
       "solids": 1,
       "volume": {
         "from": 93.5112,
@@ -220,11 +188,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 471 - 20 x 1.2 - spring steel",
-      "size": [
-        22.66,
-        25.0622,
-        1.2
-      ],
+      "size": [22.66, 25.0622, 1.2],
       "solids": 1,
       "volume": {
         "from": 169.4914,
@@ -242,11 +206,7 @@
         "material": "stainless"
       },
       "designation": "DIN 471 - 25 x 1.2 - stainless",
-      "size": [
-        28.0,
-        30.5687,
-        1.2
-      ],
+      "size": [28.0, 30.5687, 1.2],
       "solids": 1,
       "volume": {
         "from": 241.3863,
@@ -262,9 +222,7 @@
       "set": {
         "shaft": "7"
       },
-      "refused": [
-        "notAmong shaft"
-      ],
+      "refused": ["notAmong shaft"],
       "from": "The datasheet: there is no ring for a shaft of 7 here"
     },
     {
@@ -272,9 +230,7 @@
         "shaft": "10",
         "s": 1.2
       },
-      "refused": [
-        "notFree s"
-      ],
+      "refused": ["notFree s"],
       "from": "The datasheet: the thickness is fixed by the shaft"
     },
     {
@@ -282,9 +238,7 @@
         "shaft": "10",
         "material": "A2"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: it comes in spring steel or stainless"
     }
   ]

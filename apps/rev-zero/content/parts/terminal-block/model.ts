@@ -20,18 +20,43 @@ export const defaultParams = {
   thick: mm(0.9),
 };
 
-export default function main({ poles, grid, depth, front, height, margin, sill, back, crest, crown, clamp, screw, tail, wide, thick } = defaultParams) {
+export default function main({
+  poles,
+  grid,
+  depth,
+  front,
+  height,
+  margin,
+  sill,
+  back,
+  crest,
+  crown,
+  clamp,
+  screw,
+  tail,
+  wide,
+  thick,
+} = defaultParams) {
   // A block is one place of it, set side by side, and a thin end where the maker's body is longer than its places.
-  const along = (shape) => makeCompound(Array.from({ length: poles }, (_, at) => shape.clone().translate(at * grid, 0, 0)));
+  const along = (shape) =>
+    makeCompound(Array.from({ length: poles }, (_, at) => shape.clone().translate(at * grid, 0, 0)));
   const over = margin - grid / 2;
 
   // For each pole a funnel for the wire, a clamp behind it, and a shaft for the screw over the clamp.
   const [floor, wall] = [height / 10, depth / 5];
   const [middle, face, top] = [floor + clamp / 2, wall - front, floor + clamp];
-  const mouth = drawRectangle(clamp - 0.2, clamp - 0.2).translate(0, middle).sketchOnPlane('XZ', front);
+  const mouth = drawRectangle(clamp - 0.2, clamp - 0.2)
+    .translate(0, middle)
+    .sketchOnPlane('XZ', front);
   const funnel = mouth.extrude(-wall, { extrusionProfile: { profile: 'linear', endFactor: 0.8 } });
-  const chamber = drawRectangle(clamp, clamp).translate(0, face + clamp / 2).sketchOnPlane('XY', floor).extrude(clamp);
-  const shaft = drawCircle(screw / 2 + 0.1).translate(0, face + clamp / 2).sketchOnPlane('XY', top).extrude(height - top);
+  const chamber = drawRectangle(clamp, clamp)
+    .translate(0, face + clamp / 2)
+    .sketchOnPlane('XY', floor)
+    .extrude(clamp);
+  const shaft = drawCircle(screw / 2 + 0.1)
+    .translate(0, face + clamp / 2)
+    .sketchOnPlane('XY', top)
+    .extrude(height - top);
   const side = draw([-front, 0])
     .lineTo([depth - front, 0])
     .lineTo([depth - front, back])
@@ -40,7 +65,10 @@ export default function main({ poles, grid, depth, front, height, margin, sill, 
     .lineTo([-front, sill])
     .close();
   const strip = (from, wide) => side.sketchOnPlane('YZ', from).extrude(wide);
-  const place = strip(-grid / 2, grid).cut(chamber).cut(funnel).cut(shaft);
+  const place = strip(-grid / 2, grid)
+    .cut(chamber)
+    .cut(funnel)
+    .cut(shaft);
   const ends = over > 0 ? [strip(-margin, over), strip((poles - 1) * grid + grid / 2, over)] : [];
 
   const cage = drawRectangle(clamp, clamp)
@@ -48,8 +76,12 @@ export default function main({ poles, grid, depth, front, height, margin, sill, 
     .translate(0, middle)
     .sketchOnPlane('XZ', -face)
     .extrude(-clamp);
-  const turned = drawCircle(screw / 2).sketchOnPlane('XY', top).extrude(height - 1.5 - top);
-  const slot = drawRectangle(screw * 2, screw / 6).sketchOnPlane('XY', height - 2.2).extrude(1);
+  const turned = drawCircle(screw / 2)
+    .sketchOnPlane('XY', top)
+    .extrude(height - 1.5 - top);
+  const slot = drawRectangle(screw * 2, screw / 6)
+    .sketchOnPlane('XY', height - 2.2)
+    .extrude(1);
   const bolt = turned.cut(slot).translate(0, face + clamp / 2, 0);
   const pin = draw([-wide / 2, 0])
     .lineTo([wide / 2, 0])

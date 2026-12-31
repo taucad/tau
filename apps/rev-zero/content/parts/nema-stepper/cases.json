@@ -95,11 +95,7 @@
         "flat": false
       },
       "designation": "Stepper motor NEMA 8, 30 long, shaft 24",
-      "size": [
-        20.2,
-        20.2,
-        54.0
-      ],
+      "size": [20.2, 20.2, 54.0],
       "solids": 4,
       "volume": {
         "from": 6740.1544,
@@ -119,11 +115,7 @@
         "flat": true
       },
       "designation": "Stepper motor NEMA 8, 20 long, shaft 8",
-      "size": [
-        20.2,
-        20.2,
-        28.0
-      ],
+      "size": [20.2, 20.2, 28.0],
       "solids": 4,
       "volume": {
         "from": 5047.3363,
@@ -143,11 +135,7 @@
         "flat": true
       },
       "designation": "Stepper motor NEMA 8, 45 long, shaft 40",
-      "size": [
-        20.2,
-        20.2,
-        85.0
-      ],
+      "size": [20.2, 20.2, 85.0],
       "solids": 4,
       "volume": {
         "from": 9163.4636,
@@ -167,11 +155,7 @@
         "flat": false
       },
       "designation": "Stepper motor NEMA 11, 32 long, shaft 24",
-      "size": [
-        28.2,
-        28.2,
-        56.0
-      ],
+      "size": [28.2, 28.2, 56.0],
       "solids": 4,
       "volume": {
         "from": 14500.5247,
@@ -191,11 +175,7 @@
         "flat": true
       },
       "designation": "Stepper motor NEMA 11, 28 long, shaft 8",
-      "size": [
-        28.2,
-        28.2,
-        36.0
-      ],
+      "size": [28.2, 28.2, 36.0],
       "solids": 4,
       "volume": {
         "from": 12994.2754,
@@ -215,11 +195,7 @@
         "flat": true
       },
       "designation": "Stepper motor NEMA 11, 51 long, shaft 40",
-      "size": [
-        28.2,
-        28.2,
-        91.0
-      ],
+      "size": [28.2, 28.2, 91.0],
       "solids": 4,
       "volume": {
         "from": 20467.9562,
@@ -239,11 +215,7 @@
         "flat": false
       },
       "designation": "Stepper motor NEMA 14, 28 long, shaft 24",
-      "size": [
-        35.2,
-        35.2,
-        52.0
-      ],
+      "size": [35.2, 35.2, 52.0],
       "solids": 4,
       "volume": {
         "from": 19924.0272,
@@ -263,11 +235,7 @@
         "flat": true
       },
       "designation": "Stepper motor NEMA 14, 20 long, shaft 8",
-      "size": [
-        35.2,
-        35.2,
-        28.0
-      ],
+      "size": [35.2, 35.2, 28.0],
       "solids": 4,
       "volume": {
         "from": 14895.6434,
@@ -287,11 +255,7 @@
         "flat": true
       },
       "designation": "Stepper motor NEMA 14, 48 long, shaft 40",
-      "size": [
-        35.2,
-        35.2,
-        88.0
-      ],
+      "size": [35.2, 35.2, 88.0],
       "solids": 4,
       "volume": {
         "from": 29171.8515,
@@ -311,11 +275,7 @@
         "flat": false
       },
       "designation": "Stepper motor NEMA 17, 40 long, shaft 24",
-      "size": [
-        42.3,
-        42.3,
-        64.0
-      ],
+      "size": [42.3, 42.3, 64.0],
       "solids": 4,
       "volume": {
         "from": 39838.636,
@@ -335,11 +295,7 @@
         "flat": true
       },
       "designation": "Stepper motor NEMA 17, 20 long, shaft 8",
-      "size": [
-        42.3,
-        42.3,
-        28.0
-      ],
+      "size": [42.3, 42.3, 28.0],
       "solids": 4,
       "volume": {
         "from": 21140.2672,
@@ -359,11 +315,7 @@
         "flat": true
       },
       "designation": "Stepper motor NEMA 17, 60 long, shaft 40",
-      "size": [
-        42.3,
-        42.3,
-        100.0
-      ],
+      "size": [42.3, 42.3, 100.0],
       "solids": 4,
       "volume": {
         "from": 53121.8003,
@@ -383,11 +335,7 @@
         "flat": false
       },
       "designation": "Stepper motor NEMA 23, 56 long, shaft 24",
-      "size": [
-        56.4,
-        56.4,
-        80.0
-      ],
+      "size": [56.4, 56.4, 80.0],
       "solids": 4,
       "volume": {
         "from": 68510.7614,
@@ -407,11 +355,7 @@
         "flat": true
       },
       "designation": "Stepper motor NEMA 23, 41 long, shaft 8",
-      "size": [
-        56.4,
-        56.4,
-        49.0
-      ],
+      "size": [56.4, 56.4, 49.0],
       "solids": 4,
       "volume": {
         "from": 54113.3218,
@@ -431,11 +375,7 @@
         "flat": true
       },
       "designation": "Stepper motor NEMA 23, 112 long, shaft 40",
-      "size": [
-        56.4,
-        56.4,
-        152.0
-      ],
+      "size": [56.4, 56.4, 152.0],
       "solids": 4,
       "volume": {
         "from": 120871.0808,
@@ -451,9 +391,7 @@
       "set": {
         "frame": "NEMA 34"
       },
-      "refused": [
-        "notAmong frame"
-      ],
+      "refused": ["notAmong frame"],
       "from": "The datasheet: there is no NEMA 34"
     },
     {
@@ -461,9 +399,7 @@
         "frame": "NEMA 17",
         "length": 61
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: up to 60"
     },
     {
@@ -471,9 +407,7 @@
         "frame": "NEMA 23",
         "length": 40
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: from 41"
     },
     {
@@ -481,9 +415,7 @@
         "frame": "NEMA 17",
         "shaft": 7
       },
-      "refused": [
-        "below shaft"
-      ],
+      "refused": ["below shaft"],
       "from": "The datasheet: from 8"
     },
     {
@@ -491,9 +423,7 @@
         "frame": "NEMA 17",
         "shaft": 41
       },
-      "refused": [
-        "above shaft"
-      ],
+      "refused": ["above shaft"],
       "from": "The datasheet: up to 40"
     }
   ]

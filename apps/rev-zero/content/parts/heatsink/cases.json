@@ -30,11 +30,7 @@
         "base": 4
       },
       "designation": "Heatsink 40 x 40 x 20, 10 fins",
-      "size": [
-        40,
-        40,
-        20
-      ],
+      "size": [40, 40, 20],
       "solids": 1,
       "volume": {
         "from": 13923.9032,
@@ -56,11 +52,7 @@
         "base": 1
       },
       "designation": "Heatsink 8 x 8 x 4, 3 fins",
-      "size": [
-        8,
-        8,
-        4
-      ],
+      "size": [8, 8, 4],
       "solids": 1,
       "volume": {
         "from": 98.8407,
@@ -82,11 +74,7 @@
         "base": 8
       },
       "designation": "Heatsink 120 x 120 x 50, 30 fins",
-      "size": [
-        120,
-        120,
-        50
-      ],
+      "size": [120, 120, 50],
       "solids": 1,
       "volume": {
         "from": 338364.8885,
@@ -108,11 +96,7 @@
         "base": 5
       },
       "designation": "Heatsink 60 x 120 x 30, 10 fins",
-      "size": [
-        60,
-        120,
-        30
-      ],
+      "size": [60, 120, 30],
       "solids": 1,
       "volume": {
         "from": 124453.1846,
@@ -134,11 +118,7 @@
         "base": 2
       },
       "designation": "Heatsink 20 x 30 x 10, 30 fins",
-      "size": [
-        20,
-        30,
-        10
-      ],
+      "size": [20, 30, 10],
       "solids": 1,
       "volume": {
         "from": 4746.0247,
@@ -154,63 +134,49 @@
       "set": {
         "fins": 2
       },
-      "refused": [
-        "below fins"
-      ],
+      "refused": ["below fins"],
       "from": "The datasheet: at least three fins"
     },
     {
       "set": {
         "fins": 31
       },
-      "refused": [
-        "above fins"
-      ],
+      "refused": ["above fins"],
       "from": "The datasheet: at most thirty fins"
     },
     {
       "set": {
         "fins": 4.5
       },
-      "refused": [
-        "offStep fins"
-      ],
+      "refused": ["offStep fins"],
       "from": "A fin is whole"
     },
     {
       "set": {
         "width": 7
       },
-      "refused": [
-        "below width"
-      ],
+      "refused": ["below width"],
       "from": "The datasheet: at least 8 mm"
     },
     {
       "set": {
         "height": 51
       },
-      "refused": [
-        "above height"
-      ],
+      "refused": ["above height"],
       "from": "The datasheet: at most 50 mm"
     },
     {
       "set": {
         "fin": 0.4
       },
-      "refused": [
-        "below fin"
-      ],
+      "refused": ["below fin"],
       "from": "The datasheet: at least 0.5 mm"
     },
     {
       "set": {
         "base": 9
       },
-      "refused": [
-        "above base"
-      ],
+      "refused": ["above base"],
       "from": "The datasheet: at most 8 mm"
     }
   ]

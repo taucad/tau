@@ -26,20 +26,52 @@ export const defaultParams = {
 export default function main(p = defaultParams) {
   const { outside, over, length, rise, back, d, out, circle } = p;
   const [r, end] = [outside / 2, out - p.total];
-  const pen = draw([0, rise]).lineTo([p.boss / 2, rise]).lineTo([p.boss / 2, 0]).lineTo([r - 0.5, 0]).lineTo([r, -0.5]).lineTo([r, 0.5 - length]).lineTo([r - 0.5, -length])
-    .lineTo([p.rear / 2, -length]).lineTo([p.rear / 2, -length - back]);
+  const pen = draw([0, rise])
+    .lineTo([p.boss / 2, rise])
+    .lineTo([p.boss / 2, 0])
+    .lineTo([r - 0.5, 0])
+    .lineTo([r, -0.5])
+    .lineTo([r, 0.5 - length])
+    .lineTo([r - 0.5, -length])
+    .lineTo([p.rear / 2, -length])
+    .lineTo([p.rear / 2, -length - back]);
   // The shaft shows behind the rear bearing where the whole is longer than its parts.
-  if (end < -length - back - 0.05) pen.lineTo([d / 2, -length - back]).lineTo([d / 2, end]).lineTo([0, end]);
+  if (end < -length - back - 0.05)
+    pen
+      .lineTo([d / 2, -length - back])
+      .lineTo([d / 2, end])
+      .lineTo([0, end]);
   else pen.lineTo([0, -length - back]);
   let can = pen.close().sketchOnPlane('XZ').revolve();
   if (over < outside) can = can.intersect(makeBaseBox(2 * outside, over, 4 * length).translate(0, 0, -2 * length));
   if (p.hole) {
-    can = can.cutAll([90, 270].map((degrees) => {
-      const angle = ((degrees + p.turn) * Math.PI) / 180;
-      return makeCylinder(p.hole / 2, p.depth, [(Math.cos(angle) * circle) / 2, (Math.sin(angle) * circle) / 2, -p.depth]);
-    }));
+    can = can.cutAll(
+      [90, 270].map((degrees) => {
+        const angle = ((degrees + p.turn) * Math.PI) / 180;
+        return makeCylinder(p.hole / 2, p.depth, [
+          (Math.cos(angle) * circle) / 2,
+          (Math.sin(angle) * circle) / 2,
+          -p.depth,
+        ]);
+      }),
+    );
   }
-  const shaft = draw([0, rise]).lineTo([d / 2, rise]).lineTo([d / 2, out - 0.2]).lineTo([d / 2 - 0.2, out]).lineTo([0, out]).close().sketchOnPlane('XZ').revolve();
-  const terminal = (x) => ({ shape: makeBaseBox(p.tab_thick, p.tab_wide, p.tab_long).translate(x, 0, -length - p.tab_long), name: 'Terminal', color: '#c9a94f' });
-  return [{ shape: can, name: 'Can', color: '#bfc2c5' }, { shape: shaft, name: 'Shaft', color: '#dcdee0' }, ...(p.tabs ? [-p.tabs / 2, p.tabs / 2].map(terminal) : [])];
+  const shaft = draw([0, rise])
+    .lineTo([d / 2, rise])
+    .lineTo([d / 2, out - 0.2])
+    .lineTo([d / 2 - 0.2, out])
+    .lineTo([0, out])
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve();
+  const terminal = (x) => ({
+    shape: makeBaseBox(p.tab_thick, p.tab_wide, p.tab_long).translate(x, 0, -length - p.tab_long),
+    name: 'Terminal',
+    color: '#c9a94f',
+  });
+  return [
+    { shape: can, name: 'Can', color: '#bfc2c5' },
+    { shape: shaft, name: 'Shaft', color: '#dcdee0' },
+    ...(p.tabs ? [-p.tabs / 2, p.tabs / 2].map(terminal) : []),
+  ];
 }

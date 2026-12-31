@@ -17,8 +17,40 @@ export default function main({ diameter, length, pole, proud, base } = defaultPa
   const well = diameter * 0.36;
   const turn = (outline) => outline.close().sketchOnPlane('XZ').revolve();
   return [
-    { shape: turn(draw([0, 0.2]).hLineTo(r - 0.5).line(0.5, 0.5).vLineTo(top - 0.5).line(-0.5, 0.5).hLineTo(well).vLine(-0.5).hLineTo(0)), name: 'Can', color: '#2f5d8a' },
-    { shape: turn(draw([0, top - 0.5]).hLineTo(pole / 2).vLineTo(length - 0.2).line(-0.2, 0.2).hLineTo(0)), name: 'Plus', color: '#d5d8dc' },
-    { shape: turn(draw([0, 0]).hLineTo(base / 2).vLineTo(0.2).hLineTo(0)), name: 'Minus', color: '#d5d8dc' },
+    {
+      shape: turn(
+        draw([0, 0.2])
+          .hLineTo(r - 0.5)
+          .line(0.5, 0.5)
+          .vLineTo(top - 0.5)
+          .line(-0.5, 0.5)
+          .hLineTo(well)
+          .vLine(-0.5)
+          .hLineTo(0),
+      ),
+      name: 'Can',
+      color: '#2f5d8a',
+    },
+    {
+      shape: turn(
+        draw([0, top - 0.5])
+          .hLineTo(pole / 2)
+          .vLineTo(length - 0.2)
+          .line(-0.2, 0.2)
+          .hLineTo(0),
+      ),
+      name: 'Plus',
+      color: '#d5d8dc',
+    },
+    {
+      shape: turn(
+        draw([0, 0])
+          .hLineTo(base / 2)
+          .vLineTo(0.2)
+          .hLineTo(0),
+      ),
+      name: 'Minus',
+      color: '#d5d8dc',
+    },
   ];
 }

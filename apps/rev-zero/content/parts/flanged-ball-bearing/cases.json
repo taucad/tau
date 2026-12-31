@@ -73,11 +73,7 @@
         "closure": "open"
       },
       "designation": "F623",
-      "size": [
-        11.5,
-        11.5,
-        4
-      ],
+      "size": [11.5, 11.5, 4],
       "solids": 3,
       "volume": {
         "from": 260.163,
@@ -95,11 +91,7 @@
         "closure": "ZZ"
       },
       "designation": "F623ZZ",
-      "size": [
-        11.5,
-        11.5,
-        4
-      ],
+      "size": [11.5, 11.5, 4],
       "solids": 3,
       "volume": {
         "from": 293.7831,
@@ -117,11 +109,7 @@
         "closure": "open"
       },
       "designation": "F624",
-      "size": [
-        15,
-        15,
-        5
-      ],
+      "size": [15, 15, 5],
       "solids": 3,
       "volume": {
         "from": 537.7056,
@@ -139,11 +127,7 @@
         "closure": "ZZ"
       },
       "designation": "F624ZZ",
-      "size": [
-        15,
-        15,
-        5
-      ],
+      "size": [15, 15, 5],
       "solids": 3,
       "volume": {
         "from": 608.3631,
@@ -161,11 +145,7 @@
         "closure": "open"
       },
       "designation": "F625",
-      "size": [
-        18,
-        18,
-        5
-      ],
+      "size": [18, 18, 5],
       "solids": 3,
       "volume": {
         "from": 799.0924,
@@ -183,11 +163,7 @@
         "closure": "ZZ"
       },
       "designation": "F625ZZ",
-      "size": [
-        18,
-        18,
-        5
-      ],
+      "size": [18, 18, 5],
       "solids": 3,
       "volume": {
         "from": 905.7714,
@@ -205,11 +181,7 @@
         "closure": "open"
       },
       "designation": "F688",
-      "size": [
-        18,
-        18,
-        4
-      ],
+      "size": [18, 18, 4],
       "solids": 3,
       "volume": {
         "from": 548.8815,
@@ -227,11 +199,7 @@
         "closure": "ZZ"
       },
       "designation": "F688ZZ",
-      "size": [
-        18,
-        18,
-        5
-      ],
+      "size": [18, 18, 5],
       "solids": 3,
       "volume": {
         "from": 766.9193,
@@ -249,11 +217,7 @@
         "closure": "open"
       },
       "designation": "F608",
-      "size": [
-        25,
-        25,
-        7
-      ],
+      "size": [25, 25, 7],
       "solids": 3,
       "volume": {
         "from": 2063.6164,
@@ -271,11 +235,7 @@
         "closure": "ZZ"
       },
       "designation": "F608ZZ",
-      "size": [
-        25,
-        25,
-        7
-      ],
+      "size": [25, 25, 7],
       "solids": 3,
       "volume": {
         "from": 2335.1631,
@@ -291,9 +251,7 @@
       "set": {
         "size": "F626"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet has five numbers, and F626 is none of them"
     },
     {
@@ -301,9 +259,7 @@
         "size": "F608",
         "closure": "2RS"
       },
-      "refused": [
-        "notAmong closure"
-      ],
+      "refused": ["notAmong closure"],
       "from": "The datasheet has the closures open and ZZ"
     },
     {
@@ -312,9 +268,7 @@
         "closure": "ZZ",
         "B": 4
       },
-      "refused": [
-        "notFree B"
-      ],
+      "refused": ["notFree B"],
       "from": "The datasheet: the width is fixed by number and closure; F688 is 4 wide when open and 5 with shields"
     }
   ]

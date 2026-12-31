@@ -14,7 +14,9 @@ const toothed = (teeth, outer, inner) => {
     const [radius, angle] = [n % 2 ? inner : outer, (Math.PI * n) / teeth];
     return [radius * Math.cos(angle), radius * Math.sin(angle)];
   };
-  return Array.from({ length: 2 * teeth - 1 }, (_, n) => at(n + 1)).reduce((pen, point) => pen.lineTo(point), draw(at(0))).close();
+  return Array.from({ length: 2 * teeth - 1 }, (_, n) => at(n + 1))
+    .reduce((pen, point) => pen.lineTo(point), draw(at(0)))
+    .close();
 };
 
 export default function main({ diameter, height, shaft } = defaultParams) {
@@ -23,9 +25,26 @@ export default function main({ diameter, height, shaft } = defaultParams) {
   const [skirt, waist, bevel] = [height * 0.18, height * 0.3, height * 0.05];
   const deep = Math.min(12.3, height - 1.6);
 
-  const foot = draw([0, 0]).lineTo([r, 0]).lineTo([r, skirt]).lineTo([grip, waist]).lineTo([0, waist]).close().sketchOnPlane('XZ').revolve();
-  const cap = draw([0, waist]).lineTo([grip, waist]).lineTo([grip, height - bevel]).lineTo([grip - bevel, height]).lineTo([0, height]).close().sketchOnPlane('XZ').revolve();
-  const fluted = toothed(36, grip, grip * 0.95).sketchOnPlane('XY', waist).extrude(height - waist).intersect(cap);
+  const foot = draw([0, 0])
+    .lineTo([r, 0])
+    .lineTo([r, skirt])
+    .lineTo([grip, waist])
+    .lineTo([0, waist])
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve();
+  const cap = draw([0, waist])
+    .lineTo([grip, waist])
+    .lineTo([grip, height - bevel])
+    .lineTo([grip - bevel, height])
+    .lineTo([0, height])
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve();
+  const fluted = toothed(36, grip, grip * 0.95)
+    .sketchOnPlane('XY', waist)
+    .extrude(height - waist)
+    .intersect(cap);
   // The line that says where the knob stands points along +X, away from the flat of a D shaft.
   const line = makeBaseBox(r, 0.8, 1).translate(r / 2, 0, height - 0.5);
 

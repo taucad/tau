@@ -54,11 +54,7 @@
         "colour": "green"
       },
       "designation": "LED 3 mm, green",
-      "size": [
-        3.12,
-        3.2,
-        33.1
-      ],
+      "size": [3.12, 3.2, 33.1],
       "solids": 4,
       "volume": {
         "from": 41.5197,
@@ -76,11 +72,7 @@
         "colour": "red"
       },
       "designation": "LED 5 mm, red",
-      "size": [
-        5.45,
-        5.9,
-        37.1
-      ],
+      "size": [5.45, 5.9, 37.1],
       "solids": 4,
       "volume": {
         "from": 169.6605,
@@ -98,11 +90,7 @@
         "colour": "blue"
       },
       "designation": "LED 8 mm, blue",
-      "size": [
-        8.5,
-        9,
-        39.5
-      ],
+      "size": [8.5, 9, 39.5],
       "solids": 4,
       "volume": {
         "from": 513.2234,
@@ -120,11 +108,7 @@
         "colour": "yellow"
       },
       "designation": "LED 10 mm, yellow",
-      "size": [
-        10.5,
-        11,
-        42.0
-      ],
+      "size": [10.5, 11, 42.0],
       "solids": 4,
       "volume": {
         "from": 953.7023,
@@ -142,11 +126,7 @@
         "colour": "white"
       },
       "designation": "LED 5 mm, white",
-      "size": [
-        5.45,
-        5.9,
-        37.1
-      ],
+      "size": [5.45, 5.9, 37.1],
       "solids": 4,
       "volume": {
         "from": 169.6605,
@@ -162,9 +142,7 @@
       "set": {
         "size": "4 mm"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: no such size"
     },
     {
@@ -172,9 +150,7 @@
         "size": "5 mm",
         "colour": "purple"
       },
-      "refused": [
-        "notAmong colour"
-      ],
+      "refused": ["notAmong colour"],
       "from": "The datasheet: no such colour"
     },
     {
@@ -182,9 +158,7 @@
         "size": "5 mm",
         "dome": 4.8
       },
-      "refused": [
-        "notFree dome"
-      ],
+      "refused": ["notFree dome"],
       "from": "The datasheet: the dome is fixed by the size"
     }
   ]

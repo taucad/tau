@@ -17,8 +17,40 @@ export default function main({ diameter, height, cap, step } = defaultParams) {
   const floor = step + height * 0.2;
   const turn = (outline) => outline.close().sketchOnPlane('XZ').revolve();
   return [
-    { shape: turn(draw([0, floor]).hLineTo(cap / 2 + seal).vLineTo(step).hLineTo(r - edge).line(edge * 0.7, edge * 0.3).lineTo([r, step + edge]).vLineTo(height - edge / 2).line(-edge / 2, edge / 2).hLineTo(0)), name: 'Can', color: '#d5d8dc' },
-    { shape: turn(draw([0, 0]).hLineTo(cap / 2).vLineTo(floor).hLineTo(0)), name: 'Cap', color: '#c3c7cc' },
-    { shape: turn(draw([cap / 2, step + height * 0.05]).hLine(seal).vLineTo(floor).hLine(-seal)), name: 'Seal', color: '#26262a' },
+    {
+      shape: turn(
+        draw([0, floor])
+          .hLineTo(cap / 2 + seal)
+          .vLineTo(step)
+          .hLineTo(r - edge)
+          .line(edge * 0.7, edge * 0.3)
+          .lineTo([r, step + edge])
+          .vLineTo(height - edge / 2)
+          .line(-edge / 2, edge / 2)
+          .hLineTo(0),
+      ),
+      name: 'Can',
+      color: '#d5d8dc',
+    },
+    {
+      shape: turn(
+        draw([0, 0])
+          .hLineTo(cap / 2)
+          .vLineTo(floor)
+          .hLineTo(0),
+      ),
+      name: 'Cap',
+      color: '#c3c7cc',
+    },
+    {
+      shape: turn(
+        draw([cap / 2, step + height * 0.05])
+          .hLine(seal)
+          .vLineTo(floor)
+          .hLine(-seal),
+      ),
+      name: 'Seal',
+      color: '#26262a',
+    },
   ];
 }

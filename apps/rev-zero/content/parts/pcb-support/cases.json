@@ -45,11 +45,7 @@
         "height": 4.8
       },
       "designation": "Board support, hole 3.2, height 4.8",
-      "size": [
-        9.5,
-        4.4,
-        20.0
-      ],
+      "size": [9.5, 4.4, 20.0],
       "solids": 1,
       "volume": {
         "from": 140.0643,
@@ -67,11 +63,7 @@
         "height": 15.9
       },
       "designation": "Board support, hole 3.2, height 15.9",
-      "size": [
-        9.5,
-        4.4,
-        31.1
-      ],
+      "size": [9.5, 4.4, 31.1],
       "solids": 1,
       "volume": {
         "from": 268.1343,
@@ -89,11 +81,7 @@
         "height": 4.8
       },
       "designation": "Board support, hole 4, height 4.8",
-      "size": [
-        13.9,
-        7.1,
-        25.2
-      ],
+      "size": [13.9, 7.1, 25.2],
       "solids": 1,
       "volume": {
         "from": 373.9612,
@@ -111,11 +99,7 @@
         "height": 19.1
       },
       "designation": "Board support, hole 4, height 19.1",
-      "size": [
-        13.9,
-        7.1,
-        39.5
-      ],
+      "size": [13.9, 7.1, 39.5],
       "solids": 1,
       "volume": {
         "from": 803.6622,
@@ -132,10 +116,7 @@
         "hole": "3.2",
         "height": 19.1
       },
-      "refused": [
-        "above height",
-        "notAmong height"
-      ],
+      "refused": ["above height", "notAmong height"],
       "from": "Richco LCBSM ends at 15.9"
     },
     {
@@ -143,10 +124,7 @@
         "hole": "4",
         "height": 3.2
       },
-      "refused": [
-        "below height",
-        "notAmong height"
-      ],
+      "refused": ["below height", "notAmong height"],
       "from": "Richco LCBS-2 begins at 4.8"
     },
     {
@@ -154,9 +132,7 @@
         "hole": "4",
         "height": 14.3
       },
-      "refused": [
-        "notAmong height"
-      ],
+      "refused": ["notAmong height"],
       "from": "Richco LCBS-2 has no 14.3"
     },
     {
@@ -164,18 +140,14 @@
         "hole": "3.2",
         "height": 8
       },
-      "refused": [
-        "notAmong height"
-      ],
+      "refused": ["notAmong height"],
       "from": "5/16 inch is 7.9, and there is no 8"
     },
     {
       "set": {
         "hole": "3"
       },
-      "refused": [
-        "notAmong hole"
-      ],
+      "refused": ["notAmong hole"],
       "from": "The datasheet has holes of 3.2 and 4"
     }
   ]

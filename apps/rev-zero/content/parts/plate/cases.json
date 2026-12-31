@@ -77,11 +77,7 @@
         "thickness": 0.5
       },
       "designation": "Plate 5 x 3000 x 0.5 - steel",
-      "size": [
-        5,
-        3000,
-        0.5
-      ],
+      "size": [5, 3000, 0.5],
       "solids": 1,
       "volume": {
         "from": 7492.5,
@@ -101,11 +97,7 @@
         "thickness": 20
       },
       "designation": "Plate 3000 x 5 x 20 - steel",
-      "size": [
-        3000,
-        5,
-        20
-      ],
+      "size": [3000, 5, 20],
       "solids": 1,
       "volume": {
         "from": 299700.0,
@@ -125,11 +117,7 @@
         "thickness": 0.8
       },
       "designation": "Plate 150 x 80 x 0.8 - stainless 304",
-      "size": [
-        150,
-        80,
-        0.8
-      ],
+      "size": [150, 80, 0.8],
       "solids": 1,
       "volume": {
         "from": 9590.4,
@@ -149,11 +137,7 @@
         "thickness": 20
       },
       "designation": "Plate 150 x 80 x 20 - stainless 304",
-      "size": [
-        150,
-        80,
-        20
-      ],
+      "size": [150, 80, 20],
       "solids": 1,
       "volume": {
         "from": 239760.0,
@@ -173,11 +157,7 @@
         "thickness": 0.5
       },
       "designation": "Plate 200 x 80 x 0.5 - aluminium",
-      "size": [
-        200,
-        80,
-        0.5
-      ],
+      "size": [200, 80, 0.5],
       "solids": 1,
       "volume": {
         "from": 7992.0,
@@ -197,11 +177,7 @@
         "thickness": 6
       },
       "designation": "Plate 200 x 80 x 6 - aluminium",
-      "size": [
-        200,
-        80,
-        6
-      ],
+      "size": [200, 80, 6],
       "solids": 1,
       "volume": {
         "from": 95904.0,
@@ -221,11 +197,7 @@
         "thickness": 0.5
       },
       "designation": "Plate 250 x 80 x 0.5 - brass",
-      "size": [
-        250,
-        80,
-        0.5
-      ],
+      "size": [250, 80, 0.5],
       "solids": 1,
       "volume": {
         "from": 9990.0,
@@ -245,11 +217,7 @@
         "thickness": 5
       },
       "designation": "Plate 250 x 80 x 5 - brass",
-      "size": [
-        250,
-        80,
-        5
-      ],
+      "size": [250, 80, 5],
       "solids": 1,
       "volume": {
         "from": 99900.0,
@@ -269,11 +237,7 @@
         "thickness": 1.5
       },
       "designation": "Plate 300 x 80 x 1.5 - acrylic",
-      "size": [
-        300,
-        80,
-        1.5
-      ],
+      "size": [300, 80, 1.5],
       "solids": 1,
       "volume": {
         "from": 35964.0,
@@ -293,11 +257,7 @@
         "thickness": 18
       },
       "designation": "Plate 300 x 80 x 18 - acrylic",
-      "size": [
-        300,
-        80,
-        18
-      ],
+      "size": [300, 80, 18],
       "solids": 1,
       "volume": {
         "from": 431568.0,
@@ -317,11 +277,7 @@
         "thickness": 1
       },
       "designation": "Plate 350 x 80 x 1 - polycarbonate",
-      "size": [
-        350,
-        80,
-        1
-      ],
+      "size": [350, 80, 1],
       "solids": 1,
       "volume": {
         "from": 27972.0,
@@ -341,11 +297,7 @@
         "thickness": 15
       },
       "designation": "Plate 350 x 80 x 15 - polycarbonate",
-      "size": [
-        350,
-        80,
-        15
-      ],
+      "size": [350, 80, 15],
       "solids": 1,
       "volume": {
         "from": 419580.0,
@@ -365,11 +317,7 @@
         "thickness": 4
       },
       "designation": "Plate 400 x 80 x 4 - plywood",
-      "size": [
-        400,
-        80,
-        4
-      ],
+      "size": [400, 80, 4],
       "solids": 1,
       "volume": {
         "from": 127872.0,
@@ -389,11 +337,7 @@
         "thickness": 21
       },
       "designation": "Plate 400 x 80 x 21 - plywood",
-      "size": [
-        400,
-        80,
-        21
-      ],
+      "size": [400, 80, 21],
       "solids": 1,
       "volume": {
         "from": 671328.0,
@@ -410,9 +354,7 @@
         "material": "plywood",
         "thickness": 10
       },
-      "refused": [
-        "notAmong thickness"
-      ],
+      "refused": ["notAmong thickness"],
       "from": "Birch plywood is sold in 9 and 12 mm and not in 10"
     },
     {
@@ -420,10 +362,7 @@
         "material": "brass",
         "thickness": 8
       },
-      "refused": [
-        "above thickness",
-        "notAmong thickness"
-      ],
+      "refused": ["above thickness", "notAmong thickness"],
       "from": "The brass sheet of the sources ends at 5 mm"
     },
     {
@@ -431,9 +370,7 @@
         "material": "aluminium",
         "thickness": 2.2
       },
-      "refused": [
-        "notAmong thickness"
-      ],
+      "refused": ["notAmong thickness"],
       "from": "No source lists 2.2 mm"
     },
     {
@@ -441,9 +378,7 @@
         "material": "steel",
         "width": 4
       },
-      "refused": [
-        "below width"
-      ],
+      "refused": ["below width"],
       "from": "The datasheet: at least 5 mm"
     },
     {
@@ -451,18 +386,14 @@
         "material": "steel",
         "depth": 3001
       },
-      "refused": [
-        "above depth"
-      ],
+      "refused": ["above depth"],
       "from": "The datasheet: at most 3 m"
     },
     {
       "set": {
         "material": "oak"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: oak is not one of the materials"
     }
   ]

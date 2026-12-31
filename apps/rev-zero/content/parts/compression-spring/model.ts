@@ -16,5 +16,8 @@ export const facts = (p = defaultParams) => ({
 });
 
 export default function main({ wire, outside, length } = defaultParams) {
-  return drawCircle(outside / 2).cut(drawCircle(outside / 2 - wire)).sketchOnPlane('XY').extrude(length);
+  return drawCircle(outside / 2)
+    .cut(drawCircle(outside / 2 - wire))
+    .sketchOnPlane('XY')
+    .extrude(length);
 }

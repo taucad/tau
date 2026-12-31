@@ -14,5 +14,8 @@ export const defaultParams = {
 // A ring from the tips of the teeth to the back. The cords lie on the pitch line and keep the belt's length.
 export default function main({ pitch, height, tooth, cord, teeth, width } = defaultParams) {
   const inside = (teeth * pitch) / (2 * Math.PI) - cord - tooth;
-  return drawCircle(inside + height).cut(drawCircle(inside)).sketchOnPlane('XY', -width / 2).extrude(width);
+  return drawCircle(inside + height)
+    .cut(drawCircle(inside))
+    .sketchOnPlane('XY', -width / 2)
+    .extrude(width);
 }

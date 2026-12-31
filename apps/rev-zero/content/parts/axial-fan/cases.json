@@ -110,11 +110,7 @@
         "depth": "7"
       },
       "designation": "Axial fan 25 x 25 x 7",
-      "size": [
-        25,
-        25,
-        7
-      ],
+      "size": [25, 25, 7],
       "solids": 2,
       "volume": {
         "from": 2401.106,
@@ -132,11 +128,7 @@
         "depth": "10"
       },
       "designation": "Axial fan 25 x 25 x 10",
-      "size": [
-        25,
-        25,
-        10
-      ],
+      "size": [25, 25, 10],
       "solids": 2,
       "volume": {
         "from": 3529.2277,
@@ -154,11 +146,7 @@
         "depth": "7"
       },
       "designation": "Axial fan 30 x 30 x 7",
-      "size": [
-        30,
-        30,
-        7
-      ],
+      "size": [30, 30, 7],
       "solids": 2,
       "volume": {
         "from": 3161.9813,
@@ -176,11 +164,7 @@
         "depth": "10"
       },
       "designation": "Axial fan 30 x 30 x 10",
-      "size": [
-        30,
-        30,
-        10
-      ],
+      "size": [30, 30, 10],
       "solids": 2,
       "volume": {
         "from": 4637.6556,
@@ -198,11 +182,7 @@
         "depth": "10"
       },
       "designation": "Axial fan 40 x 40 x 10",
-      "size": [
-        40,
-        40,
-        10
-      ],
+      "size": [40, 40, 10],
       "solids": 2,
       "volume": {
         "from": 7449.98,
@@ -220,11 +200,7 @@
         "depth": "15"
       },
       "designation": "Axial fan 40 x 40 x 15",
-      "size": [
-        40,
-        40,
-        15
-      ],
+      "size": [40, 40, 15],
       "solids": 2,
       "volume": {
         "from": 11369.9832,
@@ -242,11 +218,7 @@
         "depth": "20"
       },
       "designation": "Axial fan 40 x 40 x 20",
-      "size": [
-        40,
-        40,
-        20
-      ],
+      "size": [40, 40, 20],
       "solids": 2,
       "volume": {
         "from": 12381.6495,
@@ -264,11 +236,7 @@
         "depth": "10"
       },
       "designation": "Axial fan 50 x 50 x 10",
-      "size": [
-        50,
-        50,
-        10
-      ],
+      "size": [50, 50, 10],
       "solids": 2,
       "volume": {
         "from": 10778.6104,
@@ -286,11 +254,7 @@
         "depth": "15"
       },
       "designation": "Axial fan 50 x 50 x 15",
-      "size": [
-        50,
-        50,
-        15
-      ],
+      "size": [50, 50, 15],
       "solids": 2,
       "volume": {
         "from": 16423.05,
@@ -308,11 +272,7 @@
         "depth": "20"
       },
       "designation": "Axial fan 50 x 50 x 20",
-      "size": [
-        50,
-        50,
-        20
-      ],
+      "size": [50, 50, 20],
       "solids": 2,
       "volume": {
         "from": 17355.7108,
@@ -330,11 +290,7 @@
         "depth": "10"
       },
       "designation": "Axial fan 60 x 60 x 10",
-      "size": [
-        60,
-        60,
-        10
-      ],
+      "size": [60, 60, 10],
       "solids": 2,
       "volume": {
         "from": 14953.0121,
@@ -352,11 +308,7 @@
         "depth": "15"
       },
       "designation": "Axial fan 60 x 60 x 15",
-      "size": [
-        60,
-        60,
-        15
-      ],
+      "size": [60, 60, 15],
       "solids": 2,
       "volume": {
         "from": 22750.5111,
@@ -374,11 +326,7 @@
         "depth": "20"
       },
       "designation": "Axial fan 60 x 60 x 20",
-      "size": [
-        60,
-        60,
-        20
-      ],
+      "size": [60, 60, 20],
       "solids": 2,
       "volume": {
         "from": 23326.5336,
@@ -396,11 +344,7 @@
         "depth": "25"
       },
       "designation": "Axial fan 60 x 60 x 25",
-      "size": [
-        60,
-        60,
-        25
-      ],
+      "size": [60, 60, 25],
       "solids": 2,
       "volume": {
         "from": 28115.0841,
@@ -418,11 +362,7 @@
         "depth": "15"
       },
       "designation": "Axial fan 80 x 80 x 15",
-      "size": [
-        80,
-        80,
-        15
-      ],
+      "size": [80, 80, 15],
       "solids": 2,
       "volume": {
         "from": 38622.718,
@@ -440,11 +380,7 @@
         "depth": "20"
       },
       "designation": "Axial fan 80 x 80 x 20",
-      "size": [
-        80,
-        80,
-        20
-      ],
+      "size": [80, 80, 20],
       "solids": 2,
       "volume": {
         "from": 37933.9711,
@@ -462,11 +398,7 @@
         "depth": "25"
       },
       "designation": "Axial fan 80 x 80 x 25",
-      "size": [
-        80,
-        80,
-        25
-      ],
+      "size": [80, 80, 25],
       "solids": 2,
       "volume": {
         "from": 45339.7136,
@@ -484,11 +416,7 @@
         "depth": "25"
       },
       "designation": "Axial fan 92 x 92 x 25",
-      "size": [
-        92,
-        92,
-        25
-      ],
+      "size": [92, 92, 25],
       "solids": 2,
       "volume": {
         "from": 57517.7858,
@@ -506,11 +434,7 @@
         "depth": "25"
       },
       "designation": "Axial fan 120 x 120 x 25",
-      "size": [
-        120,
-        120,
-        25
-      ],
+      "size": [120, 120, 25],
       "solids": 2,
       "volume": {
         "from": 91549.1749,
@@ -528,11 +452,7 @@
         "depth": "25"
       },
       "designation": "Axial fan 140 x 140 x 25",
-      "size": [
-        140,
-        140,
-        25
-      ],
+      "size": [140, 140, 25],
       "solids": 2,
       "volume": {
         "from": 120578.6266,
@@ -548,9 +468,7 @@
       "set": {
         "size": "70"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: there is no fan of 70 here"
     },
     {
@@ -558,9 +476,7 @@
         "size": "40",
         "depth": "25"
       },
-      "refused": [
-        "notAmong depth"
-      ],
+      "refused": ["notAmong depth"],
       "from": "No maker read lists a 40 mm fan of 25 mm"
     },
     {
@@ -568,9 +484,7 @@
         "size": "140",
         "depth": "10"
       },
-      "refused": [
-        "notAmong depth"
-      ],
+      "refused": ["notAmong depth"],
       "from": "No maker read lists a 140 mm fan of 10 mm"
     },
     {
@@ -578,9 +492,7 @@
         "size": "40",
         "pitch": 30
       },
-      "refused": [
-        "notFree pitch"
-      ],
+      "refused": ["notFree pitch"],
       "from": "The datasheet: the holes are fixed by the size"
     }
   ]

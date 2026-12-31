@@ -109,11 +109,7 @@
         "size": "6 mm"
       },
       "designation": "Toggle switch, hole of 6 mm",
-      "size": [
-        13.2,
-        8,
-        33.3
-      ],
+      "size": [13.2, 8, 33.3],
       "solids": 7,
       "volume": {
         "from": 1333.8451,
@@ -131,11 +127,7 @@
         "size": "12 mm"
       },
       "designation": "Toggle switch, hole of 12 mm",
-      "size": [
-        28.7,
-        15.7,
-        61.8
-      ],
+      "size": [28.7, 15.7, 61.8],
       "solids": 7,
       "volume": {
         "from": 12782.6517,
@@ -153,11 +145,7 @@
         "size": "19 x 13"
       },
       "designation": "Rocker switch, cut-out of 19 x 13",
-      "size": [
-        21,
-        15,
-        24.2
-      ],
+      "size": [21, 15, 24.2],
       "solids": 5,
       "volume": {
         "from": 3652.8298,
@@ -175,11 +163,7 @@
         "size": "30 x 22"
       },
       "designation": "Rocker switch, cut-out of 30 x 22",
-      "size": [
-        32,
-        25,
-        32.9
-      ],
+      "size": [32, 25, 32.9],
       "solids": 7,
       "volume": {
         "from": 12999.585,
@@ -197,11 +181,7 @@
         "size": "12 mm"
       },
       "designation": "Metal push button, hole of 12 mm",
-      "size": [
-        16.1658,
-        14,
-        21
-      ],
+      "size": [16.1658, 14, 21],
       "solids": 6,
       "volume": {
         "from": 1780.4296,
@@ -219,11 +199,7 @@
         "size": "16 mm"
       },
       "designation": "Metal push button, hole of 16 mm",
-      "size": [
-        21.9393,
-        19,
-        26.1
-      ],
+      "size": [21.9393, 19, 26.1],
       "solids": 6,
       "volume": {
         "from": 3943.1899,
@@ -241,11 +217,7 @@
         "size": "19 mm"
       },
       "designation": "Metal push button, hole of 19 mm",
-      "size": [
-        25.4034,
-        22,
-        38
-      ],
+      "size": [25.4034, 22, 38],
       "solids": 6,
       "volume": {
         "from": 8627.5828,
@@ -262,9 +234,7 @@
         "kind": "rocker",
         "size": "12 mm"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: a rocker needs a rectangular cut-out"
     },
     {
@@ -272,18 +242,14 @@
         "kind": "toggle",
         "size": "16 mm"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: no toggle for this hole was read"
     },
     {
       "set": {
         "kind": "slide"
       },
-      "refused": [
-        "notAmong kind"
-      ],
+      "refused": ["notAmong kind"],
       "from": "The datasheet: no such kind"
     },
     {
@@ -292,9 +258,7 @@
         "size": "6 mm",
         "high": 20
       },
-      "refused": [
-        "notFree high"
-      ],
+      "refused": ["notFree high"],
       "from": "The datasheet: the height is fixed by the size"
     }
   ]

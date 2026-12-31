@@ -47,11 +47,7 @@
         "model": "WROOM-32E"
       },
       "designation": "ESP32-WROOM-32E",
-      "size": [
-        25.5,
-        18,
-        3.1
-      ],
+      "size": [25.5, 18, 3.1],
       "solids": 41,
       "volume": {
         "from": 982.8189,
@@ -68,11 +64,7 @@
         "model": "S3-WROOM-1"
       },
       "designation": "ESP32-S3-WROOM-1",
-      "size": [
-        25.5,
-        18,
-        3.1
-      ],
+      "size": [25.5, 18, 3.1],
       "solids": 43,
       "volume": {
         "from": 982.6326,
@@ -89,11 +81,7 @@
         "model": "C3-WROOM-02"
       },
       "designation": "ESP32-C3-WROOM-02",
-      "size": [
-        20,
-        18,
-        3.2
-      ],
+      "size": [20, 18, 3.2],
       "solids": 21,
       "volume": {
         "from": 737.247,
@@ -109,9 +97,7 @@
       "set": {
         "model": "WROVER"
       },
-      "refused": [
-        "notAmong model"
-      ],
+      "refused": ["notAmong model"],
       "from": "The datasheet: it has the three WROOM modules with an antenna of their own"
     },
     {
@@ -119,9 +105,7 @@
         "model": "WROOM-32E",
         "long": 20
       },
-      "refused": [
-        "notFree long"
-      ],
+      "refused": ["notFree long"],
       "from": "The datasheet: the board is fixed by the model"
     }
   ]

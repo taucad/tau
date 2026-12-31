@@ -46,11 +46,7 @@
         "material": "steel"
       },
       "designation": "ISO 2338 - 1 m6 x 4 - steel",
-      "size": [
-        1.0,
-        1.0,
-        4
-      ],
+      "size": [1.0, 1.0, 4],
       "solids": 1,
       "volume": {
         "from": 3.0469,
@@ -70,11 +66,7 @@
         "material": "A1"
       },
       "designation": "ISO 2338 - 1 h8 x 10 - A1",
-      "size": [
-        1.0,
-        1.0,
-        10
-      ],
+      "size": [1.0, 1.0, 10],
       "solids": 1,
       "volume": {
         "from": 7.6651,
@@ -94,11 +86,7 @@
         "material": "steel"
       },
       "designation": "ISO 2338 - 1.5 h8 x 4 - steel",
-      "size": [
-        1.5,
-        1.5,
-        4
-      ],
+      "size": [1.5, 1.5, 4],
       "solids": 1,
       "volume": {
         "from": 6.8198,
@@ -118,11 +106,7 @@
         "material": "A1"
       },
       "designation": "ISO 2338 - 1.5 m6 x 16 - A1",
-      "size": [
-        1.5,
-        1.5,
-        16
-      ],
+      "size": [1.5, 1.5, 16],
       "solids": 1,
       "volume": {
         "from": 27.6015,
@@ -142,11 +126,7 @@
         "material": "steel"
       },
       "designation": "ISO 2338 - 2 m6 x 6 - steel",
-      "size": [
-        2.0,
-        2.0,
-        6
-      ],
+      "size": [2.0, 2.0, 6],
       "solids": 1,
       "volume": {
         "from": 18.2768,
@@ -166,11 +146,7 @@
         "material": "A1"
       },
       "designation": "ISO 2338 - 2 h8 x 20 - A1",
-      "size": [
-        2.0,
-        2.0,
-        20
-      ],
+      "size": [2.0, 2.0, 20],
       "solids": 1,
       "volume": {
         "from": 61.3794,
@@ -190,11 +166,7 @@
         "material": "steel"
       },
       "designation": "ISO 2338 - 2.5 h8 x 6 - steel",
-      "size": [
-        2.5,
-        2.5,
-        6
-      ],
+      "size": [2.5, 2.5, 6],
       "solids": 1,
       "volume": {
         "from": 28.5428,
@@ -214,11 +186,7 @@
         "material": "A1"
       },
       "designation": "ISO 2338 - 2.5 m6 x 24 - A1",
-      "size": [
-        2.5,
-        2.5,
-        24
-      ],
+      "size": [2.5, 2.5, 24],
       "solids": 1,
       "volume": {
         "from": 115.133,
@@ -238,11 +206,7 @@
         "material": "steel"
       },
       "designation": "ISO 2338 - 3 m6 x 8 - steel",
-      "size": [
-        3.0,
-        3.0,
-        8
-      ],
+      "size": [3.0, 3.0, 8],
       "solids": 1,
       "volume": {
         "from": 54.8174,
@@ -262,11 +226,7 @@
         "material": "A1"
       },
       "designation": "ISO 2338 - 3 h8 x 30 - A1",
-      "size": [
-        3.0,
-        3.0,
-        30
-      ],
+      "size": [3.0, 3.0, 30],
       "solids": 1,
       "volume": {
         "from": 207.2161,
@@ -286,11 +246,7 @@
         "material": "steel"
       },
       "designation": "ISO 2338 - 4 h8 x 8 - steel",
-      "size": [
-        4.0,
-        4.0,
-        8
-      ],
+      "size": [4.0, 4.0, 8],
       "solids": 1,
       "volume": {
         "from": 97.2475,
@@ -310,11 +266,7 @@
         "material": "A1"
       },
       "designation": "ISO 2338 - 4 m6 x 40 - A1",
-      "size": [
-        4.0,
-        4.0,
-        40
-      ],
+      "size": [4.0, 4.0, 40],
       "solids": 1,
       "volume": {
         "from": 491.3289,
@@ -334,11 +286,7 @@
         "material": "steel"
       },
       "designation": "ISO 2338 - 5 m6 x 10 - steel",
-      "size": [
-        5.0,
-        5.0,
-        10
-      ],
+      "size": [5.0, 5.0, 10],
       "solids": 1,
       "volume": {
         "from": 189.8582,
@@ -358,11 +306,7 @@
         "material": "A1"
       },
       "designation": "ISO 2338 - 5 h8 x 50 - A1",
-      "size": [
-        5.0,
-        5.0,
-        50
-      ],
+      "size": [5.0, 5.0, 50],
       "solids": 1,
       "volume": {
         "from": 959.5484,
@@ -382,11 +326,7 @@
         "material": "steel"
       },
       "designation": "ISO 2338 - 6 h8 x 12 - steel",
-      "size": [
-        6.0,
-        6.0,
-        12
-      ],
+      "size": [6.0, 6.0, 12],
       "solids": 1,
       "volume": {
         "from": 325.6332,
@@ -406,11 +346,7 @@
         "material": "A1"
       },
       "designation": "ISO 2338 - 6 m6 x 60 - A1",
-      "size": [
-        6.0,
-        6.0,
-        60
-      ],
+      "size": [6.0, 6.0, 60],
       "solids": 1,
       "volume": {
         "from": 1655.6579,
@@ -430,11 +366,7 @@
         "material": "steel"
       },
       "designation": "ISO 2338 - 8 m6 x 14 - steel",
-      "size": [
-        8.0,
-        8.0,
-        14
-      ],
+      "size": [8.0, 8.0, 14],
       "solids": 1,
       "volume": {
         "from": 673.351,
@@ -454,11 +386,7 @@
         "material": "A1"
       },
       "designation": "ISO 2338 - 8 h8 x 80 - A1",
-      "size": [
-        8.0,
-        8.0,
-        80
-      ],
+      "size": [8.0, 8.0, 80],
       "solids": 1,
       "volume": {
         "from": 3924.5224,
@@ -478,11 +406,7 @@
         "material": "steel"
       },
       "designation": "ISO 2338 - 10 h8 x 18 - steel",
-      "size": [
-        10.0,
-        10.0,
-        18
-      ],
+      "size": [10.0, 10.0, 18],
       "solids": 1,
       "volume": {
         "from": 1353.6232,
@@ -502,11 +426,7 @@
         "material": "A1"
       },
       "designation": "ISO 2338 - 10 m6 x 95 - A1",
-      "size": [
-        10.0,
-        10.0,
-        95
-      ],
+      "size": [10.0, 10.0, 95],
       "solids": 1,
       "volume": {
         "from": 7280.2377,
@@ -523,9 +443,7 @@
         "diameter": "3",
         "length": 32
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: with diameter 3 the length goes from 8 to 30"
     },
     {
@@ -533,9 +451,7 @@
         "diameter": "3",
         "length": 6
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: with diameter 3 the length goes from 8 to 30"
     },
     {
@@ -543,18 +459,14 @@
         "diameter": "3",
         "length": 25
       },
-      "refused": [
-        "notAmong length"
-      ],
+      "refused": ["notAmong length"],
       "from": "The datasheet: 25 is none of the lengths of the standard, which has 24 and 26"
     },
     {
       "set": {
         "diameter": "7"
       },
-      "refused": [
-        "notAmong diameter"
-      ],
+      "refused": ["notAmong diameter"],
       "from": "The datasheet: there is no pin of 7"
     },
     {
@@ -562,9 +474,7 @@
         "diameter": "3",
         "c": 1
       },
-      "refused": [
-        "notFree c"
-      ],
+      "refused": ["notFree c"],
       "from": "The datasheet: the chamfer is fixed by the diameter"
     },
     {
@@ -572,9 +482,7 @@
         "diameter": "3",
         "material": "A4"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: the stainless steel of the standard is A1"
     },
     {
@@ -582,9 +490,7 @@
         "diameter": "3",
         "fit": "h6"
       },
-      "refused": [
-        "notAmong fit"
-      ],
+      "refused": ["notAmong fit"],
       "from": "The datasheet: the tolerance classes are m6 and h8"
     }
   ]

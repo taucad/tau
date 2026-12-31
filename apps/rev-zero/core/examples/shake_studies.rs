@@ -36,7 +36,7 @@ fn placed(name: &str, material: &str, low: [f64; 3], size: [f64; 3]) -> StudyPla
     }
     let mesh = PartMesh { vertices, indices, edges: vec![], triangle_count: count / 3 };
     let transform = (0..16).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
-    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: Some(material.into()) }
+    StudyPlacedPart { mesh, transform, name: Some(format!("/Model/{name}")), material: Some(material.into()), circuits: vec![] }
 }
 
 #[derive(Default)]

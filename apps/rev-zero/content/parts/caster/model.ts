@@ -17,7 +17,20 @@ export const defaultParams = {
   slot: mm(5),
 };
 
-export default function main({ mount, diameter, width, height, offset, head, long, wide, holeX, holeY, hole, slot } = defaultParams) {
+export default function main({
+  mount,
+  diameter,
+  width,
+  height,
+  offset,
+  head,
+  long,
+  wide,
+  holeX,
+  holeY,
+  hole,
+  slot,
+} = defaultParams) {
   const r = diameter / 2;
   const large = diameter >= 50;
   const [sheet, axle, eye] = large ? [2.5, 4, 8] : [1.5, 2, 5];
@@ -37,17 +50,41 @@ export default function main({ mount, diameter, width, height, offset, head, lon
     .extrude(gap + 2 * sheet)
     .cut(makeBaseBox(4 * diameter, gap, bridge))
     .cut(lying(axle, 2 * gap));
-  const wheel = lying(r, width).chamfer(width * 0.15).cut(lying(axle, width));
-  const race = draw([0, swivel]).lineTo([head / 2, swivel]).lineTo([head / 2, (swivel + upper) / 2]).lineTo([head * 0.38, upper]).lineTo([0, upper]).close().sketchOnPlane('XZ').revolve();
+  const wheel = lying(r, width)
+    .chamfer(width * 0.15)
+    .cut(lying(axle, width));
+  const race = draw([0, swivel])
+    .lineTo([head / 2, swivel])
+    .lineTo([head / 2, (swivel + upper) / 2])
+    .lineTo([head * 0.38, upper])
+    .lineTo([0, upper])
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve();
 
   // A hole is a slot where the plate takes two spacings.
   const opening = (x, y) => {
-    const round = slot ? drawRoundedRectangle(slot * Math.SQRT2 + hole, hole, hole / 2 - 0.001).rotate(x * y > 0 ? 45 : -45) : drawCircle(hole / 2);
-    return round.translate((x * holeX) / 2, (y * holeY) / 2).sketchOnPlane('XY', upper).extrude(sheet);
+    const round = slot
+      ? drawRoundedRectangle(slot * Math.SQRT2 + hole, hole, hole / 2 - 0.001).rotate(x * y > 0 ? 45 : -45)
+      : drawCircle(hole / 2);
+    return round
+      .translate((x * holeX) / 2, (y * holeY) / 2)
+      .sketchOnPlane('XY', upper)
+      .extrude(sheet);
   };
-  const fixing = mount === 'plate'
-    ? { name: 'Plate', shape: drawRoundedRectangle(long, wide, 3).sketchOnPlane('XY', upper).extrude(sheet).cut(makeCompound([opening(1, 1), opening(-1, 1), opening(-1, -1), opening(1, -1)])) }
-    : { name: 'Stem', shape: makeCylinder(5, 30, [0, 0, height]).chamfer(1, (edge) => edge.inPlane('XY', height + 30)) };
+  const fixing =
+    mount === 'plate'
+      ? {
+          name: 'Plate',
+          shape: drawRoundedRectangle(long, wide, 3)
+            .sketchOnPlane('XY', upper)
+            .extrude(sheet)
+            .cut(makeCompound([opening(1, 1), opening(-1, 1), opening(-1, -1), opening(1, -1)])),
+        }
+      : {
+          name: 'Stem',
+          shape: makeCylinder(5, 30, [0, 0, height]).chamfer(1, (edge) => edge.inPlane('XY', height + 30)),
+        };
 
   return [
     { ...fixing, color: '#c4c7c9' },

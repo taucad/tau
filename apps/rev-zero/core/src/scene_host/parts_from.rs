@@ -5,7 +5,7 @@
 
 use super::parts::PartsAnswer;
 use super::*;
-use crate::warehouse::remote::{self, PartsOffer, PartsSource};
+use crate::warehouse::remote::{self, PartsTheirs, PartsSource};
 use crate::warehouse::store::{Lock, PartsRefusal, PartsWhy, PartsWish};
 
 impl Owner {
@@ -27,7 +27,7 @@ impl Owner {
 #[uniffi::export]
 impl SceneHost {
     /// The parts that another project offers, by the names that they have or would get in this one.
-    pub fn parts_in(&self, source: Arc<PartsSource>) -> Vec<PartsOffer> {
+    pub fn parts_in(&self, source: Arc<PartsSource>) -> Vec<PartsTheirs> {
         let page = Arc::clone(&self.owner().page);
         source.offers(&Lock::of(&*page).unwrap_or_default())
     }

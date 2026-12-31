@@ -241,13 +241,13 @@ A page that lets somebody put together a screw which does not exist would have t
 
 ## D747: A part that is not built says what can be done about it
 
-The list of parts has these first, and the rest of the model is drawn. Each says why in a sentence, and has only the buttons that help (`part_remedy_helps`): *Choose again*, *Put back*, *Make it yours*, *Add again* or *Update*, *Take away*. Proved: nothing is offered that cannot be done, a thing of the scene can always be taken away, and a copy that was changed can always be put right without that. *Put back* asks the scene's history, then the library, and then the versions of the project, for a project that came from another device.
+The list of parts has these first, and the rest of the model is drawn. Each says why in a sentence, and has only the buttons that help (`part_remedy_helps`): _Choose again_, _Put back_, _Make it yours_, _Add again_ or _Update_, _Take away_. Proved: nothing is offered that cannot be done, a thing of the scene can always be taken away, and a copy that was changed can always be put right without that. _Put back_ asks the scene's history, then the library, and then the versions of the project, for a project that came from another device.
 
-*Choose again* opens the sheet of D746 with those of its values that fit.
+_Choose again_ opens the sheet of D746 with those of its values that fit.
 
 ## D748: An update is tried before it is kept, and one Undo takes it back
 
-The project is built with the newer copies where nobody sees it. If anything that had a shape has none then, the update is not taken, and the person is told which thing it was. The checks of a project run after that as after every change, so a check that fails with the new state is seen on its page and is no reason to refuse. The row stays with *Undo* until something else changes.
+The project is built with the newer copies where nobody sees it. If anything that had a shape has none then, the update is not taken, and the person is told which thing it was. The checks of a project run after that as after every change, so a check that fails with the new state is seen on its page and is no reason to refuse. The row stays with _Undo_ until something else changes.
 
 ## D749: Two lines of work ask about parts, not about files
 

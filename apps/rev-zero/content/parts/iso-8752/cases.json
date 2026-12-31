@@ -50,11 +50,7 @@
         "material": "spring steel"
       },
       "designation": "ISO 8752 - 1.5 x 4 - St",
-      "size": [
-        1.496,
-        1.5,
-        4
-      ],
+      "size": [1.496, 1.5, 4],
       "solids": 1,
       "volume": {
         "from": 4.1004,
@@ -73,11 +69,7 @@
         "material": "stainless"
       },
       "designation": "ISO 8752 - 1.5 x 20 - A",
-      "size": [
-        1.496,
-        1.5,
-        20
-      ],
+      "size": [1.496, 1.5, 20],
       "solids": 1,
       "volume": {
         "from": 21.1265,
@@ -96,11 +88,7 @@
         "material": "stainless"
       },
       "designation": "ISO 8752 - 2 x 4 - A",
-      "size": [
-        1.995,
-        2.0,
-        4
-      ],
+      "size": [1.995, 2.0, 4],
       "solids": 1,
       "volume": {
         "from": 7.1786,
@@ -119,11 +107,7 @@
         "material": "spring steel"
       },
       "designation": "ISO 8752 - 2 x 30 - St",
-      "size": [
-        1.995,
-        2.0,
-        30
-      ],
+      "size": [1.995, 2.0, 30],
       "solids": 1,
       "volume": {
         "from": 56.3651,
@@ -142,11 +126,7 @@
         "material": "spring steel"
       },
       "designation": "ISO 8752 - 2.5 x 4 - St",
-      "size": [
-        2.494,
-        2.5,
-        4
-      ],
+      "size": [2.494, 2.5, 4],
       "solids": 1,
       "volume": {
         "from": 11.1298,
@@ -165,11 +145,7 @@
         "material": "stainless"
       },
       "designation": "ISO 8752 - 2.5 x 30 - A",
-      "size": [
-        2.494,
-        2.5,
-        30
-      ],
+      "size": [2.494, 2.5, 30],
       "solids": 1,
       "volume": {
         "from": 87.9837,
@@ -188,11 +164,7 @@
         "material": "stainless"
       },
       "designation": "ISO 8752 - 3 x 4 - A",
-      "size": [
-        2.992,
-        3.0,
-        4
-      ],
+      "size": [2.992, 3.0, 4],
       "solids": 1,
       "volume": {
         "from": 15.7772,
@@ -211,11 +183,7 @@
         "material": "spring steel"
       },
       "designation": "ISO 8752 - 3 x 40 - St",
-      "size": [
-        2.992,
-        3.0,
-        40
-      ],
+      "size": [2.992, 3.0, 40],
       "solids": 1,
       "volume": {
         "from": 169.012,
@@ -234,11 +202,7 @@
         "material": "spring steel"
       },
       "designation": "ISO 8752 - 4 x 4 - St",
-      "size": [
-        3.99,
-        4.0,
-        4
-      ],
+      "size": [3.99, 4.0, 4],
       "solids": 1,
       "volume": {
         "from": 27.3823,
@@ -257,11 +221,7 @@
         "material": "stainless"
       },
       "designation": "ISO 8752 - 4 x 50 - A",
-      "size": [
-        3.99,
-        4.0,
-        50
-      ],
+      "size": [3.99, 4.0, 50],
       "solids": 1,
       "volume": {
         "from": 375.4711,
@@ -280,11 +240,7 @@
         "material": "stainless"
       },
       "designation": "ISO 8752 - 5 x 5 - A",
-      "size": [
-        4.987,
-        5.0,
-        5
-      ],
+      "size": [4.987, 5.0, 5],
       "solids": 1,
       "volume": {
         "from": 52.8739,
@@ -303,11 +259,7 @@
         "material": "spring steel"
       },
       "designation": "ISO 8752 - 5 x 80 - St",
-      "size": [
-        4.987,
-        5.0,
-        80
-      ],
+      "size": [4.987, 5.0, 80],
       "solids": 1,
       "volume": {
         "from": 939.6492,
@@ -326,11 +278,7 @@
         "material": "spring steel"
       },
       "designation": "ISO 8752 - 6 x 10 - St",
-      "size": [
-        5.985,
-        6.0,
-        10
-      ],
+      "size": [5.985, 6.0, 10],
       "solids": 1,
       "volume": {
         "from": 158.2714,
@@ -349,11 +297,7 @@
         "material": "stainless"
       },
       "designation": "ISO 8752 - 6 x 100 - A",
-      "size": [
-        5.985,
-        6.0,
-        100
-      ],
+      "size": [5.985, 6.0, 100],
       "solids": 1,
       "volume": {
         "from": 1690.6192,
@@ -372,11 +316,7 @@
         "material": "stainless"
       },
       "designation": "ISO 8752 - 8 x 10 - A",
-      "size": [
-        7.98,
-        8.0,
-        10
-      ],
+      "size": [7.98, 8.0, 10],
       "solids": 1,
       "volume": {
         "from": 261.6213,
@@ -395,11 +335,7 @@
         "material": "spring steel"
       },
       "designation": "ISO 8752 - 8 x 120 - St",
-      "size": [
-        7.98,
-        8.0,
-        120
-      ],
+      "size": [7.98, 8.0, 120],
       "solids": 1,
       "volume": {
         "from": 3433.8846,
@@ -416,9 +352,7 @@
         "diameter": "3",
         "length": 45
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: with diameter 3 the length goes from 4 to 40"
     },
     {
@@ -426,9 +360,7 @@
         "diameter": "6",
         "length": 8
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: with diameter 6 the length goes from 10 to 100"
     },
     {
@@ -436,18 +368,14 @@
         "diameter": "4",
         "length": 25
       },
-      "refused": [
-        "notAmong length"
-      ],
+      "refused": ["notAmong length"],
       "from": "ISO 8752 lists 24 and 26, and no 25"
     },
     {
       "set": {
         "diameter": "7"
       },
-      "refused": [
-        "notAmong diameter"
-      ],
+      "refused": ["notAmong diameter"],
       "from": "The datasheet: there is no pin of 7"
     },
     {
@@ -455,9 +383,7 @@
         "diameter": "3",
         "s": 1
       },
-      "refused": [
-        "notFree s"
-      ],
+      "refused": ["notFree s"],
       "from": "The datasheet: the wall is fixed by the diameter"
     }
   ]

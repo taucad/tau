@@ -14,7 +14,9 @@ export const defaultParams = {
 
 export default function main({ d, pitch, dk, k, s, t, length } = defaultParams) {
   const tip = 0.6134 * pitch;
-  const socket = drawPolysides(s / Math.sqrt(3), 6).sketchOnPlane('XY', -t).extrude(t);
+  const socket = drawPolysides(s / Math.sqrt(3), 6)
+    .sketchOnPlane('XY', -t)
+    .extrude(t);
   return draw([0, 0])
     .lineTo([dk / 2, 0])
     .lineTo([d / 2, -k])

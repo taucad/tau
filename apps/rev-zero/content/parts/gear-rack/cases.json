@@ -44,11 +44,7 @@
         "height": 4
       },
       "designation": "Rack m0.5 x 2 x 4 x 20",
-      "size": [
-        20.0,
-        2.0,
-        4.0
-      ],
+      "size": [20.0, 2.0, 4.0],
       "solids": 1,
       "volume": {
         "from": 136.5004,
@@ -68,11 +64,7 @@
         "height": 4
       },
       "designation": "Rack m0.5 x 2 x 4 x 370",
-      "size": [
-        370.0,
-        2.0,
-        4.0
-      ],
+      "size": [370.0, 2.0, 4.0],
       "solids": 1,
       "volume": {
         "from": 2516.5856,
@@ -92,11 +84,7 @@
         "height": 8
       },
       "designation": "Rack m0.8 x 5 x 8 x 20",
-      "size": [
-        20.0,
-        5.0,
-        8.0
-      ],
+      "size": [20.0, 5.0, 8.0],
       "solids": 1,
       "volume": {
         "from": 702.0515,
@@ -116,11 +104,7 @@
         "height": 8
       },
       "designation": "Rack m0.8 x 5 x 8 x 600",
-      "size": [
-        600.0,
-        5.0,
-        8.0
-      ],
+      "size": [600.0, 5.0, 8.0],
       "solids": 1,
       "volume": {
         "from": 21029.2927,
@@ -140,11 +124,7 @@
         "height": 10
       },
       "designation": "Rack m1 x 10 x 10 x 20",
-      "size": [
-        20.0,
-        10.0,
-        10.0
-      ],
+      "size": [20.0, 10.0, 10.0],
       "solids": 1,
       "volume": {
         "from": 1749.5507,
@@ -164,11 +144,7 @@
         "height": 10
       },
       "designation": "Rack m1 x 10 x 10 x 750",
-      "size": [
-        750.0,
-        10.0,
-        10.0
-      ],
+      "size": [750.0, 10.0, 10.0],
       "solids": 1,
       "volume": {
         "from": 65716.5398,
@@ -188,11 +164,7 @@
         "height": 15
       },
       "designation": "Rack m1.5 x 15 x 15 x 20",
-      "size": [
-        20.0,
-        15.0,
-        15.0
-      ],
+      "size": [20.0, 15.0, 15.0],
       "solids": 1,
       "volume": {
         "from": 3924.9215,
@@ -212,11 +184,7 @@
         "height": 15
       },
       "designation": "Rack m1.5 x 15 x 15 x 1000",
-      "size": [
-        1000.0,
-        15.0,
-        15.0
-      ],
+      "size": [1000.0, 15.0, 15.0],
       "solids": 1,
       "volume": {
         "from": 197109.7811,
@@ -236,11 +204,7 @@
         "height": 20
       },
       "designation": "Rack m2 x 20 x 20 x 20",
-      "size": [
-        20.0,
-        20.0,
-        20.0
-      ],
+      "size": [20.0, 20.0, 20.0],
       "solids": 1,
       "volume": {
         "from": 6968.9523,
@@ -260,11 +224,7 @@
         "height": 20
       },
       "designation": "Rack m2 x 20 x 20 x 1000",
-      "size": [
-        1000.0,
-        20.0,
-        20.0
-      ],
+      "size": [1000.0, 20.0, 20.0],
       "solids": 1,
       "volume": {
         "from": 350411.8222,
@@ -284,11 +244,7 @@
         "height": 40
       },
       "designation": "Rack m3 x 40 x 40 x 20",
-      "size": [
-        20.0,
-        40.0,
-        40.0
-      ],
+      "size": [20.0, 40.0, 40.0],
       "solids": 1,
       "volume": {
         "from": 28730.2381,
@@ -308,11 +264,7 @@
         "height": 40
       },
       "designation": "Rack m3 x 40 x 40 x 1000",
-      "size": [
-        1000.0,
-        40.0,
-        40.0
-      ],
+      "size": [1000.0, 40.0, 40.0],
       "solids": 1,
       "volume": {
         "from": 1443227.5698,
@@ -332,11 +284,7 @@
         "height": 40
       },
       "designation": "Rack m1 x 2 x 40 x 100",
-      "size": [
-        100.0,
-        2.0,
-        40.0
-      ],
+      "size": [100.0, 2.0, 40.0],
       "solids": 1,
       "volume": {
         "from": 7634.9964,
@@ -353,9 +301,7 @@
         "m": "0.5",
         "length": 371
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: with module 0.5 up to 370"
     },
     {
@@ -363,9 +309,7 @@
         "m": "0.8",
         "length": 601
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: with module 0.8 up to 600"
     },
     {
@@ -373,9 +317,7 @@
         "m": "1",
         "length": 751
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: with module 1 up to 750"
     },
     {
@@ -383,63 +325,49 @@
         "m": "3",
         "length": 1001
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: up to 1000"
     },
     {
       "set": {
         "length": 19
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: from 20"
     },
     {
       "set": {
         "width": 41
       },
-      "refused": [
-        "above width"
-      ],
+      "refused": ["above width"],
       "from": "The datasheet: up to 40"
     },
     {
       "set": {
         "width": 1
       },
-      "refused": [
-        "below width"
-      ],
+      "refused": ["below width"],
       "from": "The datasheet: from 2"
     },
     {
       "set": {
         "height": 3
       },
-      "refused": [
-        "below height"
-      ],
+      "refused": ["below height"],
       "from": "The datasheet: from 4"
     },
     {
       "set": {
         "height": 41
       },
-      "refused": [
-        "above height"
-      ],
+      "refused": ["above height"],
       "from": "The datasheet: up to 40"
     },
     {
       "set": {
         "m": "2.5"
       },
-      "refused": [
-        "notAmong m"
-      ],
+      "refused": ["notAmong m"],
       "from": "The datasheet: there is no module 2.5"
     },
     {
@@ -449,9 +377,7 @@
       "typed": {
         "m": "2"
       },
-      "refused": [
-        "notFree m"
-      ],
+      "refused": ["notFree m"],
       "from": "The datasheet: a module is chosen, not typed"
     },
     {
@@ -459,9 +385,7 @@
         "m": "3",
         "height": 9
       },
-      "refused": [
-        "unfit A module of metal is left under the teeth"
-      ],
+      "refused": ["unfit A module of metal is left under the teeth"],
       "from": "The teeth are 2.25 x 3 = 6.75 deep, and with a module of metal under them that is 9.75"
     }
   ]

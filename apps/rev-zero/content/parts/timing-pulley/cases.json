@@ -99,11 +99,7 @@
         "bore": 5
       },
       "designation": "GT2 pulley 20T, belt 6, bore 5",
-      "size": [
-        16.024,
-        16.024,
-        16
-      ],
+      "size": [16.024, 16.024, 16],
       "solids": 3,
       "volume": {
         "from": 2092.9339,
@@ -123,11 +119,7 @@
         "bore": 3
       },
       "designation": "GT2 pulley 12T, belt 6, bore 3",
-      "size": [
-        10.931,
-        10.931,
-        16
-      ],
+      "size": [10.931, 10.931, 16],
       "solids": 3,
       "volume": {
         "from": 869.9128,
@@ -147,11 +139,7 @@
         "bore": 8
       },
       "designation": "GT2 pulley 80T, belt 10, bore 8",
-      "size": [
-        54.222,
-        54.222,
-        20
-      ],
+      "size": [54.222, 54.222, 20],
       "solids": 3,
       "volume": {
         "from": 31931.78,
@@ -171,11 +159,7 @@
         "bore": 6.35
       },
       "designation": "GT2 pulley 36T, belt 9, bore 6.35",
-      "size": [
-        26.21,
-        26.21,
-        19
-      ],
+      "size": [26.21, 26.21, 19],
       "solids": 3,
       "volume": {
         "from": 5519.3227,
@@ -195,11 +179,7 @@
         "bore": 4
       },
       "designation": "GT3 pulley 12T, belt 6, bore 4",
-      "size": [
-        15.197,
-        15.197,
-        17.3
-      ],
+      "size": [15.197, 15.197, 17.3],
       "solids": 3,
       "volume": {
         "from": 1927.3132,
@@ -219,11 +199,7 @@
         "bore": 12
       },
       "designation": "GT3 pulley 80T, belt 15, bore 12",
-      "size": [
-        80.132,
-        80.132,
-        26.3
-      ],
+      "size": [80.132, 80.132, 26.3],
       "solids": 3,
       "volume": {
         "from": 97026.5149,
@@ -243,11 +219,7 @@
         "bore": 5
       },
       "designation": "HTD3M pulley 12T, belt 6, bore 5",
-      "size": [
-        15.197,
-        15.197,
-        17.3
-      ],
+      "size": [15.197, 15.197, 17.3],
       "solids": 3,
       "volume": {
         "from": 1810.1739,
@@ -267,11 +239,7 @@
         "bore": 10
       },
       "designation": "HTD3M pulley 80T, belt 15, bore 10",
-      "size": [
-        80.132,
-        80.132,
-        26.3
-      ],
+      "size": [80.132, 80.132, 26.3],
       "solids": 3,
       "volume": {
         "from": 97835.6438,
@@ -291,11 +259,7 @@
         "bore": 6
       },
       "designation": "HTD5M pulley 12T, belt 9, bore 6",
-      "size": [
-        22.956,
-        22.956,
-        21
-      ],
+      "size": [22.956, 22.956, 21],
       "solids": 3,
       "volume": {
         "from": 3661.7018,
@@ -315,11 +279,7 @@
         "bore": 12
       },
       "designation": "HTD5M pulley 80T, belt 15, bore 12",
-      "size": [
-        131.181,
-        131.181,
-        27
-      ],
+      "size": [131.181, 131.181, 27],
       "solids": 3,
       "volume": {
         "from": 288542.4361,
@@ -336,9 +296,7 @@
         "profile": "GT2",
         "teeth": 11
       },
-      "refused": [
-        "below teeth"
-      ],
+      "refused": ["below teeth"],
       "from": "The datasheet: the least is 12"
     },
     {
@@ -346,9 +304,7 @@
         "profile": "HTD5M",
         "teeth": 81
       },
-      "refused": [
-        "above teeth"
-      ],
+      "refused": ["above teeth"],
       "from": "The datasheet: the greatest is 80"
     },
     {
@@ -356,9 +312,7 @@
         "profile": "GT2",
         "width": 15
       },
-      "refused": [
-        "notAmong width"
-      ],
+      "refused": ["notAmong width"],
       "from": "The datasheet: a GT2 belt is 6, 9 or 10 wide"
     },
     {
@@ -366,9 +320,7 @@
         "profile": "HTD5M",
         "bore": 7
       },
-      "refused": [
-        "notAmong bore"
-      ],
+      "refused": ["notAmong bore"],
       "from": "The datasheet: no bore of 7"
     },
     {
@@ -377,9 +329,7 @@
         "teeth": 12,
         "bore": 5
       },
-      "refused": [
-        "unfit A millimetre of metal is left between the bore and the grooves of the teeth"
-      ],
+      "refused": ["unfit A millimetre of metal is left between the bore and the grooves of the teeth"],
       "from": "Under the grooves there are 12 x 2 / pi - 0.508 - 1.5 - 0.4 = 5.231, and the bore with a millimetre on both sides is 7"
     }
   ]

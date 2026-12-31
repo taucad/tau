@@ -69,11 +69,7 @@
         "length": 20
       },
       "designation": "T-slot profile 20 slot 6, 1x1, 20 mm",
-      "size": [
-        20,
-        20,
-        20
-      ],
+      "size": [20, 20, 20],
       "solids": 1,
       "volume": {
         "from": 3289.7757,
@@ -92,11 +88,7 @@
         "length": 3000
       },
       "designation": "T-slot profile 20 slot 6, 1x2, 3000 mm",
-      "size": [
-        20,
-        40,
-        3000
-      ],
+      "size": [20, 40, 3000],
       "solids": 1,
       "volume": {
         "from": 971463.2239,
@@ -115,11 +107,7 @@
         "length": 500
       },
       "designation": "T-slot profile 20 slot 6, 2x2, 500 mm",
-      "size": [
-        40,
-        40,
-        500
-      ],
+      "size": [40, 40, 500],
       "solids": 1,
       "volume": {
         "from": 235241.5258,
@@ -138,11 +126,7 @@
         "length": 1000
       },
       "designation": "T-slot profile 30 slot 8, 1x1, 1000 mm",
-      "size": [
-        30,
-        30,
-        1000
-      ],
+      "size": [30, 30, 1000],
       "solids": 1,
       "volume": {
         "from": 294032.4775,
@@ -161,11 +145,7 @@
         "length": 200
       },
       "designation": "T-slot profile 30 slot 8, 1x2, 200 mm",
-      "size": [
-        30,
-        60,
-        200
-      ],
+      "size": [30, 60, 200],
       "solids": 1,
       "volume": {
         "from": 109895.6696,
@@ -184,11 +164,7 @@
         "length": 750
       },
       "designation": "T-slot profile 30 slot 8, 2x2, 750 mm",
-      "size": [
-        60,
-        60,
-        750
-      ],
+      "size": [60, 60, 750],
       "solids": 1,
       "volume": {
         "from": 679536.6668,
@@ -207,11 +183,7 @@
         "length": 300
       },
       "designation": "T-slot profile 40 slot 8, 1x1, 300 mm",
-      "size": [
-        40,
-        40,
-        300
-      ],
+      "size": [40, 40, 300],
       "solids": 1,
       "volume": {
         "from": 194320.7654,
@@ -230,11 +202,7 @@
         "length": 250
       },
       "designation": "T-slot profile 40 slot 8, 1x2, 250 mm",
-      "size": [
-        40,
-        80,
-        250
-      ],
+      "size": [40, 80, 250],
       "solids": 1,
       "volume": {
         "from": 282459.8354,
@@ -253,11 +221,7 @@
         "length": 100
       },
       "designation": "T-slot profile 40 slot 8, 2x2, 100 mm",
-      "size": [
-        80,
-        80,
-        100
-      ],
+      "size": [80, 80, 100],
       "solids": 1,
       "volume": {
         "from": 181383.6656,
@@ -276,11 +240,7 @@
         "length": 600
       },
       "designation": "T-slot profile 45 slot 10, 1x1, 600 mm",
-      "size": [
-        45,
-        45,
-        600
-      ],
+      "size": [45, 45, 600],
       "solids": 1,
       "volume": {
         "from": 366364.0634,
@@ -299,11 +259,7 @@
         "length": 1200
       },
       "designation": "T-slot profile 45 slot 10, 1x2, 1200 mm",
-      "size": [
-        45,
-        90,
-        1200
-      ],
+      "size": [45, 90, 1200],
       "solids": 1,
       "volume": {
         "from": 1321239.785,
@@ -322,11 +278,7 @@
         "length": 400
       },
       "designation": "T-slot profile 45 slot 10, 2x2, 400 mm",
-      "size": [
-        90,
-        90,
-        400
-      ],
+      "size": [90, 90, 400],
       "solids": 1,
       "volume": {
         "from": 862977.0871,
@@ -342,9 +294,7 @@
       "set": {
         "series": "50 slot 10"
       },
-      "refused": [
-        "notAmong series"
-      ],
+      "refused": ["notAmong series"],
       "from": "The datasheet: there is no such series"
     },
     {
@@ -352,45 +302,35 @@
         "series": "20 slot 6",
         "section": "1x3"
       },
-      "refused": [
-        "notAmong section"
-      ],
+      "refused": ["notAmong section"],
       "from": "The datasheet: the sections are 1x1, 1x2 and 2x2"
     },
     {
       "set": {
         "length": 19
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: at least 20 mm"
     },
     {
       "set": {
         "length": 3001
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: at most 3 m"
     },
     {
       "set": {
         "slot": 8
       },
-      "refused": [
-        "notFree slot"
-      ],
+      "refused": ["notFree slot"],
       "from": "The datasheet: the slot is fixed by the series"
     },
     {
       "set": {
         "wall": 3
       },
-      "refused": [
-        "notFree wall"
-      ],
+      "refused": ["notFree wall"],
       "from": "The datasheet: the walls are fixed"
     }
   ]

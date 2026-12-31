@@ -51,11 +51,7 @@
         "socket": false
       },
       "designation": "DIP-8",
-      "size": [
-        9.27,
-        7.87,
-        6.98
-      ],
+      "size": [9.27, 7.87, 6.98],
       "solids": 10,
       "volume": {
         "from": 185.9724,
@@ -73,11 +69,7 @@
         "socket": true
       },
       "designation": "DIP-8 in a socket",
-      "size": [
-        10.16,
-        10,
-        11.63
-      ],
+      "size": [10.16, 10, 11.63],
       "solids": 19,
       "volume": {
         "from": 499.0922,
@@ -95,11 +87,7 @@
         "socket": false
       },
       "designation": "DIP-14",
-      "size": [
-        19.05,
-        7.87,
-        6.98
-      ],
+      "size": [19.05, 7.87, 6.98],
       "solids": 16,
       "volume": {
         "from": 385.586,
@@ -117,11 +105,7 @@
         "socket": true
       },
       "designation": "DIP-14 in a socket",
-      "size": [
-        19.05,
-        10,
-        11.63
-      ],
+      "size": [19.05, 10, 11.63],
       "solids": 31,
       "volume": {
         "from": 877.668,
@@ -139,11 +123,7 @@
         "socket": false
       },
       "designation": "DIP-16",
-      "size": [
-        19.3,
-        7.87,
-        6.98
-      ],
+      "size": [19.3, 7.87, 6.98],
       "solids": 18,
       "volume": {
         "from": 390.8832,
@@ -161,11 +141,7 @@
         "socket": true
       },
       "designation": "DIP-16 in a socket",
-      "size": [
-        20.32,
-        10,
-        11.63
-      ],
+      "size": [20.32, 10, 11.63],
       "solids": 35,
       "volume": {
         "from": 942.6193,
@@ -183,11 +159,7 @@
         "socket": false
       },
       "designation": "DIP-18",
-      "size": [
-        22.86,
-        7.87,
-        6.98
-      ],
+      "size": [22.86, 7.87, 6.98],
       "solids": 20,
       "volume": {
         "from": 465.6386,
@@ -205,11 +177,7 @@
         "socket": true
       },
       "designation": "DIP-18 in a socket",
-      "size": [
-        22.86,
-        10,
-        11.63
-      ],
+      "size": [22.86, 10, 11.63],
       "solids": 39,
       "volume": {
         "from": 1077.0289,
@@ -227,11 +195,7 @@
         "socket": false
       },
       "designation": "DIP-20",
-      "size": [
-        26.16,
-        7.87,
-        6.98
-      ],
+      "size": [26.16, 7.87, 6.98],
       "solids": 22,
       "volume": {
         "from": 532.9591,
@@ -249,11 +213,7 @@
         "socket": true
       },
       "designation": "DIP-20 in a socket",
-      "size": [
-        26.16,
-        10,
-        11.63
-      ],
+      "size": [26.16, 10, 11.63],
       "solids": 43,
       "volume": {
         "from": 1204.0034,
@@ -271,11 +231,7 @@
         "socket": false
       },
       "designation": "DIP-24",
-      "size": [
-        31.75,
-        7.87,
-        6.98
-      ],
+      "size": [31.75, 7.87, 6.98],
       "solids": 26,
       "volume": {
         "from": 647.8387,
@@ -293,11 +249,7 @@
         "socket": true
       },
       "designation": "DIP-24 in a socket",
-      "size": [
-        31.75,
-        10,
-        11.63
-      ],
+      "size": [31.75, 10, 11.63],
       "solids": 51,
       "volume": {
         "from": 1438.1912,
@@ -315,11 +267,7 @@
         "socket": false
       },
       "designation": "DIP-28",
-      "size": [
-        34.67,
-        7.87,
-        7.11
-      ],
+      "size": [34.67, 7.87, 7.11],
       "solids": 30,
       "volume": {
         "from": 817.3411,
@@ -337,11 +285,7 @@
         "socket": true
       },
       "designation": "DIP-28 in a socket",
-      "size": [
-        35.56,
-        10,
-        11.76
-      ],
+      "size": [35.56, 10, 11.76],
       "solids": 59,
       "volume": {
         "from": 1727.0017,
@@ -359,11 +303,7 @@
         "socket": false
       },
       "designation": "DIP-24W",
-      "size": [
-        30.99,
-        15.49,
-        8.44
-      ],
+      "size": [30.99, 15.49, 8.44],
       "solids": 26,
       "volume": {
         "from": 1650.385,
@@ -381,11 +321,7 @@
         "socket": true
       },
       "designation": "DIP-24W in a socket",
-      "size": [
-        30.99,
-        17.5,
-        12.39
-      ],
+      "size": [30.99, 17.5, 12.39],
       "solids": 51,
       "volume": {
         "from": 2551.8737,
@@ -403,11 +339,7 @@
         "socket": false
       },
       "designation": "DIP-28W",
-      "size": [
-        37.4,
-        15.49,
-        8.44
-      ],
+      "size": [37.4, 15.49, 8.44],
       "solids": 30,
       "volume": {
         "from": 1993.7036,
@@ -425,11 +357,7 @@
         "socket": true
       },
       "designation": "DIP-28W in a socket",
-      "size": [
-        37.4,
-        17.5,
-        12.39
-      ],
+      "size": [37.4, 17.5, 12.39],
       "solids": 59,
       "volume": {
         "from": 3011.616,
@@ -447,11 +375,7 @@
         "socket": false
       },
       "designation": "DIP-40",
-      "size": [
-        51.75,
-        15.49,
-        8.44
-      ],
+      "size": [51.75, 15.49, 8.44],
       "solids": 42,
       "volume": {
         "from": 2766.7786,
@@ -469,11 +393,7 @@
         "socket": true
       },
       "designation": "DIP-40 in a socket",
-      "size": [
-        51.75,
-        17.5,
-        12.39
-      ],
+      "size": [51.75, 17.5, 12.39],
       "solids": 83,
       "volume": {
         "from": 4133.9623,
@@ -489,9 +409,7 @@
       "set": {
         "size": "DIP-22"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: no such package"
     },
     {
@@ -499,9 +417,7 @@
         "size": "DIP-14",
         "row": 15.24
       },
-      "refused": [
-        "notFree row"
-      ],
+      "refused": ["notFree row"],
       "from": "The datasheet: the rows are fixed by the package"
     },
     {
@@ -509,9 +425,7 @@
         "size": "DIP-14",
         "pins": 16
       },
-      "refused": [
-        "notFree pins"
-      ],
+      "refused": ["notFree pins"],
       "from": "The datasheet: the number of leads is fixed by the package"
     }
   ]

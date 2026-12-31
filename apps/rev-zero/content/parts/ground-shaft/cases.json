@@ -38,11 +38,7 @@
         "length": 10
       },
       "designation": "Shaft 3 h6 x 10",
-      "size": [
-        3,
-        3,
-        10
-      ],
+      "size": [3, 3, 10],
       "solids": 1,
       "volume": {
         "from": 67.2196,
@@ -60,11 +56,7 @@
         "length": 1100
       },
       "designation": "Shaft 3 h6 x 1100",
-      "size": [
-        3,
-        3,
-        1100
-      ],
+      "size": [3, 3, 1100],
       "solids": 1,
       "volume": {
         "from": 7617.8805,
@@ -82,11 +74,7 @@
         "length": 10
       },
       "designation": "Shaft 4 h6 x 10",
-      "size": [
-        4,
-        4,
-        10
-      ],
+      "size": [4, 4, 10],
       "solids": 1,
       "volume": {
         "from": 120.3282,
@@ -104,11 +92,7 @@
         "length": 2000
       },
       "designation": "Shaft 4 h6 x 2000",
-      "size": [
-        4,
-        4,
-        2000
-      ],
+      "size": [4, 4, 2000],
       "solids": 1,
       "volume": {
         "from": 24627.2642,
@@ -126,11 +110,7 @@
         "length": 10
       },
       "designation": "Shaft 5 h6 x 10",
-      "size": [
-        5,
-        5,
-        10
-      ],
+      "size": [5, 5, 10],
       "solids": 1,
       "volume": {
         "from": 188.8307,
@@ -148,11 +128,7 @@
         "length": 2000
       },
       "designation": "Shaft 5 h6 x 2000",
-      "size": [
-        5,
-        5,
-        2000
-      ],
+      "size": [5, 5, 2000],
       "solids": 1,
       "volume": {
         "from": 38480.9181,
@@ -170,11 +146,7 @@
         "length": 10
       },
       "designation": "Shaft 6 h6 x 10",
-      "size": [
-        6,
-        6,
-        10
-      ],
+      "size": [6, 6, 10],
       "solids": 1,
       "volume": {
         "from": 272.7269,
@@ -192,11 +164,7 @@
         "length": 2000
       },
       "designation": "Shaft 6 h6 x 2000",
-      "size": [
-        6,
-        6,
-        2000
-      ],
+      "size": [6, 6, 2000],
       "solids": 1,
       "volume": {
         "from": 55413.3328,
@@ -214,11 +182,7 @@
         "length": 10
       },
       "designation": "Shaft 8 h6 x 10",
-      "size": [
-        8,
-        8,
-        10
-      ],
+      "size": [8, 8, 10],
       "solids": 1,
       "volume": {
         "from": 486.7008,
@@ -236,11 +200,7 @@
         "length": 2000
       },
       "designation": "Shaft 8 h6 x 2000",
-      "size": [
-        8,
-        8,
-        2000
-      ],
+      "size": [8, 8, 2000],
       "solids": 1,
       "volume": {
         "from": 98514.4447,
@@ -258,11 +218,7 @@
         "length": 10
       },
       "designation": "Shaft 10 h6 x 10",
-      "size": [
-        10,
-        10,
-        10
-      ],
+      "size": [10, 10, 10],
       "solids": 1,
       "volume": {
         "from": 740.9551,
@@ -280,11 +236,7 @@
         "length": 2000
       },
       "designation": "Shaft 10 h6 x 2000",
-      "size": [
-        10,
-        10,
-        2000
-      ],
+      "size": [10, 10, 2000],
       "solids": 1,
       "volume": {
         "from": 153909.3049,
@@ -302,11 +254,7 @@
         "length": 10
       },
       "designation": "Shaft 12 h6 x 10",
-      "size": [
-        12,
-        12,
-        10
-      ],
+      "size": [12, 12, 10],
       "solids": 1,
       "volume": {
         "from": 1032.1546,
@@ -324,11 +272,7 @@
         "length": 2000
       },
       "designation": "Shaft 12 h6 x 2000",
-      "size": [
-        12,
-        12,
-        2000
-      ],
+      "size": [12, 12, 2000],
       "solids": 1,
       "volume": {
         "from": 221594.5783,
@@ -346,11 +290,7 @@
         "length": 10
       },
       "designation": "Shaft 16 h6 x 10",
-      "size": [
-        16,
-        16,
-        10
-      ],
+      "size": [16, 16, 10],
       "solids": 1,
       "volume": {
         "from": 1866.4987,
@@ -368,11 +308,7 @@
         "length": 2000
       },
       "designation": "Shaft 16 h6 x 2000",
-      "size": [
-        16,
-        16,
-        2000
-      ],
+      "size": [16, 16, 2000],
       "solids": 1,
       "volume": {
         "from": 393977.4743,
@@ -390,11 +326,7 @@
         "length": 10
       },
       "designation": "Shaft 20 h6 x 10",
-      "size": [
-        20,
-        20,
-        10
-      ],
+      "size": [20, 20, 10],
       "solids": 1,
       "volume": {
         "from": 2947.1438,
@@ -412,11 +344,7 @@
         "length": 2000
       },
       "designation": "Shaft 20 h6 x 2000",
-      "size": [
-        20,
-        20,
-        2000
-      ],
+      "size": [20, 20, 2000],
       "solids": 1,
       "volume": {
         "from": 615620.5431,
@@ -434,11 +362,7 @@
         "length": 10
       },
       "designation": "Shaft 25 h6 x 10",
-      "size": [
-        25,
-        25,
-        10
-      ],
+      "size": [25, 25, 10],
       "solids": 1,
       "volume": {
         "from": 4644.3107,
@@ -456,11 +380,7 @@
         "length": 2000
       },
       "designation": "Shaft 25 h6 x 2000",
-      "size": [
-        25,
-        25,
-        2000
-      ],
+      "size": [25, 25, 2000],
       "solids": 1,
       "volume": {
         "from": 961946.4971,
@@ -476,9 +396,7 @@
       "set": {
         "diameter": "7"
       },
-      "refused": [
-        "notAmong diameter"
-      ],
+      "refused": ["notAmong diameter"],
       "from": "The datasheet: there is no shaft of 7"
     },
     {
@@ -486,9 +404,7 @@
         "diameter": "3",
         "length": 1200
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: a bar of 3 mm is at most 1100 long"
     },
     {
@@ -496,9 +412,7 @@
         "diameter": "8",
         "length": 5
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: the length begins at 10"
     },
     {
@@ -506,9 +420,7 @@
         "diameter": "8",
         "c": 1
       },
-      "refused": [
-        "notFree c"
-      ],
+      "refused": ["notFree c"],
       "from": "The datasheet: the chamfer is fixed by the diameter"
     }
   ]

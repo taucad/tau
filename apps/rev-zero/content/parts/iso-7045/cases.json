@@ -47,11 +47,7 @@
         "recess": "H"
       },
       "designation": "ISO 7045 - M1.6 x 3 - 4.8 - H",
-      "size": [
-        3.2,
-        3.2,
-        4.2884
-      ],
+      "size": [3.2, 3.2, 4.2884],
       "solids": 1,
       "volume": {
         "from": 13.3342,
@@ -71,11 +67,7 @@
         "recess": "Z"
       },
       "designation": "ISO 7045 - M1.6 x 16 - A2-50 - Z",
-      "size": [
-        3.2,
-        3.2,
-        17.2897
-      ],
+      "size": [3.2, 3.2, 17.2897],
       "solids": 1,
       "volume": {
         "from": 39.0523,
@@ -95,11 +87,7 @@
         "recess": "H"
       },
       "designation": "ISO 7045 - M2 x 3 - A2-70 - H",
-      "size": [
-        4.0,
-        4.0,
-        4.5887
-      ],
+      "size": [4.0, 4.0, 4.5887],
       "solids": 1,
       "volume": {
         "from": 23.7826,
@@ -119,11 +107,7 @@
         "recess": "Z"
       },
       "designation": "ISO 7045 - M2 x 20 - 4.8 - Z",
-      "size": [
-        4.0,
-        4.0,
-        21.5862
-      ],
+      "size": [4.0, 4.0, 21.5862],
       "solids": 1,
       "volume": {
         "from": 75.6704,
@@ -143,11 +127,7 @@
         "recess": "H"
       },
       "designation": "ISO 7045 - M2.5 x 3 - A2-50 - H",
-      "size": [
-        5.0,
-        5.0,
-        5.0817
-      ],
+      "size": [5.0, 5.0, 5.0817],
       "solids": 1,
       "volume": {
         "from": 44.1066,
@@ -167,11 +147,7 @@
         "recess": "Z"
       },
       "designation": "ISO 7045 - M2.5 x 25 - A2-70 - Z",
-      "size": [
-        5.0,
-        5.0,
-        27.0831
-      ],
+      "size": [5.0, 5.0, 27.0831],
       "solids": 1,
       "volume": {
         "from": 150.2091,
@@ -191,11 +167,7 @@
         "recess": "H"
       },
       "designation": "ISO 7045 - M3 x 4 - 4.8 - H",
-      "size": [
-        5.6,
-        5.6,
-        6.382
-      ],
+      "size": [5.6, 5.6, 6.382],
       "solids": 1,
       "volume": {
         "from": 71.8273,
@@ -215,11 +187,7 @@
         "recess": "Z"
       },
       "designation": "ISO 7045 - M3 x 30 - A2-50 - Z",
-      "size": [
-        5.6,
-        5.6,
-        32.3843
-      ],
+      "size": [5.6, 5.6, 32.3843],
       "solids": 1,
       "volume": {
         "from": 252.5124,
@@ -239,11 +207,7 @@
         "recess": "H"
       },
       "designation": "ISO 7045 - M4 x 5 - A2-70 - H",
-      "size": [
-        8.0,
-        8.0,
-        8.0701
-      ],
+      "size": [8.0, 8.0, 8.0701],
       "solids": 1,
       "volume": {
         "from": 170.8732,
@@ -263,11 +227,7 @@
         "recess": "Z"
       },
       "designation": "ISO 7045 - M4 x 40 - 4.8 - Z",
-      "size": [
-        8.0,
-        8.0,
-        43.0715
-      ],
+      "size": [8.0, 8.0, 43.0715],
       "solids": 1,
       "volume": {
         "from": 602.6446,
@@ -287,11 +247,7 @@
         "recess": "H"
       },
       "designation": "ISO 7045 - M5 x 6 - A2-50 - H",
-      "size": [
-        9.5,
-        9.5,
-        9.6699
-      ],
+      "size": [9.5, 9.5, 9.6699],
       "solids": 1,
       "volume": {
         "from": 303.8832,
@@ -311,11 +267,7 @@
         "recess": "Z"
       },
       "designation": "ISO 7045 - M5 x 45 - A2-70 - Z",
-      "size": [
-        9.5,
-        9.5,
-        48.6723
-      ],
+      "size": [9.5, 9.5, 48.6723],
       "solids": 1,
       "volume": {
         "from": 1056.456,
@@ -335,11 +287,7 @@
         "recess": "H"
       },
       "designation": "ISO 7045 - M6 x 8 - 4.8 - H",
-      "size": [
-        12.0,
-        12.0,
-        12.5523
-      ],
+      "size": [12.0, 12.0, 12.5523],
       "solids": 1,
       "volume": {
         "from": 584.8046,
@@ -359,11 +307,7 @@
         "recess": "Z"
       },
       "designation": "ISO 7045 - M6 x 60 - A2-50 - Z",
-      "size": [
-        12.0,
-        12.0,
-        64.555
-      ],
+      "size": [12.0, 12.0, 64.555],
       "solids": 1,
       "volume": {
         "from": 2029.4109,
@@ -383,11 +327,7 @@
         "recess": "H"
       },
       "designation": "ISO 7045 - M8 x 10 - A2-70 - H",
-      "size": [
-        16.0,
-        16.0,
-        15.9375
-      ],
+      "size": [16.0, 16.0, 15.9375],
       "solids": 1,
       "volume": {
         "from": 1327.4285,
@@ -407,11 +347,7 @@
         "recess": "Z"
       },
       "designation": "ISO 7045 - M8 x 60 - 4.8 - Z",
-      "size": [
-        16.0,
-        16.0,
-        65.9403
-      ],
+      "size": [16.0, 16.0, 65.9403],
       "solids": 1,
       "volume": {
         "from": 3796.05,
@@ -431,11 +367,7 @@
         "recess": "H"
       },
       "designation": "ISO 7045 - M10 x 12 - A2-50 - H",
-      "size": [
-        20.0,
-        20.0,
-        19.4361
-      ],
+      "size": [20.0, 20.0, 19.4361],
       "solids": 1,
       "volume": {
         "from": 2576.3834,
@@ -455,11 +387,7 @@
         "recess": "Z"
       },
       "designation": "ISO 7045 - M10 x 60 - A2-70 - Z",
-      "size": [
-        20.0,
-        20.0,
-        67.4386
-      ],
+      "size": [20.0, 20.0, 67.4386],
       "solids": 1,
       "volume": {
         "from": 6278.8171,
@@ -476,9 +404,7 @@
         "thread": "M4",
         "length": 45
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: with thread M4 the length goes from 5 to 40"
     },
     {
@@ -486,9 +412,7 @@
         "thread": "M4",
         "length": 4
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: with thread M4 the length goes from 5 to 40"
     },
     {
@@ -496,18 +420,14 @@
         "thread": "M4",
         "length": 12.5
       },
-      "refused": [
-        "notAmong length"
-      ],
+      "refused": ["notAmong length"],
       "from": "The datasheet: the length is one of those listed, and 12.5 is none of them"
     },
     {
       "set": {
         "thread": "M7"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: there is no M7 here"
     },
     {
@@ -515,9 +435,7 @@
         "thread": "M4",
         "dk": 7
       },
-      "refused": [
-        "notFree dk"
-      ],
+      "refused": ["notFree dk"],
       "from": "The datasheet: this size is fixed by the thread"
     },
     {
@@ -525,9 +443,7 @@
         "thread": "M4",
         "material": "8.8"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: 8.8 is none of its materials"
     },
     {
@@ -537,9 +453,7 @@
       "typed": {
         "thread": "M5"
       },
-      "refused": [
-        "notFree thread"
-      ],
+      "refused": ["notFree thread"],
       "from": "The datasheet: a thread is chosen, not typed; the selection is M4 and the value written is M5"
     },
     {
@@ -547,9 +461,7 @@
         "thread": "M4",
         "recess": "T"
       },
-      "refused": [
-        "notAmong recess"
-      ],
+      "refused": ["notAmong recess"],
       "from": "The datasheet: the recess is H or Z"
     }
   ]

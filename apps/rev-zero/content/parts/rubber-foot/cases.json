@@ -39,11 +39,7 @@
         "size": "7.9x2.2"
       },
       "designation": "Foot, dome, 7.9x2.2",
-      "size": [
-        7.9,
-        7.9,
-        2.2
-      ],
+      "size": [7.9, 7.9, 2.2],
       "solids": 1,
       "volume": {
         "from": 65.4398,
@@ -61,11 +57,7 @@
         "size": "9.5x3.8"
       },
       "designation": "Foot, dome, 9.5x3.8",
-      "size": [
-        9.5,
-        9.5,
-        3.8
-      ],
+      "size": [9.5, 9.5, 3.8],
       "solids": 1,
       "volume": {
         "from": 166.0435,
@@ -83,11 +75,7 @@
         "size": "11.1x5"
       },
       "designation": "Foot, dome, 11.1x5",
-      "size": [
-        11.1,
-        11.1,
-        5
-      ],
+      "size": [11.1, 11.1, 5],
       "solids": 1,
       "volume": {
         "from": 305.9962,
@@ -105,11 +93,7 @@
         "size": "16x7.9"
       },
       "designation": "Foot, dome, 16x7.9",
-      "size": [
-        16,
-        16,
-        7.9
-      ],
+      "size": [16, 16, 7.9],
       "solids": 1,
       "volume": {
         "from": 1034.1942,
@@ -127,11 +111,7 @@
         "size": "19x9.6"
       },
       "designation": "Foot, dome, 19x9.6",
-      "size": [
-        19,
-        19,
-        9.6
-      ],
+      "size": [19, 19, 9.6],
       "solids": 1,
       "volume": {
         "from": 1788.8565,
@@ -149,11 +129,7 @@
         "size": "12.7x3.5"
       },
       "designation": "Foot, cylinder, 12.7x3.5",
-      "size": [
-        12.7,
-        12.7,
-        3.5
-      ],
+      "size": [12.7, 12.7, 3.5],
       "solids": 1,
       "volume": {
         "from": 391.08,
@@ -171,11 +147,7 @@
         "size": "19.1x4.1"
       },
       "designation": "Foot, cylinder, 19.1x4.1",
-      "size": [
-        19.1,
-        19.1,
-        4.1
-      ],
+      "size": [19.1, 19.1, 4.1],
       "solids": 1,
       "volume": {
         "from": 1060.6798,
@@ -193,11 +165,7 @@
         "size": "12.7x3.1"
       },
       "designation": "Foot, square, 12.7x3.1",
-      "size": [
-        12.7,
-        12.7,
-        3.1
-      ],
+      "size": [12.7, 12.7, 3.1],
       "solids": 1,
       "volume": {
         "from": 445.3547,
@@ -215,11 +183,7 @@
         "size": "12.7x5.8"
       },
       "designation": "Foot, square, 12.7x5.8",
-      "size": [
-        12.7,
-        12.7,
-        5.8
-      ],
+      "size": [12.7, 12.7, 5.8],
       "solids": 1,
       "volume": {
         "from": 768.6963,
@@ -237,11 +201,7 @@
         "size": "20.5x7.6"
       },
       "designation": "Foot, square, 20.5x7.6",
-      "size": [
-        20.5,
-        20.5,
-        7.6
-      ],
+      "size": [20.5, 20.5, 7.6],
       "solids": 1,
       "volume": {
         "from": 2711.8475,
@@ -258,9 +218,7 @@
         "style": "dome",
         "size": "12.7x3.5"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "12.7 x 3.5 is a cylinder"
     },
     {
@@ -269,18 +227,14 @@
         "size": "20.5x7.6",
         "h": 9
       },
-      "refused": [
-        "notFree h"
-      ],
+      "refused": ["notFree h"],
       "from": "The datasheet: the height is fixed by the size"
     },
     {
       "set": {
         "style": "cone"
       },
-      "refused": [
-        "notAmong style"
-      ],
+      "refused": ["notAmong style"],
       "from": "The datasheet has dome, cylinder and square"
     }
   ]

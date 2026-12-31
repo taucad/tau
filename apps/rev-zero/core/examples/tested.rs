@@ -240,7 +240,7 @@ fn answered(kept: &Path) -> Result<(), Error> {
         let build = engine.build(model.to_owned(), vec![], vec![])?;
         let one = build.instances.into_iter().next().ok_or("nothing is drawn")?;
         let mesh = engine.take_mesh(one.mesh_key).ok_or("a mesh is missing")?;
-        let parts = vec![StudyPlacedPart { mesh, transform: one.transform, name: Some("Bar".into()), material: Some("pla".into()) }];
+        let parts = vec![StudyPlacedPart { mesh, transform: one.transform, name: Some("Bar".into()), material: Some("pla".into()), circuits: vec![] }];
         let mut study = study_from_json(text.to_owned())?;
         let read = desk.reads(study.clone(), parts.clone()).ok_or("the study cannot be asked")?;
         let started = Instant::now();

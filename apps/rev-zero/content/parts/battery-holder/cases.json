@@ -65,11 +65,7 @@
         "mount": "wires"
       },
       "designation": "Battery holder, 1 x AAA, wires",
-      "size": [
-        50.0,
-        13.0,
-        12.7
-      ],
+      "size": [50.0, 13.0, 12.7],
       "solids": 4,
       "volume": {
         "from": 3023.5327,
@@ -87,11 +83,7 @@
         "mount": "pins"
       },
       "designation": "Battery holder, 1 x AAA, pins",
-      "size": [
-        50.0,
-        13.0,
-        27.7
-      ],
+      "size": [50.0, 13.0, 27.7],
       "solids": 6,
       "volume": {
         "from": 3038.3107,
@@ -109,11 +101,7 @@
         "mount": "wires"
       },
       "designation": "Battery holder, 2 x AAA, wires",
-      "size": [
-        53.0,
-        24.6,
-        13.0
-      ],
+      "size": [53.0, 24.6, 13.0],
       "solids": 7,
       "volume": {
         "from": 5568.2387,
@@ -131,11 +119,7 @@
         "mount": "pins"
       },
       "designation": "Battery holder, 2 x AAA, pins",
-      "size": [
-        53.0,
-        24.6,
-        25.7
-      ],
+      "size": [53.0, 24.6, 25.7],
       "solids": 9,
       "volume": {
         "from": 5580.7508,
@@ -153,11 +137,7 @@
         "mount": "wires"
       },
       "designation": "Battery holder, 3 x AAA, wires",
-      "size": [
-        52.7,
-        37.5,
-        13.0
-      ],
+      "size": [52.7, 37.5, 13.0],
       "solids": 10,
       "volume": {
         "from": 8713.3901,
@@ -175,11 +155,7 @@
         "mount": "pins"
       },
       "designation": "Battery holder, 3 x AAA, pins",
-      "size": [
-        52.7,
-        37.5,
-        25.7
-      ],
+      "size": [52.7, 37.5, 25.7],
       "solids": 12,
       "volume": {
         "from": 8725.9022,
@@ -197,11 +173,7 @@
         "mount": "wires"
       },
       "designation": "Battery holder, 4 x AAA, wires",
-      "size": [
-        53.0,
-        50.3,
-        13.0
-      ],
+      "size": [53.0, 50.3, 13.0],
       "solids": 13,
       "volume": {
         "from": 11890.1554,
@@ -219,11 +191,7 @@
         "mount": "pins"
       },
       "designation": "Battery holder, 4 x AAA, pins",
-      "size": [
-        53.0,
-        50.3,
-        25.7
-      ],
+      "size": [53.0, 50.3, 25.7],
       "solids": 15,
       "volume": {
         "from": 11902.6675,
@@ -241,11 +209,7 @@
         "mount": "wires"
       },
       "designation": "Battery holder, 1 x AA, wires",
-      "size": [
-        57.0,
-        16.9,
-        13.9
-      ],
+      "size": [57.0, 16.9, 13.9],
       "solids": 4,
       "volume": {
         "from": 4575.8637,
@@ -263,11 +227,7 @@
         "mount": "pins"
       },
       "designation": "Battery holder, 1 x AA, pins",
-      "size": [
-        57.0,
-        16.9,
-        26.6
-      ],
+      "size": [57.0, 16.9, 26.6],
       "solids": 6,
       "volume": {
         "from": 4588.3757,
@@ -285,11 +245,7 @@
         "mount": "wires"
       },
       "designation": "Battery holder, 2 x AA, wires",
-      "size": [
-        59.5,
-        32.9,
-        16.0
-      ],
+      "size": [59.5, 32.9, 16.0],
       "solids": 7,
       "volume": {
         "from": 9487.1033,
@@ -307,11 +263,7 @@
         "mount": "pins"
       },
       "designation": "Battery holder, 2 x AA, pins",
-      "size": [
-        59.5,
-        32.9,
-        28.7
-      ],
+      "size": [59.5, 32.9, 28.7],
       "solids": 9,
       "volume": {
         "from": 9499.6154,
@@ -329,11 +281,7 @@
         "mount": "wires"
       },
       "designation": "Battery holder, 3 x AA, wires",
-      "size": [
-        58.0,
-        48.3,
-        17.0
-      ],
+      "size": [58.0, 48.3, 17.0],
       "solids": 10,
       "volume": {
         "from": 13287.7135,
@@ -351,11 +299,7 @@
         "mount": "pins"
       },
       "designation": "Battery holder, 3 x AA, pins",
-      "size": [
-        58.0,
-        48.3,
-        29.7
-      ],
+      "size": [58.0, 48.3, 29.7],
       "solids": 12,
       "volume": {
         "from": 13300.2255,
@@ -373,11 +317,7 @@
         "mount": "wires"
       },
       "designation": "Battery holder, 4 x AA, wires",
-      "size": [
-        58.0,
-        63.0,
-        16.0
-      ],
+      "size": [58.0, 63.0, 16.0],
       "solids": 13,
       "volume": {
         "from": 15942.8795,
@@ -395,11 +335,7 @@
         "mount": "pins"
       },
       "designation": "Battery holder, 4 x AA, pins",
-      "size": [
-        58.0,
-        63.0,
-        28.7
-      ],
+      "size": [58.0, 63.0, 28.7],
       "solids": 15,
       "volume": {
         "from": 15955.3916,
@@ -417,11 +353,7 @@
         "mount": "pins"
       },
       "designation": "Battery holder, 1 x 18650, pins",
-      "size": [
-        77.1,
-        20.7,
-        18.46
-      ],
+      "size": [77.1, 20.7, 18.46],
       "solids": 8,
       "volume": {
         "from": 8520.5112,
@@ -439,11 +371,7 @@
         "mount": "surface mount"
       },
       "designation": "Battery holder, 1 x 18650, surface mount",
-      "size": [
-        86.0,
-        20.7,
-        18.16
-      ],
+      "size": [86.0, 20.7, 18.16],
       "solids": 8,
       "volume": {
         "from": 8539.2928,
@@ -461,11 +389,7 @@
         "mount": "pins"
       },
       "designation": "Battery holder, 2 x 18650, pins",
-      "size": [
-        77.1,
-        39.8,
-        18.46
-      ],
+      "size": [77.1, 39.8, 18.46],
       "solids": 13,
       "volume": {
         "from": 15187.5117,
@@ -483,11 +407,7 @@
         "mount": "surface mount"
       },
       "designation": "Battery holder, 2 x 18650, surface mount",
-      "size": [
-        86.0,
-        39.8,
-        18.16
-      ],
+      "size": [86.0, 39.8, 18.16],
       "solids": 13,
       "volume": {
         "from": 15225.0749,
@@ -505,11 +425,7 @@
         "mount": "pins"
       },
       "designation": "Battery holder, 1 x CR2032, pins",
-      "size": [
-        28.6,
-        16.0,
-        8.5
-      ],
+      "size": [28.6, 16.0, 8.5],
       "solids": 6,
       "volume": {
         "from": 843.4725,
@@ -527,11 +443,7 @@
         "mount": "surface mount"
       },
       "designation": "Battery holder, 1 x CR2032, surface mount",
-      "size": [
-        31.6,
-        16.0,
-        5.2
-      ],
+      "size": [31.6, 16.0, 5.2],
       "solids": 5,
       "volume": {
         "from": 841.6827,
@@ -548,10 +460,7 @@
         "holds": "3 x 18650",
         "mount": "pins"
       },
-      "refused": [
-        "notAmong holds",
-        "notAmong mount"
-      ],
+      "refused": ["notAmong holds", "notAmong mount"],
       "from": "The datasheet: 18650 holders were read for one and two cells"
     },
     {
@@ -559,9 +468,7 @@
         "holds": "2 x AA",
         "mount": "surface mount"
       },
-      "refused": [
-        "notAmong mount"
-      ],
+      "refused": ["notAmong mount"],
       "from": "The datasheet: the maker has no such AA holder"
     },
     {
@@ -569,18 +476,14 @@
         "holds": "1 x CR2032",
         "mount": "wires"
       },
-      "refused": [
-        "notAmong mount"
-      ],
+      "refused": ["notAmong mount"],
       "from": "The datasheet: the coin cell holders have pins or tabs"
     },
     {
       "set": {
         "holds": "5 x AA"
       },
-      "refused": [
-        "notAmong holds"
-      ],
+      "refused": ["notAmong holds"],
       "from": "The datasheet: four at most, side by side"
     },
     {
@@ -588,9 +491,7 @@
         "holds": "2 x AA",
         "cells": 3
       },
-      "refused": [
-        "notFree cells"
-      ],
+      "refused": ["notFree cells"],
       "from": "The datasheet: the number of cells is fixed by the holder"
     }
   ]

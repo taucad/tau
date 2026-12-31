@@ -73,7 +73,7 @@ jobs:
           rustup default 1.98
       - uses: ./.github/actions/apt-install
         with:
-          packages: --no-install-recommends libjavascriptcoregtk-4.1-dev ninja-build
+          packages: --no-install-recommends libjavascriptcoregtk-4.1-dev libfreetype-dev ninja-build
       - name: Prepare OpenCascade and Replicad
         run: scripts/build-replicad.sh linux
       - name: Pack OpenCascade

@@ -52,11 +52,7 @@
         "material": "04"
       },
       "designation": "ISO 10511 - M3 - 04",
-      "size": [
-        5.5,
-        6.3509,
-        3.9
-      ],
+      "size": [5.5, 6.3509, 3.9],
       "solids": 2,
       "volume": {
         "from": 54.4011,
@@ -74,11 +70,7 @@
         "material": "05"
       },
       "designation": "ISO 10511 - M4 - 05",
-      "size": [
-        7.0,
-        8.0829,
-        5.0
-      ],
+      "size": [7.0, 8.0829, 5.0],
       "solids": 2,
       "volume": {
         "from": 107.3979,
@@ -96,11 +88,7 @@
         "material": "04"
       },
       "designation": "ISO 10511 - M5 - 04",
-      "size": [
-        8.0,
-        9.2376,
-        5.0
-      ],
+      "size": [8.0, 9.2376, 5.0],
       "solids": 2,
       "volume": {
         "from": 131.5641,
@@ -118,11 +106,7 @@
         "material": "05"
       },
       "designation": "ISO 10511 - M6 - 05",
-      "size": [
-        10.0,
-        11.547,
-        6.0
-      ],
+      "size": [10.0, 11.547, 6.0],
       "solids": 2,
       "volume": {
         "from": 258.9316,
@@ -140,11 +124,7 @@
         "material": "04"
       },
       "designation": "ISO 10511 - M8 - 04",
-      "size": [
-        13.0,
-        15.0111,
-        6.76
-      ],
+      "size": [13.0, 15.0111, 6.76],
       "solids": 2,
       "volume": {
         "from": 490.8396,
@@ -162,11 +142,7 @@
         "material": "05"
       },
       "designation": "ISO 10511 - M10 - 05",
-      "size": [
-        16.0,
-        18.4752,
-        8.56
-      ],
+      "size": [16.0, 18.4752, 8.56],
       "solids": 2,
       "volume": {
         "from": 925.7761,
@@ -184,11 +160,7 @@
         "material": "04"
       },
       "designation": "ISO 10511 - M12 - 04",
-      "size": [
-        18.0,
-        20.7846,
-        10.23
-      ],
+      "size": [18.0, 20.7846, 10.23],
       "solids": 2,
       "volume": {
         "from": 1282.7017,
@@ -204,9 +176,7 @@
       "set": {
         "thread": "M2"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: there is no M2 here"
     },
     {
@@ -214,9 +184,7 @@
         "thread": "M4",
         "h": 6
       },
-      "refused": [
-        "notFree h"
-      ],
+      "refused": ["notFree h"],
       "from": "The datasheet: this size is fixed by the thread"
     },
     {
@@ -224,9 +192,7 @@
         "thread": "M4",
         "material": "8"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: 8 is none of its materials"
     },
     {
@@ -236,9 +202,7 @@
       "typed": {
         "thread": "M5"
       },
-      "refused": [
-        "notFree thread"
-      ],
+      "refused": ["notFree thread"],
       "from": "The datasheet: a thread is chosen, not typed; the selection is M4 and the value written is M5"
     }
   ]

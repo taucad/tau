@@ -68,11 +68,7 @@
         "headers": false
       },
       "designation": "Raspberry Pi Zero",
-      "size": [
-        65,
-        31.2,
-        5
-      ],
+      "size": [65, 31.2, 5],
       "solids": 13,
       "volume": {
         "from": 3453.9509,
@@ -91,11 +87,7 @@
         "headers": false
       },
       "designation": "SC0020",
-      "size": [
-        65,
-        31.2,
-        5
-      ],
+      "size": [65, 31.2, 5],
       "solids": 15,
       "volume": {
         "from": 3524.3991,
@@ -114,11 +106,7 @@
         "headers": true
       },
       "designation": "SC0065",
-      "size": [
-        65,
-        31.2,
-        5
-      ],
+      "size": [65, 31.2, 5],
       "solids": 15,
       "volume": {
         "from": 3524.3991,
@@ -148,11 +136,7 @@
         "headers": false
       },
       "designation": "SC0510",
-      "size": [
-        65,
-        31.2,
-        5.2
-      ],
+      "size": [65, 31.2, 5.2],
       "solids": 15,
       "volume": {
         "from": 3803.4541,
@@ -171,11 +155,7 @@
         "headers": true
       },
       "designation": "SC0721",
-      "size": [
-        65,
-        31.2,
-        5.2
-      ],
+      "size": [65, 31.2, 5.2],
       "solids": 15,
       "volume": {
         "from": 3803.4541,
@@ -204,18 +184,14 @@
         "model": "Zero",
         "headers": true
       },
-      "refused": [
-        "notAmong headers"
-      ],
+      "refused": ["notAmong headers"],
       "from": "The datasheet: the maker sells the Zero without a radio only without a header"
     },
     {
       "set": {
         "model": "Zero 3"
       },
-      "refused": [
-        "notAmong model"
-      ],
+      "refused": ["notAmong model"],
       "from": "The datasheet: there is no Zero 3"
     }
   ]

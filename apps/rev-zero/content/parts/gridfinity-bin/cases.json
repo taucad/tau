@@ -51,11 +51,7 @@
         "magnets": false
       },
       "designation": "Gridfinity bin 1 x 1 x 2",
-      "size": [
-        41.5,
-        41.5,
-        14
-      ],
+      "size": [41.5, 41.5, 14],
       "solids": 1,
       "volume": {
         "from": 11571.2697,
@@ -76,11 +72,7 @@
         "magnets": true
       },
       "designation": "Gridfinity bin 1 x 1 x 2",
-      "size": [
-        41.5,
-        41.5,
-        18.4
-      ],
+      "size": [41.5, 41.5, 18.4],
       "solids": 1,
       "volume": {
         "from": 12751.3816,
@@ -101,11 +93,7 @@
         "magnets": false
       },
       "designation": "Gridfinity bin 2 x 1 x 3",
-      "size": [
-        83.5,
-        41.5,
-        25.4
-      ],
+      "size": [83.5, 41.5, 25.4],
       "solids": 1,
       "volume": {
         "from": 26682.8887,
@@ -126,11 +114,7 @@
         "magnets": true
       },
       "designation": "Gridfinity bin 6 x 6 x 12",
-      "size": [
-        251.5,
-        251.5,
-        84
-      ],
+      "size": [251.5, 251.5, 84],
       "solids": 1,
       "volume": {
         "from": 445577.922,
@@ -151,11 +135,7 @@
         "magnets": false
       },
       "designation": "Gridfinity bin 6 x 6 x 12",
-      "size": [
-        251.5,
-        251.5,
-        88.4
-      ],
+      "size": [251.5, 251.5, 88.4],
       "solids": 1,
       "volume": {
         "from": 466540.9287,
@@ -176,11 +156,7 @@
         "magnets": true
       },
       "designation": "Gridfinity bin 6 x 6 x 12",
-      "size": [
-        251.5,
-        251.5,
-        88.4
-      ],
+      "size": [251.5, 251.5, 88.4],
       "solids": 1,
       "volume": {
         "from": 455302.2202,
@@ -196,45 +172,35 @@
       "set": {
         "across": 7
       },
-      "refused": [
-        "above across"
-      ],
+      "refused": ["above across"],
       "from": "The datasheet: at most six units"
     },
     {
       "set": {
         "deep": 0
       },
-      "refused": [
-        "below deep"
-      ],
+      "refused": ["below deep"],
       "from": "The datasheet: at least one unit"
     },
     {
       "set": {
         "high": 1
       },
-      "refused": [
-        "below high"
-      ],
+      "refused": ["below high"],
       "from": "The datasheet: one unit is the foot and the floor alone"
     },
     {
       "set": {
         "high": 13
       },
-      "refused": [
-        "above high"
-      ],
+      "refused": ["above high"],
       "from": "The datasheet: at most twelve units"
     },
     {
       "set": {
         "across": 1.5
       },
-      "refused": [
-        "offStep across"
-      ],
+      "refused": ["offStep across"],
       "from": "The datasheet: the units are counted"
     },
     {
@@ -244,9 +210,7 @@
       "typed": {
         "lip": true
       },
-      "refused": [
-        "notFree lip"
-      ],
+      "refused": ["notFree lip"],
       "from": "The datasheet: a switch is chosen, not typed"
     }
   ]

@@ -47,11 +47,7 @@
         "pins": 2
       },
       "designation": "B2B-XH-A",
-      "size": [
-        7.4,
-        5.75,
-        10.4
-      ],
+      "size": [7.4, 5.75, 10.4],
       "solids": 3,
       "volume": {
         "from": 167.3869,
@@ -69,11 +65,7 @@
         "pins": 4
       },
       "designation": "B4B-XH-A",
-      "size": [
-        12.4,
-        5.75,
-        10.4
-      ],
+      "size": [12.4, 5.75, 10.4],
       "solids": 5,
       "volume": {
         "from": 269.1117,
@@ -91,11 +83,7 @@
         "pins": 12
       },
       "designation": "B12B-XH-A",
-      "size": [
-        32.4,
-        5.75,
-        10.4
-      ],
+      "size": [32.4, 5.75, 10.4],
       "solids": 13,
       "volume": {
         "from": 671.1011,
@@ -113,11 +101,7 @@
         "pins": 2
       },
       "designation": "S2B-XH-A",
-      "size": [
-        7.4,
-        11.5,
-        9.5
-      ],
+      "size": [7.4, 11.5, 9.5],
       "solids": 3,
       "volume": {
         "from": 209.6564,
@@ -135,11 +119,7 @@
         "pins": 4
       },
       "designation": "S4B-XH-A",
-      "size": [
-        12.4,
-        11.5,
-        9.5
-      ],
+      "size": [12.4, 11.5, 9.5],
       "solids": 5,
       "volume": {
         "from": 315.901,
@@ -157,11 +137,7 @@
         "pins": 12
       },
       "designation": "S12B-XH-A",
-      "size": [
-        32.4,
-        11.5,
-        9.5
-      ],
+      "size": [32.4, 11.5, 9.5],
       "solids": 13,
       "volume": {
         "from": 735.9698,
@@ -177,18 +153,14 @@
       "set": {
         "pins": 13
       },
-      "refused": [
-        "above pins"
-      ],
+      "refused": ["above pins"],
       "from": "The datasheet: 2 to 12 pins"
     },
     {
       "set": {
         "pins": 1
       },
-      "refused": [
-        "below pins"
-      ],
+      "refused": ["below pins"],
       "from": "The datasheet: 2 to 12 pins"
     },
     {
@@ -196,9 +168,7 @@
         "pins": 4,
         "entry": "S"
       },
-      "refused": [
-        "notFree entry"
-      ],
+      "refused": ["notFree entry"],
       "from": "The datasheet: the letter is fixed by the entry"
     }
   ]

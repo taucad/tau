@@ -17,7 +17,9 @@ export default function main({ d, pitch, dp, s, t, ts, ls, length } = defaultPar
   const depth = length <= ls ? ts : t;
   const edge = 0.6134 * pitch;
   const point = (d - dp) / 2;
-  const socket = drawPolysides(s / Math.sqrt(3), 6).sketchOnPlane('XY', -depth).extrude(depth);
+  const socket = drawPolysides(s / Math.sqrt(3), 6)
+    .sketchOnPlane('XY', -depth)
+    .extrude(depth);
   return draw([0, 0])
     .lineTo([d / 2 - edge, 0])
     .lineTo([d / 2, -edge])

@@ -34,7 +34,11 @@ export default function main({ bore, below, D, top, t, wing, deep, drop, snap, h
     .close()
     .sketchOnPlane('XZ')
     .revolve();
-  const wings = draw([-w, -drop]).threePointsArcTo([w, -drop], [0, thick]).lineTo([w - thick, -drop]).threePointsArcTo([thick - w, -drop], [0, 0]).close();
+  const wings = draw([-w, -drop])
+    .threePointsArcTo([w, -drop], [0, thick])
+    .lineTo([w - thick, -drop])
+    .threePointsArcTo([thick - w, -drop], [0, 0])
+    .close();
   // The upper snap is wider than its hole at a third of its length, and a slot lets it give.
   const [neck, belly, nose] = [bore * 0.4, bore * 0.54, bore * 0.25];
   const upper = draw([-neck, height - 0.1])

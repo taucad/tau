@@ -54,11 +54,7 @@
         "thread": "Tr8x2"
       },
       "designation": "Tr8x2 flanged nut",
-      "size": [
-        22,
-        22,
-        15
-      ],
+      "size": [22, 22, 15],
       "solids": 1,
       "volume": {
         "from": 1340.0142,
@@ -75,11 +71,7 @@
         "thread": "Tr8x4"
       },
       "designation": "Tr8x4 flanged nut",
-      "size": [
-        22,
-        22,
-        15
-      ],
+      "size": [22, 22, 15],
       "solids": 1,
       "volume": {
         "from": 1340.0142,
@@ -96,11 +88,7 @@
         "thread": "Tr8x8"
       },
       "designation": "Tr8x8 flanged nut",
-      "size": [
-        22,
-        22,
-        15
-      ],
+      "size": [22, 22, 15],
       "solids": 1,
       "volume": {
         "from": 1340.0142,
@@ -116,9 +104,7 @@
       "set": {
         "thread": "Tr10x2"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: the nut is for screws of 8"
     },
     {
@@ -126,9 +112,7 @@
         "thread": "Tr8x8",
         "flange": 25
       },
-      "refused": [
-        "notFree flange"
-      ],
+      "refused": ["notFree flange"],
       "from": "The datasheet: the flange is fixed"
     }
   ]

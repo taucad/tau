@@ -16,7 +16,7 @@
 //!      that the project has no parts. If the project is on this device, take it from there: only then is its history known.
 //! 2. **Fetching**, for GitHub alone: `while let request = source.request() { source.receive(answer: …) }`, each request sent to
 //!    the repository's `git-upload-pack` as `GitHubVersion.read` does. The other two have no request.
-//! 3. **What it has**: `host.partsIn(source:)` gives a [`PartsOffer`] for each part of that project's own. `part` is its name in the
+//! 3. **What it has**: `host.partsIn(source:)` gives a [`PartsTheirs`] for each part of that project's own. `part` is its name in the
 //!    project that is open, `<library>/<part>`, and a file that places it refers to `parts/<library>/<part>/part.usda`.
 //! 4. **Choosing**: `source.choose(parts:)` with the names of the offers, then 2 again. That fetches the files of these and of what
 //!    they need, and nothing else.
@@ -57,7 +57,7 @@ const AT_ONCE: usize = 500;
 
 /// A part that another project has.
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
-pub struct PartsOffer {
+pub struct PartsTheirs {
     /// `<library>/<part>`, as the project that is open calls it.
     pub part: String,
     pub name: String,
@@ -317,7 +317,7 @@ impl PartsSource {
     }
 
     /// What the project offers one that holds this.
-    pub(crate) fn offers(&self, here: &Lock) -> Vec<PartsOffer> {
+    pub(crate) fn offers(&self, here: &Lock) -> Vec<PartsTheirs> {
         let state = self.state();
         let (library, taken) = match library_name(&self.label, &self.from, &here.libraries) {
             Ok(name) => (name, None),
@@ -334,7 +334,7 @@ impl PartsSource {
                 Err(problem) => (None, Some(problem.clone())),
             };
             let text = |read: fn(&datasheet::Says) -> &String| said.map(read).cloned().unwrap_or_default();
-            PartsOffer {
+            PartsTheirs {
                 name: text(|says| &says.name),
                 summary: text(|says| &says.summary),
                 category: text(|says| &says.category),

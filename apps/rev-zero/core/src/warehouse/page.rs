@@ -447,6 +447,7 @@ pub(crate) fn refusal_words(refusal: &PartsRefusal, named: &dyn Fn(&str) -> Stri
         PartsWhy::Lost => format!("Nobody has “{part}” as it was any more. Make it yours instead."),
         PartsWhy::Unreadable => "What this project says of its parts cannot be read. Go back to an earlier version of it.".to_owned(),
         PartsWhy::Damaged => format!("“{part}” in this app is damaged. Install the app again."),
+        PartsWhy::Unsound => format!("“{part}” is not finished in the project it comes from, so it cannot be taken into another one yet."),
     }
 }
 

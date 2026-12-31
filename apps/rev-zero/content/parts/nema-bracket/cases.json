@@ -46,11 +46,7 @@
         "frame": "NEMA 14"
       },
       "designation": "Stepper bracket NEMA 14",
-      "size": [
-        28.0,
-        35.0,
-        43.0
-      ],
+      "size": [28.0, 35.0, 43.0],
       "solids": 1,
       "volume": {
         "from": 2777.5818,
@@ -67,11 +63,7 @@
         "frame": "NEMA 17"
       },
       "designation": "Stepper bracket NEMA 17",
-      "size": [
-        35.0,
-        41.3,
-        51.0
-      ],
+      "size": [35.0, 41.3, 51.0],
       "solids": 1,
       "volume": {
         "from": 5588.5462,
@@ -88,11 +80,7 @@
         "frame": "NEMA 23"
       },
       "designation": "Stepper bracket NEMA 23",
-      "size": [
-        68.0,
-        65.0,
-        68.0
-      ],
+      "size": [68.0, 65.0, 68.0],
       "solids": 1,
       "volume": {
         "from": 21335.2516,
@@ -108,9 +96,7 @@
       "set": {
         "frame": "NEMA 11"
       },
-      "refused": [
-        "notAmong frame"
-      ],
+      "refused": ["notAmong frame"],
       "from": "The datasheet: there is no bracket for NEMA 11"
     }
   ]

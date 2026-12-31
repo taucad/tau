@@ -54,11 +54,7 @@
         "height": 4.3
       },
       "designation": "Tactile switch 6 x 6 x 4.3",
-      "size": [
-        7.9,
-        6,
-        7.8
-      ],
+      "size": [7.9, 6, 7.8],
       "solids": 11,
       "volume": {
         "from": 135.6921,
@@ -76,11 +72,7 @@
         "height": 5
       },
       "designation": "Tactile switch 6 x 6 x 5",
-      "size": [
-        7.9,
-        6,
-        8.5
-      ],
+      "size": [7.9, 6, 8.5],
       "solids": 11,
       "volume": {
         "from": 142.2922,
@@ -98,11 +90,7 @@
         "height": 7
       },
       "designation": "Tactile switch 6 x 6 x 7",
-      "size": [
-        7.9,
-        6,
-        10.5
-      ],
+      "size": [7.9, 6, 10.5],
       "solids": 11,
       "volume": {
         "from": 161.1496,
@@ -120,11 +108,7 @@
         "height": 9.5
       },
       "designation": "Tactile switch 6 x 6 x 9.5",
-      "size": [
-        7.9,
-        6,
-        13.0
-      ],
+      "size": [7.9, 6, 13.0],
       "solids": 11,
       "volume": {
         "from": 184.7213,
@@ -142,11 +126,7 @@
         "height": 13
       },
       "designation": "Tactile switch 6 x 6 x 13",
-      "size": [
-        7.9,
-        6,
-        16.5
-      ],
+      "size": [7.9, 6, 16.5],
       "solids": 11,
       "volume": {
         "from": 217.7218,
@@ -164,11 +144,7 @@
         "height": 4.3
       },
       "designation": "Tactile switch 12 x 12 x 4.3",
-      "size": [
-        13.9,
-        12,
-        7.8
-      ],
+      "size": [13.9, 12, 7.8],
       "solids": 11,
       "volume": {
         "from": 534.866,
@@ -186,11 +162,7 @@
         "height": 8.5
       },
       "designation": "Tactile switch 12 x 12 x 8.5",
-      "size": [
-        13.9,
-        12,
-        12.0
-      ],
+      "size": [13.9, 12, 12.0],
       "solids": 11,
       "volume": {
         "from": 697.8264,
@@ -208,11 +180,7 @@
         "height": 3.8
       },
       "designation": "Tactile switch 4.5 x 4.5 x 3.8",
-      "size": [
-        6.3,
-        4.5,
-        7.3
-      ],
+      "size": [6.3, 4.5, 7.3],
       "solids": 11,
       "volume": {
         "from": 66.1527,
@@ -230,11 +198,7 @@
         "height": 7
       },
       "designation": "Tactile switch 4.5 x 4.5 x 7",
-      "size": [
-        6.3,
-        4.5,
-        10.5
-      ],
+      "size": [6.3, 4.5, 10.5],
       "solids": 11,
       "volume": {
         "from": 81.5465,
@@ -251,10 +215,7 @@
         "size": "6 x 6",
         "height": 4
       },
-      "refused": [
-        "below height",
-        "notAmong height"
-      ],
+      "refused": ["below height", "notAmong height"],
       "from": "The datasheet: a body 3.5 high and its rivets leave no lower button in the tables read"
     },
     {
@@ -262,10 +223,7 @@
         "size": "6 x 6",
         "height": 14
       },
-      "refused": [
-        "above height",
-        "notAmong height"
-      ],
+      "refused": ["above height", "notAmong height"],
       "from": "The datasheet: the longest button read is 13"
     },
     {
@@ -273,10 +231,7 @@
         "size": "12 x 12",
         "height": 9.5
       },
-      "refused": [
-        "above height",
-        "notAmong height"
-      ],
+      "refused": ["above height", "notAmong height"],
       "from": "The datasheet: the round button of the 12 mm body ends at 8.5"
     },
     {
@@ -284,19 +239,14 @@
         "size": "4.5 x 4.5",
         "height": 3.5
       },
-      "refused": [
-        "below height",
-        "notAmong height"
-      ],
+      "refused": ["below height", "notAmong height"],
       "from": "The datasheet: this body starts at 3.8"
     },
     {
       "set": {
         "size": "8 x 8"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: no such body"
     }
   ]

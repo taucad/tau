@@ -49,11 +49,7 @@
         "size": "CR1220"
       },
       "designation": "Cell CR1220",
-      "size": [
-        12.5,
-        12.5,
-        2.0
-      ],
+      "size": [12.5, 12.5, 2.0],
       "solids": 3,
       "volume": {
         "from": 234.4162,
@@ -70,11 +66,7 @@
         "size": "CR1632"
       },
       "designation": "Cell CR1632",
-      "size": [
-        16,
-        16,
-        3.2
-      ],
+      "size": [16, 16, 3.2],
       "solids": 3,
       "volume": {
         "from": 618.1386,
@@ -91,11 +83,7 @@
         "size": "CR2016"
       },
       "designation": "Cell CR2016",
-      "size": [
-        20,
-        20,
-        1.6
-      ],
+      "size": [20, 20, 1.6],
       "solids": 3,
       "volume": {
         "from": 486.9038,
@@ -112,11 +100,7 @@
         "size": "CR2025"
       },
       "designation": "Cell CR2025",
-      "size": [
-        20,
-        20,
-        2.5
-      ],
+      "size": [20, 20, 2.5],
       "solids": 3,
       "volume": {
         "from": 760.4014,
@@ -133,11 +117,7 @@
         "size": "CR2032"
       },
       "designation": "Cell CR2032",
-      "size": [
-        20,
-        20,
-        3.2
-      ],
+      "size": [20, 20, 3.2],
       "solids": 3,
       "volume": {
         "from": 973.6795,
@@ -154,11 +134,7 @@
         "size": "LR44"
       },
       "designation": "Cell LR44",
-      "size": [
-        11.6,
-        11.6,
-        5.4
-      ],
+      "size": [11.6, 11.6, 5.4],
       "solids": 3,
       "volume": {
         "from": 542.7004,
@@ -174,9 +150,7 @@
       "set": {
         "size": "CR2477"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: no such size"
     },
     {
@@ -184,9 +158,7 @@
         "size": "CR2032",
         "height": 2.5
       },
-      "refused": [
-        "notFree height"
-      ],
+      "refused": ["notFree height"],
       "from": "The datasheet: the height is fixed by the size"
     }
   ]

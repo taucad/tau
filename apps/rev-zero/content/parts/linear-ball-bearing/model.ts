@@ -17,7 +17,11 @@ export default function main({ d, D, L, B, W, D1 } = defaultParams) {
   const bevel = (D - d) / 20;
   const turned = (half) => {
     const [first, ...others] = [...half, ...half.toReversed().map(([radius, z]) => [radius, -z])];
-    return others.reduce((pen, point) => pen.lineTo(point), draw(first)).close().sketchOnPlane('XZ').revolve();
+    return others
+      .reduce((pen, point) => pen.lineTo(point), draw(first))
+      .close()
+      .sketchOnPlane('XZ')
+      .revolve();
   };
   const sleeve = turned([
     [inside, L / 2],

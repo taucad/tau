@@ -47,11 +47,7 @@
         "headers": true
       },
       "designation": "ESP32-DevKitC-32E",
-      "size": [
-        49.16,
-        27.94,
-        4.2
-      ],
+      "size": [49.16, 27.94, 4.2],
       "solids": 10,
       "volume": {
         "from": 2268.8794,
@@ -98,11 +94,7 @@
         "headers": false
       },
       "designation": "ESP32-DevKitC V4, without headers",
-      "size": [
-        49.16,
-        27.94,
-        4.2
-      ],
+      "size": [49.16, 27.94, 4.2],
       "solids": 10,
       "volume": {
         "from": 2268.8794,
@@ -129,11 +121,7 @@
         "headers": true
       },
       "designation": "ESP32-S3-DevKitC-1-N16R8",
-      "size": [
-        63.64,
-        25.4,
-        4.2
-      ],
+      "size": [63.64, 25.4, 4.2],
       "solids": 13,
       "volume": {
         "from": 2705.5184,
@@ -180,11 +168,7 @@
         "headers": false
       },
       "designation": "ESP32-S3-DevKitC-1, without headers",
-      "size": [
-        63.64,
-        25.4,
-        4.2
-      ],
+      "size": [63.64, 25.4, 4.2],
       "solids": 13,
       "volume": {
         "from": 2705.5184,
@@ -209,18 +193,14 @@
       "set": {
         "model": "C3-DevKitM-1"
       },
-      "refused": [
-        "notAmong model"
-      ],
+      "refused": ["notAmong model"],
       "from": "The datasheet: it is none of its models"
     },
     {
       "set": {
         "long": 50
       },
-      "refused": [
-        "notFree long"
-      ],
+      "refused": ["notFree long"],
       "from": "The datasheet: the length is fixed by the model"
     }
   ]

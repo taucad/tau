@@ -14,7 +14,9 @@ export default function main({ d, pitch, s, k, length } = defaultParams) {
   // One turned outline, whose cone takes off the corners, cut to the hexagon once.
   const tip = 0.6134 * pitch;
   const wide = 0.6 * s;
-  const hexagon = drawPolysides(s / Math.sqrt(3), 6).sketchOnPlane('XY', -length).extrude(length + k);
+  const hexagon = drawPolysides(s / Math.sqrt(3), 6)
+    .sketchOnPlane('XY', -length)
+    .extrude(length + k);
   return draw([0, k])
     .lineTo([0.475 * s, k])
     .lineTo([wide, k - (wide - 0.475 * s) / Math.sqrt(3)])

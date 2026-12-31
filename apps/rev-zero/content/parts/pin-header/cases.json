@@ -99,11 +99,7 @@
         "angled": false
       },
       "designation": "Pin header 2.54 mm, 1 x 1, straight",
-      "size": [
-        2.54,
-        2.54,
-        11.54
-      ],
+      "size": [2.54, 2.54, 11.54],
       "solids": 2,
       "volume": {
         "from": 20.1362,
@@ -123,11 +119,7 @@
         "angled": false
       },
       "designation": "Pin header 2.54 mm, 1 x 4, straight",
-      "size": [
-        10.16,
-        2.54,
-        11.54
-      ],
+      "size": [10.16, 2.54, 11.54],
       "solids": 8,
       "volume": {
         "from": 80.5448,
@@ -147,11 +139,7 @@
         "angled": false
       },
       "designation": "Pin header 2.54 mm, 2 x 20, straight",
-      "size": [
-        50.8,
-        5.08,
-        11.54
-      ],
+      "size": [50.8, 5.08, 11.54],
       "solids": 60,
       "volume": {
         "from": 815.4849,
@@ -171,11 +159,7 @@
         "angled": false
       },
       "designation": "Pin header 2.54 mm, 2 x 40, straight",
-      "size": [
-        101.6,
-        5.08,
-        11.54
-      ],
+      "size": [101.6, 5.08, 11.54],
       "solids": 120,
       "volume": {
         "from": 1630.9698,
@@ -195,11 +179,7 @@
         "angled": true
       },
       "designation": "Pin header 2.54 mm, 1 x 6, angled",
-      "size": [
-        15.24,
-        10.36,
-        5.54
-      ],
+      "size": [15.24, 10.36, 5.54],
       "solids": 12,
       "volume": {
         "from": 126.9555,
@@ -219,11 +199,7 @@
         "angled": true
       },
       "designation": "Pin header 2.54 mm, 2 x 40, angled",
-      "size": [
-        101.6,
-        12.9,
-        8.08
-      ],
+      "size": [101.6, 12.9, 8.08],
       "solids": 120,
       "volume": {
         "from": 1794.3796,
@@ -243,11 +219,7 @@
         "angled": false
       },
       "designation": "Pin header 2.00 mm, 2 x 10, straight",
-      "size": [
-        20,
-        4,
-        8.8
-      ],
+      "size": [20, 4, 8.8],
       "solids": 30,
       "volume": {
         "from": 196.9596,
@@ -267,11 +239,7 @@
         "angled": false
       },
       "designation": "Pin header 2.00 mm, 1 x 40, straight",
-      "size": [
-        80,
-        2,
-        8.8
-      ],
+      "size": [80, 2, 8.8],
       "solids": 80,
       "volume": {
         "from": 389.0192,
@@ -291,11 +259,7 @@
         "angled": true
       },
       "designation": "Pin header 2.00 mm, 1 x 4, angled",
-      "size": [
-        8,
-        7.15,
-        4.8
-      ],
+      "size": [8, 7.15, 4.8],
       "solids": 8,
       "volume": {
         "from": 40.5944,
@@ -315,11 +279,7 @@
         "angled": true
       },
       "designation": "Pin header 2.00 mm, 2 x 5, angled",
-      "size": [
-        10,
-        9.15,
-        6.8
-      ],
+      "size": [10, 9.15, 6.8],
       "solids": 15,
       "volume": {
         "from": 107.6111,
@@ -339,11 +299,7 @@
         "angled": false
       },
       "designation": "Pin header 1.27 mm, 1 x 10, straight",
-      "size": [
-        12.7,
-        2.1,
-        6.8
-      ],
+      "size": [12.7, 2.1, 6.8],
       "solids": 20,
       "volume": {
         "from": 48.9957,
@@ -363,11 +319,7 @@
         "angled": false
       },
       "designation": "Pin header 1.27 mm, 2 x 5, straight",
-      "size": [
-        6.35,
-        3.4,
-        6.8
-      ],
+      "size": [6.35, 3.4, 6.8],
       "solids": 15,
       "volume": {
         "from": 41.8986,
@@ -387,11 +339,7 @@
         "angled": true
       },
       "designation": "Pin header 1.27 mm, 1 x 4, angled",
-      "size": [
-        5.08,
-        5.4,
-        4.4
-      ],
+      "size": [5.08, 5.4, 4.4],
       "solids": 8,
       "volume": {
         "from": 20.6091,
@@ -411,11 +359,7 @@
         "angled": true
       },
       "designation": "Pin header 1.27 mm, 2 x 5, angled",
-      "size": [
-        6.35,
-        6.67,
-        5.7
-      ],
+      "size": [6.35, 6.67, 5.7],
       "solids": 15,
       "volume": {
         "from": 46.4405,
@@ -431,45 +375,35 @@
       "set": {
         "pitch": "2.50"
       },
-      "refused": [
-        "notAmong pitch"
-      ],
+      "refused": ["notAmong pitch"],
       "from": "The datasheet: there is no pitch of 2.50 here"
     },
     {
       "set": {
         "pins": 0
       },
-      "refused": [
-        "below pins"
-      ],
+      "refused": ["below pins"],
       "from": "The datasheet: a row has from 1 to 40 pins"
     },
     {
       "set": {
         "pins": 41
       },
-      "refused": [
-        "above pins"
-      ],
+      "refused": ["above pins"],
       "from": "The datasheet: a row has from 1 to 40 pins"
     },
     {
       "set": {
         "pins": 4.5
       },
-      "refused": [
-        "offStep pins"
-      ],
+      "refused": ["offStep pins"],
       "from": "The datasheet: pins are counted whole"
     },
     {
       "set": {
         "rows": 3
       },
-      "refused": [
-        "above rows"
-      ],
+      "refused": ["above rows"],
       "from": "The datasheet: one row or two"
     },
     {
@@ -477,9 +411,7 @@
         "pitch": "2.00",
         "pin": 0.64
       },
-      "refused": [
-        "notFree pin"
-      ],
+      "refused": ["notFree pin"],
       "from": "The datasheet: the pin is fixed by the pitch"
     }
   ]

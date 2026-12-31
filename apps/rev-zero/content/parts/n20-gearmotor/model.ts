@@ -18,15 +18,27 @@ export default function main({ gearbox, encoder } = defaultParams) {
   const box = plates.fuse(posts).cutAll([rod(0.8, -1, 1, 4.5), rod(0.8, -1, 1, -4.5)]);
 
   const can = drawCircle(6).intersect(drawRectangle(12, 10)).sketchOnPlane('YZ', back).extrude(15);
-  const shaft = draw([0, 0]).lineTo([2, 0]).lineTo([2, 0.7]).lineTo([1.5, 0.7]).lineTo([1.5, 9.7]).lineTo([1.2, 10]).lineTo([0, 10]).close().sketchOnPlane('XZ').revolve()
-    .rotate(90, [0, 0, 0], [0, 1, 0]).cut(makeBaseBox(20, 4, 2).translate(10.7, 0, 1));
+  const shaft = draw([0, 0])
+    .lineTo([2, 0])
+    .lineTo([2, 0.7])
+    .lineTo([1.5, 0.7])
+    .lineTo([1.5, 9.7])
+    .lineTo([1.2, 10])
+    .lineTo([0, 10])
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve()
+    .rotate(90, [0, 0, 0], [0, 1, 0])
+    .cut(makeBaseBox(20, 4, 2).translate(10.7, 0, 1));
   const parts = [
     { shape: box, name: 'Gearbox', color: '#c9a94f' },
     { shape: encoder ? can : can.fuse(rod(2.5, back - 1.2, back)), name: 'Motor', color: '#c4c7ca' },
     { shape: shaft, name: 'Shaft', color: '#dcdee0' },
   ];
   if (encoder) {
-    const cover = makeBaseBox(8, 13.6, 10).translate(back - 4, 0, -5).fuse(makeBaseBox(5.1, 9.6, 3).translate(back - 4, 0, 5));
+    const cover = makeBaseBox(8, 13.6, 10)
+      .translate(back - 4, 0, -5)
+      .fuse(makeBaseBox(5.1, 9.6, 3).translate(back - 4, 0, 5));
     parts.push({ shape: cover, name: 'Encoder', color: '#1f2022' });
   }
   return parts;

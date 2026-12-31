@@ -60,11 +60,7 @@
         "series": "20"
       },
       "designation": "Corner bracket for 20 mm profiles",
-      "size": [
-        18,
-        18,
-        18
-      ],
+      "size": [18, 18, 18],
       "solids": 1,
       "volume": {
         "from": 1961.0521,
@@ -81,11 +77,7 @@
         "series": "30"
       },
       "designation": "Corner bracket for 30 mm profiles",
-      "size": [
-        27,
-        28,
-        27
-      ],
+      "size": [27, 28, 27],
       "solids": 1,
       "volume": {
         "from": 8555.333,
@@ -102,11 +94,7 @@
         "series": "40"
       },
       "designation": "Corner bracket for 40 mm profiles",
-      "size": [
-        36,
-        38,
-        36
-      ],
+      "size": [36, 38, 36],
       "solids": 1,
       "volume": {
         "from": 15177.7432,
@@ -122,9 +110,7 @@
       "set": {
         "series": "45"
       },
-      "refused": [
-        "notAmong series"
-      ],
+      "refused": ["notAmong series"],
       "from": "The datasheet: there is no 45 here"
     },
     {
@@ -132,9 +118,7 @@
         "series": "20",
         "wall": 4
       },
-      "refused": [
-        "notFree wall"
-      ],
+      "refused": ["notFree wall"],
       "from": "The datasheet: the wall is fixed by the series"
     }
   ]

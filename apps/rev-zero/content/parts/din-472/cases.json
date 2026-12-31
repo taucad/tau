@@ -51,11 +51,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 472 - 8 x 0.8 - spring steel",
-      "size": [
-        8.7,
-        8.4686,
-        0.8
-      ],
+      "size": [8.7, 8.4686, 0.8],
       "solids": 1,
       "volume": {
         "from": 19.895,
@@ -73,11 +69,7 @@
         "material": "stainless"
       },
       "designation": "DIN 472 - 10 x 1 - stainless",
-      "size": [
-        10.8,
-        10.5575,
-        1
-      ],
+      "size": [10.8, 10.5575, 1],
       "solids": 1,
       "volume": {
         "from": 41.3774,
@@ -95,11 +87,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 472 - 12 x 1 - spring steel",
-      "size": [
-        13,
-        12.6847,
-        1
-      ],
+      "size": [13, 12.6847, 1],
       "solids": 1,
       "volume": {
         "from": 54.4551,
@@ -117,11 +105,7 @@
         "material": "stainless"
       },
       "designation": "DIN 472 - 15 x 1 - stainless",
-      "size": [
-        16.2,
-        15.8363,
-        1
-      ],
+      "size": [16.2, 15.8363, 1],
       "solids": 1,
       "volume": {
         "from": 76.62,
@@ -139,11 +123,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 472 - 16 x 1 - spring steel",
-      "size": [
-        17.3,
-        16.9,
-        1
-      ],
+      "size": [17.3, 16.9, 1],
       "solids": 1,
       "volume": {
         "from": 82.7452,
@@ -161,11 +141,7 @@
         "material": "stainless"
       },
       "designation": "DIN 472 - 19 x 1 - stainless",
-      "size": [
-        20.5,
-        20.0511,
-        1
-      ],
+      "size": [20.5, 20.0511, 1],
       "solids": 1,
       "volume": {
         "from": 106.0721,
@@ -183,11 +159,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 472 - 22 x 1 - spring steel",
-      "size": [
-        23.5,
-        23.1106,
-        1
-      ],
+      "size": [23.5, 23.1106, 1],
       "solids": 1,
       "volume": {
         "from": 135.5211,
@@ -205,11 +177,7 @@
         "material": "stainless"
       },
       "designation": "DIN 472 - 26 x 1.2 - stainless",
-      "size": [
-        27.9,
-        27.3725,
-        1.2
-      ],
+      "size": [27.9, 27.3725, 1.2],
       "solids": 1,
       "volume": {
         "from": 217.1614,
@@ -227,11 +195,7 @@
         "material": "spring steel"
       },
       "designation": "DIN 472 - 32 x 1.2 - spring steel",
-      "size": [
-        34.4,
-        33.7167,
-        1.2
-      ],
+      "size": [34.4, 33.7167, 1.2],
       "solids": 1,
       "volume": {
         "from": 304.1043,
@@ -247,9 +211,7 @@
       "set": {
         "bore": "9"
       },
-      "refused": [
-        "notAmong bore"
-      ],
+      "refused": ["notAmong bore"],
       "from": "The datasheet: there is no ring for a bore of 9 here"
     },
     {
@@ -257,9 +219,7 @@
         "bore": "32",
         "s": 1.5
       },
-      "refused": [
-        "notFree s"
-      ],
+      "refused": ["notFree s"],
       "from": "The datasheet: the thickness is fixed by the bore"
     },
     {
@@ -267,9 +227,7 @@
         "bore": "10",
         "material": "A2"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: it comes in spring steel or stainless"
     }
   ]

@@ -67,11 +67,7 @@
         "wide": false
       },
       "designation": "SC0872",
-      "size": [
-        25,
-        23.862,
-        11.5
-      ],
+      "size": [25, 23.862, 11.5],
       "solids": 5,
       "volume": {
         "from": 1484.0098,
@@ -88,11 +84,7 @@
         "wide": true
       },
       "designation": "SC0874",
-      "size": [
-        25,
-        23.862,
-        12.4
-      ],
+      "size": [25, 23.862, 12.4],
       "solids": 5,
       "volume": {
         "from": 1533.0268,
@@ -111,9 +103,7 @@
       "typed": {
         "wide": true
       },
-      "refused": [
-        "notFree wide"
-      ],
+      "refused": ["notFree wide"],
       "from": "The datasheet: a switch is chosen, not typed"
     },
     {
@@ -121,9 +111,7 @@
         "wide": true,
         "lens": 8
       },
-      "refused": [
-        "notFree lens"
-      ],
+      "refused": ["notFree lens"],
       "from": "The datasheet: the lens is fixed by the choice"
     }
   ]

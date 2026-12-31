@@ -91,11 +91,7 @@
         "bore_b": 8
       },
       "designation": "Shaft coupling, rigid, 14x25, 5 to 8",
-      "size": [
-        14.0,
-        14.0,
-        25.0
-      ],
+      "size": [14.0, 14.0, 25.0],
       "solids": 1,
       "volume": {
         "from": 2699.1968,
@@ -115,11 +111,7 @@
         "bore_b": 5
       },
       "designation": "Shaft coupling, rigid, 14x25, 8 to 5",
-      "size": [
-        14.0,
-        14.0,
-        25.0
-      ],
+      "size": [14.0, 14.0, 25.0],
       "solids": 1,
       "volume": {
         "from": 2699.1968,
@@ -139,11 +131,7 @@
         "bore_b": 8
       },
       "designation": "Shaft coupling, beam, 19x25, 5 to 8",
-      "size": [
-        19.0,
-        19.0,
-        25.0
-      ],
+      "size": [19.0, 19.0, 25.0],
       "solids": 1,
       "volume": {
         "from": 5730.6756,
@@ -163,11 +151,7 @@
         "bore_b": 10
       },
       "designation": "Shaft coupling, beam, 19x25, 3 to 10",
-      "size": [
-        19.0,
-        19.0,
-        25.0
-      ],
+      "size": [19.0, 19.0, 25.0],
       "solids": 1,
       "volume": {
         "from": 5534.0092,
@@ -187,11 +171,7 @@
         "bore_b": 3
       },
       "designation": "Shaft coupling, beam, 19x25, 10 to 3",
-      "size": [
-        19.0,
-        19.0,
-        25.0
-      ],
+      "size": [19.0, 19.0, 25.0],
       "solids": 1,
       "volume": {
         "from": 5534.0092,
@@ -211,11 +191,7 @@
         "bore_b": 8
       },
       "designation": "Shaft coupling, jaw, 20x30, 5 to 8",
-      "size": [
-        20.0,
-        20.0,
-        30.0
-      ],
+      "size": [20.0, 20.0, 30.0],
       "solids": 3,
       "volume": {
         "from": 7612.9509,
@@ -235,11 +211,7 @@
         "bore_b": 10
       },
       "designation": "Shaft coupling, jaw, 20x30, 3 to 10",
-      "size": [
-        20.0,
-        20.0,
-        30.0
-      ],
+      "size": [20.0, 20.0, 30.0],
       "solids": 3,
       "volume": {
         "from": 7442.3205,
@@ -259,11 +231,7 @@
         "bore_b": 3
       },
       "designation": "Shaft coupling, jaw, 20x30, 10 to 3",
-      "size": [
-        20.0,
-        20.0,
-        30.0
-      ],
+      "size": [20.0, 20.0, 30.0],
       "solids": 3,
       "volume": {
         "from": 7442.3205,
@@ -283,11 +251,7 @@
         "bore_b": 8
       },
       "designation": "Shaft coupling, jaw, 25x30, 5 to 8",
-      "size": [
-        25.0,
-        25.0,
-        30.0
-      ],
+      "size": [25.0, 25.0, 30.0],
       "solids": 3,
       "volume": {
         "from": 12397.7221,
@@ -307,11 +271,7 @@
         "bore_b": 10
       },
       "designation": "Shaft coupling, jaw, 25x30, 5 to 10",
-      "size": [
-        25.0,
-        25.0,
-        30.0
-      ],
+      "size": [25.0, 25.0, 30.0],
       "solids": 3,
       "volume": {
         "from": 12124.8872,
@@ -331,11 +291,7 @@
         "bore_b": 5
       },
       "designation": "Shaft coupling, jaw, 25x30, 10 to 5",
-      "size": [
-        25.0,
-        25.0,
-        30.0
-      ],
+      "size": [25.0, 25.0, 30.0],
       "solids": 3,
       "volume": {
         "from": 12124.8872,
@@ -355,11 +311,7 @@
         "bore_b": 10
       },
       "designation": "Shaft coupling, jaw, 30x40, 8 to 10",
-      "size": [
-        30.0,
-        30.0,
-        40.0
-      ],
+      "size": [30.0, 30.0, 40.0],
       "solids": 3,
       "volume": {
         "from": 23956.7604,
@@ -379,11 +331,7 @@
         "bore_b": 14
       },
       "designation": "Shaft coupling, jaw, 30x40, 5 to 14",
-      "size": [
-        30.0,
-        30.0,
-        40.0
-      ],
+      "size": [30.0, 30.0, 40.0],
       "solids": 3,
       "volume": {
         "from": 23338.8315,
@@ -403,11 +351,7 @@
         "bore_b": 5
       },
       "designation": "Shaft coupling, jaw, 30x40, 14 to 5",
-      "size": [
-        30.0,
-        30.0,
-        40.0
-      ],
+      "size": [30.0, 30.0, 40.0],
       "solids": 3,
       "volume": {
         "from": 23338.8315,
@@ -424,9 +368,7 @@
         "style": "rigid",
         "size": "19x25"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: the 19 by 25 coupling is a beam coupling"
     },
     {
@@ -435,9 +377,7 @@
         "size": "14x25",
         "bore_a": 4
       },
-      "refused": [
-        "below bore_a"
-      ],
+      "refused": ["below bore_a"],
       "from": "The datasheet: the coupling of 14 has bores from 5"
     },
     {
@@ -446,9 +386,7 @@
         "size": "14x25",
         "bore_b": 10
       },
-      "refused": [
-        "above bore_b"
-      ],
+      "refused": ["above bore_b"],
       "from": "The datasheet: and up to 8"
     },
     {
@@ -457,9 +395,7 @@
         "size": "25x30",
         "bore_b": 12
       },
-      "refused": [
-        "above bore_b"
-      ],
+      "refused": ["above bore_b"],
       "from": "The datasheet: the coupling of 25 has bores up to 10"
     },
     {
@@ -468,9 +404,7 @@
         "size": "30x40",
         "bore_a": 7
       },
-      "refused": [
-        "notAmong bore_a"
-      ],
+      "refused": ["notAmong bore_a"],
       "from": "The datasheet: there is no bore of 7"
     }
   ]

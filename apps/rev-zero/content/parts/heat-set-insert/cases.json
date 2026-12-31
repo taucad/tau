@@ -48,11 +48,7 @@
         "length": "standard"
       },
       "designation": "Heat-set insert M2 x 4",
-      "size": [
-        3.6,
-        3.6,
-        4
-      ],
+      "size": [3.6, 3.6, 4],
       "solids": 1,
       "volume": {
         "from": 26.3155,
@@ -70,11 +66,7 @@
         "length": "standard"
       },
       "designation": "Heat-set insert M2.5 x 5.7",
-      "size": [
-        4.6,
-        4.6,
-        5.7
-      ],
+      "size": [4.6, 4.6, 5.7],
       "solids": 1,
       "volume": {
         "from": 60.4216,
@@ -92,11 +84,7 @@
         "length": "short"
       },
       "designation": "Heat-set insert M3 x 4",
-      "size": [
-        4.6,
-        4.6,
-        4
-      ],
+      "size": [4.6, 4.6, 4],
       "solids": 1,
       "volume": {
         "from": 36.8511,
@@ -114,11 +102,7 @@
         "length": "standard"
       },
       "designation": "Heat-set insert M3 x 5.7",
-      "size": [
-        4.6,
-        4.6,
-        5.7
-      ],
+      "size": [4.6, 4.6, 5.7],
       "solids": 1,
       "volume": {
         "from": 52.716,
@@ -136,11 +120,7 @@
         "length": "short"
       },
       "designation": "Heat-set insert M4 x 4",
-      "size": [
-        6.3,
-        6.3,
-        4
-      ],
+      "size": [6.3, 6.3, 4],
       "solids": 1,
       "volume": {
         "from": 72.661,
@@ -158,11 +138,7 @@
         "length": "standard"
       },
       "designation": "Heat-set insert M4 x 8.1",
-      "size": [
-        6.3,
-        6.3,
-        8.1
-      ],
+      "size": [6.3, 6.3, 8.1],
       "solids": 1,
       "volume": {
         "from": 148.4797,
@@ -180,11 +156,7 @@
         "length": "short"
       },
       "designation": "Heat-set insert M5 x 5.8",
-      "size": [
-        7.1,
-        7.1,
-        5.8
-      ],
+      "size": [7.1, 7.1, 5.8],
       "solids": 1,
       "volume": {
         "from": 121.1314,
@@ -202,11 +174,7 @@
         "length": "standard"
       },
       "designation": "Heat-set insert M5 x 9.5",
-      "size": [
-        7.1,
-        7.1,
-        9.5
-      ],
+      "size": [7.1, 7.1, 9.5],
       "solids": 1,
       "volume": {
         "from": 199.7415,
@@ -224,11 +192,7 @@
         "length": "short"
       },
       "designation": "Heat-set insert M6 x 6.8",
-      "size": [
-        8.7,
-        8.7,
-        6.8
-      ],
+      "size": [8.7, 8.7, 6.8],
       "solids": 1,
       "volume": {
         "from": 224.5508,
@@ -246,11 +210,7 @@
         "length": "standard"
       },
       "designation": "Heat-set insert M6 x 12.7",
-      "size": [
-        8.7,
-        8.7,
-        12.7
-      ],
+      "size": [8.7, 8.7, 12.7],
       "solids": 1,
       "volume": {
         "from": 422.7326,
@@ -267,9 +227,7 @@
         "thread": "M2",
         "length": "short"
       },
-      "refused": [
-        "notAmong length"
-      ],
+      "refused": ["notAmong length"],
       "from": "The datasheet: M2 comes in one length"
     },
     {
@@ -277,18 +235,14 @@
         "thread": "M3",
         "length": "long"
       },
-      "refused": [
-        "notAmong length"
-      ],
+      "refused": ["notAmong length"],
       "from": "The datasheet: there is no longer one than the standard length"
     },
     {
       "set": {
         "thread": "M8"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: M6 is the largest here"
     },
     {
@@ -296,9 +250,7 @@
         "thread": "M3",
         "hole": 4.2
       },
-      "refused": [
-        "notFree hole"
-      ],
+      "refused": ["notFree hole"],
       "from": "The datasheet: the hole is what the maker asks for"
     }
   ]

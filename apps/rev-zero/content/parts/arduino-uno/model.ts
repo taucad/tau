@@ -9,14 +9,12 @@ export const defaultParams = {
 
 // What stands on each: where the middle lies from the middle of the board, and how long, deep and high it is.
 const blocks = {
-  'R3': [
+  R3: [
     [12.11, -10.27, 35, 10.2, 4.3],
     [-15.19, -0.37, 11.4, 5, 3.6],
     [-14.09, 8.03, 5, 5, 0.9],
   ],
-  'R4 Minima': [
-    [9.31, 4.73, 10, 10, 1.4],
-  ],
+  'R4 Minima': [[9.31, 4.73, 10, 10, 1.4]],
   'R4 WiFi': [
     [18.91, 9.33, 10, 10, 1.4],
     [-23.49, -5.07, 20.5, 15.4, 2.4],
@@ -46,7 +44,15 @@ const socket = (wide, high, deep, slant) => {
     .lineTo([0.02, 0.3])
     .close();
   const shell = strip.sketchOnPlane('YZ').extrude(deep - 1);
-  const back = draw([slant - half, 0]).lineTo([half - slant, 0]).lineTo([half, slant]).lineTo([half, high]).lineTo([-half, high]).lineTo([-half, slant]).close().sketchOnPlane('YZ', deep - 1).extrude(1);
+  const back = draw([slant - half, 0])
+    .lineTo([half - slant, 0])
+    .lineTo([half, slant])
+    .lineTo([half, high])
+    .lineTo([-half, high])
+    .lineTo([-half, slant])
+    .close()
+    .sketchOnPlane('YZ', deep - 1)
+    .extrude(1);
   const tongue = makeBaseBox(deep - 1.5, 0.55 * wide, 0.6).translate((deep - 0.5) / 2, 0, high / 2 - 0.3);
   return makeCompound([shell, back, tongue]);
 };
@@ -64,8 +70,17 @@ export default function main({ revision, thick } = defaultParams) {
     .lineTo([64.516, 53.34])
     .lineTo([0, 53.34])
     .close();
-  const holes = [[15.24, 50.8], [13.97, 2.54], [66.04, 35.56], [66.04, 7.62]].map(([x, y]) => drawCircle(1.6).translate(x, y));
-  const board = holes.reduce((plate, hole) => plate.cut(hole), outline).translate(x0, y0).sketchOnPlane('XY').extrude(thick);
+  const holes = [
+    [15.24, 50.8],
+    [13.97, 2.54],
+    [66.04, 35.56],
+    [66.04, 7.62],
+  ].map(([x, y]) => drawCircle(1.6).translate(x, y));
+  const board = holes
+    .reduce((plate, hole) => plate.cut(hole), outline)
+    .translate(x0, y0)
+    .sketchOnPlane('XY')
+    .extrude(thick);
   const block = ([x, y, wide, deep, high]) => makeBaseBox(wide, deep, high).translate(x, y, thick);
 
   const old = revision === 'R3';

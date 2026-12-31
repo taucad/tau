@@ -34,7 +34,11 @@ export default function main({ d, da, s, m, dc, dw, c } = defaultParams) {
     .close()
     .sketchOnPlane('XZ')
     .revolve()
-    .intersect(drawPolysides(s / Math.sqrt(3), 6).sketchOnPlane('XY').extrude(m));
+    .intersect(
+      drawPolysides(s / Math.sqrt(3), 6)
+        .sketchOnPlane('XY')
+        .extrude(m),
+    );
   const bore = draw([0, 0])
     .lineTo([da / 2, 0])
     .lineTo([d / 2, sink])

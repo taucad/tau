@@ -56,11 +56,7 @@
         "magnets": false
       },
       "designation": "Gridfinity baseplate 1 x 1",
-      "size": [
-        42,
-        42,
-        4.65
-      ],
+      "size": [42, 42, 4.65],
       "solids": 1,
       "volume": {
         "from": 1203.0507,
@@ -79,11 +75,7 @@
         "magnets": true
       },
       "designation": "Gridfinity baseplate 1 x 1",
-      "size": [
-        42,
-        42,
-        11.05
-      ],
+      "size": [42, 42, 11.05],
       "solids": 1,
       "volume": {
         "from": 10073.3262,
@@ -102,11 +94,7 @@
         "magnets": false
       },
       "designation": "Gridfinity baseplate 4 x 4",
-      "size": [
-        168,
-        168,
-        4.65
-      ],
+      "size": [168, 168, 4.65],
       "solids": 1,
       "volume": {
         "from": 20187.6337,
@@ -125,11 +113,7 @@
         "magnets": false
       },
       "designation": "Gridfinity baseplate 8 x 8",
-      "size": [
-        336,
-        336,
-        4.65
-      ],
+      "size": [336, 336, 4.65],
       "solids": 1,
       "volume": {
         "from": 80938.2993,
@@ -148,11 +132,7 @@
         "magnets": true
       },
       "designation": "Gridfinity baseplate 8 x 8",
-      "size": [
-        336,
-        336,
-        11.05
-      ],
+      "size": [336, 336, 11.05],
       "solids": 1,
       "volume": {
         "from": 654062.9375,
@@ -168,27 +148,21 @@
       "set": {
         "across": 9
       },
-      "refused": [
-        "above across"
-      ],
+      "refused": ["above across"],
       "from": "The datasheet: at most eight units"
     },
     {
       "set": {
         "deep": 0
       },
-      "refused": [
-        "below deep"
-      ],
+      "refused": ["below deep"],
       "from": "The datasheet: at least one unit"
     },
     {
       "set": {
         "across": 2.5
       },
-      "refused": [
-        "offStep across"
-      ],
+      "refused": ["offStep across"],
       "from": "The datasheet: the units are counted"
     },
     {
@@ -198,9 +172,7 @@
       "typed": {
         "magnets": true
       },
-      "refused": [
-        "notFree magnets"
-      ],
+      "refused": ["notFree magnets"],
       "from": "The datasheet: a switch is chosen, not typed"
     }
   ]

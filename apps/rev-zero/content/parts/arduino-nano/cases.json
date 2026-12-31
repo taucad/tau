@@ -68,11 +68,7 @@
         "headers": true
       },
       "designation": "A000005",
-      "size": [
-        44.88,
-        17.78,
-        5.4
-      ],
+      "size": [44.88, 17.78, 5.4],
       "solids": 7,
       "volume": {
         "from": 1352.0125,
@@ -122,11 +118,7 @@
         "headers": false
       },
       "designation": "ABX00028",
-      "size": [
-        44.68,
-        17.78,
-        4.2
-      ],
+      "size": [44.68, 17.78, 4.2],
       "solids": 9,
       "volume": {
         "from": 1340.4593,
@@ -145,11 +137,7 @@
         "headers": true
       },
       "designation": "ABX00033",
-      "size": [
-        44.68,
-        17.78,
-        4.2
-      ],
+      "size": [44.68, 17.78, 4.2],
       "solids": 9,
       "volume": {
         "from": 1340.4593,
@@ -189,11 +177,7 @@
         "headers": false
       },
       "designation": "ABX00027",
-      "size": [
-        44.68,
-        17.78,
-        4.2
-      ],
+      "size": [44.68, 17.78, 4.2],
       "solids": 8,
       "volume": {
         "from": 1607.7053,
@@ -212,11 +196,7 @@
         "headers": true
       },
       "designation": "ABX00032",
-      "size": [
-        44.68,
-        17.78,
-        4.2
-      ],
+      "size": [44.68, 17.78, 4.2],
       "solids": 8,
       "volume": {
         "from": 1607.7053,
@@ -256,11 +236,7 @@
         "headers": false
       },
       "designation": "ABX00092",
-      "size": [
-        43.18,
-        17.78,
-        3.6
-      ],
+      "size": [43.18, 17.78, 3.6],
       "solids": 5,
       "volume": {
         "from": 1508.5102,
@@ -287,11 +263,7 @@
         "headers": true
       },
       "designation": "ABX00083",
-      "size": [
-        43.18,
-        17.78,
-        3.6
-      ],
+      "size": [43.18, 17.78, 3.6],
       "solids": 5,
       "volume": {
         "from": 1508.5102,
@@ -337,27 +309,21 @@
         "model": "Nano",
         "headers": false
       },
-      "refused": [
-        "notAmong headers"
-      ],
+      "refused": ["notAmong headers"],
       "from": "The datasheet: the Nano is sold only with its headers"
     },
     {
       "set": {
         "model": "Nano 33 BLE"
       },
-      "refused": [
-        "notAmong model"
-      ],
+      "refused": ["notAmong model"],
       "from": "The datasheet: the Nano 33 BLE is none of its models"
     },
     {
       "set": {
         "hole": 2
       },
-      "refused": [
-        "notFree hole"
-      ],
+      "refused": ["notFree hole"],
       "from": "The datasheet: the hole is fixed by the model"
     }
   ]

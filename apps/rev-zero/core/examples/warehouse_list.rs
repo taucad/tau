@@ -6,7 +6,7 @@
 //! that this needs no other kernel. The projects are the one of `specs/warehouse-lean/Bom.lean`, and one with a bolt that is
 //! written in several ways.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::process::ExitCode;
 
 use openusd::sdf::{Path, SpecType};
@@ -14,32 +14,41 @@ use openusd::usd::{PrimPredicate, Stage};
 use openusd::vt::Value as UsdValue;
 use rev_zero_core::warehouse::datasheet;
 use rev_zero_core::warehouse::json::{self, Use};
+use rev_zero_core::warehouse::pin::offered;
+use rev_zero_core::warehouse::store::{self, Files, Library, PartsWish, index_of};
 use rev_zero_core::{Design, Engine, ExportFormat, NeededParts, PartWay, ProjectFile, Ways};
 use serde_json::{Value, json};
 
-type Files = BTreeMap<String, Vec<u8>>;
 type Failure = Box<dyn std::error::Error>;
 
-const PARTS: [&str; 4] = ["iso-4762", "iso-7089", "raspberry-pi-pico", "cyw43439"];
+const PARTS: [&str; 5] = ["iso-4762", "iso-7089", "raspberry-pi-pico", "cyw43439", "pin-header"];
 const BRACKET: &str = "width = 30;\ncube([width, 20, 4]);\n";
 const HEAD: &str = "#usda 1.0\n(\n    defaultPrim = \"World\"\n    metersPerUnit = 0.001\n    upAxis = \"Z\"\n)\n\ndef Xform \"World\"\n{\n";
 
 /// The library as a project holds it.
 fn library(root: &str) -> Result<Files, Failure> {
-    let mut files = Files::new();
-    let mut lines = serde_json::Map::new();
-    for (at, part) in PARTS.into_iter().enumerate() {
+    let mut shelf = Files::new();
+    for part in PARTS {
         let sheet = std::fs::read_to_string(format!("{root}/{part}/part.usda"))?.replace("@./model.ts@", "@./model.scad@");
         let model = match part {
             "iso-4762" => "d = 3; // mm\nlength = 12; // mm\ntranslate([0, 0, -length]) cylinder(d = d, h = length);\n",
             "iso-7089" => "h = 0.5; // mm\ncylinder(d = 7, h = h);\n",
             _ => "cube([51, 21, 1]);\n",
         };
-        files.insert(format!("parts/rev0/{part}/part.usda"), sheet.into_bytes());
-        files.insert(format!("parts/rev0/{part}/model.scad"), model.as_bytes().to_vec());
-        lines.insert(format!("rev0/{part}"), json!({ "pin": format!("sha256:{at:064x}") }));
+        shelf.insert(format!("rev0/{part}/part.usda"), sheet.into_bytes());
+        shelf.insert(format!("rev0/{part}/model.scad"), model.as_bytes().to_vec());
     }
-    files.insert("parts/lock.json".to_owned(), json!({ "schema": 1, "parts": lines }).to_string().into_bytes());
+    let (index, wrong) = index_of("rev0", 1, shelf.clone());
+    if !wrong.is_empty() {
+        return Err(wrong.join("; ").into());
+    }
+    let (lines, needs) = offered(&index);
+    let wish = PartsWish::Take { parts: lines.iter().map(|line| line.name.clone()).collect() };
+    let library = Library::of_project(vec![("rev0".to_owned(), "app".to_owned())], lines, needs, shelf);
+    let empty = Files::new();
+    let taken = store::change(&store::Project { tree: &empty, uses: &[], library: Some(&library), history: &|_| None }, &wish);
+    let taken = taken.map_err(|refusal| refusal.told)?;
+    let mut files: Files = taken.into_iter().filter_map(|file| Some((file.path, file.bytes?))).collect();
     files.insert("bracket.scad".to_owned(), BRACKET.as_bytes().to_vec());
     Ok(files)
 }

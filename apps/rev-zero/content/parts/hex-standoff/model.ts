@@ -21,17 +21,38 @@ export default function main({ d, pitch, s, stud, length, ends } = defaultParams
     .sketchOnPlane('XY')
     .extrude(length)
     .intersect(
-      turned(draw([0, 0]).lineTo([flat, 0]).lineTo([corner + 1, drop + 1 / Math.sqrt(3)]).lineTo([corner + 1, length - drop - 1 / Math.sqrt(3)]).lineTo([flat, length]).lineTo([0, length])),
+      turned(
+        draw([0, 0])
+          .lineTo([flat, 0])
+          .lineTo([corner + 1, drop + 1 / Math.sqrt(3)])
+          .lineTo([corner + 1, length - drop - 1 / Math.sqrt(3)])
+          .lineTo([flat, length])
+          .lineTo([0, length]),
+      ),
     );
   const mouth = (from, to) => {
     const way = Math.sign(to - from);
-    return turned(draw([0, from]).lineTo([d / 2, from]).lineTo([core, from + way * sunk]).lineTo([core, to]).lineTo([0, to]));
+    return turned(
+      draw([0, from])
+        .lineTo([d / 2, from])
+        .lineTo([core, from + way * sunk])
+        .lineTo([core, to])
+        .lineTo([0, to]),
+    );
   };
   if (ends === 'male-female') {
     const edge = d / 2 - core;
-    const screw = turned(draw([0, 1]).lineTo([d / 2, 1]).lineTo([d / 2, edge - stud]).lineTo([core, -stud]).lineTo([0, -stud]));
+    const screw = turned(
+      draw([0, 1])
+        .lineTo([d / 2, 1])
+        .lineTo([d / 2, edge - stud])
+        .lineTo([core, -stud])
+        .lineTo([0, -stud]),
+    );
     return body.fuse(screw).cut(mouth(length, length - Math.min(stud, length / 2)));
   }
   // A body too short for two holes has one, right through.
-  return length > 2 * stud ? body.cut(mouth(length, length - stud)).cut(mouth(0, stud)) : body.cut(mouth(length, length / 2)).cut(mouth(0, length / 2));
+  return length > 2 * stud
+    ? body.cut(mouth(length, length - stud)).cut(mouth(0, stud))
+    : body.cut(mouth(length, length / 2)).cut(mouth(0, length / 2));
 }

@@ -24,9 +24,16 @@ What Rev0 needs today is small: resistors, capacitors, coils, diodes, lamps, sou
 
 `Board` reads the circuit from the Circuit JSON of a board. What feeds the board is not in the file, and what a chip does is not either, so whoever asks has to say that, and what was assumed is in `assumed`.
 
+A study of a circuit (`core/src/study/circuit.rs`) names a component in `of`, such as LED1, and pins or nets in `on`, such as R1.1 or GND. The words that it may use are in `words.rs`.
+
+- Without `seconds` it is followed until it comes to rest. How long that takes is worked out from the resistors, capacitors and coils together, which is more than any of them needs. What is switched or swings never rests, so there `seconds` has to be said.
+- It is at rest once every voltage stays within 2% of where it ends. That is believed only when it was followed for twice as long.
+- Everything is worked out twice, the second time ten times as strictly. What that changes is how far off a number can be. A swing is looked at 72 times in each turn, so its peak is missed by less than 0.1%.
+- Each component is coloured by the heat that it makes.
+
 ## Charge, current and magnets as studies
 
-`core/src/study/electric.rs` answers studies of charge, of current and of magnets, for the app, the assistant and scripts ([studies.md](studies.md)). Circuits are no study yet, and coils cannot be in one.
+`core/src/study/electric.rs` answers studies of charge, of current and of magnets, for the app, the assistant and scripts ([studies.md](studies.md)). Studies of circuits are above. A study of magnets cannot have a coil yet.
 
 - **Every place at a voltage is solved alone, at 1 V.** So more volts, more amperes and another mix cost no solve.
 - **Charge**: a whole part is at a voltage, by its name. Metal that is not named takes the voltage that the field gives it. The answer is the capacity, the strongest field, and at how many times these volts a spark goes through.
@@ -45,6 +52,8 @@ What Rev0 needs today is small: resistors, capacitors, coils, diodes, lamps, sou
 | Cut cubes, conductors that act on each other, iron that fills up, who pays in a circuit                                           | Lean, `specs/electric/Electric.lean`                                                                    |
 | A wire joins its two ends and nothing else; only a good step in time is kept, and halving ends; conductors that touch are refused | Kani, `core/proofs/src/electric_proofs.rs`, on the source that ships                                    |
 | What conducts, what a magnet notices, when a current flows, and where a bound may be claimed; when a grid is fine enough          | Kani, in the same file and in `core/proofs/src/heat.rs`; the studies run these very rules               |
+| When a circuit is at rest, and that waiting for it ends                                                                           | Kani, `core/proofs/src/electric_proofs.rs`                                                              |
+| Whole studies of circuits: a capacitor, a coil, a lamp, two resistors, a switched and a swinging voltage                          | `core/examples/circuit_studies.rs`, which CI runs, within 2% of formulas                                |
 | Cable, ball, plates; a bar with a step and one askew; magnets, iron, a coil; five circuits                                        | `core/examples/electric.rs` and `electric_studies.rs`, which CI runs. Each row has a formula and a band |
 
 The solver itself is not proved, and no text may say so. For a capacity, a resistance and a loss, the answer comes with a proved limit on how far it can be off on its grid: from the bound for heat ([heat.md](heat.md), D386), which is the same sum, and `mix_off` and `turned_off` in `Electric.lean`. There is none for a field, for the most current at a place, for magnets, or when amperes are given at more than two places.

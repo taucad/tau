@@ -51,11 +51,7 @@
         "material": "steel"
       },
       "designation": "DIN 562 - M1.6 - steel",
-      "size": [
-        3.2,
-        3.2,
-        1
-      ],
+      "size": [3.2, 3.2, 1],
       "solids": 1,
       "volume": {
         "from": 8.8015,
@@ -73,11 +69,7 @@
         "material": "A2"
       },
       "designation": "DIN 562 - M2 - A2",
-      "size": [
-        4,
-        4,
-        1.2
-      ],
+      "size": [4, 4, 1.2],
       "solids": 1,
       "volume": {
         "from": 16.4055,
@@ -95,11 +87,7 @@
         "material": "steel"
       },
       "designation": "DIN 562 - M2.5 - steel",
-      "size": [
-        5,
-        5,
-        1.6
-      ],
+      "size": [5, 5, 1.6],
       "solids": 1,
       "volume": {
         "from": 33.981,
@@ -117,11 +105,7 @@
         "material": "A2"
       },
       "designation": "DIN 562 - M3 - A2",
-      "size": [
-        5.5,
-        5.5,
-        1.8
-      ],
+      "size": [5.5, 5.5, 1.8],
       "solids": 1,
       "volume": {
         "from": 44.6418,
@@ -139,11 +123,7 @@
         "material": "steel"
       },
       "designation": "DIN 562 - M4 - steel",
-      "size": [
-        7,
-        7,
-        2.2
-      ],
+      "size": [7, 7, 2.2],
       "solids": 1,
       "volume": {
         "from": 86.9518,
@@ -161,11 +141,7 @@
         "material": "A2"
       },
       "designation": "DIN 562 - M5 - A2",
-      "size": [
-        8,
-        8,
-        2.7
-      ],
+      "size": [8, 8, 2.7],
       "solids": 1,
       "volume": {
         "from": 132.3544,
@@ -183,11 +159,7 @@
         "material": "steel"
       },
       "designation": "DIN 562 - M6 - steel",
-      "size": [
-        10,
-        10,
-        3.2
-      ],
+      "size": [10, 10, 3.2],
       "solids": 1,
       "volume": {
         "from": 251.2914,
@@ -205,11 +177,7 @@
         "material": "A2"
       },
       "designation": "DIN 562 - M8 - A2",
-      "size": [
-        13,
-        13,
-        4
-      ],
+      "size": [13, 13, 4],
       "solids": 1,
       "volume": {
         "from": 520.6823,
@@ -225,9 +193,7 @@
       "set": {
         "thread": "M12"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: DIN 562 ends at M10, and M8 is the largest here"
     },
     {
@@ -235,9 +201,7 @@
         "thread": "M3",
         "m": 2.4
       },
-      "refused": [
-        "notFree m"
-      ],
+      "refused": ["notFree m"],
       "from": "The datasheet: the height is fixed by the thread"
     },
     {
@@ -245,9 +209,7 @@
         "thread": "M3",
         "material": "8"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: DIN 562 names no property class of steel"
     }
   ]

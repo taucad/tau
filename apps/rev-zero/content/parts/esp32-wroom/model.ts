@@ -21,22 +21,66 @@ const [wide, thick, padWide, padDeep, holeRadius] = [18, 0.8, 0.9, 0.45, 0.275];
 
 // The antenna: from its own left end, and from the end of the board.
 const aerialPath = [
-  [0, 0.36], [3.06, 0.36], [3.06, 3.05], [4.7, 3.05], [4.7, 0.36], [7.8, 0.36], [7.8, 3.05],
-  [9.45, 3.05], [9.45, 0.36], [14.65, 0.36], [14.65, 6.1], [13.8, 6.1], [13.8, 1.2], [12.35, 1.2],
-  [12.35, 6.1], [11.6, 6.1], [11.6, 1.2], [10.3, 1.2], [10.3, 3.9], [6.95, 3.9], [6.95, 1.2],
-  [5.55, 1.2], [5.55, 3.9], [2.2, 3.9], [2.2, 1.2], [0.85, 1.2], [0.85, 5.4], [0, 5.4],
+  [0, 0.36],
+  [3.06, 0.36],
+  [3.06, 3.05],
+  [4.7, 3.05],
+  [4.7, 0.36],
+  [7.8, 0.36],
+  [7.8, 3.05],
+  [9.45, 3.05],
+  [9.45, 0.36],
+  [14.65, 0.36],
+  [14.65, 6.1],
+  [13.8, 6.1],
+  [13.8, 1.2],
+  [12.35, 1.2],
+  [12.35, 6.1],
+  [11.6, 6.1],
+  [11.6, 1.2],
+  [10.3, 1.2],
+  [10.3, 3.9],
+  [6.95, 3.9],
+  [6.95, 1.2],
+  [5.55, 1.2],
+  [5.55, 3.9],
+  [2.2, 3.9],
+  [2.2, 1.2],
+  [0.85, 1.2],
+  [0.85, 5.4],
+  [0, 5.4],
 ];
 
 const plate = ([first, ...others], from, height) =>
-  others.reduce((pen, point) => pen.lineTo(point), new Sketcher('XY', from).movePointerTo(first)).close().extrude(height);
+  others
+    .reduce((pen, point) => pen.lineTo(point), new Sketcher('XY', from).movePointerTo(first))
+    .close()
+    .extrude(height);
 
-export default function main({ long, high, beside, behind, pitch, first, lid, across, gap, side, aerial } = defaultParams) {
+export default function main({
+  long,
+  high,
+  beside,
+  behind,
+  pitch,
+  first,
+  lid,
+  across,
+  gap,
+  side,
+  aerial,
+} = defaultParams) {
   const [end, edge] = [long / 2, wide / 2];
   const along = Array.from({ length: beside }, (_, at) => first - end + at * pitch);
   const over = Array.from({ length: behind }, (_, at) => (at - (behind - 1) / 2) * 1.27);
 
   // The board is one outline that leaves room for the pads, which fill it to the edge.
-  const bite = [[-padWide / 2, 0], [-padWide / 2, padDeep], [padWide / 2, padDeep], [padWide / 2, 0]];
+  const bite = [
+    [-padWide / 2, 0],
+    [-padWide / 2, padDeep],
+    [padWide / 2, padDeep],
+    [padWide / 2, 0],
+  ];
   const outline = [
     [end, -edge],
     [end, edge],
@@ -65,7 +109,11 @@ export default function main({ long, high, beside, behind, pitch, first, lid, ac
   const cover = makeBaseBox(lid, across, high - thick)
     .translate(gap + lid / 2 - end, side + across / 2 - edge, thick)
     .fillet(0.3, (edges) => edges.not((one) => one.inPlane('XY', thick)));
-  const antenna = plate(aerialPath.map(([right, down]) => [end - down, edge - aerial - right]), thick, 0.035);
+  const antenna = plate(
+    aerialPath.map(([right, down]) => [end - down, edge - aerial - right]),
+    thick,
+    0.035,
+  );
   return [
     { shape: board, name: 'Board', color: '#1f2328' },
     { shape: pads, name: 'Pads', color: '#d4af37' },

@@ -39,11 +39,7 @@
         "material": "E235"
       },
       "designation": "Tube EN 10305-1 - 6 x 1 x 10 - E235",
-      "size": [
-        6,
-        6,
-        10
-      ],
+      "size": [6, 6, 10],
       "solids": 1,
       "volume": {
         "from": 153.938,
@@ -63,11 +59,7 @@
         "material": "E355"
       },
       "designation": "Tube EN 10305-1 - 6 x 2 x 500 - E355",
-      "size": [
-        6,
-        6,
-        500
-      ],
+      "size": [6, 6, 500],
       "solids": 1,
       "volume": {
         "from": 12315.0432,
@@ -87,11 +79,7 @@
         "material": "E355"
       },
       "designation": "Tube EN 10305-1 - 8 x 1 x 300 - E355",
-      "size": [
-        8,
-        8,
-        300
-      ],
+      "size": [8, 8, 300],
       "solids": 1,
       "volume": {
         "from": 6465.3977,
@@ -111,11 +99,7 @@
         "material": "E235"
       },
       "designation": "Tube EN 10305-1 - 8 x 2 x 500 - E235",
-      "size": [
-        8,
-        8,
-        500
-      ],
+      "size": [8, 8, 500],
       "solids": 1,
       "volume": {
         "from": 18472.5648,
@@ -135,11 +119,7 @@
         "material": "E235"
       },
       "designation": "Tube EN 10305-1 - 10 x 1 x 300 - E235",
-      "size": [
-        10,
-        10,
-        300
-      ],
+      "size": [10, 10, 300],
       "solids": 1,
       "volume": {
         "from": 8312.6542,
@@ -159,11 +139,7 @@
         "material": "E355"
       },
       "designation": "Tube EN 10305-1 - 10 x 3 x 500 - E355",
-      "size": [
-        10,
-        10,
-        500
-      ],
+      "size": [10, 10, 500],
       "solids": 1,
       "volume": {
         "from": 32326.9884,
@@ -183,11 +159,7 @@
         "material": "E355"
       },
       "designation": "Tube EN 10305-1 - 12 x 1 x 300 - E355",
-      "size": [
-        12,
-        12,
-        300
-      ],
+      "size": [12, 12, 300],
       "solids": 1,
       "volume": {
         "from": 10159.9106,
@@ -207,11 +179,7 @@
         "material": "E235"
       },
       "designation": "Tube EN 10305-1 - 12 x 3 x 500 - E235",
-      "size": [
-        12,
-        12,
-        500
-      ],
+      "size": [12, 12, 500],
       "solids": 1,
       "volume": {
         "from": 41563.2708,
@@ -231,11 +199,7 @@
         "material": "E235"
       },
       "designation": "Tube EN 10305-1 - 16 x 1 x 300 - E235",
-      "size": [
-        16,
-        16,
-        300
-      ],
+      "size": [16, 16, 300],
       "solids": 1,
       "volume": {
         "from": 13854.4236,
@@ -255,11 +219,7 @@
         "material": "E355"
       },
       "designation": "Tube EN 10305-1 - 16 x 3 x 500 - E355",
-      "size": [
-        16,
-        16,
-        500
-      ],
+      "size": [16, 16, 500],
       "solids": 1,
       "volume": {
         "from": 60035.8356,
@@ -279,11 +239,7 @@
         "material": "E355"
       },
       "designation": "Tube EN 10305-1 - 20 x 1 x 300 - E355",
-      "size": [
-        20,
-        20,
-        300
-      ],
+      "size": [20, 20, 300],
       "solids": 1,
       "volume": {
         "from": 17548.9366,
@@ -303,11 +259,7 @@
         "material": "E235"
       },
       "designation": "Tube EN 10305-1 - 20 x 3 x 500 - E235",
-      "size": [
-        20,
-        20,
-        500
-      ],
+      "size": [20, 20, 500],
       "solids": 1,
       "volume": {
         "from": 78508.4004,
@@ -327,11 +279,7 @@
         "material": "E235"
       },
       "designation": "Tube EN 10305-1 - 25 x 1 x 300 - E235",
-      "size": [
-        25,
-        25,
-        300
-      ],
+      "size": [25, 25, 300],
       "solids": 1,
       "volume": {
         "from": 22167.0778,
@@ -351,11 +299,7 @@
         "material": "E355"
       },
       "designation": "Tube EN 10305-1 - 25 x 3 x 500 - E355",
-      "size": [
-        25,
-        25,
-        500
-      ],
+      "size": [25, 25, 500],
       "solids": 1,
       "volume": {
         "from": 101599.1064,
@@ -375,11 +319,7 @@
         "material": "E355"
       },
       "designation": "Tube EN 10305-1 - 30 x 1 x 300 - E355",
-      "size": [
-        30,
-        30,
-        300
-      ],
+      "size": [30, 30, 300],
       "solids": 1,
       "volume": {
         "from": 26785.219,
@@ -399,11 +339,7 @@
         "material": "E235"
       },
       "designation": "Tube EN 10305-1 - 30 x 3 x 500 - E235",
-      "size": [
-        30,
-        30,
-        500
-      ],
+      "size": [30, 30, 500],
       "solids": 1,
       "volume": {
         "from": 124689.8124,
@@ -423,11 +359,7 @@
         "material": "E235"
       },
       "designation": "Tube EN 10305-1 - 40 x 1 x 300 - E235",
-      "size": [
-        40,
-        40,
-        300
-      ],
+      "size": [40, 40, 300],
       "solids": 1,
       "volume": {
         "from": 36021.5014,
@@ -447,11 +379,7 @@
         "material": "E355"
       },
       "designation": "Tube EN 10305-1 - 40 x 3 x 500 - E355",
-      "size": [
-        40,
-        40,
-        500
-      ],
+      "size": [40, 40, 500],
       "solids": 1,
       "volume": {
         "from": 170871.2244,
@@ -471,11 +399,7 @@
         "material": "E355"
       },
       "designation": "Tube EN 10305-1 - 50 x 1 x 300 - E355",
-      "size": [
-        50,
-        50,
-        300
-      ],
+      "size": [50, 50, 300],
       "solids": 1,
       "volume": {
         "from": 45257.7838,
@@ -495,11 +419,7 @@
         "material": "E235"
       },
       "designation": "Tube EN 10305-1 - 50 x 3 x 6000 - E235",
-      "size": [
-        50,
-        50,
-        6000
-      ],
+      "size": [50, 50, 6000],
       "solids": 1,
       "volume": {
         "from": 2604631.6372,
@@ -519,11 +439,7 @@
         "material": "E235"
       },
       "designation": "Tube EN 10305-1 - 20 x 1.5 x 1000 - E235",
-      "size": [
-        20,
-        20,
-        1000
-      ],
+      "size": [20, 20, 1000],
       "solids": 1,
       "volume": {
         "from": 85435.6122,
@@ -543,11 +459,7 @@
         "material": "E355"
       },
       "designation": "Tube EN 10305-1 - 25 x 2 x 1000 - E355",
-      "size": [
-        25,
-        25,
-        1000
-      ],
+      "size": [25, 25, 1000],
       "solids": 1,
       "volume": {
         "from": 141622.9968,
@@ -564,9 +476,7 @@
         "outside": "6",
         "wall": 3
       },
-      "refused": [
-        "above wall"
-      ],
+      "refused": ["above wall"],
       "from": "A tube of 6 mm outside with a wall of 3 mm would be a bar; the list ends at 2"
     },
     {
@@ -574,9 +484,7 @@
         "outside": "8",
         "wall": 3
       },
-      "refused": [
-        "above wall"
-      ],
+      "refused": ["above wall"],
       "from": "The list of 8 mm tubes ends at a wall of 2"
     },
     {
@@ -584,18 +492,14 @@
         "outside": "20",
         "wall": 2.2
       },
-      "refused": [
-        "notAmong wall"
-      ],
+      "refused": ["notAmong wall"],
       "from": "The datasheet: 2.2 is not one of the walls kept here"
     },
     {
       "set": {
         "outside": "7"
       },
-      "refused": [
-        "notAmong outside"
-      ],
+      "refused": ["notAmong outside"],
       "from": "The datasheet: 7 is not one of the diameters kept here"
     },
     {
@@ -603,9 +507,7 @@
         "outside": "20",
         "length": 9
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: a piece is at least 10 mm long"
     },
     {
@@ -613,18 +515,14 @@
         "outside": "20",
         "length": 6001
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: a bar is at most 6 m long"
     },
     {
       "set": {
         "material": "E215"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: the steels are E235 and E355"
     }
   ]

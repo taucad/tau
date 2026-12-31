@@ -40,11 +40,7 @@
         "gland": "M12x1.5"
       },
       "designation": "Cable gland M12x1.5, cable 3 to 6.5 mm",
-      "size": [
-        17.3205,
-        15,
-        29
-      ],
+      "size": [17.3205, 15, 29],
       "solids": 2,
       "volume": {
         "from": 3521.2838,
@@ -61,11 +57,7 @@
         "gland": "M16x1.5"
       },
       "designation": "Cable gland M16x1.5, cable 5 to 10 mm",
-      "size": [
-        25.4034,
-        22,
-        33
-      ],
+      "size": [25.4034, 22, 33],
       "solids": 2,
       "volume": {
         "from": 8217.7913,
@@ -82,11 +74,7 @@
         "gland": "M20x1.5"
       },
       "designation": "Cable gland M20x1.5, cable 6 to 12 mm",
-      "size": [
-        27.7128,
-        24,
-        36
-      ],
+      "size": [27.7128, 24, 36],
       "solids": 2,
       "volume": {
         "from": 10629.0247,
@@ -103,11 +91,7 @@
         "gland": "M25x1.5"
       },
       "designation": "Cable gland M25x1.5, cable 13 to 18 mm",
-      "size": [
-        38.1051,
-        33,
-        42
-      ],
+      "size": [38.1051, 33, 42],
       "solids": 2,
       "volume": {
         "from": 20628.689,
@@ -124,11 +108,7 @@
         "gland": "M32x1.5"
       },
       "designation": "Cable gland M32x1.5, cable 18 to 25 mm",
-      "size": [
-        48.4974,
-        42,
-        50
-      ],
+      "size": [48.4974, 42, 50],
       "solids": 2,
       "volume": {
         "from": 37476.0364,
@@ -144,18 +124,14 @@
       "set": {
         "gland": "M40x1.5"
       },
-      "refused": [
-        "notAmong gland"
-      ],
+      "refused": ["notAmong gland"],
       "from": "The datasheet: M12 to M32"
     },
     {
       "set": {
         "gland": "PG 11"
       },
-      "refused": [
-        "notAmong gland"
-      ],
+      "refused": ["notAmong gland"],
       "from": "The datasheet: the PG threads are withdrawn"
     },
     {
@@ -163,9 +139,7 @@
         "gland": "M20x1.5",
         "s": 22
       },
-      "refused": [
-        "notFree s"
-      ],
+      "refused": ["notFree s"],
       "from": "The datasheet: the hexagon is fixed by the thread"
     }
   ]

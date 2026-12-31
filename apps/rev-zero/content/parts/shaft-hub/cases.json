@@ -47,11 +47,7 @@
         "bore": 3
       },
       "designation": "Flange hub, small, bore 3",
-      "size": [
-        22.0,
-        22.0,
-        12.0
-      ],
+      "size": [22.0, 22.0, 12.0],
       "solids": 1,
       "volume": {
         "from": 1310.3575,
@@ -69,11 +65,7 @@
         "bore": 4
       },
       "designation": "Flange hub, small, bore 4",
-      "size": [
-        22.0,
-        22.0,
-        12.0
-      ],
+      "size": [22.0, 22.0, 12.0],
       "solids": 1,
       "volume": {
         "from": 1253.6681,
@@ -91,11 +83,7 @@
         "bore": 5
       },
       "designation": "Flange hub, small, bore 5",
-      "size": [
-        22.0,
-        22.0,
-        12.0
-      ],
+      "size": [22.0, 22.0, 12.0],
       "solids": 1,
       "volume": {
         "from": 1178.0591,
@@ -113,11 +101,7 @@
         "bore": 6
       },
       "designation": "Flange hub, small, bore 6",
-      "size": [
-        22.0,
-        22.0,
-        12.0
-      ],
+      "size": [22.0, 22.0, 12.0],
       "solids": 1,
       "volume": {
         "from": 1083.8883,
@@ -135,11 +119,7 @@
         "bore": 8
       },
       "designation": "Flange hub, large, bore 8",
-      "size": [
-        32.0,
-        32.0,
-        13.0
-      ],
+      "size": [32.0, 32.0, 13.0],
       "solids": 1,
       "volume": {
         "from": 3415.7908,
@@ -156,9 +136,7 @@
         "size": "small",
         "bore": 8
       },
-      "refused": [
-        "above bore"
-      ],
+      "refused": ["above bore"],
       "from": "The datasheet: the small hub is 10 outside and has bores up to 6"
     },
     {
@@ -166,9 +144,7 @@
         "size": "large",
         "bore": 6
       },
-      "refused": [
-        "below bore"
-      ],
+      "refused": ["below bore"],
       "from": "The datasheet: the large hub is sold with a bore of 8"
     },
     {
@@ -176,19 +152,14 @@
         "size": "small",
         "bore": 7
       },
-      "refused": [
-        "above bore",
-        "notAmong bore"
-      ],
+      "refused": ["above bore", "notAmong bore"],
       "from": "The datasheet: there is no bore of 7"
     },
     {
       "set": {
         "size": "medium"
       },
-      "refused": [
-        "notAmong size"
-      ],
+      "refused": ["notAmong size"],
       "from": "The datasheet: small and large"
     }
   ]

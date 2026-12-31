@@ -34,8 +34,15 @@ export default function main({ d, da, s, m, h } = defaultParams) {
     .close()
     .sketchOnPlane('XZ')
     .revolve()
-    .intersect(drawPolysides(s / Math.sqrt(3), 6).sketchOnPlane('XY').extrude(h));
-  const insert = drawCircle(collar - wall).cut(drawCircle(d / 2)).sketchOnPlane('XY', m).extrude(h - wall - m);
+    .intersect(
+      drawPolysides(s / Math.sqrt(3), 6)
+        .sketchOnPlane('XY')
+        .extrude(h),
+    );
+  const insert = drawCircle(collar - wall)
+    .cut(drawCircle(d / 2))
+    .sketchOnPlane('XY', m)
+    .extrude(h - wall - m);
   return [
     { shape: nut, name: 'Nut' },
     { shape: insert, name: 'Insert', color: '#e8e4d8' },

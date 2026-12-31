@@ -52,11 +52,7 @@
         "material": "4.8"
       },
       "designation": "DIN 976-1 - M3 x 10 - 4.8",
-      "size": [
-        3.0,
-        3.0,
-        10
-      ],
+      "size": [3.0, 3.0, 10],
       "solids": 1,
       "volume": {
         "from": 68.4625,
@@ -75,11 +71,7 @@
         "material": "8.8"
       },
       "designation": "DIN 976-1 - M3 x 1000 - 8.8",
-      "size": [
-        3.0,
-        3.0,
-        1000
-      ],
+      "size": [3.0, 3.0, 1000],
       "solids": 1,
       "volume": {
         "from": 6926.4022,
@@ -98,11 +90,7 @@
         "material": "A2-70"
       },
       "designation": "DIN 976-1 - M4 x 10 - A2-70",
-      "size": [
-        4.0,
-        4.0,
-        10
-      ],
+      "size": [4.0, 4.0, 10],
       "solids": 1,
       "volume": {
         "from": 121.0424,
@@ -121,11 +109,7 @@
         "material": "4.8"
       },
       "designation": "DIN 976-1 - M4 x 1000 - 4.8",
-      "size": [
-        4.0,
-        4.0,
-        1000
-      ],
+      "size": [4.0, 4.0, 1000],
       "solids": 1,
       "volume": {
         "from": 12312.9352,
@@ -144,11 +128,7 @@
         "material": "8.8"
       },
       "designation": "DIN 976-1 - M5 x 10 - 8.8",
-      "size": [
-        5.0,
-        5.0,
-        10
-      ],
+      "size": [5.0, 5.0, 10],
       "solids": 1,
       "volume": {
         "from": 188.9582,
@@ -167,11 +147,7 @@
         "material": "A2-70"
       },
       "designation": "DIN 976-1 - M5 x 1000 - A2-70",
-      "size": [
-        5.0,
-        5.0,
-        1000
-      ],
+      "size": [5.0, 5.0, 1000],
       "solids": 1,
       "volume": {
         "from": 19238.7906,
@@ -190,11 +166,7 @@
         "material": "4.8"
       },
       "designation": "DIN 976-1 - M6 x 10 - 4.8",
-      "size": [
-        6.0,
-        6.0,
-        10
-      ],
+      "size": [6.0, 6.0, 10],
       "solids": 1,
       "volume": {
         "from": 270.6117,
@@ -213,11 +185,7 @@
         "material": "8.8"
       },
       "designation": "DIN 976-1 - M6 x 1000 - 8.8",
-      "size": [
-        6.0,
-        6.0,
-        1000
-      ],
+      "size": [6.0, 6.0, 1000],
       "solids": 1,
       "volume": {
         "from": 27702.3704,
@@ -236,11 +204,7 @@
         "material": "A2-70"
       },
       "designation": "DIN 976-1 - M8 x 10 - A2-70",
-      "size": [
-        8.0,
-        8.0,
-        10
-      ],
+      "size": [8.0, 8.0, 10],
       "solids": 1,
       "volume": {
         "from": 479.0468,
@@ -259,11 +223,7 @@
         "material": "4.8"
       },
       "designation": "DIN 976-1 - M8 x 1000 - 4.8",
-      "size": [
-        8.0,
-        8.0,
-        1000
-      ],
+      "size": [8.0, 8.0, 1000],
       "solids": 1,
       "volume": {
         "from": 49246.6179,
@@ -282,11 +242,7 @@
         "material": "8.8"
       },
       "designation": "DIN 976-1 - M10 x 10 - 8.8",
-      "size": [
-        10.0,
-        10.0,
-        10
-      ],
+      "size": [10.0, 10.0, 10],
       "solids": 1,
       "volume": {
         "from": 745.2247,
@@ -305,11 +261,7 @@
         "material": "A2-70"
       },
       "designation": "DIN 976-1 - M10 x 1000 - A2-70",
-      "size": [
-        10.0,
-        10.0,
-        1000
-      ],
+      "size": [10.0, 10.0, 1000],
       "solids": 1,
       "volume": {
         "from": 76944.5545,
@@ -328,11 +280,7 @@
         "material": "4.8"
       },
       "designation": "DIN 976-1 - M12 x 10 - 4.8",
-      "size": [
-        12.0,
-        12.0,
-        10
-      ],
+      "size": [12.0, 12.0, 10],
       "solids": 1,
       "volume": {
         "from": 1068.321,
@@ -351,11 +299,7 @@
         "material": "8.8"
       },
       "designation": "DIN 976-1 - M12 x 1000 - 8.8",
-      "size": [
-        12.0,
-        12.0,
-        1000
-      ],
+      "size": [12.0, 12.0, 1000],
       "solids": 1,
       "volume": {
         "from": 110795.3559,
@@ -374,11 +318,7 @@
         "material": "8.8"
       },
       "designation": "DIN 976-1 - M8 x 137.5 - 8.8",
-      "size": [
-        8.0,
-        8.0,
-        137.5
-      ],
+      "size": [8.0, 8.0, 137.5],
       "solids": 1,
       "volume": {
         "from": 6759.7188,
@@ -395,9 +335,7 @@
         "thread": "M8",
         "length": 1001
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: the length goes from 10 to 1000"
     },
     {
@@ -405,18 +343,14 @@
         "thread": "M8",
         "length": 9
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: the length goes from 10 to 1000"
     },
     {
       "set": {
         "thread": "M7"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: there is no M7 here"
     },
     {
@@ -424,9 +358,7 @@
         "thread": "M8",
         "pitch": 1
       },
-      "refused": [
-        "notFree pitch"
-      ],
+      "refused": ["notFree pitch"],
       "from": "The datasheet: the pitch is the coarse one of the thread"
     },
     {
@@ -434,9 +366,7 @@
         "thread": "M8",
         "material": "12.9"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: 12.9 is none of its materials"
     }
   ]

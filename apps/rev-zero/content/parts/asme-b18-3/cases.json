@@ -66,11 +66,7 @@
         "material": "ASTM A574 alloy steel"
       },
       "designation": "ASME B18.3 - #4-40 x 6.35 mm - ASTM A574 alloy steel",
-      "size": [
-        4.6482,
-        4.6482,
-        9.1948
-      ],
+      "size": [4.6482, 4.6482, 9.1948],
       "solids": 1,
       "volume": {
         "from": 80.0247,
@@ -89,11 +85,7 @@
         "material": "ASTM F837 stainless"
       },
       "designation": "ASME B18.3 - #4-40 x 57.15 mm - ASTM F837 stainless",
-      "size": [
-        4.6482,
-        4.6482,
-        59.9948
-      ],
+      "size": [4.6482, 4.6482, 59.9948],
       "solids": 1,
       "volume": {
         "from": 396.4587,
@@ -112,11 +104,7 @@
         "material": "ASTM A574 alloy steel"
       },
       "designation": "ASME B18.3 - #6-32 x 6.35 mm - ASTM A574 alloy steel",
-      "size": [
-        5.7404,
-        5.7404,
-        9.8552
-      ],
+      "size": [5.7404, 5.7404, 9.8552],
       "solids": 1,
       "volume": {
         "from": 137.1438,
@@ -135,11 +123,7 @@
         "material": "ASTM F837 stainless"
       },
       "designation": "ASME B18.3 - #6-32 x 69.85 mm - ASTM F837 stainless",
-      "size": [
-        5.7404,
-        5.7404,
-        73.3552
-      ],
+      "size": [5.7404, 5.7404, 73.3552],
       "solids": 1,
       "volume": {
         "from": 737.647,
@@ -158,11 +142,7 @@
         "material": "ASTM A574 alloy steel"
       },
       "designation": "ASME B18.3 - #8-32 x 6.35 mm - ASTM A574 alloy steel",
-      "size": [
-        6.858,
-        6.858,
-        10.5156
-      ],
+      "size": [6.858, 6.858, 10.5156],
       "solids": 1,
       "volume": {
         "from": 213.026,
@@ -181,11 +161,7 @@
         "material": "ASTM F837 stainless"
       },
       "designation": "ASME B18.3 - #8-32 x 76.2 mm - ASTM F837 stainless",
-      "size": [
-        6.858,
-        6.858,
-        80.3656
-      ],
+      "size": [6.858, 6.858, 80.3656],
       "solids": 1,
       "volume": {
         "from": 1145.9312,
@@ -204,11 +180,7 @@
         "material": "ASTM A574 alloy steel"
       },
       "designation": "ASME B18.3 - #10-24 x 9.525 mm - ASTM A574 alloy steel",
-      "size": [
-        7.9248,
-        7.9248,
-        14.351
-      ],
+      "size": [7.9248, 7.9248, 14.351],
       "solids": 1,
       "volume": {
         "from": 370.6201,
@@ -227,11 +199,7 @@
         "material": "ASTM F837 stainless"
       },
       "designation": "ASME B18.3 - #10-24 x 76.2 mm - ASTM F837 stainless",
-      "size": [
-        7.9248,
-        7.9248,
-        81.026
-      ],
+      "size": [7.9248, 7.9248, 81.026],
       "solids": 1,
       "volume": {
         "from": 1565.856,
@@ -250,11 +218,7 @@
         "material": "ASTM A574 alloy steel"
       },
       "designation": "ASME B18.3 - #10-32 x 9.525 mm - ASTM A574 alloy steel",
-      "size": [
-        7.9248,
-        7.9248,
-        14.351
-      ],
+      "size": [7.9248, 7.9248, 14.351],
       "solids": 1,
       "volume": {
         "from": 371.8275,
@@ -273,11 +237,7 @@
         "material": "ASTM F837 stainless"
       },
       "designation": "ASME B18.3 - #10-32 x 76.2 mm - ASTM F837 stainless",
-      "size": [
-        7.9248,
-        7.9248,
-        81.026
-      ],
+      "size": [7.9248, 7.9248, 81.026],
       "solids": 1,
       "volume": {
         "from": 1567.0634,
@@ -296,11 +256,7 @@
         "material": "ASTM A574 alloy steel"
       },
       "designation": "ASME B18.3 - 1/4-20 x 9.525 mm - ASTM A574 alloy steel",
-      "size": [
-        9.525,
-        9.525,
-        15.875
-      ],
+      "size": [9.525, 9.525, 15.875],
       "solids": 1,
       "volume": {
         "from": 674.9203,
@@ -319,11 +275,7 @@
         "material": "ASTM F837 stainless"
       },
       "designation": "ASME B18.3 - 1/4-20 x 76.2 mm - ASTM F837 stainless",
-      "size": [
-        9.525,
-        9.525,
-        82.55
-      ],
+      "size": [9.525, 9.525, 82.55],
       "solids": 1,
       "volume": {
         "from": 2744.2345,
@@ -342,11 +294,7 @@
         "material": "ASTM A574 alloy steel"
       },
       "designation": "ASME B18.3 - 5/16-18 x 12.7 mm - ASTM A574 alloy steel",
-      "size": [
-        11.9126,
-        11.9126,
-        20.6248
-      ],
+      "size": [11.9126, 11.9126, 20.6248],
       "solids": 1,
       "volume": {
         "from": 1341.7238,
@@ -365,11 +313,7 @@
         "material": "ASTM F837 stainless"
       },
       "designation": "ASME B18.3 - 5/16-18 x 76.2 mm - ASTM F837 stainless",
-      "size": [
-        11.9126,
-        11.9126,
-        84.1248
-      ],
+      "size": [11.9126, 11.9126, 84.1248],
       "solids": 1,
       "volume": {
         "from": 4421.0604,
@@ -388,11 +332,7 @@
         "material": "ASTM A574 alloy steel"
       },
       "designation": "ASME B18.3 - 3/8-16 x 15.875 mm - ASTM A574 alloy steel",
-      "size": [
-        14.2748,
-        14.2748,
-        25.4
-      ],
+      "size": [14.2748, 14.2748, 25.4],
       "solids": 1,
       "volume": {
         "from": 2342.3143,
@@ -411,11 +351,7 @@
         "material": "ASTM F837 stainless"
       },
       "designation": "ASME B18.3 - 3/8-16 x 76.2 mm - ASTM F837 stainless",
-      "size": [
-        14.2748,
-        14.2748,
-        85.725
-      ],
+      "size": [14.2748, 14.2748, 85.725],
       "solids": 1,
       "volume": {
         "from": 6554.8468,
@@ -434,11 +370,7 @@
         "material": "ASTM A574 alloy steel"
       },
       "designation": "ASME B18.3 - 1/2-13 x 19.05 mm - ASTM A574 alloy steel",
-      "size": [
-        19.05,
-        19.05,
-        31.75
-      ],
+      "size": [19.05, 19.05, 31.75],
       "solids": 1,
       "volume": {
         "from": 5406.8449,
@@ -457,11 +389,7 @@
         "material": "ASTM F837 stainless"
       },
       "designation": "ASME B18.3 - 1/2-13 x 76.2 mm - ASTM F837 stainless",
-      "size": [
-        19.05,
-        19.05,
-        88.9
-      ],
+      "size": [19.05, 19.05, 88.9],
       "solids": 1,
       "volume": {
         "from": 12501.6363,
@@ -477,9 +405,7 @@
       "set": {
         "thread": "7/16-14"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: there is no 7/16-14 here"
     },
     {
@@ -487,9 +413,7 @@
         "thread": "1/4-20",
         "dk": 10
       },
-      "refused": [
-        "notFree dk"
-      ],
+      "refused": ["notFree dk"],
       "from": "The datasheet: this size is fixed by the thread"
     },
     {
@@ -497,9 +421,7 @@
         "thread": "1/4-20",
         "material": "12.9"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: 12.9 is none of its materials"
     },
     {
@@ -509,9 +431,7 @@
       "typed": {
         "thread": "3/8-16"
       },
-      "refused": [
-        "notFree thread"
-      ],
+      "refused": ["notFree thread"],
       "from": "The datasheet: a thread is chosen, not typed; the selection is 1/4-20 and the value written is 3/8-16"
     },
     {
@@ -519,9 +439,7 @@
         "thread": "1/4-20",
         "length": 6.35
       },
-      "refused": [
-        "below length"
-      ],
+      "refused": ["below length"],
       "from": "The datasheet: with thread 1/4-20 the length goes from 9.525 to 76.2"
     },
     {
@@ -529,9 +447,7 @@
         "thread": "1/4-20",
         "length": 25
       },
-      "refused": [
-        "notAmong length"
-      ],
+      "refused": ["notAmong length"],
       "from": "The datasheet: the length is one of the inch lengths times 25.4, and 25 is none of them"
     },
     {
@@ -539,9 +455,7 @@
         "thread": "#4-40",
         "length": 63.5
       },
-      "refused": [
-        "above length"
-      ],
+      "refused": ["above length"],
       "from": "The datasheet: with thread #4-40 the length goes from 6.35 to 57.15"
     }
   ]

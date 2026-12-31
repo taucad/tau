@@ -44,11 +44,7 @@
         "material": "04"
       },
       "designation": "ISO 4035 - M1.6 - 04",
-      "size": [
-        3.2,
-        3.695,
-        1.0
-      ],
+      "size": [3.2, 3.695, 1.0],
       "solids": 1,
       "volume": {
         "from": 6.4971,
@@ -66,11 +62,7 @@
         "material": "05"
       },
       "designation": "ISO 4035 - M2 - 05",
-      "size": [
-        4.0,
-        4.6188,
-        1.2
-      ],
+      "size": [4.0, 4.6188, 1.2],
       "solids": 1,
       "volume": {
         "from": 12.1646,
@@ -88,11 +80,7 @@
         "material": "A2-035"
       },
       "designation": "ISO 4035 - M2.5 - A2-035",
-      "size": [
-        5.0,
-        5.7735,
-        1.6
-      ],
+      "size": [5.0, 5.7735, 1.6],
       "solids": 1,
       "volume": {
         "from": 25.3764,
@@ -110,11 +98,7 @@
         "material": "A4-035"
       },
       "designation": "ISO 4035 - M3 - A4-035",
-      "size": [
-        5.5,
-        6.3509,
-        1.8
-      ],
+      "size": [5.5, 6.3509, 1.8],
       "solids": 1,
       "volume": {
         "from": 32.5443,
@@ -132,11 +116,7 @@
         "material": "04"
       },
       "designation": "ISO 4035 - M4 - 04",
-      "size": [
-        7.0,
-        8.0829,
-        2.2
-      ],
+      "size": [7.0, 8.0829, 2.2],
       "solids": 1,
       "volume": {
         "from": 61.8385,
@@ -154,11 +134,7 @@
         "material": "05"
       },
       "designation": "ISO 4035 - M5 - 05",
-      "size": [
-        8.0,
-        9.2376,
-        2.7
-      ],
+      "size": [8.0, 9.2376, 2.7],
       "solids": 1,
       "volume": {
         "from": 90.5733,
@@ -176,11 +152,7 @@
         "material": "A2-035"
       },
       "designation": "ISO 4035 - M6 - A2-035",
-      "size": [
-        10.0,
-        11.547,
-        3.2
-      ],
+      "size": [10.0, 11.547, 3.2],
       "solids": 1,
       "volume": {
         "from": 175.8539,
@@ -198,11 +170,7 @@
         "material": "A4-035"
       },
       "designation": "ISO 4035 - M8 - A4-035",
-      "size": [
-        13.0,
-        15.0111,
-        4.0
-      ],
+      "size": [13.0, 15.0111, 4.0],
       "solids": 1,
       "volume": {
         "from": 362.5358,
@@ -220,11 +188,7 @@
         "material": "04"
       },
       "designation": "ISO 4035 - M10 - 04",
-      "size": [
-        16.0,
-        18.4752,
-        5.0
-      ],
+      "size": [16.0, 18.4752, 5.0],
       "solids": 1,
       "volume": {
         "from": 676.0451,
@@ -242,11 +206,7 @@
         "material": "05"
       },
       "designation": "ISO 4035 - M12 - 05",
-      "size": [
-        18.0,
-        20.7846,
-        6.0
-      ],
+      "size": [18.0, 20.7846, 6.0],
       "solids": 1,
       "volume": {
         "from": 947.3073,
@@ -262,9 +222,7 @@
       "set": {
         "thread": "M7"
       },
-      "refused": [
-        "notAmong thread"
-      ],
+      "refused": ["notAmong thread"],
       "from": "The datasheet: there is no M7 here"
     },
     {
@@ -272,9 +230,7 @@
         "thread": "M4",
         "m": 3
       },
-      "refused": [
-        "notFree m"
-      ],
+      "refused": ["notFree m"],
       "from": "The datasheet: this size is fixed by the thread"
     },
     {
@@ -282,9 +238,7 @@
         "thread": "M4",
         "material": "12.9"
       },
-      "refused": [
-        "notAmong material"
-      ],
+      "refused": ["notAmong material"],
       "from": "The datasheet: 12.9 is none of its materials"
     },
     {
@@ -294,9 +248,7 @@
       "typed": {
         "thread": "M5"
       },
-      "refused": [
-        "notFree thread"
-      ],
+      "refused": ["notFree thread"],
       "from": "The datasheet: a thread is chosen, not typed; the selection is M4 and the value written is M5"
     }
   ]

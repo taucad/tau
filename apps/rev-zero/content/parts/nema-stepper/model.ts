@@ -23,19 +23,46 @@ export const defaultParams = {
 // A square with its corners cut off.
 const square = (side, cut) => {
   const [a, b] = [side / 2, side / 2 - cut];
-  return draw([a, -b]).lineTo([a, b]).lineTo([b, a]).lineTo([-b, a]).lineTo([-a, b]).lineTo([-a, -b]).lineTo([-b, -a]).lineTo([b, -a]).close();
+  return draw([a, -b])
+    .lineTo([a, b])
+    .lineTo([b, a])
+    .lineTo([-b, a])
+    .lineTo([-a, b])
+    .lineTo([-a, -b])
+    .lineTo([-b, -a])
+    .lineTo([b, -a])
+    .close();
 };
 
 export default function main(p = defaultParams) {
   const { flange, spacing, hole, depth, pilot, rise, d, corner, back, length, shaft } = p;
   const cap = Math.min(p.front, length / 4);
   const hollow = 0.43 * flange;
-  const holes = [-1, 1].flatMap((x) => [-1, 1].map((y) => makeCylinder(hole / 2, depth, [(x * spacing) / 2, (y * spacing) / 2, -depth])));
-  const front = square(flange, corner).sketchOnPlane('XY', -cap).extrude(cap).fuse(makeCylinder(pilot / 2, rise)).cutAll(holes);
-  const stack = square(flange - 0.4, back).cut(drawCircle(hollow)).sketchOnPlane('XY', cap - length).extrude(length - 2 * cap);
-  const rear = square(flange, back).sketchOnPlane('XY', -length).extrude(cap).cut(makeCylinder(hollow, cap, [0, 0, 2 - length]));
+  const holes = [-1, 1].flatMap((x) =>
+    [-1, 1].map((y) => makeCylinder(hole / 2, depth, [(x * spacing) / 2, (y * spacing) / 2, -depth])),
+  );
+  const front = square(flange, corner)
+    .sketchOnPlane('XY', -cap)
+    .extrude(cap)
+    .fuse(makeCylinder(pilot / 2, rise))
+    .cutAll(holes);
+  const stack = square(flange - 0.4, back)
+    .cut(drawCircle(hollow))
+    .sketchOnPlane('XY', cap - length)
+    .extrude(length - 2 * cap);
+  const rear = square(flange, back)
+    .sketchOnPlane('XY', -length)
+    .extrude(cap)
+    .cut(makeCylinder(hollow, cap, [0, 0, 2 - length]));
 
-  const round = draw([0, rise]).lineTo([d / 2, rise]).lineTo([d / 2, shaft - 0.3]).lineTo([d / 2 - 0.3, shaft]).lineTo([0, shaft]).close().sketchOnPlane('XZ').revolve();
+  const round = draw([0, rise])
+    .lineTo([d / 2, rise])
+    .lineTo([d / 2, shaft - 0.3])
+    .lineTo([d / 2 - 0.3, shaft])
+    .lineTo([0, shaft])
+    .close()
+    .sketchOnPlane('XZ')
+    .revolve();
   const long = Math.min(p.flat_length, shaft - rise - 1);
   const pin = p.flat ? round.cut(makeBaseBox(d, 2 * d, 2 * long).translate(p.flat_to, 0, shaft - long)) : round;
   return [

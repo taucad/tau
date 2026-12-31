@@ -13,6 +13,7 @@ export default function main({ centres, diameter, height } = defaultParams) {
   const length = centres + 60;
   const axis = height - diameter / 2;
   const bar = makeCylinder(diameter / 2, length, [-length / 2, 0, axis], [1, 0, 0]).chamfer(0.5);
-  const both = (radius, tall) => makeCompound([-centres / 2, centres / 2].map((x) => makeCylinder(radius, tall, [x, 0, 0])));
+  const both = (radius, tall) =>
+    makeCompound([-centres / 2, centres / 2].map((x) => makeCylinder(radius, tall, [x, 0, 0])));
   return bar.fuse(both(diameter / 2 - 1, axis)).cut(both(2, 8));
 }

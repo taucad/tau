@@ -37,6 +37,8 @@ extension View {
 
 extension EnvironmentValues {
     @Entry var surface = TextPlace.page
+    /// How large the words here are, for a drawing that stands among them.
+    @Entry var textPoints: CGFloat = 17
 }
 
 private struct Styled: ViewModifier {
@@ -52,6 +54,7 @@ private struct Styled: ViewModifier {
         content
             .font(style.hasEvenDigits ? font.monospacedDigit() : font)
             .foregroundStyle(style.tone.color(contrast))
+            .environment(\.textPoints, style.size.points(at: setting))
     }
 }
 
@@ -157,14 +160,16 @@ extension TextSize {
     }
     #else
     /// A Mac's text styles are a third smaller and do not follow a setting, so the size comes from the core's table.
-    func font(at setting: DynamicTypeSize) -> Font {
-        let sizes = Self.known[self] ?? points(size: self)
+    func font(at setting: DynamicTypeSize) -> Font { .system(size: points(at: setting)) }
+    #endif
+
+    func points(at setting: DynamicTypeSize) -> CGFloat {
+        let sizes = Self.known[self] ?? RevZeroCore.points(size: self)
         Self.known[self] = sizes
-        return .system(size: CGFloat(sizes[setting.place]))
+        return CGFloat(sizes[setting.place])
     }
 
     private static var known: [TextSize: [UInt32]] = [:]
-    #endif
 }
 
 extension View {
@@ -214,9 +219,9 @@ private struct TextFits: ViewModifier {
         content.dynamicTypeSize(DynamicTypeSize.allCases[Int(settingInWindow(width: UInt32(width), asked: UInt32(asked.place)))])
     }
 }
+#endif
 
 private extension DynamicTypeSize {
     /// Its place among the settings in the core, which are in the same order.
     var place: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
-#endif

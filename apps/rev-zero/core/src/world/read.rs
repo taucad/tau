@@ -5,6 +5,7 @@
 //! One that has a collider of its own is what USD calls static, and stays where it is.
 
 mod drawn_in;
+mod file;
 mod pulls;
 mod soft;
 
@@ -20,6 +21,7 @@ use openusd::vt::Value;
 use openusd_schemas::geom::XformCache;
 use openusd_schemas::shade::MaterialBindingAPI;
 
+use self::file::File;
 use super::mass::Mass;
 use super::pose::{Pose, Vector, add, bounds, cross, dot, length, less, times, unit};
 use super::{
@@ -61,65 +63,6 @@ const HELD: usize = usize::MAX;
 
 fn failed(error: impl Display) -> EngineError {
     EngineError::Geometry { reason: format!("The physics of the assembly cannot be read: {error}") }
-}
-
-fn value(prim: &Prim, name: &str) -> Result<Option<Value>, EngineError> {
-    prim.attribute(name).get::<Value>().map_err(failed)
-}
-
-/// A number that is written in the file. USD writes “no limit” as infinity, which counts as not written.
-fn number(prim: &Prim, name: &str) -> Result<Option<f64>, EngineError> {
-    Ok(match value(prim, name)? {
-        Some(Value::Float(value)) => Some(f64::from(value)),
-        Some(Value::Double(value)) => Some(value),
-        Some(Value::Int(value)) => Some(f64::from(value)),
-        _ => None,
-    }
-    .filter(|value| value.is_finite()))
-}
-
-fn positive(prim: &Prim, name: &str) -> Result<Option<f64>, EngineError> {
-    Ok(number(prim, name)?.filter(|value| *value > 0.0))
-}
-
-fn vector(prim: &Prim, name: &str) -> Result<Option<Vector>, EngineError> {
-    Ok(match value(prim, name)? {
-        Some(Value::Vec3f(value)) => Some(<[f32; 3]>::from(value).map(f64::from)),
-        Some(Value::Vec3d(value)) => Some(value.into()),
-        _ => None,
-    }
-    .filter(|value: &Vector| value.iter().all(|c| c.is_finite())))
-}
-
-fn quaternion(prim: &Prim, name: &str) -> Result<Option<Quatd>, EngineError> {
-    Ok(match value(prim, name)? {
-        Some(Value::Quatf(value)) => Some(Quatd::from(value)),
-        Some(Value::Quatd(value)) => Some(value),
-        _ => None,
-    }
-    .filter(|value| value.length().is_normal())
-    .map(Quatd::normalize))
-}
-
-fn flag(prim: &Prim, name: &str, otherwise: bool) -> Result<bool, EngineError> {
-    Ok(if let Some(Value::Bool(value)) = value(prim, name)? { value } else { otherwise })
-}
-
-fn targets(prim: &Prim, name: &str) -> Result<Vec<Path>, EngineError> {
-    prim.relationship(name).targets().map_err(failed)
-}
-
-/// X, Y or Z. A joint lies along X unless it says otherwise, and a cylinder along Z.
-fn axis(prim: &Prim, name: &str, otherwise: usize) -> Result<usize, EngineError> {
-    Ok(match value(prim, name)? {
-        Some(Value::Token(axis)) => match axis.as_str() {
-            "X" => 0,
-            "Y" => 1,
-            "Z" => 2,
-            _ => otherwise,
-        },
-        _ => otherwise,
-    })
 }
 
 fn along(axis: usize) -> Vector {
@@ -181,6 +124,7 @@ struct Side {
 
 struct Reader<'a> {
     stage: &'a Stage,
+    file: File,
     to_ours: &'a Matrix,
     units: Units,
     places: XformCache,
@@ -205,6 +149,7 @@ pub(crate) fn read(stage: &Stage, to_ours: &Matrix, parts: &[TrialPart]) -> Resu
     let metre = to_ours.determinant().abs().cbrt() * MILLIMETRE;
     let mut reader = Reader {
         stage,
+        file: File::default(),
         to_ours,
         units: Units { metre, kilogram },
         places: XformCache::default(),
@@ -226,6 +171,8 @@ pub(crate) fn read(stage: &Stage, to_ours: &Matrix, parts: &[TrialPart]) -> Resu
     reader.filters()?;
     reader.drawn_in();
     reader.ground();
+    let unused = reader.file.unused(&reader.prims)?;
+    reader.warnings.extend(unused);
     center(&mut reader.world);
     Ok((reader.world, reader.warnings))
 }
@@ -276,6 +223,12 @@ impl Reader<'_> {
         self.warnings.push(format!("{prim}: {problem}"));
     }
 
+    /// Says why a prim is not taken at all.
+    fn leave_out(&mut self, prim: &Path, why: impl Display) {
+        self.file.leave(prim);
+        self.warn(prim, why);
+    }
+
     /// From a prim's own space to millimetres with Z up.
     fn placed(&mut self, prim: &Prim) -> Result<Matrix, EngineError> {
         let own = self.places.local_to_world_transform(prim).map_err(failed)?;
@@ -292,10 +245,10 @@ impl Reader<'_> {
         }
         let (mut direction, mut magnitude, mut step) = (None, None, None);
         if let Some(scene) = scene {
-            direction = vector(&scene, names::GRAVITY_DIRECTION)?.and_then(unit);
-            magnitude = number(&scene, names::GRAVITY_MAGNITUDE)?.filter(|value| *value >= 0.0);
+            direction = self.file.vector(&scene, names::GRAVITY_DIRECTION)?.and_then(unit);
+            magnitude = self.file.number(&scene, names::GRAVITY_MAGNITUDE)?.filter(|value| *value >= 0.0);
             // The solver takes no other.
-            step = positive(&scene, names::TIME_STEP)?.map(|step| step.clamp(1e-5, 0.1));
+            step = self.file.positive(&scene, names::TIME_STEP)?.map(|step| step.clamp(1e-5, 0.1));
         }
         let origin = self.to_ours.apply([0.0; 3]);
         let down = direction.and_then(|way| unit(less(self.to_ours.apply(way), origin))).unwrap_or([0.0, 0.0, -1.0]);
@@ -328,8 +281,10 @@ impl Reader<'_> {
                 Some(names::OTHER_JOINT) => None,
                 _ => continue,
             };
-            if flag(prim, names::JOINT_ENABLED, true)? {
+            if self.file.flag(prim, names::JOINT_ENABLED, true)? {
                 joints.push((prim.clone(), kind));
+            } else {
+                self.file.leave(prim.path());
             }
         }
         // What a joint names is a body, unless it is a piece of one.
@@ -337,10 +292,10 @@ impl Reader<'_> {
         let mut whole = Vec::new();
         for (prim, kind) in joints {
             let Some(kind) = kind else {
-                self.warn(prim.path(), "a joint of no kind is passed over; use one that turns, slides, meets or holds");
+                self.leave_out(prim.path(), "a joint of no kind is passed over; use one that turns, slides, meets or holds");
                 continue;
             };
-            let sides = names::SIDES.map(|side| targets(&prim, side.body).map(|targets| targets.into_iter().next()));
+            let sides = names::SIDES.map(|side| self.file.targets(&prim, side.body).map(|targets| targets.into_iter().next()));
             let [Ok(first), Ok(second)] = sides else { return Err(failed("a joint names no body")) };
             let [first, second] = [first, second].map(|path| path.map(|path| self.soft(&path).unwrap_or(path)));
             if [&first, &second].into_iter().flatten().any(|path| self.softs.contains_key(path)) {
@@ -358,7 +313,7 @@ impl Reader<'_> {
             if is_whole {
                 whole.push((prim, kind, [first, second]));
             } else {
-                self.warn(prim.path(), "it names a part that is not there");
+                self.leave_out(prim.path(), "it names a part that is not there");
             }
         }
         for prim in self.prims.clone() {
@@ -368,7 +323,7 @@ impl Reader<'_> {
             // One that a joint names without saying that it moves is static in USD if it is a collider. Without one it is
             // a part like any other.
             let is_static = !rigid.contains(prim.path()) && applies(&prim, names::COLLISION)?;
-            let is_off = !flag(&prim, names::BODY_ENABLED, true)? || flag(&prim, names::KINEMATIC, false)?;
+            let is_off = !self.file.flag(&prim, names::BODY_ENABLED, true)? || self.file.flag(&prim, names::KINEMATIC, false)?;
             let (place, _) = Pose::of(&self.placed(&prim)?);
             self.named.insert(prim.path().clone(), self.world.bodies.len());
             self.world.bodies.push(Body {
@@ -390,14 +345,14 @@ impl Reader<'_> {
     }
 
     fn joint(&mut self, prim: Prim, kind: WrittenKind, bodies: [Option<Path>; 2]) -> Result<Option<Written>, EngineError> {
-        let own = axis(&prim, names::AXIS, 0)?;
+        let own = self.file.axis(&prim, names::AXIS, 0)?;
         let mut sides = Vec::with_capacity(2);
         for (names, body) in names::SIDES.iter().zip(&bodies) {
             let place = match body {
                 Some(body) => self.placed(&self.stage.prim(body.clone()).map_err(failed)?)?,
                 None => *self.to_ours,
             };
-            let (at, turn) = (vector(&prim, names.at)?, quaternion(&prim, names.turn)?);
+            let (at, turn) = (self.file.vector(&prim, names.at)?, self.file.quaternion(&prim, names.turn)?);
             let origin = place.apply([0.0; 3]);
             let way = |v: Vector| -> Option<Vector> {
                 let v = turn.map_or(v, |turn| turn.transform(Vec3d::from(v)).into());
@@ -435,13 +390,13 @@ impl Reader<'_> {
         };
         let limits = match kind {
             WrittenKind::Turns | WrittenKind::Slides => {
-                let limits = [number(&prim, names::LOWER_LIMIT)?, number(&prim, names::UPPER_LIMIT)?];
+                let limits = [self.file.number(&prim, names::LOWER_LIMIT)?, self.file.number(&prim, names::UPPER_LIMIT)?];
                 let [lower, upper] = limits.map(|limit| limit.map(|limit| limit * unit));
                 let range = [lower.unwrap_or(-FAR), upper.unwrap_or(FAR)];
                 (limits != [None, None]).then_some(range).filter(|[lower, upper]| lower < upper)
             }
             WrittenKind::Ball => {
-                let cones = [positive(&prim, names::CONES[0])?, positive(&prim, names::CONES[1])?];
+                let cones = [self.file.positive(&prim, names::CONES[0])?, self.file.positive(&prim, names::CONES[1])?];
                 if let [Some(one), Some(other)] = cones
                     && one != other
                 {
@@ -450,7 +405,7 @@ impl Reader<'_> {
                 cones.into_iter().flatten().reduce(f64::min).map(|cone| [0.0, cone.min(180.0).to_radians()])
             }
             WrittenKind::Distance => {
-                let [least, most] = [number(&prim, names::LEAST_DISTANCE)?, number(&prim, names::MOST_DISTANCE)?]
+                let [least, most] = [self.file.number(&prim, names::LEAST_DISTANCE)?, self.file.number(&prim, names::MOST_DISTANCE)?]
                     .map(|limit| limit.filter(|limit| *limit >= 0.0).map(|limit| limit * metre));
                 Some([least.unwrap_or(0.0), most.unwrap_or(FAR)])
             }
@@ -458,8 +413,8 @@ impl Reader<'_> {
         };
         let moves = matches!(kind, WrittenKind::Turns | WrittenKind::Slides);
         let drive = if moves { self.drive(&prim, drive, unit, push)? } else { None };
-        let friction = if moves { positive(&prim, names::JOINT_FRICTION)?.unwrap_or(0.0) } else { 0.0 };
-        let breaks = [positive(&prim, names::BREAK_FORCE)?, positive(&prim, names::BREAK_TORQUE)?];
+        let friction = if moves { self.file.positive(&prim, names::JOINT_FRICTION)?.unwrap_or(0.0) } else { 0.0 };
+        let breaks = [self.file.positive(&prim, names::BREAK_FORCE)?, self.file.positive(&prim, names::BREAK_TORQUE)?];
         let breaks = (breaks != [None, None]).then(|| Breaks {
             force: breaks[0].map_or(f64::INFINITY, |most| most * force),
             torque: breaks[1].map_or(f64::INFINITY, |most| most * torque),
@@ -467,26 +422,26 @@ impl Reader<'_> {
         if applies(&prim, names::JOINT_EQUALITY)? {
             self.warn(prim.path(), format!("{} is not read; use {}", names::JOINT_EQUALITY, names::FOLLOWS));
         }
-        let follows = if moves { targets(&prim, names::FOLLOWS)?.into_iter().next() } else { None };
+        let follows = if moves { self.file.targets(&prim, names::FOLLOWS)?.into_iter().next() } else { None };
         Ok(Some(Written { prim, kind, from, to, sides, ours, limits, drive, friction, breaks, follows }))
     }
 
     fn drive(&mut self, prim: &Prim, names: &names::Drive, unit: f64, push: f64) -> Result<Option<Drive>, EngineError> {
-        let [stiffness, damping] = [positive(prim, names.stiffness)?, positive(prim, names.damping)?]
+        let [stiffness, damping] = [self.file.positive(prim, names.stiffness)?, self.file.positive(prim, names.damping)?]
             .map(|value| value.unwrap_or(0.0) * push / unit);
         if stiffness == 0.0 && damping == 0.0 {
             return Ok(None);
         }
-        if matches!(value(prim, names.kind)?, Some(Value::Token(kind)) if kind == "acceleration") {
+        if matches!(self.file.value(prim, names.kind)?, Some(Value::Token(kind)) if kind == "acceleration") {
             self.warn(prim.path(), "its drive is taken as a force, not as an acceleration");
         }
         Ok(Some(Drive {
             stiffness,
             damping,
-            target: number(prim, names.target)?.unwrap_or(0.0) * unit,
-            speed: number(prim, names.speed)?.unwrap_or(0.0) * unit,
-            most: number(prim, names.most)?.filter(|most| *most >= 0.0).map(|most| most * push),
-            yields: positive(prim, names::DRIVE_YIELD)?.map(|most| most * unit),
+            target: self.file.number(prim, names.target)?.unwrap_or(0.0) * unit,
+            speed: self.file.number(prim, names.speed)?.unwrap_or(0.0) * unit,
+            most: self.file.number(prim, names.most)?.filter(|most| *most >= 0.0).map(|most| most * push),
+            yields: self.file.positive(prim, names::DRIVE_YIELD)?.map(|most| most * unit),
         }))
     }
 
@@ -498,8 +453,10 @@ impl Reader<'_> {
             if !applies(&prim, names::COLLISION)? {
                 continue;
             }
-            if !flag(&prim, names::COLLISION_ENABLED, true)? {
+            if !self.file.flag(&prim, names::COLLISION_ENABLED, true)? {
                 passable.insert(prim.path().clone());
+                // It says how it would be touched.
+                self.file.ask(&prim, names::APPROXIMATION);
                 continue;
             }
             colliders.insert(prim.path().clone());
@@ -562,7 +519,7 @@ impl Reader<'_> {
             let body = &mut self.world.bodies[body];
             body.mass = body.mass.with(&own);
             if collides {
-                let is_filled = value(&prim, names::APPROXIMATION)?.is_some_and(|how| matches!(how, Value::Token(how) if FILLED.contains(&how.as_str())));
+                let is_filled = self.file.value(&prim, names::APPROXIMATION)?.is_some_and(|how| matches!(how, Value::Token(how) if FILLED.contains(&how.as_str())));
                 body.shapes.push(Shape { is_filled, ..shape });
             }
         }
@@ -578,7 +535,7 @@ impl Reader<'_> {
                 body.mass = body.mass.with(&own);
             }
             if matches!(form, Form::Plane) && self.world.bodies[body].kind == Kind::Free {
-                self.warn(prim.path(), "a plane without an end cannot move, so it is left out");
+                self.leave_out(prim.path(), "a plane without an end cannot move, so it is left out");
                 continue;
             }
             let name = prim.path().to_string();
@@ -607,8 +564,8 @@ impl Reader<'_> {
         let Some(kind) = prim.type_name().map_err(failed)? else { return Ok(None) };
         let (place, size) = Pose::of(&self.placed(prim)?);
         let size = size.map(|c| c.abs() * MILLIMETRE);
-        let read = |name: &str, otherwise: f64| number(prim, name).map(|value| value.unwrap_or(otherwise).abs());
-        let axis = axis(prim, "axis", 2)?;
+        let read = |name: &str, otherwise: f64| self.file.number(prim, name).map(|value| value.unwrap_or(otherwise).abs());
+        let axis = self.file.axis(prim, "axis", 2)?;
         // The shape's own Z along the axis it is written along.
         let (around, turn) = match axis {
             0 => (1, [0.5, 0.5, 0.5, 0.5]),
@@ -637,7 +594,7 @@ impl Reader<'_> {
                 (shape.form, shape.place)
             }
             "Cone" => {
-                self.warn(prim.path(), "a cone cannot be touched yet; use a mesh");
+                self.leave_out(prim.path(), "a cone cannot be touched yet; use a mesh");
                 return Ok(None);
             }
             _ => return Ok(None),
@@ -648,13 +605,15 @@ impl Reader<'_> {
     fn weighed(&self, prim: &Prim, body: usize, solid: Mass, density: f64) -> Result<Mass, EngineError> {
         let owner = &self.world.bodies[body].name;
         let is_piece = prim.path().as_str() != owner;
-        if is_piece && let Some(mass) = positive(prim, names::MASS)? {
+        if is_piece && let Some(mass) = self.file.positive(prim, names::MASS)? {
+            // USD's rule: a mass wins over a density.
+            self.file.ask(prim, names::DENSITY);
             return Ok(solid.scaled(mass * self.units.kilogram / solid.kilograms));
         }
-        let mut stated = if is_piece { positive(prim, names::DENSITY)? } else { None };
+        let mut stated = if is_piece { self.file.positive(prim, names::DENSITY)? } else { None };
         if stated.is_none() {
             let owner = self.stage.prim(Path::new(owner).map_err(failed)?).map_err(failed)?;
-            stated = positive(&owner, names::DENSITY)?;
+            stated = self.file.positive(&owner, names::DENSITY)?;
         }
         Ok(solid.scaled(stated.map_or(density, |density| density * self.units.density())))
     }
@@ -665,17 +624,17 @@ impl Reader<'_> {
             let prim = self.stage.prim(path.clone()).map_err(failed)?;
             let kilogram = self.units.kilogram;
             let mut mass = self.world.bodies[index].mass;
-            if let Some(stated) = positive(&prim, names::MASS)? {
+            if let Some(stated) = self.file.positive(&prim, names::MASS)? {
                 let stated = stated * kilogram;
                 mass = if mass.kilograms > 0.0 { mass.scaled(stated / mass.kilograms) } else { Mass::ball(stated) };
             }
             // USD measures both along the body's own axes, with its size.
             let (_, size) = Pose::of(&self.placed(&prim)?);
-            if let Some(center) = vector(&prim, names::CENTER)? {
+            if let Some(center) = self.file.vector(&prim, names::CENTER)? {
                 mass.center = std::array::from_fn(|i| center[i] * size[i] * MILLIMETRE);
             }
-            if let Some(diagonal) = vector(&prim, names::INERTIA)?.filter(|own| own.iter().all(|value| *value > 0.0)) {
-                let turn = quaternion(&prim, names::INERTIA_AXES)?.map_or([1.0, 0.0, 0.0, 0.0], <[f64; 4]>::from);
+            if let Some(diagonal) = self.file.vector(&prim, names::INERTIA)?.filter(|own| own.iter().all(|value| *value > 0.0)) {
+                let turn = self.file.quaternion(&prim, names::INERTIA_AXES)?.map_or([1.0, 0.0, 0.0, 0.0], <[f64; 4]>::from);
                 let own = times(diagonal, kilogram * self.units.metre.powi(2));
                 mass = Mass::along(mass.kilograms, mass.center, own, &Pose { at: [0.0; 3], turn });
             }
@@ -686,7 +645,7 @@ impl Reader<'_> {
                 mass = Mass::ball(ALMOST_NOTHING);
             }
             self.world.bodies[index].mass = mass;
-            let sticks = positive(&prim, names::STICKINESS)?.unwrap_or(0.0) * kilogram * self.units.metre;
+            let sticks = self.file.positive(&prim, names::STICKINESS)?.unwrap_or(0.0) * kilogram * self.units.metre;
             self.world.bodies[index].shapes.iter_mut().for_each(|shape| shape.sticks = sticks);
         }
         Ok(())
@@ -698,17 +657,24 @@ impl Reader<'_> {
         let Some(bound) = bound else { return Ok(ASSUMED) };
         let material = self.stage.prim(bound.path().clone()).map_err(failed)?;
         // The row of the table that it names, for what the file does not state itself.
-        let row = match value(&material, names::MATERIAL)? {
+        let row = match self.file.value(&material, names::MATERIAL)? {
             Some(Value::Token(id)) => materials::material(id.as_str()),
             Some(Value::String(id)) => materials::material(id.as_str()),
             _ => None,
         };
-        let read = |name: &str| number(&material, name).map(|value| value.filter(|value| *value >= 0.0));
+        let read = |name: &str| self.file.number(&material, name).map(|value| value.filter(|value| *value >= 0.0));
         let density = read(names::DENSITY)?.filter(|density| *density > 0.0).map(|density| density * self.units.density());
-        let friction = read(names::FRICTION)?.or(read(names::STATIC_FRICTION)?);
+        // The solver has one friction for what slides and what stands still. A second one that differs is not heard.
+        let friction = match read(names::FRICTION)? {
+            None => read(names::STATIC_FRICTION)?,
+            Some(sliding) => {
+                self.file.repeats(&material, names::STATIC_FRICTION, &[sliding])?;
+                Some(sliding)
+            }
+        };
         let bounce = read(names::BOUNCE)?;
-        let young = positive(&material, names::YOUNG)?.map(|young| young * self.units.pressure());
-        let yields = positive(&material, names::YIELD_STRENGTH)?.map(|most| most * self.units.pressure());
+        let young = self.file.positive(&material, names::YOUNG)?.map(|young| young * self.units.pressure());
+        let yields = self.file.positive(&material, names::YIELD_STRENGTH)?.map(|most| most * self.units.pressure());
         let says = row.is_some() || density.or(friction).or(bounce).or(young).is_some();
         Ok(MaterialValues {
             name: says.then(|| material.path().to_string()),
@@ -743,7 +709,7 @@ impl Reader<'_> {
                 || joint.friction > 0.0
                 || joint.follows.is_some()
                 || leaders.contains(joint.prim.path());
-            let closes = flag(&joint.prim, names::CLOSES_LOOP, false)?;
+            let closes = self.file.flag(&joint.prim, names::CLOSES_LOOP, false)?;
             order.push((joint.kind != WrittenKind::Slides, closes, !has_more, index));
         }
         order.sort_unstable();
@@ -798,7 +764,7 @@ impl Reader<'_> {
                 self.warn(path, "it cannot follow a joint that is not there or closes a loop");
                 continue;
             };
-            if flag(&joint.prim, names::BY_LOOP, false)? {
+            if self.file.flag(&joint.prim, names::BY_LOOP, false)? {
                 if !self.is_kept(own) {
                     self.warn(path, "it says that a loop moves it, but no joint closes one, so nothing holds it");
                 }
@@ -808,7 +774,7 @@ impl Reader<'_> {
                 Motion::Slide { .. } => self.units.metre,
                 _ => 1_f64.to_radians(),
             };
-            let ratio = number(&joint.prim, names::RATIO)?.unwrap_or(1.0) * unit(own) / unit(leader);
+            let ratio = self.file.number(&joint.prim, names::RATIO)?.unwrap_or(1.0) * unit(own) / unit(leader);
             self.world.ties.push(Tie {
                 name: format!("{path}.follows"),
                 hold: Hold::Follow { joint: own, leader, ratio },
@@ -848,12 +814,12 @@ impl Reader<'_> {
             WrittenKind::Slides => self.units.metre,
             _ => return Ok(0.0),
         };
-        let mut set = number(&joint.prim, names::POSITION)?.unwrap_or(0.0) * unit;
+        let mut set = self.file.number(&joint.prim, names::POSITION)?.unwrap_or(0.0) * unit;
         if let Some(leader) = joint.follows.as_ref().and_then(|path| written.iter().position(|other| other.prim.path() == path))
             && depth < written.len()
         {
             let from = if written[leader].kind == WrittenKind::Slides { self.units.metre } else { 1_f64.to_radians() };
-            let ratio = number(&joint.prim, names::RATIO)?.unwrap_or(1.0) * unit / from;
+            let ratio = self.file.number(&joint.prim, names::RATIO)?.unwrap_or(1.0) * unit / from;
             set += ratio * self.position(written, leader, depth + 1)?;
         }
         // A file that gives both sides says by itself how far apart they are.
@@ -887,7 +853,7 @@ impl Reader<'_> {
                 Hold::Reach { bodies, points, least, most: (most < FAR).then_some(most) }
             }
             WrittenKind::Slides => {
-                self.warn(path, "a loop cannot be closed by a joint that slides, so it is left out");
+                self.leave_out(path, "a loop cannot be closed by a joint that slides, so it is left out");
                 return;
             }
         };
@@ -914,7 +880,7 @@ impl Reader<'_> {
         let mut pairs = Vec::new();
         for joint in written {
             if joint.kind != WrittenKind::Distance
-                && !flag(&joint.prim, names::JOINED_COLLIDE, false)?
+                && !self.file.flag(&joint.prim, names::JOINED_COLLIDE, false)?
                 && let (Some(from), Some(to)) = (joint.from, joint.to)
             {
                 pairs.push([from, to]);
@@ -947,14 +913,14 @@ impl Reader<'_> {
         let mut pairs = Vec::new();
         let mut groups = Vec::new();
         for prim in &self.prims {
-            for target in targets(prim, names::FILTERED_PAIRS)? {
+            for target in self.file.targets(prim, names::FILTERED_PAIRS)? {
                 pairs.push((self.within(prim.path()), self.within(&target)));
             }
             if prim.type_name().map_err(failed)?.is_some_and(|name| name == names::COLLISION_GROUP) {
                 let members: Vec<usize> =
-                    targets(prim, names::GROUP_MEMBERS)?.iter().flat_map(|path| self.within(path)).collect();
-                let is_inverted = flag(prim, names::INVERTED_GROUPS, false)?;
-                groups.push((prim.path().clone(), members, targets(prim, names::FILTERED_GROUPS)?, is_inverted));
+                    self.file.targets(prim, names::GROUP_MEMBERS)?.iter().flat_map(|path| self.within(path)).collect();
+                let is_inverted = self.file.flag(prim, names::INVERTED_GROUPS, false)?;
+                groups.push((prim.path().clone(), members, self.file.targets(prim, names::FILTERED_GROUPS)?, is_inverted));
             }
         }
         for (_, members, filtered, is_inverted) in &groups {

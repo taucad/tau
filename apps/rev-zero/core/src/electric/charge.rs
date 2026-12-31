@@ -1,6 +1,6 @@
 //! Charge between conductors: how much they hold, how strong the field is, and where it would break through.
 
-use rev_zero_analysis::{Answer, Physics, Problem, Refusal, Runner, Stop, Values, inside, rules::corner};
+use rev_zero_analysis::{Answer, Film, Physics, Problem, Refusal, Runner, Stop, Values, inside, rules::corner};
 
 use super::{EPSILON, Space, Terminals, rules, space::{dot, middle}};
 
@@ -82,8 +82,12 @@ impl Charged {
                 return Err(Refusal::Unusable("two conductors that touch"));
             }
         }
-        let held: Vec<_> = wired.iter().map(|p| space.nodes_in(*p)).collect();
-        let terminals = Terminals::new(problem, &held, good, runner, stop)?;
+        // A wire to each node inside. It is ten times better than the metal, or it would cost half a percent at a gap a fifth
+        // of a cube wide.
+        let pull = 10.0 * CONDUCTS * best * EPSILON * space.grid.side;
+        let wires: Vec<Vec<Film>> =
+            wired.iter().map(|p| space.nodes_in(*p).into_iter().map(|node| Film { node, axis: 0, pull, toward: 0.0 }).collect()).collect();
+        let terminals = Terminals::through(problem, &wires, good, runner, stop)?;
         Ok(Self { space, terminals, parts: parts.to_vec() })
     }
 

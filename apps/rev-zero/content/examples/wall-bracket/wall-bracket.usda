@@ -1,0 +1,51 @@
+#usda 1.0
+(
+    defaultPrim = "WallBracket"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A strap of steel, bent round, that carries one end of a shelf. studies/ asks whether it takes the books, and somebody who leans on it.
+
+def Xform "WallBracket" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+
+        def Material "Wall"
+        {
+            token outputs:surface.connect = </WallBracket/Looks/Wall/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.86, 0.84, 0.8)
+                float inputs:roughness = 0.9
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Bracket" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./bracket.scad@
+    )
+    {
+        rel material:binding = </WallBracket/Looks/Steel>
+    }
+
+    def Xform "Wall" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./wall.scad@
+    )
+    {
+        rel material:binding = </WallBracket/Looks/Wall>
+    }
+}

@@ -19,7 +19,7 @@ const fn wood(color: [f32; 3], roughness: f32, tint: [f32; 3]) -> Look {
 }
 
 const NO_ACROSS: Across = Across { young: None, tensile_strength: None };
-const NO_HEAT: Heat = Heat { conductivity: None, conductivity_along: None, specific_heat: None, expansion: None };
+const NO_HEAT: Heat = Heat { conductivity: None, conductivity_along: None, specific_heat: None, expansion: None, sets_at: None };
 const NO_ELECTRIC: Electric =
     Electric { resistivity: None, permittivity: None, breakdown: None, permeability: None, remanence: None, saturation: None };
 
@@ -520,10 +520,10 @@ pub(super) const MATERIALS: &[Material] = &[
         estimated: &[Friction, Bounce, Damping],
         look: plain([0.8, 0.8, 0.78], 0.5),
         source: "Prusa Polymers, technical data sheet of Prusament PLA 1.1, 2022-07-27, printed pieces after ISO 527-1",
-        heat: Heat { conductivity: Some(0.182), ..NO_HEAT },
+        heat: Heat { conductivity: Some(0.182), expansion: Some(75e-6), sets_at: Some(57.0), ..NO_HEAT },
         across: Across { young: Some(1.85 * GPA), tensile_strength: Some(17.0 * MPA) },
         fatigue: &[Fatigue { stress: 10.0 * MPA, cycles: 5e4 }, Fatigue { stress: 5.0 * MPA, cycles: 1.5e6 }],
-        more_source: "Conductivity: Tychanicz-Kwiecien and others 2025, printed solid, through the layers at 22 °C: PMC12428860. Strength across the layers: the first data sheet, interlayer adhesion. Stiffness across them: 0.81 of that along them, as in the data sheet of Bambu PLA Basic, 2160 to 2680 MPa. Fatigue: Azadi and Dadashi 2022, printed at 210 °C, fully reversed in bending, PMC8800022; at 5 MPa three of four pieces had not broken when the test stopped, and one broke early",
+        more_source: "Conductivity: Tychanicz-Kwiecien and others 2025, printed solid, through the layers at 22 °C: PMC12428860. Strength across the layers: the first data sheet, interlayer adhesion. Stiffness across them: 0.81 of that along them, as in the data sheet of Bambu PLA Basic, 2160 to 2680 MPa. Fatigue: Azadi and Dadashi 2022, printed at 210 °C, fully reversed in bending, PMC8800022; at 5 MPa three of four pieces had not broken when the test stopped, and one broke early. Expansion: the middle of 70 to 80, printed pieces below 57 °C, doi.org/10.3390/polym15051162. Turns hard at 55 to 60 °C: COEX, data sheet of CX02 PLA, after ASTM D3418",
         ..UNKNOWN
     },
     Material {
@@ -542,10 +542,10 @@ pub(super) const MATERIALS: &[Material] = &[
         estimated: &[Friction, Bounce, Damping],
         look: plain([0.75, 0.78, 0.8], 0.35),
         source: "Prusa Polymers, technical data sheet of Prusament PETG 1.1, 2022-02-16, printed pieces after ISO 527-1",
-        heat: Heat { conductivity: Some(0.198), specific_heat: Some(1300.0), expansion: Some(51e-6), ..NO_HEAT },
+        heat: Heat { conductivity: Some(0.198), specific_heat: Some(1300.0), expansion: Some(51e-6), sets_at: Some(80.0), ..NO_HEAT },
         electric: Electric { resistivity: Some(1e13), permittivity: Some(2.4), breakdown: Some(16e6), ..NO_ELECTRIC },
         across: Across { young: Some(1.28 * GPA), tensile_strength: Some(18.0 * MPA) },
-        more_source: "Conductivity: Tychanicz-Kwiecien and others 2025, printed solid, through the layers at 22 °C: PMC12428860. Strength across the layers: the first data sheet, interlayer adhesion. Stiffness across them: 0.85 of that along them, as in the data sheet of Bambu PETG HF, 1540 to 1810 MPa. The rest: Eastman, Eastar 6763, moulded, MBS-80, specific heat at 60 °C, expansion from -30 to 140 °C, permittivity at 1 MHz, breakdown of 3.2 mm",
+        more_source: "Conductivity: Tychanicz-Kwiecien and others 2025, printed solid, through the layers at 22 °C: PMC12428860. Strength across the layers: the first data sheet, interlayer adhesion. Stiffness across them: 0.85 of that along them, as in the data sheet of Bambu PETG HF, 1540 to 1810 MPa. The rest: Eastman, Eastar 6763, moulded, MBS-80, specific heat at 60 °C, expansion from -30 to 140 °C, permittivity at 1 MHz, breakdown of 3.2 mm. The same MBS-80: where it turns hard",
         ..UNKNOWN
     },
     Material {
@@ -564,9 +564,9 @@ pub(super) const MATERIALS: &[Material] = &[
         estimated: &[Friction, Bounce, Damping],
         look: plain([0.7, 0.7, 0.68], 0.5),
         source: "INEOS Styrolution, data sheet of Terluran GP-22, moulded pieces after ISO 527: protolabs.com/media/wyxjrany/terluran-gp-22.pdf",
-        heat: Heat { conductivity: Some(0.17), expansion: Some(95e-6), ..NO_HEAT },
+        heat: Heat { conductivity: Some(0.17), expansion: Some(95e-6), sets_at: Some(108.0), ..NO_HEAT },
         electric: Electric { permittivity: Some(2.8), ..NO_ELECTRIC },
-        more_source: "The same data sheet, moulded: expansion is the middle of 80 to 110, permittivity at 1 MHz",
+        more_source: "The same data sheet, moulded: expansion is the middle of 80 to 110, permittivity at 1 MHz. Where it turns hard: Stratasys, data sheet of ABS-M30",
         ..UNKNOWN
     },
     // The stiffness is that in bending.
@@ -647,9 +647,9 @@ pub(super) const MATERIALS: &[Material] = &[
         estimated: &[Friction, Bounce, Damping],
         look: Look { opacity: 0.35, ..plain([0.78, 0.84, 0.86], 0.1) },
         source: "Data sheet of Makrolon GP sheet, after ASTM D638 and E132",
-        heat: Heat { conductivity: Some(0.19), expansion: Some(68e-6), ..NO_HEAT },
+        heat: Heat { conductivity: Some(0.19), expansion: Some(68e-6), sets_at: Some(161.0), ..NO_HEAT },
         electric: Electric { resistivity: Some(8.2e14), permittivity: Some(3.17), breakdown: Some(15e6), ..NO_ELECTRIC },
-        more_source: "The same data sheet: permittivity at 60 Hz, breakdown of 3.2 mm in air",
+        more_source: "The same data sheet: permittivity at 60 Hz, breakdown of 3.2 mm in air. Where it turns hard: Stratasys, data sheet of FDM PC",
         ..UNKNOWN
     },
     Material {

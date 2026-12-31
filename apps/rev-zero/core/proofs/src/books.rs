@@ -70,3 +70,14 @@ fn a_standing_is_told_only_as_it_was_read() {
     assert!(used.is_none_or(|used| used > 0 && Stated::Atoms(used) == left));
     assert!(used.is_some() || !matches!(left, Stated::Atoms(1..)));
 }
+
+/// What is set aside is never less than any part of it that was read, and is not told when a part cannot be read.
+#[kani::proof]
+fn what_is_set_aside_is_told_whole() {
+    let kinds: [Stated; 3] = kani::any();
+    let told = held_stated(kinds);
+    assert!(told.is_none() == kinds.iter().any(|kind| matches!(kind, Stated::Unreadable | Stated::Atoms(..=-1))));
+    if let Some(told) = told {
+        assert!(kinds.iter().all(|kind| if let Stated::Atoms(atoms) = kind { *atoms <= told } else { told >= 0 }));
+    }
+}

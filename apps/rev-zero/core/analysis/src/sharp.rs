@@ -28,6 +28,12 @@ fn place(i: usize) -> [f64; 3] {
     power(i).map(|s| [-g, 0.0, g][s])
 }
 
+/// How much corner `c` has a say in what is at a place from -1 to 1.
+fn share(p: [f64; 3], c: usize) -> f64 {
+    let step = rules::corner(c);
+    (0..3).map(|x| 0.5 * (1.0 + if step[x] == 1 { p[x] } else { -p[x] })).product()
+}
+
 /// For each cube that the surface cuts, by its number: the means of the powers of x, y and z from -1 to 1 over what is
 /// solid, times how full it is. Worked out as [`crate::fill`] is, from the surface alone.
 fn powers(part: &Part, grid: &Grid) -> Result<Vec<(u32, Powers)>, Refusal> {
@@ -122,6 +128,8 @@ struct Cut {
     index: usize,
     /// Its own matrix less what the common one makes of it, for a side of 1.
     more: Vec<f64>,
+    /// The same for what warmth at each corner pushes with, 24 by 8. Empty for a part that is not warm.
+    warm: Vec<f64>,
     weights: Powers,
 }
 
@@ -136,6 +144,9 @@ pub fn sharpen(part: &Part, problem: &Problem, answer: &Answer, good: f64, runne
     let grid = &problem.grid;
     let common = cube::solid(&stiffness);
     let strains: Vec<_> = (0..PLACES).map(|i| cube::strains(place(i))).collect();
+    let warmth = part.warmth(problem);
+    let common_warm = part.warm.as_ref().map(|warm| (cube::times(&stiffness, &warm.growth), cube::warmth(&stiffness, &warm.growth)));
+    let shares: Vec<[f64; 8]> = (0..PLACES).map(|i| std::array::from_fn(|c| share(place(i), c))).collect();
     let cuts: Vec<Cut> = powers(part, grid)?
         .par_iter()
         .filter_map(|(cube, powers)| {
@@ -146,9 +157,15 @@ pub fn sharpen(part: &Part, problem: &Problem, answer: &Answer, good: f64, runne
                 return None;
             }
             let weights = weights(powers);
-            let own = cube::solid_in_part(&stiffness, &strains, &weights, powers)?;
-            let more = own.iter().zip(&common).map(|(o, c)| (1.0 - KEEP) * (o - full * c)).collect();
-            Some(Cut { index, more, weights })
+            let more = |own: &[f64], common: &[f64]| own.iter().zip(common).map(|(o, c)| (1.0 - KEEP) * (o - full * c)).collect();
+            let (own, warm) = match &common_warm {
+                None => (cube::solid_in_part::<0, { cube::ALL }>(&stiffness, &strains, &weights, powers, None)?.0, vec![]),
+                Some((push, common)) => {
+                    let (own, warm) = cube::solid_in_part::<8, { cube::ALL + 8 }>(&stiffness, &strains, &weights, powers, Some((push, &shares)))?;
+                    (own, more(&warm, common))
+                }
+            };
+            Some(Cut { index, more: more(&own, &common), warm, weights })
         })
         .collect();
     let at = |node: u32| prepared.nodes().binary_search(&node).map_err(|_| Refusal::Outside);
@@ -173,14 +190,21 @@ pub fn sharpen(part: &Part, problem: &Problem, answer: &Answer, good: f64, runne
             for (c, corner) in corners.iter().enumerate() {
                 let mut force = mean.map(|v| -v * full / 8.0);
                 for (i, weight) in cut.weights.iter().enumerate() {
-                    let (p, step) = (place(i), rules::corner(c));
-                    let share: f64 = (0..3).map(|x| 0.5 * (1.0 + if step[x] == 1 { p[x] } else { -p[x] })).product();
-                    let there = part.body.at(place_of(p));
-                    force.iter_mut().zip(there).for_each(|(f, t)| *f += weight * share * t);
+                    let there = part.body.at(place_of(place(i)));
+                    force.iter_mut().zip(there).for_each(|(f, t)| *f += weight * shares[i][c] * t);
                 }
                 for (x, f) in force.into_iter().enumerate() {
                     load[corner + x] += f * grid.side.powi(3);
                 }
+            }
+        }
+    }
+
+    if let Some(warmth) = &warmth {
+        for (cut, corners) in cuts.iter().zip(&corners) {
+            let warm = warmth.corners(problem, problem.fill.cubes[cut.index])?;
+            for (i, push) in cut.warm.chunks_exact(8).enumerate() {
+                load[corners[i / 3] + i % 3] += grid.side.powi(2) * cube::dot(push, &warm);
             }
         }
     }

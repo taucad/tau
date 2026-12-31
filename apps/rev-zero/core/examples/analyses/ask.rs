@@ -43,9 +43,30 @@ pub fn part(name: &str, material: &str, source: &str) -> Result<Vec<StudyPlacedP
 
 /// What a study finds, by its word.
 pub fn ask(parts: Vec<StudyPlacedPart>, study: &str, word: &str) -> Result<(f64, StudyUnit), Error> {
-    let outcome = StudyDesk::new(BYTES).answer(study_from_json(study.into())?, parts)?;
-    let finding = outcome.findings.iter().find(|finding| finding.name == word).ok_or_else(|| format!("nothing was found of {word}"))?;
-    Ok((finding.value, finding.unit))
+    ask_within(BYTES, parts, study, word)
+}
+
+/// The same on the grid that fits so many bytes.
+pub fn ask_within(bytes: u64, parts: Vec<StudyPlacedPart>, study: &str, word: &str) -> Result<(f64, StudyUnit), Error> {
+    found(bytes, parts, study, word)?.into_iter().next().ok_or_else(|| format!("nothing was found of {word}").into())
+}
+
+/// What it finds by that word in every mix of the loads.
+pub fn every(parts: Vec<StudyPlacedPart>, study: &str, word: &str) -> Result<Vec<(f64, StudyUnit)>, Error> {
+    found(BYTES, parts, study, word)
+}
+
+/// All that a study says.
+pub fn answered(parts: Vec<StudyPlacedPart>, study: &str) -> Result<StudyOutcome, Error> {
+    outcome(BYTES, parts, study)
+}
+
+fn outcome(bytes: u64, parts: Vec<StudyPlacedPart>, study: &str) -> Result<StudyOutcome, Error> {
+    Ok(StudyDesk::new(bytes).answer(study_from_json(study.into())?, parts)?)
+}
+
+fn found(bytes: u64, parts: Vec<StudyPlacedPart>, study: &str, word: &str) -> Result<Vec<(f64, StudyUnit)>, Error> {
+    Ok(outcome(bytes, parts, study)?.findings.iter().filter(|finding| finding.name == word).map(|finding| (finding.value, finding.unit)).collect())
 }
 
 fn read(root: &Path, folder: &Path, out: &mut Vec<ProjectFile>) -> Result<(), Error> {

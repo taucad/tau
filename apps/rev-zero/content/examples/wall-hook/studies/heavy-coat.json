@@ -1,0 +1,27 @@
+{
+  "study": 1,
+  "name": "A heavy coat",
+  "of": "Hook",
+  "kind": "strength",
+  "held": [
+    {
+      "how": "fixed",
+      "on": "Wall"
+    }
+  ],
+  "loads": {
+    "coat": {
+      "what": "push",
+      "on": {
+        "near": [0, -50, 5],
+        "within": 5
+      },
+      "amount": [0, 0, -60]
+    }
+  },
+  "expect": {
+    "safety": {
+      "above": 2
+    }
+  }
+}

@@ -352,7 +352,7 @@ final class Conversation {
 
     private func report() {
         talked.repeats()
-        let result = app.agent.problem.map { "It did not work out: \($0)" } ?? app.agent.reply.withoutSessionLinks
+        let result = app.agent.problem.map { "It did not work out: \($0)" } ?? formulasAloud(words: app.agent.reply.withoutSessionLinks)
         let words = request.isEmpty ? "The request was not heard. Ask them to say it again."
             : result.isEmpty ? "It was stopped before it was finished." : result
         send(["type": "say", "task": errandName, "text": .string(String(words.prefix(1_500)))])

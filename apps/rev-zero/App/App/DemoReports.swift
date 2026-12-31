@@ -30,6 +30,12 @@ enum DemoReports {
 
     > Not checked: how far the cup can be tipped before it falls.
 
+    ## What the floor carries
+
+    A full cup weighs \\(m g = 0.4 \\times 9.81 \\approx 3.9\\ \\text{N}\\), so the floor bends by
+
+    \\[ \\delta = \\frac{F L^3}{48 E I} \\approx 0.02\\ \\text{mm} \\]
+
     ## Settings to copy
 
     ```

@@ -357,6 +357,7 @@ final class AppModel {
         measurements.warnedOfMemory()
         language.warn()
         stills.release()
+        Formulas.releaseMemory()
         touched = nil
         ready.release()
         document?.check.release()

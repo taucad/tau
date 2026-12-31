@@ -1,103 +1,114 @@
-//! What can be told of a formula without its numbers: which units go together, whether it goes evenly with a value, and
-//! where a rule lets that value end. `facts.rs` walks through the formulas of a model and asks here at each step.
+//! Where a formula in an answer begins and ends, what is seen of one that is still being given, and where a long one may go
+//! on in the next line.
 
-use super::units::{ModelUnit, Quantity};
-
-/// Powers of length, angle, mass, time, force and temperature, twice over, so that a square root has one too.
+/// What stands around a formula that is written in LaTeX.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Powers(pub [i8; 6]);
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Fence {
+    /// `$`, which is also the sign of a price.
+    Dollar,
+    /// `$$`
+    Dollars,
+    /// `\(` and `\)`
+    Round,
+    /// `\[` and `\]`
+    Square,
+    /// `\begin{align}` and `\end{align}`
+    Named,
+}
 
-impl Powers {
-    /// Those of a plain number.
-    pub const NONE: Self = Self([0; 6]);
-
-    pub fn of(unit: ModelUnit) -> Self {
-        Self(match unit.quantity() {
-            Quantity::Length => [2, 0, 0, 0, 0, 0],
-            Quantity::Area => [4, 0, 0, 0, 0, 0],
-            Quantity::Volume => [6, 0, 0, 0, 0, 0],
-            Quantity::Angle => [0, 2, 0, 0, 0, 0],
-            Quantity::Mass => [0, 0, 2, 0, 0, 0],
-            Quantity::Time => [0, 0, 0, 2, 0, 0],
-            Quantity::Force => [0, 0, 0, 0, 2, 0],
-            Quantity::Pressure => [-4, 0, 0, 0, 2, 0],
-            Quantity::Temperature => [0, 0, 0, 0, 0, 2],
-            Quantity::Count | Quantity::Ratio => [0; 6],
-        })
+impl Fence {
+    /// Whether the formula was written to stand in a line of its own.
+    pub fn is_display(self) -> bool {
+        matches!(self, Fence::Dollars | Fence::Square | Fence::Named)
     }
+}
 
-    /// The unit a model counts these in, if it has a name.
-    pub fn unit(self) -> Option<ModelUnit> {
-        use ModelUnit::*;
-        [Millimetre, SquareMillimetre, CubicMillimetre, Degree, Gram, Second, Newton, Megapascal, Celsius].into_iter().find(|unit| Self::of(*unit) == self)
-    }
+/// What stands beside a sign.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Beside {
+    /// The words begin or end there.
+    Nothing,
+    Space,
+    Digit,
+    Letter,
+    Other,
+}
 
-    /// `None` where a power outgrows its number. Then nothing is said of the units.
-    fn each(self, with: impl Fn(usize, i8) -> Option<i8>) -> Option<Self> {
-        let mut all = self.0;
-        for (at, power) in all.iter_mut().enumerate() {
-            *power = with(at, *power)?;
+/// What comes next while the end of a formula is looked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Next {
+    /// The end of a fence, with what stands on both sides of it.
+    End { fence: Fence, before: Beside, after: Beside },
+    /// An empty line. No formula goes on after it.
+    EmptyLine,
+    /// The sign of code.
+    Tick,
+    Else,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sought {
+    /// Look further.
+    On,
+    /// The formula ends here.
+    End,
+    /// It was no formula.
+    Never,
+}
+
+/// Whether a sign can begin a formula. A dollar has to touch what it begins.
+pub fn begins_formula(fence: Fence, after: Beside) -> bool {
+    fence != Fence::Dollar || !matches!(after, Beside::Nothing | Beside::Space)
+}
+
+pub fn sought(fence: Fence, next: Next) -> Sought {
+    match next {
+        Next::EmptyLine => Sought::Never,
+        Next::Tick if fence == Fence::Dollar => Sought::Never,
+        Next::End { fence: end, before, after } if end == fence => {
+            // A dollar has to touch what it ends, and `$5 to $10` are two prices.
+            let is_end = fence != Fence::Dollar || (before != Beside::Space && !matches!(after, Beside::Digit | Beside::Letter));
+            if is_end { Sought::End } else { Sought::On }
         }
-        Some(Self(all))
-    }
-
-    pub fn times(self, other: Self) -> Option<Self> {
-        self.each(|at, power| power.checked_add(other.0[at]))
-    }
-
-    pub fn over(self, other: Self) -> Option<Self> {
-        self.each(|at, power| power.checked_sub(other.0[at]))
-    }
-
-    /// Raised to `n / d`, so to 1.5 with 3 and 2. `None` when that has no unit.
-    pub fn raised(self, n: i8, d: i8) -> Option<Self> {
-        self.each(|_, power| {
-            let all = i16::from(power) * i16::from(n);
-            if d > 0 && all % i16::from(d) == 0 { i8::try_from(all / i16::from(d)).ok() } else { None }
-        })
+        _ => Sought::On,
     }
 }
 
-/// Whether a term goes up or down evenly with a value: nothing of it, evenly, or neither.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Follows {
-    Not,
-    Evenly,
-    Otherwise,
+/// Whether what stands between two dollars, or after one that has no partner yet, is meant as a formula. `has_signs`: something
+/// in it is only written in formulas. `is_one_word`: no space is in it.
+pub fn is_meant(fence: Fence, has_signs: bool, is_one_word: bool, begins_with_digit: bool, is_ended: bool) -> bool {
+    fence != Fence::Dollar || has_signs || (is_one_word && (is_ended || !begins_with_digit))
 }
 
-impl Follows {
-    /// Of a sum or a difference.
-    pub fn plus(self, other: Self) -> Self {
-        if self > other { self } else { other }
-    }
+/// Whether a formula stands in a line of its own. `can`: it is among words, and not in a heading or a table. One that is
+/// wider than a line of a phone does, although it was written to stand among words.
+pub fn has_own_line(is_display: bool, is_wide: bool, can: bool) -> bool {
+    can && (is_display || is_wide)
+}
 
-    pub fn times(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::Not, one) | (one, Self::Not) => one,
-            _ => Self::Otherwise,
+/// What a formula has at a place, when it is about how it is set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Link {
+    /// `=` and its like.
+    Relation,
+    /// `+` and its like.
+    Operator,
+    Else,
+}
+
+/// Whether a line may end after what stands at `place` of `count`. The sign stays in the line that ends, as in a book. A sign
+/// at the very start is one of the number after it, and so is one right after another sign. `is_short`: a formula such as `K = 1`, which goes into the next line whole.
+pub fn may_end_line(is_short: bool, before: Option<Link>, here: Link, place: usize, count: usize) -> bool {
+    let is_between = place > 0 && place + 1 < count;
+    !is_short
+        && is_between
+        && match here {
+            Link::Relation => true,
+            Link::Operator => before == Some(Link::Else),
+            Link::Else => false,
         }
-    }
-
-    pub fn over(self, other: Self) -> Self {
-        if other == Self::Not { self } else { Self::Otherwise }
-    }
-}
-
-/// Where a value has to end for a term that goes evenly with it to stay under nothing, or over it: whether that is the most
-/// of the value, and the place. `none` and `one` are the term where the value is 0 and 1. `None` when the value moves
-/// nothing.
-pub fn end(none: f64, one: f64, is_under: bool) -> Option<(bool, f64)> {
-    let slope = one - none;
-    if slope == 0.0 {
-        return None;
-    }
-    let at = -none / slope;
-    at.is_finite().then_some(((slope > 0.0) == is_under, at))
-}
-
-/// The first of `count` values that follows none of the others, so that it can be worked out now. `None` when each of them
-/// waits for another, which is a circle.
-pub fn ready(count: usize, follows: impl Fn(usize, usize) -> bool) -> Option<usize> {
-    (0..count).find(|one| !(0..count).any(|other| follows(*one, other)))
 }

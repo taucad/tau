@@ -7,43 +7,6 @@ use crate::world::{BodyPoint, Muscle, Pull, PullOn, Route, Guide, GuideKind, Str
 /// What was read, or why it cannot be taken. What is left out is so left out only with a reason to tell.
 type Read<T> = Result<Result<T, String>, EngineError>;
 
-/// A list of numbers, or one of them on its own.
-pub(super) fn numbers(prim: &Prim, name: &str) -> Result<Vec<f64>, EngineError> {
-    Ok(match value(prim, name)? {
-        Some(Value::DoubleVec(values)) => values.to_vec(),
-        Some(Value::FloatVec(values)) => values.iter().map(|value| f64::from(*value)).collect(),
-        _ => number(prim, name)?.into_iter().collect(),
-    })
-}
-
-/// `None` when nothing is written. A negative number is none of a list.
-fn indices(prim: &Prim, name: &str) -> Result<Option<Vec<Option<usize>>>, EngineError> {
-    Ok(match value(prim, name)? {
-        Some(Value::IntVec(values)) if !values.is_empty() => {
-            Some(values.iter().map(|value| usize::try_from(*value).ok()).collect())
-        }
-        _ => None,
-    })
-}
-
-pub(super) fn word(prim: &Prim, name: &str) -> Result<Option<String>, EngineError> {
-    Ok(match value(prim, name)? {
-        Some(Value::Token(word)) => Some(word.as_str().to_owned()),
-        _ => None,
-    })
-}
-
-/// A range that is written and that nothing switches off.
-fn range(prim: &Prim, switch: Option<&str>, names: [&str; 2]) -> Result<Option<[f64; 2]>, EngineError> {
-    if let Some(switch) = switch
-        && word(prim, switch)?.is_some_and(|word| word == "false")
-    {
-        return Ok(None);
-    }
-    let [least, most] = [number(prim, names[0])?, number(prim, names[1])?];
-    Ok(Some([least.unwrap_or(0.0), most.unwrap_or(0.0)]).filter(|[least, most]| least < most))
-}
-
 impl Reader<'_> {
     fn of_type(&self, name: &str) -> Result<Vec<Prim>, EngineError> {
         let mut found = Vec::new();
@@ -57,35 +20,35 @@ impl Reader<'_> {
 
     pub(super) fn tendons(&mut self) -> Result<(), EngineError> {
         for prim in self.of_type(names::TENDON)? {
-            let is_wound = word(&prim, names::TENDON_KIND)?.is_some_and(|kind| kind == "fixed");
+            let is_wound = self.file.word(&prim, names::TENDON_KIND)?.is_some_and(|kind| kind == "fixed");
             let route = match if is_wound { self.winds(&prim)? } else { self.through(&prim)? } {
                 Ok(route) => route,
                 Err(why) => {
-                    self.warn(prim.path(), why);
+                    self.leave_out(prim.path(), why);
                     continue;
                 }
             };
             let metre = self.units.metre;
-            let rest = match numbers(&prim, names::REST_LENGTH)?[..] {
+            let rest = match self.file.numbers(&prim, names::REST_LENGTH)?[..] {
                 [length] => Some([length, length]),
                 [least, most, ..] => Some([least, most]),
                 [] => None,
             };
-            let stiffness = positive(&prim, names::TENDON_STIFFNESS)?.unwrap_or(0.0);
-            let yields = positive(&prim, names::TENDON_YIELD)?.map(|most| most * metre);
+            let stiffness = self.file.positive(&prim, names::TENDON_STIFFNESS)?.unwrap_or(0.0);
+            let yields = self.file.positive(&prim, names::TENDON_YIELD)?.map(|most| most * metre);
             if yields.is_some() && stiffness == 0.0 {
                 self.warn(prim.path(), "it has no stiffness, so it cannot stay longer");
             }
             self.world.tendons.push(Tendon {
                 name: prim.path().to_string(),
                 route,
-                limits: range(&prim, Some(names::LIMITED), names::LENGTHS)?.map(|limits| limits.map(|limit| limit * metre)),
+                limits: self.file.range(&prim, Some(names::LIMITED), names::LENGTHS)?.map(|limits| limits.map(|limit| limit * metre)),
                 stiffness,
-                damping: positive(&prim, names::TENDON_DAMPING)?.unwrap_or(0.0),
+                damping: self.file.positive(&prim, names::TENDON_DAMPING)?.unwrap_or(0.0),
                 rest: rest.filter(|[least, most]| 0.0 <= *least && least <= most).map(|rest| rest.map(|length| length * metre)),
                 yields: yields.filter(|_| stiffness > 0.0),
-                friction: positive(&prim, names::TENDON_FRICTION)?.unwrap_or(0.0),
-                area: positive(&prim, names::TENDON_AREA)?.map(|area| area * metre * metre),
+                friction: self.file.positive(&prim, names::TENDON_FRICTION)?.unwrap_or(0.0),
+                area: self.file.positive(&prim, names::TENDON_AREA)?.map(|area| area * metre * metre),
             });
         }
         Ok(())
@@ -93,9 +56,9 @@ impl Reader<'_> {
 
     /// A tendon that joints wind up.
     fn winds(&self, prim: &Prim) -> Read<Route> {
-        let by = numbers(prim, names::PATH_WINDS)?;
+        let by = self.file.numbers(prim, names::PATH_WINDS)?;
         let mut joints = Vec::new();
-        for (index, path) in targets(prim, names::PATH)?.iter().enumerate() {
+        for (index, path) in self.file.targets(prim, names::PATH)?.iter().enumerate() {
             let known = self.joints.get(path).copied();
             let Some(joint) = known.filter(|joint| self.moves(*joint)) else {
                 return Ok(Err(format!("{path} is no joint that can wind it up")));
@@ -116,13 +79,13 @@ impl Reader<'_> {
 
     /// A tendon that goes from point to point.
     fn through(&mut self, prim: &Prim) -> Read<Route> {
-        let path = targets(prim, names::PATH)?;
-        let sides = targets(prim, names::SIDE_POINTS)?;
-        let order = indices(prim, names::PATH_ORDER)?.unwrap_or_else(|| (0..path.len()).map(Some).collect());
-        let side_order = indices(prim, names::SIDE_ORDER)?.unwrap_or_default();
-        let numbered = indices(prim, names::PATH_PIECES)?.unwrap_or_default();
-        let divisors = numbers(prim, names::PATH_DIVISORS)?;
-        let grip = numbers(prim, names::BEND_FRICTION)?;
+        let path = self.file.targets(prim, names::PATH)?;
+        let sides = self.file.targets(prim, names::SIDE_POINTS)?;
+        let order = self.file.indices(prim, names::PATH_ORDER)?.unwrap_or_else(|| (0..path.len()).map(Some).collect());
+        let side_order = self.file.indices(prim, names::SIDE_ORDER)?.unwrap_or_default();
+        let numbered = self.file.indices(prim, names::PATH_PIECES)?.unwrap_or_default();
+        let divisors = self.file.numbers(prim, names::PATH_DIVISORS)?;
+        let grip = self.file.numbers(prim, names::BEND_FRICTION)?;
 
         let (mut steps, mut guides) = (Vec::new(), Vec::new());
         for (step, index) in order.into_iter().enumerate() {
@@ -216,7 +179,7 @@ impl Reader<'_> {
         for prim in self.of_type(names::PULL)? {
             match self.pull(&prim)? {
                 Ok(pull) => self.world.pulls.push(pull),
-                Err(why) => self.warn(prim.path(), why),
+                Err(why) => self.leave_out(prim.path(), why),
             }
         }
         self.grips();
@@ -224,7 +187,7 @@ impl Reader<'_> {
     }
 
     fn pull(&self, prim: &Prim) -> Read<Pull> {
-        let Some(path) = targets(prim, names::PULL_ON)?.into_iter().next() else {
+        let Some(path) = self.file.targets(prim, names::PULL_ON)?.into_iter().next() else {
             return Ok(Err("it names nothing to pull on".into()));
         };
         let name = path.to_string();
@@ -235,17 +198,19 @@ impl Reader<'_> {
         let Some(on) = on else {
             return Ok(Err(format!("{path} is no tendon, and no joint that turns or slides")));
         };
-        let [over_time, gain, bias] = names::PULL_KINDS.map(|name| word(prim, name));
+        let [over_time, gain, bias] = names::PULL_KINDS.map(|name| self.file.word(prim, name));
         let kinds = [over_time?, gain?, bias?].map(|kind| kind.filter(|kind| kind != "none" && kind != "fixed"));
-        let values = numbers(prim, names::PULL_GAIN)?;
-        let mut gain = numbers(prim, names::PULL_GEAR)?.first().copied().unwrap_or(1.0);
+        let values = self.file.numbers(prim, names::PULL_GAIN)?;
+        let mut gain = self.file.numbers(prim, names::PULL_GEAR)?.first().copied().unwrap_or(1.0);
         let muscle = match kinds.each_ref().map(Option::as_deref) {
             [None, None, None] => {
                 gain *= values.first().copied().unwrap_or(1.0);
                 None
             }
             [Some("muscle"), Some("muscle"), Some("muscle") | None] => {
-                let timing = numbers(prim, names::PULL_TIMING)?;
+                let timing = self.file.numbers(prim, names::PULL_TIMING)?;
+                // One curve is for both how it pulls and how it pulls back.
+                self.file.repeats(prim, names::PULL_BIAS, &values)?;
                 // What is not written is as MuJoCo has it.
                 let or = |values: &[f64], index: usize, usual: f64| values.get(index).copied().unwrap_or(usual);
                 const TIMING: [f64; 3] = [0.01, 0.04, 0.0];
@@ -259,20 +224,20 @@ impl Reader<'_> {
                 Some(Muscle {
                     timing: std::array::from_fn(|i| or(&timing, i, TIMING[i])),
                     curve: std::array::from_fn(|i| or(&values, i, CURVE[i])),
-                    lengths: range(prim, None, names::PULL_LENGTHS)?.map(|lengths| lengths.map(|length| length * unit)),
+                    lengths: self.file.range(prim, None, names::PULL_LENGTHS)?.map(|lengths| lengths.map(|length| length * unit)),
                 })
             }
             _ => {
                 return Ok(Err("only a plain pull and a muscle are read; give a joint a drive for the rest".into()));
             }
         };
-        let range = range(prim, Some(names::PULL_LIMITED), names::PULL_RANGE)?;
+        let range = self.file.range(prim, Some(names::PULL_LIMITED), names::PULL_RANGE)?;
         Ok(Ok(Pull {
             name: prim.path().to_string(),
             on,
             gain,
             range: range.or(muscle.is_some().then_some([0.0, 1.0])),
-            most: self::range(prim, Some(names::PULL_FORCE_LIMITED), names::PULL_FORCE)?,
+            most: self.file.range(prim, Some(names::PULL_FORCE_LIMITED), names::PULL_FORCE)?,
             muscle,
         }))
     }

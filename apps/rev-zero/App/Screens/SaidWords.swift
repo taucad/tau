@@ -53,6 +53,7 @@ private struct SaidLines: View {
     @ViewBuilder private func content(of line: SaidGroup.Line) -> some View {
         switch line.content {
         case .words(let words): SaidLine(words: words)
+        case .formula(let formula, let spoken): FormulaLine(formula: formula, spoken: spoken)
         case .code(let code): SaidCode(code: code)
         case .table(let table): SaidTableView(table: table)
         case .quote(let lines):
@@ -84,6 +85,9 @@ struct SaidLine: View {
     let words: AttributedString
     @Environment(\.sessions) private var sessions
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var scale
+    @Environment(\.textPoints) private var points
 
     var body: some View {
         let ink = Styles.link(contrast)
@@ -91,13 +95,17 @@ struct SaidLine: View {
         let pieces = said.runs[\.link].map { (link: $0.0, words: AttributedString(said[$0.1])) }
         if pieces.contains(where: { $0.link?.session != nil }) {
             pieces.reduce(Text(verbatim: "")) { text, piece in
-                guard let link = piece.link, link.session != nil else { return Text("\(text)\(Text(piece.words))") }
+                guard let link = piece.link, link.session != nil else { return Text("\(text)\(self.text(piece.words))") }
                 return Text("\(text)\(SessionLabel.text(piece.words, link, ink))")
             }
             .textRenderer(SessionLabels(ink: ink))
         } else {
-            Text(said)
+            text(said)
         }
+    }
+
+    private func text(_ words: AttributedString) -> Text {
+        words.hasFormula ? Formulas.text(words, points: points, scale: scale, isDark: scheme == .dark) : Text(words)
     }
 
     /// What names no session of this project is left as plain words, so that nothing looks as if it could be opened when it
@@ -223,6 +231,7 @@ nonisolated struct SaidGroup: Sendable {
             (mark, depth) = (block.mark, Int(block.depth))
             content = switch block.content {
             case .words(let runs): .words(AttributedString(runs))
+            case .formula(let formula, let spoken): .formula(formula, spoken: spoken)
             case .code(let text): .code(text)
             case .table(let grid): .table(SaidTable(grid))
             case .quote(let blocks): .quote(blocks.map(Line.init))
@@ -233,6 +242,8 @@ nonisolated struct SaidGroup: Sendable {
 
     enum Content: Sendable {
         case words(AttributedString)
+        /// In a line of its own.
+        case formula(Formula, spoken: String)
         case code(String)
         case table(SaidTable)
         case quote([Line])
@@ -273,9 +284,10 @@ nonisolated struct SaidTable: Sendable {
     }
 }
 
-private nonisolated extension AttributedString {
+nonisolated extension AttributedString {
     init(_ runs: [SaidRun]) {
-        self = runs.reduce(into: AttributedString()) { words, run in
+        self = runs.enumerated().reduce(into: AttributedString()) { words, item in
+            let (place, run) = item
             var part = AttributedString(run.text)
             var look: InlinePresentationIntent = []
             if run.isBold { look.insert(.stronglyEmphasized) }
@@ -284,6 +296,7 @@ private nonisolated extension AttributedString {
             if run.isStruck { look.insert(.strikethrough) }
             if !look.isEmpty { part.inlinePresentationIntent = look }
             part.link = run.link.flatMap { URL(string: $0) }
+            part[FormulaMark.Key.self] = run.formula.map { FormulaMark(formula: $0, place: place) }
             words += part
         }
     }

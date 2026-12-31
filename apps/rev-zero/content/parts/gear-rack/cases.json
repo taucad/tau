@@ -1,0 +1,458 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The limit of what is kept is above that of the class, for a reason: the number that is measured adds up over the cases of one run, and each of the largest here keeps 7 to 8 MB alone. A case can say what the datasheet refuses, and not yet which rule of the model is broken. Sizes that break one: {\"m\": \"3\", \"height\": 9} (The teeth are 6.75 deep, and a module of 3 has to stay below them).",
+  "sources": [
+    {
+      "name": "ISO 53:1974 and ISO 53:1998 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "ISO 53:1974, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/3690/215220a7b6fe436c803d65d8ae04eb41/ISO-53-1974.pdf",
+      "read": "2026-12-31",
+      "note": "20 degrees, tips at one module from the reference line, whole depth 2.25 m, root radius 0.38 m, tooth and space equal on the line"
+    },
+    {
+      "name": "KHK, Gear Guide",
+      "kind": "maker's guide",
+      "address": "https://khkgears.us/media/izojpong/gear_guide1.pdf",
+      "read": "2026-12-31",
+      "note": "Table 3.1: addendum 1.00 m, dedendum 1.25 m, depth 2.25 m, clearance 0.25 m, root radius 0.38 m, 20 degrees: all equal"
+    },
+    {
+      "name": "ISO 54:1996 as IS 2535-2:2004 reproduces it",
+      "kind": "standard",
+      "note": "Series I begins 1, 1.25, 1.5, 2, 2.5, 3. The modules 0.5 and 0.8 are not in it: they are sizes of the trade. Read by the reviewer of the plan, not again here"
+    }
+  ],
+  "limits": {
+    "class": "toothed",
+    "first_build_ms": 500,
+    "build_again_ms": 150,
+    "mesh_ms": 300,
+    "triangles": 16000,
+    "kept_bytes": 32000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "m": "0.5",
+        "length": 20,
+        "width": 2,
+        "height": 4
+      },
+      "designation": "Rack m0.5 x 2 x 4 x 20",
+      "size": [
+        20.0,
+        2.0,
+        4.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 136.5004,
+        "to": 140.6789,
+        "why": "The height of the profile added up along 20: 12.73 teeth of pitch 1.5708, on average 3.4822 high; times 2 wide; together 139.29 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "0.5",
+        "length": 370,
+        "width": 2,
+        "height": 4
+      },
+      "designation": "Rack m0.5 x 2 x 4 x 370",
+      "size": [
+        370.0,
+        2.0,
+        4.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2516.5856,
+        "to": 2593.6239,
+        "why": "The height of the profile added up along 370: 235.55 teeth of pitch 1.5708, on average 3.4702 high; times 2 wide; together 2567.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "0.8",
+        "length": 20,
+        "width": 5,
+        "height": 8
+      },
+      "designation": "Rack m0.8 x 5 x 8 x 20",
+      "size": [
+        20.0,
+        5.0,
+        8.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 702.0515,
+        "to": 723.5429,
+        "why": "The height of the profile added up along 20: 7.96 teeth of pitch 2.5133, on average 7.1638 high; times 5 wide; together 716.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "0.8",
+        "length": 600,
+        "width": 5,
+        "height": 8
+      },
+      "designation": "Rack m0.8 x 5 x 8 x 600",
+      "size": [
+        600.0,
+        5.0,
+        8.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 21029.2927,
+        "to": 21673.0466,
+        "why": "The height of the profile added up along 600: 238.73 teeth of pitch 2.5133, on average 7.1528 high; times 5 wide; together 21458.46 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "1",
+        "length": 20,
+        "width": 10,
+        "height": 10
+      },
+      "designation": "Rack m1 x 10 x 10 x 20",
+      "size": [
+        20.0,
+        10.0,
+        10.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1749.5507,
+        "to": 1803.1084,
+        "why": "The height of the profile added up along 20: 6.37 teeth of pitch 3.1416, on average 8.9263 high; times 10 wide; together 1785.26 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "1",
+        "length": 750,
+        "width": 10,
+        "height": 10
+      },
+      "designation": "Rack m1 x 10 x 10 x 750",
+      "size": [
+        750.0,
+        10.0,
+        10.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 65716.5398,
+        "to": 67728.2706,
+        "why": "The height of the profile added up along 750: 238.73 teeth of pitch 3.1416, on average 8.9410 high; times 10 wide; together 67057.69 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "1.5",
+        "length": 20,
+        "width": 15,
+        "height": 15
+      },
+      "designation": "Rack m1.5 x 15 x 15 x 20",
+      "size": [
+        20.0,
+        15.0,
+        15.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 3924.9215,
+        "to": 4045.0722,
+        "why": "The height of the profile added up along 20: 4.24 teeth of pitch 4.7124, on average 13.3501 high; times 15 wide; together 4005.02 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "1.5",
+        "length": 1000,
+        "width": 15,
+        "height": 15
+      },
+      "designation": "Rack m1.5 x 15 x 15 x 1000",
+      "size": [
+        1000.0,
+        15.0,
+        15.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 197109.7811,
+        "to": 203143.754,
+        "why": "The height of the profile added up along 1000: 212.21 teeth of pitch 4.7124, on average 13.4088 high; times 15 wide; together 201132.43 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "2",
+        "length": 20,
+        "width": 20,
+        "height": 20
+      },
+      "designation": "Rack m2 x 20 x 20 x 20",
+      "size": [
+        20.0,
+        20.0,
+        20.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 6968.9523,
+        "to": 7182.2875,
+        "why": "The height of the profile added up along 20: 3.18 teeth of pitch 6.2832, on average 17.7779 high; times 20 wide; together 7111.18 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "2",
+        "length": 1000,
+        "width": 20,
+        "height": 20
+      },
+      "designation": "Rack m2 x 20 x 20 x 1000",
+      "size": [
+        1000.0,
+        20.0,
+        20.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 350411.8222,
+        "to": 361138.7147,
+        "why": "The height of the profile added up along 1000: 159.15 teeth of pitch 6.2832, on average 17.8782 high; times 20 wide; together 357563.08 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "3",
+        "length": 20,
+        "width": 40,
+        "height": 40
+      },
+      "designation": "Rack m3 x 40 x 40 x 20",
+      "size": [
+        20.0,
+        40.0,
+        40.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 28730.2381,
+        "to": 29609.7352,
+        "why": "The height of the profile added up along 20: 2.12 teeth of pitch 9.4248, on average 36.6457 high; times 40 wide; together 29316.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "3",
+        "length": 1000,
+        "width": 40,
+        "height": 40
+      },
+      "designation": "Rack m3 x 40 x 40 x 1000",
+      "size": [
+        1000.0,
+        40.0,
+        40.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1443227.5698,
+        "to": 1487408.0056,
+        "why": "The height of the profile added up along 1000: 106.10 teeth of pitch 9.4248, on average 36.8170 high; times 40 wide; together 1472681.19 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "1",
+        "length": 100,
+        "width": 2,
+        "height": 40
+      },
+      "designation": "Rack m1 x 2 x 40 x 100",
+      "size": [
+        100.0,
+        2.0,
+        40.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 7634.9964,
+        "to": 7868.7208,
+        "why": "The height of the profile added up along 100: 31.83 teeth of pitch 3.1416, on average 38.9541 high; times 2 wide; together 7790.81 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length, width and height as set; the first tooth stands half a pitch from X = 0"
+    },
+    {
+      "set": {
+        "m": "0.5",
+        "length": 371
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: with module 0.5 up to 370"
+    },
+    {
+      "set": {
+        "m": "0.8",
+        "length": 601
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: with module 0.8 up to 600"
+    },
+    {
+      "set": {
+        "m": "1",
+        "length": 751
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: with module 1 up to 750"
+    },
+    {
+      "set": {
+        "m": "3",
+        "length": 1001
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: up to 1000"
+    },
+    {
+      "set": {
+        "length": 19
+      },
+      "refused": [
+        "below length"
+      ],
+      "from": "The datasheet: from 20"
+    },
+    {
+      "set": {
+        "width": 41
+      },
+      "refused": [
+        "above width"
+      ],
+      "from": "The datasheet: up to 40"
+    },
+    {
+      "set": {
+        "width": 1
+      },
+      "refused": [
+        "below width"
+      ],
+      "from": "The datasheet: from 2"
+    },
+    {
+      "set": {
+        "height": 3
+      },
+      "refused": [
+        "below height"
+      ],
+      "from": "The datasheet: from 4"
+    },
+    {
+      "set": {
+        "height": 41
+      },
+      "refused": [
+        "above height"
+      ],
+      "from": "The datasheet: up to 40"
+    },
+    {
+      "set": {
+        "m": "2.5"
+      },
+      "refused": [
+        "notAmong m"
+      ],
+      "from": "The datasheet: there is no module 2.5"
+    },
+    {
+      "set": {
+        "m": "1"
+      },
+      "typed": {
+        "m": "2"
+      },
+      "refused": [
+        "notFree m"
+      ],
+      "from": "The datasheet: a module is chosen, not typed"
+    }
+  ]
+}

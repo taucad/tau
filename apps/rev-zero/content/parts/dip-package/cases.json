@@ -113,6 +113,28 @@
     },
     {
       "set": {
+        "size": "DIP-14",
+        "socket": true
+      },
+      "designation": "DIP-14 in a socket",
+      "size": [
+        19.05,
+        10,
+        11.63
+      ],
+      "solids": 31,
+      "volume": {
+        "from": 877.668,
+        "to": 904.5354,
+        "why": "body, two halves of 1.650 high between 19.05 x 6.35 and 0.3 less on each side, by the rule of Simpson = 374.44; less the notch, half of pi x 0.8^2 x 0.5 with the slope of the end, and the dimple pi x 0.5^2 x 0.15 = -0.66; 14 leads down to the board: (0.510 x 0.25 + pi/4 x 0.25^2 + 0.25 x 2.030) x 1.52 = 14.56; socket (17.78 x 10.00 less 13.78 x 4.42) x 4.3 = 502.64; 14 contacts 0.6 x 0.15 x 3.65 = 4.60; together 895.58 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "17.78 is 2.54 for each pair of pins, and the longer of it and the body 19.05 counts; the socket is 10 wide; 3.15 below the board, 4.8 of the socket, 0.38 and the body 3.3 above"
+    },
+    {
+      "set": {
         "size": "DIP-16",
         "socket": false
       },
@@ -132,6 +154,28 @@
         "size": 0.02
       },
       "from": "Body 19.18 long, or 17.78 + 1.52 over the outermost leads where that is more; the rows 7.62 apart, measured between the middles of leads 0.25 thick; the body 3.3 high and 0.38 above the board, tails 3.3 below it"
+    },
+    {
+      "set": {
+        "size": "DIP-16",
+        "socket": true
+      },
+      "designation": "DIP-16 in a socket",
+      "size": [
+        20.32,
+        10,
+        11.63
+      ],
+      "solids": 35,
+      "volume": {
+        "from": 942.6193,
+        "to": 971.475,
+        "why": "body, two halves of 1.650 high between 19.18 x 6.35 and 0.3 less on each side, by the rule of Simpson = 377.04; less the notch, half of pi x 0.8^2 x 0.5 with the slope of the end, and the dimple pi x 0.5^2 x 0.15 = -0.66; 16 leads down to the board: (0.510 x 0.25 + pi/4 x 0.25^2 + 0.25 x 2.030) x 1.52 = 16.64; socket (20.32 x 10.00 less 16.32 x 4.42) x 4.3 = 563.58; 16 contacts 0.6 x 0.15 x 3.65 = 5.26; together 961.86 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "20.32 is 2.54 for each pair of pins, and the longer of it and the body 19.18 counts; the socket is 10 wide; 3.15 below the board, 4.8 of the socket, 0.38 and the body 3.3 above"
     },
     {
       "set": {
@@ -157,6 +201,28 @@
     },
     {
       "set": {
+        "size": "DIP-18",
+        "socket": true
+      },
+      "designation": "DIP-18 in a socket",
+      "size": [
+        22.86,
+        10,
+        11.63
+      ],
+      "solids": 39,
+      "volume": {
+        "from": 1077.0289,
+        "to": 1109.9991,
+        "why": "body, two halves of 1.650 high between 22.86 x 6.35 and 0.3 less on each side, by the rule of Simpson = 450.51; less the notch, half of pi x 0.8^2 x 0.5 with the slope of the end, and the dimple pi x 0.5^2 x 0.15 = -0.66; 18 leads down to the board: (0.510 x 0.25 + pi/4 x 0.25^2 + 0.25 x 2.030) x 1.52 = 18.72; socket (22.86 x 10.00 less 18.86 x 4.42) x 4.3 = 624.53; 18 contacts 0.6 x 0.15 x 3.65 = 5.91; together 1099.01 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "22.86 is 2.54 for each pair of pins, and the longer of it and the body 22.86 counts; the socket is 10 wide; 3.15 below the board, 4.8 of the socket, 0.38 and the body 3.3 above"
+    },
+    {
+      "set": {
         "size": "DIP-20",
         "socket": false
       },
@@ -179,6 +245,28 @@
     },
     {
       "set": {
+        "size": "DIP-20",
+        "socket": true
+      },
+      "designation": "DIP-20 in a socket",
+      "size": [
+        26.16,
+        10,
+        11.63
+      ],
+      "solids": 43,
+      "volume": {
+        "from": 1204.0034,
+        "to": 1240.8607,
+        "why": "body, two halves of 1.650 high between 26.16 x 6.35 and 0.3 less on each side, by the rule of Simpson = 516.39; less the notch, half of pi x 0.8^2 x 0.5 with the slope of the end, and the dimple pi x 0.5^2 x 0.15 = -0.66; 20 leads down to the board: (0.510 x 0.25 + pi/4 x 0.25^2 + 0.25 x 2.030) x 1.52 = 20.80; socket (25.40 x 10.00 less 21.40 x 4.42) x 4.3 = 685.47; 20 contacts 0.6 x 0.15 x 3.65 = 6.57; together 1228.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "25.40 is 2.54 for each pair of pins, and the longer of it and the body 26.16 counts; the socket is 10 wide; 3.15 below the board, 4.8 of the socket, 0.38 and the body 3.3 above"
+    },
+    {
+      "set": {
         "size": "DIP-24",
         "socket": false
       },
@@ -198,6 +286,28 @@
         "size": 0.02
       },
       "from": "Body 31.75 long, or 27.94 + 1.52 over the outermost leads where that is more; the rows 7.62 apart, measured between the middles of leads 0.25 thick; the body 3.3 high and 0.38 above the board, tails 3.3 below it"
+    },
+    {
+      "set": {
+        "size": "DIP-24",
+        "socket": true
+      },
+      "designation": "DIP-24 in a socket",
+      "size": [
+        31.75,
+        10,
+        11.63
+      ],
+      "solids": 51,
+      "volume": {
+        "from": 1438.1912,
+        "to": 1482.2175,
+        "why": "body, two halves of 1.650 high between 31.75 x 6.35 and 0.3 less on each side, by the rule of Simpson = 628.00; less the notch, half of pi x 0.8^2 x 0.5 with the slope of the end, and the dimple pi x 0.5^2 x 0.15 = -0.66; 24 leads down to the board: (0.510 x 0.25 + pi/4 x 0.25^2 + 0.25 x 2.030) x 1.52 = 24.96; socket (30.48 x 10.00 less 26.48 x 4.42) x 4.3 = 807.36; 24 contacts 0.6 x 0.15 x 3.65 = 7.88; together 1467.54 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "30.48 is 2.54 for each pair of pins, and the longer of it and the body 31.75 counts; the socket is 10 wide; 3.15 below the board, 4.8 of the socket, 0.38 and the body 3.3 above"
     },
     {
       "set": {
@@ -267,6 +377,28 @@
     },
     {
       "set": {
+        "size": "DIP-24W",
+        "socket": true
+      },
+      "designation": "DIP-24W in a socket",
+      "size": [
+        30.99,
+        17.5,
+        12.39
+      ],
+      "solids": 51,
+      "volume": {
+        "from": 2551.8737,
+        "to": 2629.9923,
+        "why": "body, two halves of 2.030 high between 30.99 x 13.53 and 0.3 less on each side, by the rule of Simpson = 1648.60; less the notch, half of pi x 0.8^2 x 0.5 with the slope of the end, and the dimple pi x 0.5^2 x 0.15 = -0.65; 24 leads down to the board: (0.730 x 0.25 + pi/4 x 0.25^2 + 0.25 x 2.410) x 1.27 = 25.42; socket (30.48 x 17.50 less 26.48 x 12.04) x 4.3 = 922.70; 24 contacts 0.6 x 0.15 x 3.65 = 7.88; together 2603.95 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "30.48 is 2.54 for each pair of pins, and the longer of it and the body 30.99 counts; the socket is 17.5 wide; 3.15 below the board, 4.8 of the socket, 0.38 and the body 4.06 above"
+    },
+    {
+      "set": {
         "size": "DIP-28W",
         "socket": false
       },
@@ -286,6 +418,28 @@
         "size": 0.02
       },
       "from": "Body 37.4 long, or 33.02 + 1.27 over the outermost leads where that is more; the rows 15.24 apart, measured between the middles of leads 0.25 thick; the body 4.06 high and 0.38 above the board, tails 4.0 below it"
+    },
+    {
+      "set": {
+        "size": "DIP-28W",
+        "socket": true
+      },
+      "designation": "DIP-28W in a socket",
+      "size": [
+        37.4,
+        17.5,
+        12.39
+      ],
+      "solids": 59,
+      "volume": {
+        "from": 3011.616,
+        "to": 3103.8084,
+        "why": "body, two halves of 2.030 high between 37.4 x 13.53 and 0.3 less on each side, by the rule of Simpson = 1992.90; less the notch, half of pi x 0.8^2 x 0.5 with the slope of the end, and the dimple pi x 0.5^2 x 0.15 = -0.65; 28 leads down to the board: (0.730 x 0.25 + pi/4 x 0.25^2 + 0.25 x 2.410) x 1.27 = 29.66; socket (35.56 x 17.50 less 31.56 x 12.04) x 4.3 = 1041.97; 28 contacts 0.6 x 0.15 x 3.65 = 9.20; together 3073.08 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "35.56 is 2.54 for each pair of pins, and the longer of it and the body 37.4 counts; the socket is 17.5 wide; 3.15 below the board, 4.8 of the socket, 0.38 and the body 4.06 above"
     },
     {
       "set": {

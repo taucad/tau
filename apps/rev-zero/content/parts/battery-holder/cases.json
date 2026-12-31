@@ -7,7 +7,7 @@
       "kind": "maker's drawing",
       "address": "https://www.farnell.com/datasheets/3764480.pdf",
       "read": "2026-12-31",
-      "note": "Length, width, height, the distance of the pins and their length"
+      "note": "Length, width, height, the distance of the pins and their length. One maker alone for the pins, and for every size of the holders for 1 and 4 AA"
     },
     {
       "name": "RS, 2464RB, 2466, 2468 and 2481; Arrow, 2479; DigiKey, 2462",
@@ -20,7 +20,7 @@
       "kind": "maker's drawing",
       "address": "https://www.keyelco.com/userAssets/file/M65p27.pdf",
       "read": "2026-12-31",
-      "note": "77.1 long, 20.7 or 39.8 wide, room of 68.9, pegs 3.7 x 3.3 at 27.6 from the middle and 16.0 or 35.0 across, pins 71.6 apart and 3.6 long, 86.0 over the tabs"
+      "note": "77.1 long, 20.7 or 39.8 wide, room of 68.9, pegs 3.7 x 3.3 at 27.6 from the middle and 16.0 or 35.0 across, pins 71.6 apart and 3.6 long, 86.0 over the tabs. One maker alone for all of these but the height"
     },
     {
       "name": "Octopart and Future Electronics, 1042",
@@ -33,14 +33,14 @@
       "kind": "maker's drawing",
       "address": "https://memoryprotectiondevices.com/datasheets/BU2032SM-G/BU2032SM-G-datasheet.pdf",
       "read": "2026-12-31",
-      "note": "28.60 x 16.00 x 5.20, disc of 22.40, ends 7.00 wide, 31.60 over the tabs of 3.50; 1.05 g. The ends are 4.80 high and drawn as high as the rest"
+      "note": "28.60 x 16.00 x 5.20, disc of 22.40, ends 7.00 wide, 31.60 over the tabs of 3.50; 1.05 g. The ends are 4.80 high and drawn as high as the rest. One maker alone for all of these but the height"
     },
     {
       "name": "MPD, BU2032-1",
       "kind": "maker's drawing",
       "address": "https://www.memoryprotectiondevices.com/datasheets/BU2032-1/BU2032-1-datasheet.pdf",
       "read": "2026-12-31",
-      "note": "The same frame; pins 26.90 apart, two of them 2.54 apart, 3.3 below the board; 1.06 g"
+      "note": "The same frame; pins 26.90 apart, two of them 2.54 apart, 3.3 below the board; 1.06 g. One maker alone for the pins"
     },
     {
       "name": "DigiKey, BU2032SM-G",
@@ -106,6 +106,28 @@
     {
       "set": {
         "holds": "2 x AAA",
+        "mount": "wires"
+      },
+      "designation": "Battery holder, 2 x AAA, wires",
+      "size": [
+        53.0,
+        24.6,
+        13.0
+      ],
+      "solids": 7,
+      "volume": {
+        "from": 5568.2387,
+        "to": 5738.695,
+        "why": "tray (53.0 x 24.6 less four corners, 4 - pi) x 13.0, less 2 troughs of (10.9 x 6.35 + pi/8 x 10.9^2) x 49.0 = 5582.83; 4 contacts 0.4 x 4.20^2 = 28.22; 2 springs as cones 3.70 long, from 4.20 to 2.73 across = 70.83; together 5681.88 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "53.0 x 24.6 x 13.0 as the maker's table says"
+    },
+    {
+      "set": {
+        "holds": "2 x AAA",
         "mount": "pins"
       },
       "designation": "Battery holder, 2 x AAA, pins",
@@ -146,6 +168,50 @@
         "size": 0.02
       },
       "from": "52.7 x 37.5 x 13.0 as the maker's table says"
+    },
+    {
+      "set": {
+        "holds": "3 x AAA",
+        "mount": "pins"
+      },
+      "designation": "Battery holder, 3 x AAA, pins",
+      "size": [
+        52.7,
+        37.5,
+        25.7
+      ],
+      "solids": 12,
+      "volume": {
+        "from": 8725.9022,
+        "to": 8993.0216,
+        "why": "tray (52.7 x 37.5 less four corners, 4 - pi) x 13.0, less 3 troughs of (10.9 x 6.35 + pi/8 x 10.9^2) x 48.7 = 8751.25; 6 contacts 0.4 x 4.20^2 = 42.34; 3 springs as cones 3.40 long, from 4.20 to 2.73 across = 97.63; 2 pins pi/4 x 0.8^2 x 12.7 = 12.77; together 8903.98 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "52.7 x 37.5 x 13.0 as the maker's table says, and 12.7 below the board"
+    },
+    {
+      "set": {
+        "holds": "4 x AAA",
+        "mount": "wires"
+      },
+      "designation": "Battery holder, 4 x AAA, wires",
+      "size": [
+        53.0,
+        50.3,
+        13.0
+      ],
+      "solids": 13,
+      "volume": {
+        "from": 11890.1554,
+        "to": 12254.1398,
+        "why": "tray (53.0 x 50.3 less four corners, 4 - pi) x 13.0, less 4 troughs of (10.9 x 6.35 + pi/8 x 10.9^2) x 49.0 = 11934.71; 8 contacts 0.4 x 4.20^2 = 56.45; 4 springs as cones 3.70 long, from 4.20 to 2.73 across = 141.65; together 12132.81 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "53.0 x 50.3 x 13.0 as the maker's table says"
     },
     {
       "set": {
@@ -237,6 +303,28 @@
     },
     {
       "set": {
+        "holds": "2 x AA",
+        "mount": "pins"
+      },
+      "designation": "Battery holder, 2 x AA, pins",
+      "size": [
+        59.5,
+        32.9,
+        28.7
+      ],
+      "solids": 9,
+      "volume": {
+        "from": 9499.6154,
+        "to": 9790.42,
+        "why": "tray (59.5 x 32.9 less four corners, 4 - pi) x 16.0, less 2 troughs of (14.9 x 7.35 + pi/8 x 14.9^2) x 55.5 = 9473.57; 4 contacts 0.4 x 5.80^2 = 53.82; 2 springs as cones 4.20 long, from 5.80 to 3.77 across = 153.32; 2 pins pi/4 x 0.8^2 x 12.7 = 12.77; together 9693.49 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "59.5 x 32.9 x 16.0 as the maker's table says, and 12.7 below the board"
+    },
+    {
+      "set": {
         "holds": "3 x AA",
         "mount": "wires"
       },
@@ -256,6 +344,50 @@
         "size": 0.02
       },
       "from": "58.0 x 48.3 x 17.0 as the maker's table says"
+    },
+    {
+      "set": {
+        "holds": "3 x AA",
+        "mount": "pins"
+      },
+      "designation": "Battery holder, 3 x AA, pins",
+      "size": [
+        58.0,
+        48.3,
+        29.7
+      ],
+      "solids": 12,
+      "volume": {
+        "from": 13300.2255,
+        "to": 13707.3753,
+        "why": "tray (58.0 x 48.3 less four corners, 4 - pi) x 17.0, less 3 troughs of (14.9 x 8.35 + pi/8 x 14.9^2) x 54.0 = 13330.31; 6 contacts 0.4 x 5.80^2 = 80.74; 3 springs as cones 2.70 long, from 5.80 to 3.77 across = 147.84; 2 pins pi/4 x 0.8^2 x 12.7 = 12.77; together 13571.66 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "58.0 x 48.3 x 17.0 as the maker's table says, and 12.7 below the board"
+    },
+    {
+      "set": {
+        "holds": "4 x AA",
+        "mount": "wires"
+      },
+      "designation": "Battery holder, 4 x AA, wires",
+      "size": [
+        58.0,
+        63.0,
+        16.0
+      ],
+      "solids": 13,
+      "volume": {
+        "from": 15942.8795,
+        "to": 16430.9269,
+        "why": "tray (58.0 x 63.0 less four corners, 4 - pi) x 16.0, less 4 troughs of (14.9 x 7.35 + pi/8 x 14.9^2) x 54.0 = 15963.47; 8 contacts 0.4 x 5.80^2 = 107.65; 4 springs as cones 2.70 long, from 5.80 to 3.77 across = 197.13; together 16268.24 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "58.0 x 63.0 x 16.0 as the maker's table says"
     },
     {
       "set": {

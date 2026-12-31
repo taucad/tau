@@ -7,7 +7,7 @@
       "kind": "maker's drawing",
       "address": "https://asset.conrad.com/media10/add/160267/c1/-/en/001571811DS01/datasheet-1571811-tru-components-lb-601-2-toggle-switch-250-v-ac-3-a-1-x-onon-latch-1-pcs.pdf",
       "read": "2026-12-31",
-      "note": "Body 13.2 x 7.9 x 9.5, thread M6x0.75 of 8.8, lever 3 thick with a throw of 24 degrees, terminals 0.8 x 2 x 4 at 4.7, hole 6. It writes 17 for the lever, but draws it as 11"
+      "note": "Body 13.2 x 7.9 x 9.5, thread M6x0.75 of 8.8, lever 3 thick with a throw of 24 degrees, terminals 0.8 x 2 x 4 at 4.7, hole 6. It writes 17 for the lever, but draws it as 11. One source alone for the terminals and the throw"
     },
     {
       "name": "Comet, MTS-102",
@@ -34,7 +34,7 @@
       "kind": "maker's drawing",
       "address": "https://www.farnell.com/datasheets/3153515.pdf",
       "read": "2026-12-31",
-      "note": "Bezel 21 x 15 x 2.0, rocker 3.5 above it, body 18.5 x 12.9 x 11.7, terminals 4.8 x 0.8 x 7.0 at 7.0, cut-out 19 x 13 for panels up to 1.25"
+      "note": "Bezel 21 x 15 x 2.0, rocker 3.5 above it, body 18.5 x 12.9 x 11.7, terminals 4.8 x 0.8 x 7.0 at 7.0, cut-out 19 x 13 for panels up to 1.25. One maker alone for the body, the height of the rocker and the terminals"
     },
     {
       "name": "Multicomp, MC36328",
@@ -48,7 +48,7 @@
       "kind": "maker's drawing",
       "address": "https://bulgin.com/products/pub/media/bulgin/data/A_Rocker%201550%201350%20G.pdf",
       "read": "2026-12-31",
-      "note": "Bezel 32.0 x 25.0 x 2.0, 7.6 to the top of the rocker, 25.3 behind the panel with terminals of 6.3 x 0.8 x 9.1, rows 10.2 apart, cut-out 30.0 x 22.1. The body, 29.5 x 21.8, is generic: a little less than the cut-out"
+      "note": "Bezel 32.0 x 25.0 x 2.0, 7.6 to the top of the rocker, 25.3 behind the panel with terminals of 6.3 x 0.8 x 9.1, rows 10.2 apart, cut-out 30.0 x 22.1. One maker alone for all of these but the cut-out. The body, 29.5 x 21.8, is generic: a little less than the cut-out"
     },
     {
       "name": "RS PRO, rocker switch",
@@ -69,7 +69,7 @@
       "kind": "maker's drawing",
       "address": "https://docs.rs-online.com/57e1/0900766b814b99d1.pdf",
       "read": "2026-12-31",
-      "note": "Head 18, button 11.8, 3.1 high, thread M16x1 of 13.5, 23 behind the panel, nut 19 across flats, terminals 6.2 apart, hole 16"
+      "note": "Head 18, button 11.8, 3.1 high, thread M16x1 of 13.5, 23 behind the panel, nut 19 across flats, terminals 6.2 apart, hole 16. One maker alone for all of these but the thread"
     },
     {
       "name": "Schurter, MSM 16",
@@ -83,7 +83,7 @@
       "kind": "maker's drawing",
       "address": "https://docs.rs-online.com/f398/A700000015761724.pdf",
       "read": "2026-12-31",
-      "note": "Head 22.0 x 2.0 with a flat button, 36.0 behind the panel, thread M19, nut 22.0 across flats, terminals 10.0 apart"
+      "note": "Head 22.0 x 2.0 with a flat button, 36.0 behind the panel, thread M19, nut 22.0 across flats, terminals 10.0 apart. One maker alone for all of these but the head and the hole"
     },
     {
       "name": "Bulgin, vandal-resistant switches",

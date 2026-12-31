@@ -1,0 +1,26 @@
+{
+  "study": 1,
+  "name": "Dimmed to a quarter",
+  "of": "R1",
+  "kind": "circuit",
+  "seconds": 0.02,
+  "held": [
+    {
+      "how": "voltage",
+      "on": "R1.1",
+      "amount": 5
+    }
+  ],
+  "loads": {
+    "chip": {
+      "what": "pulses",
+      "on": "U1.1",
+      "amount": [5, 1000, 0.75]
+    }
+  },
+  "expect": {
+    "loss": {
+      "below": 0.1
+    }
+  }
+}

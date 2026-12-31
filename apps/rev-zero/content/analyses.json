@@ -884,6 +884,61 @@
               "unit": "T"
             }
           ]
+        },
+        {
+          "id": "E4",
+          "group": "Electricity and magnetism",
+          "name": "Circuits over time",
+          "example": "led-board",
+          "source": "Formula for a capacitor that charges",
+          "band": 0.02,
+          "measured": 3.161,
+          "known": 3.161,
+          "unit": "V",
+          "shows": [
+            {
+              "study": "Dimmed to a quarter",
+              "finding": "current",
+              "value": 0.003096,
+              "unit": "A"
+            },
+            {
+              "study": "Dimmed to a quarter",
+              "finding": "voltage",
+              "value": 3.096,
+              "unit": "V"
+            },
+            {
+              "study": "Dimmed to a quarter",
+              "finding": "loss",
+              "value": 0.00239,
+              "unit": "W"
+            },
+            {
+              "study": "Lamp on",
+              "finding": "current",
+              "value": 0.003096,
+              "unit": "A"
+            },
+            {
+              "study": "Lamp on",
+              "finding": "current",
+              "value": 0.003096,
+              "unit": "A"
+            },
+            {
+              "study": "Lamp on",
+              "finding": "voltage",
+              "value": 1.904,
+              "unit": "V"
+            },
+            {
+              "study": "Lamp on",
+              "finding": "loss",
+              "value": 0.005895,
+              "unit": "W"
+            }
+          ]
         }
       ]
     },
@@ -1049,15 +1104,6 @@
       "source": "Measured propellers, University of Illinois",
       "band": 0.15,
       "waits": "Flow"
-    },
-    {
-      "id": "E4",
-      "group": "Electricity and magnetism",
-      "name": "Circuits over time",
-      "example": null,
-      "source": "Formula for a capacitor that charges",
-      "band": 0.02,
-      "waits": "Circuits"
     },
     {
       "id": "E5",

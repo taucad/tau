@@ -13,7 +13,7 @@ use crate::analysis::{Cpu, Runner, Stop};
 use crate::{FieldHelp, Helped, PartMesh};
 use super::lightest::lightest;
 // In a line of its own, so that lanes that add a kind do not clash.
-use super::{balance::balance, printing::printing};
+use super::{balance::balance, circuit::circuit, printing::printing};
 
 /// A placed part of the drawing.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -24,6 +24,8 @@ pub struct StudyPlacedPart {
     pub name: Option<String>,
     /// An id of the materials table. `None` when nobody has said.
     pub material: Option<String>,
+    /// The circuits of the model's boards ([`crate::Build::circuits`]), on its first part or on any.
+    pub circuits: Vec<String>,
 }
 
 /// Answers studies one after another, and keeps what it worked out for the next.
@@ -45,6 +47,15 @@ pub struct StudyDesk {
 
 fn open<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The circuits that a study of one reads. No other study reads any.
+fn circuits_of(study: &Study, parts: &mut [StudyPlacedPart]) -> Vec<String> {
+    let mut all: Vec<String> = parts.iter_mut().flat_map(|part| std::mem::take(&mut part.circuits)).filter(|_| study.kind == StudyKind::Circuit).collect();
+    // A board that is there twice is one circuit.
+    all.sort_unstable();
+    all.dedup();
+    all
 }
 
 fn bodies(parts: Vec<StudyPlacedPart>) -> Vec<StudyBody> {
@@ -101,7 +112,8 @@ impl StudyDesk {
         }
         let (mut study, mut parts) = (study, parts);
         Stand::off(&mut study, &mut parts);
-        Some(name_of(&study, &seen(&study, bodies(parts))).to_vec())
+        let circuits = circuits_of(&study, &mut parts);
+        Some(name_of(&study, &seen(&study, bodies(parts)), &circuits).to_vec())
     }
 
     /// Stops what runs, soon.
@@ -146,9 +158,15 @@ impl StudyDesk {
         std::mem::replace(&mut *open(&self.stop), stop.clone()).now();
         let (mut study, mut parts) = (study, parts);
         let stand = Stand::off(&mut study, &mut parts);
+        let circuits = circuits_of(&study, &mut parts);
         let bodies = seen(&study, bodies(parts));
-        if read.is_some_and(|read| read != name_of(&study, &bodies)) {
+        if read.is_some_and(|read| read != name_of(&study, &bodies, &circuits)) {
             return Err(StudyFault::one("The model or the study is another one than the check was made for."));
+        }
+        // It asks about a component, which is no part of the model.
+        let on_board = || circuit(&study, &circuits, &bodies);
+        if study.kind == StudyKind::Circuit {
+            return on_board();
         }
         let model = StudyModel::new(&bodies, &study)?;
         let runner: &dyn Runner = self.runner.as_ref();
@@ -157,6 +175,7 @@ impl StudyDesk {
             StudyKind::Strength => open(&self.strength).answer(&study, &model, &mut open(&self.heat), runner, &stop),
             StudyKind::Seepage => seepage(&mut open(&self.heat), self.bytes / 2, &study, &model, runner, &stop),
             StudyKind::Charge => open(&self.electric).charge(&study, &model, runner, &stop),
+            StudyKind::Circuit => on_board(),
             StudyKind::Current => open(&self.electric).current(&study, &model, runner, &stop),
             StudyKind::Magnetism => open(&self.electric).magnetism(&study, &model, runner, &stop),
             StudyKind::Flow => open(&self.flow).answer(&study, &model, self.help.as_ref(), &stop),

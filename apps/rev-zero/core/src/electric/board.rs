@@ -56,6 +56,8 @@ impl Board {
             for port in of("source_port").filter(|p| p["source_component_id"] == id.as_str()) {
                 let at = point(&text(port, "source_port_id"))?;
                 let pin = port["pin_number"].as_u64();
+                // Under the name that the maker gives it too, such as `U1.VCC`.
+                board.pins.insert(format!("{name}.{}", text(port, "name")), at);
                 board.pins.insert(format!("{name}.{}", pin.map_or_else(|| text(port, "name"), |n| n.to_string())), at);
                 if let Some(n @ (1 | 2)) = pin {
                     ends[n as usize - 1] = Some(at);
@@ -83,6 +85,11 @@ impl Board {
             }
             board.circuit.elements.push(Element { is, ends: [a, b] });
             board.names.push(name);
+        }
+        for net in of("source_net") {
+            if let Some(at) = point(&text(net, "source_net_id")) {
+                board.pins.insert(text(net, "name"), at);
+            }
         }
         board.circuit.points = numbers.len() + 1;
         Some(board)

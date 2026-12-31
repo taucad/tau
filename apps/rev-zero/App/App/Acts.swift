@@ -17,6 +17,7 @@ extension AppModel {
             canRedo: document?.canRedo == true,
             hasParameters: document?.parameters.isEmpty == false,
             hasChangedParameters: document?.hasChangedParameters == true,
+            hasCircuit: document?.bench.isCircuit == true,
             isApart: document?.isolated.isEmpty == false,
             isInRoom: isInRoom,
             isFixed: document?.isFixed == true || document?.keeper.question != nil,
@@ -56,6 +57,7 @@ extension AppModel {
         case .conversation: toggle(.conversation)
         case .history: toggle(.history)
         case .checks: document?.checks.open()
+        case .bench: toggle(.bench)
         case .room: isInRoom.toggle()
         case .whole: document?.showWhole()
         case .lines: showsLines.toggle()
@@ -98,6 +100,7 @@ extension AppModel {
         case .parts: panel == .parts
         case .conversation: panel == .conversation
         case .history: panel == .history
+        case .bench: panel == .bench
         case .room: isInRoom
         default: nil
         }

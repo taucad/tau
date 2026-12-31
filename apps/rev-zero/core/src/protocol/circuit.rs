@@ -647,6 +647,8 @@ pub struct Bench {
     /// The four rules of safety, worked out now for the circuit as it is open: logic-supply, one-ground, survives,
     /// low-voltage.
     pub safety: [Stands; 4],
+    /// Whether the circuit is wired as its nets say. `None`: it has no nets, and then nothing says what is meant.
+    pub as_meant: Option<Stands>,
     /// The board's kind is that of the open circuit's controller.
     pub is_same_kind: bool,
     /// The board's tick names the sum of the open circuit's program.
@@ -659,6 +661,7 @@ pub struct Bench {
 pub fn may_move(bench: &Bench) -> bool {
     bench.is_allowed
         && bench.safety.iter().all(|stands| *stands == Stands::Passed)
+        && matches!(bench.as_meant, None | Some(Stands::Passed))
         && bench.is_same_kind
         && bench.is_same_program
         && bench.is_confirmed

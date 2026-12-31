@@ -233,13 +233,14 @@ fn any_stands() -> Stands {
 }
 
 /// Nothing moves unless the person allowed it and said that the bench is like the list, the board is the right one with
-/// the right program, and every rule of safety has passed. What is not known is no pass.
+/// the right program, every rule of safety has passed, and it is wired as meant where anything says what is meant. What is not known is no pass.
 #[kani::proof]
 #[kani::unwind(5)]
 fn a_board_moves_only_when_all_holds() {
     let bench = Bench {
         is_allowed: kani::any(),
         safety: [any_stands(), any_stands(), any_stands(), any_stands()],
+        as_meant: if kani::any() { Some(any_stands()) } else { None },
         is_same_kind: kani::any(),
         is_same_program: kani::any(),
         is_confirmed: kani::any(),
@@ -248,8 +249,10 @@ fn a_board_moves_only_when_all_holds() {
     if may_move(&bench) {
         assert!(bench.is_allowed && bench.is_confirmed && bench.is_same_kind && bench.is_same_program);
         assert!(bench.safety[one] == Stands::Passed);
+        assert!(bench.as_meant.is_none() || bench.as_meant == Some(Stands::Passed));
     } else {
         let all = bench.is_allowed && bench.is_confirmed && bench.is_same_kind && bench.is_same_program;
-        assert!(!all || bench.safety != [Stands::Passed; 4]);
+        let is_wrong = bench.as_meant.is_some_and(|stands| stands != Stands::Passed);
+        assert!(!all || bench.safety != [Stands::Passed; 4] || is_wrong);
     }
 }

@@ -1,0 +1,122 @@
+The circuit of servo-on-a-pico in the project's checklist
+
+  Passed: Reg (Pico, Inside) gets 1.8 to 5.5 V [/Bench/Pico/Body]
+    Pico/Inside/Reg's input gets 3.81 to 5.24 V. In all 32 states, on 7 assumed numbers.
+    7 numbers that this stands on are assumed: nobody measured them and no maker prints them.
+    Voltage at the least: 3.8100 V, at least 1.8
+    Voltage at the most: 5.2350 V, at most 5.5
+  Passed: orange of Servo can read GP15 of Pico [/Bench/Pico/Body, /Bench/Servo/Body/Case, /Bench/Servo/Horn/Arm]
+    Pico GP15 high at Servo orange is 3.29 to 3.3 V. In all 8 states, on 9 assumed numbers. Pico GP15 low at Servo orange is -0.0109 to 0.00383 V. In all 8 states, on 9 assumed numbers.
+    9 numbers that this stands on are assumed: nobody measured them and no maker prints them.
+    High at the least: 3.2891 V, at least 2.4
+    Low at the most: 0.0038 V, at most 0.8
+  Failed: Host gives at most 0.5 A [/Bench/Host/Plug]
+    Host gives 0.06 to 1 A. In all 32 states, on 7 assumed numbers.
+    7 numbers that this stands on are assumed: nobody measured them and no maker prints them.
+    Current at the most: 1.0001 A, at most 0.5
+  Failed: Servo gets 4.8 to 6 V [/Bench/Servo/Body/Case, /Bench/Servo/Horn/Arm]
+    Servo gets 4.13 to 5.23 V. In all 64 states, on 7 assumed numbers.
+    7 numbers that this stands on are assumed: nobody measured them and no maker prints them.
+    Voltage at the least: 4.1282 V, at least 4.8
+    Voltage at the most: 5.2347 V, at most 6
+  Passed: It is wired as meant [the whole]
+    What is built is what is meant.
+  Passed: It keeps the rules of wiring [the whole]
+    All 12 rules pass.
+    42 of the numbers that its parts state are assumed: nobody measured them and no maker prints them.
+  Failed: The supply carries the servo [the whole]
+    Current, most at Host 1.00 A, Voltage, least at Servo 4.13 V, Voltage, least at Pico VSYS 3.81 V
+    Host gives 0.06 to 1 A. In all 32 states, on 7 assumed numbers.
+    Servo gets 4.13 to 5.23 V. In all 64 states, on 7 assumed numbers.
+    Pico VSYS gets 3.81 to 5.24 V. In all 32 states, on 7 assumed numbers.
+    7 numbers that this stands on are assumed: nobody measured them and no maker prints them.
+    Current, most at Host: 1.0001 A, at most 0.5
+    Voltage, least at Servo: 4.1282 V, at least 4.8
+    Voltage, least at Pico VSYS: 3.8100 V, at least 1.8
+  7 tests of the circuit: 4 passed, 3 failed, 0 neither.
+
+In USD the list is the same when it is read again, and over the model it has each of these tests.
+
+What runs again after an edit
+
+The orange wire goes to another hole of the same strip: nothing runs
+
+The servo is moved on the table: nothing runs
+
+The orange wire is taken out: 7 run
+  - Host gives at most 0.5 A
+  - It is wired as meant
+  - It keeps the rules of wiring
+  - Reg (Pico, Inside) gets 1.8 to 5.5 V
+  - Servo gets 4.8 to 6 V
+  - The supply carries the servo
+  - orange of Servo can read GP15 of Pico
+  Now failed: orange of Servo can read GP15 of Pico. Pico GP15 high at Servo orange is not worked out. Nothing holds Servo orange. In no state, on 8 assumed numbers. Pico GP15 low at Servo orange is not worked out. Nothing holds Servo orange. In no state, on 8 assumed numbers.
+  Now failed: It is wired as meant. Pico GP15 and Servo orange should be joined and are not.
+  Now failed: It keeps the rules of wiring. driven: Nothing drives Servo orange.
+
+The red wire is taken out: 7 run
+  - Host gives at most 0.5 A
+  - It is wired as meant
+  - It keeps the rules of wiring
+  - Reg (Pico, Inside) gets 1.8 to 5.5 V
+  - Servo gets 4.8 to 6 V
+  - The supply carries the servo
+  - orange of Servo can read GP15 of Pico
+  Now passed: Host gives at most 0.5 A. Host gives 0.05 to 0.35 A. In all 8 states, on 4 assumed numbers.
+  Now failed: It is wired as meant. Pico VBUS and Servo red should be joined and are not.
+  Now failed: It keeps the rules of wiring. fed: Nothing feeds Servo red.
+  Now not clear: The supply carries the servo. Current, most at Host 0.350 A, Voltage, least at Pico VSYS 3.97 V
+
+The brown wire is taken out: 7 run
+  - Host gives at most 0.5 A
+  - It is wired as meant
+  - It keeps the rules of wiring
+  - Reg (Pico, Inside) gets 1.8 to 5.5 V
+  - Servo gets 4.8 to 6 V
+  - The supply carries the servo
+  - orange of Servo can read GP15 of Pico
+  Now failed: orange of Servo can read GP15 of Pico. Pico GP15 high at Servo orange is not worked out. Nothing holds Servo brown. In no state, on 9 assumed numbers. Pico GP15 low at Servo orange is not worked out. Nothing holds Servo brown. In no state, on 9 assumed numbers.
+  Now passed: Host gives at most 0.5 A. Host gives 0.05 to 0.35 A. In all 16 states, on 7 assumed numbers.
+  Now failed: It is wired as meant. Pico GND3 and Servo brown should be joined and are not.
+  Now failed: It keeps the rules of wiring. one-ground: Servo brown and Pico GND3 are not joined. survives, not known: Rev0 cannot say what Servo red gets. Rev0 cannot say what Servo orange gets.
+  Now not clear: The supply carries the servo. Current, most at Host 0.350 A, Voltage, least at Pico VSYS 3.97 V
+
+The capacitor is a larger one: 1 run
+  - It keeps the rules of wiring
+
+The port may give 1.5 A: nothing runs
+  Now passed: Host gives at most 1.5 A. Host gives 0.06 to 1 A. In all 32 states, on 7 assumed numbers.
+
+The servo is made for 4 V: nothing runs
+  Now passed: Servo gets 4 to 6 V. Servo gets 4.13 to 5.23 V. In all 64 states, on 7 assumed numbers.
+
+The port gives 4.9 V at the least: 6 run
+  - Host gives at most 0.5 A
+  - It keeps the rules of wiring
+  - Reg (Pico, Inside) gets 1.8 to 5.5 V
+  - Servo gets 4.8 to 6 V
+  - The supply carries the servo
+  - orange of Servo can read GP15 of Pico
+
+A resistor is plugged into empty rows: 1 run
+  - It keeps the rules of wiring
+
+The orange wire is on the servo's red pin: 7 run
+  - Host gives at most 0.5 A
+  - It is wired as meant
+  - It keeps the rules of wiring
+  - Reg (Pico, Inside) gets 1.8 to 5.5 V
+  - Servo gets 4.8 to 6 V
+  - The supply carries the servo
+  - orange of Servo can read GP15 of Pico
+  Now failed: orange of Servo can read GP15 of Pico. Pico GP15 high at Servo orange is not worked out. Nothing holds Servo orange. In no state, on 9 assumed numbers. Pico GP15 low at Servo orange is not worked out. Nothing holds Servo orange. In no state, on 9 assumed numbers.
+  Now failed: It is wired as meant. Pico GP15 and Servo orange should be joined and are not. Pico GP15 and Pico VBUS are joined and should not be.
+  Now failed: It keeps the rules of wiring. one-driver: Two pins drive the same wire: Pico GP15 and Host VBUS. driven: Nothing drives Servo orange. survives: Pico GP15 could get 5.25 V and survives 3.8 V. Pico P3V3 could get 5.25 V and survives 3.63 V.
+
+A pin of the file has a name that nobody knows: 1 run
+  - Its circuit can be tested
+  Now failed: Its circuit can be tested. /Bench/C1: “tau:elec:part:polarized” is no name that a circuit has
+  Now nobody can say: The supply carries the servo. Current, most at Host 1.12 A, Voltage, least at Servo 4.10 V, Voltage, least at Pico VSYS 3.78 V
+
+Taken back, each of them runs nothing.

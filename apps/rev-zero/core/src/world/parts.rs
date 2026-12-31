@@ -14,7 +14,7 @@ pub use matter::{FLAT_YIELDS, ROUND_YIELDS, SHEET_CALMS, SOLID_CALMS, material};
 
 use super::pose::{facing, less, times};
 use super::{
-    Breaks, Course, Drive, FAR, Form, Guide, GuideKind, Hold, Joint, Kind, Motion, Pair, Pose, Pull, PullOn, Route, Surface, Tendon, World,
+    Breaks, Course, Drive, FAR, Form, Guide, GuideKind, Hold, Joint, Kind, Motion, Pair, Pose, Pull, PullOn, Route, Servo, Surface, Tendon, World,
 };
 use crate::laws::{Counts, Curve, Dim, Frame, Live, Measure, Model, Own, Part, Placed, Point, Prim, Region, Shape, Signal, Step, Term};
 
@@ -124,6 +124,7 @@ pub fn parts(world: &World) -> (Model, Names) {
     }
     let lengths: Vec<Measure> = world.tendons.iter().map(|tendon| to.tendon(tendon)).collect();
     world.pulls.iter().for_each(|pull| to.pull(pull, &lengths));
+    world.servos.iter().for_each(|servo| to.servo(servo));
     world.softs.iter().for_each(|soft| to.soft(soft));
     to.model.apart = world.apart.iter().map(|pair| pair.map(|body| frame_of(Some(body)))).collect();
     (to.model, to.names)
@@ -302,7 +303,7 @@ impl Builder<'_> {
                 self.one(&on, Shape::Gives(vec![number(damping * speed)]));
             }
             Some(most) => {
-                let push = driven(&on, stiffness, target, damping, speed);
+                let push = driven(&on, stiffness, number(target), damping, speed);
                 self.one(&on, Shape::Gives(vec![Signal::Curve(Curve::between([-most, most]), Box::new(push))]));
             }
         }
@@ -424,6 +425,17 @@ impl Builder<'_> {
         measure.clone().less(slack)
     }
 
+    /// The pull of `Servo.parts` in `specs/physics/Electronics.lean`, with where the wave sends it as what is told. Its line of
+    /// torque is the damping of the joint's own drive.
+    fn servo(&mut self, servo: &Servo) {
+        let Servo { name, joint, stiffness, damping, most } = servo;
+        let Some(on) = self.ways[*joint].clone() else { return };
+        self.names.parts.insert(self.next(), name.clone());
+        let told = Signal::Live(self.live(Live::Given));
+        let push = driven(&on, *stiffness, told, *damping, 0.0);
+        self.one(&on, Shape::Gives(vec![Signal::Curve(Curve::between([-most, *most]), Box::new(push))]));
+    }
+
     /// Its gain times what a person or a device asks for, held in the range of that first and in its most then.
     fn pull(&mut self, pull: &Pull, lengths: &[Measure]) {
         let Some(on) = (match pull.on {
@@ -470,10 +482,10 @@ fn product(one: Signal, other: Signal) -> Signal {
 }
 
 /// `stiffness · (target − value) + damping · (speed − rate)`.
-pub fn driven(on: &Measure, stiffness: f64, target: f64, damping: f64, speed: f64) -> Signal {
-    let less = |from: f64, what: Signal| Signal::Plus(Box::new(both(number(from), Signal::Times(Box::new(both(number(-1.0), what))))));
+pub fn driven(on: &Measure, stiffness: f64, target: Signal, damping: f64, speed: f64) -> Signal {
+    let less = |from: Signal, what: Signal| Signal::Plus(Box::new(both(from, Signal::Times(Box::new(both(number(-1.0), what))))));
     let term = |much: f64, of: Signal| Signal::Times(Box::new(both(number(much), of)));
     let still = term(stiffness, less(target, Signal::Value(on.clone())));
-    let moving = term(damping, less(speed, Signal::Rate(on.clone())));
+    let moving = term(damping, less(number(speed), Signal::Rate(on.clone())));
     Signal::Plus(Box::new(both(still, moving)))
 }

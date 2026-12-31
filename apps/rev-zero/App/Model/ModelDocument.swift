@@ -93,6 +93,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     let check = CheckDesk()
     /// Every check of its parts, and how each stands.
     let checks = ChecksDesk()
+    /// Its circuit beside a board on the person's desk.
+    let bench = BenchDesk()
     /// The names of those parts. Empty while the whole model is shown.
     private(set) var isolated: Set<String> = []
     /// Why the newest text did not build. The last good geometry stays on screen.
@@ -103,7 +105,10 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// Whether the newest change is not drawn yet.
     private(set) var isBuilding = false
     /// Counts every change, so an edit prepared against older text can be refused.
-    private(set) var revision: UInt64 = 0
+    private(set) var revision: UInt64 = 0 {
+        // At once and whoever changed it: a board may not move for a circuit that is no longer open.
+        didSet { bench.edited() }
+    }
     /// Bytes of the statement the person tapped, in the model or in the tree.
     var selection: Range<UInt32>?
     /// The names of the parts the person tapped: one of them, or every copy of one. They say more than `selection`, which
@@ -232,6 +237,8 @@ final class ModelDocument: Identifiable, ModelInWords {
         trial.document = self
         check.document = self
         checks.document = self
+        bench.document = self
+        bench.edited()
         settle(\.studies, at: page.others.filter { ProjectStudy.isStudy($0.key) })
     }
 
@@ -1483,6 +1490,8 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     /// Off the screen it keeps only what its newest model needs.
     func stand(behind isBehind: Bool) {
+        // Nobody sees what a board does for a project that is not on the screen.
+        if isBehind { bench.close() }
         Task { [engine, stage] in
             await engine.stand(behind: isBehind)
             if isBehind { await stage.releaseMemory() }
@@ -1501,6 +1510,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         trial.stop()
         check.close()
         checks.leave()
+        bench.close()
         isLeaving = true
         keeper.stop()
         engine.stop()

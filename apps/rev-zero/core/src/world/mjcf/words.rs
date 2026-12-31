@@ -16,7 +16,7 @@ use crate::world::muscle::{Muscle, Numbers};
 use crate::world::parts::{Names, driven, parts};
 use crate::world::pose::{Pose, Vector};
 use crate::world::refusal::{NotTaken, Refusal};
-use crate::world::{BodyPoint, Breaks, Course, Drive, FAR, Form, Guide, GuideKind, Hold, Joint, Kind, Motion, Pair, Pull, PullOn, Route, Strand, Tendon, Tie, World};
+use crate::world::{BodyPoint, Breaks, Course, Drive, FAR, Form, Guide, GuideKind, Hold, Joint, Kind, Motion, Pair, Pull, PullOn, Route, Servo, Strand, Tendon, Tie, World};
 
 /// The ways of a frame in another that are held, a bit for each.
 type Ways = u8;
@@ -85,6 +85,7 @@ struct Finder<'a> {
     /// By their first part, because the ties of a model keep their order.
     ties: Vec<(u32, Tie)>,
     pulls: Vec<(u32, Pull)>,
+    servos: Vec<(u32, Servo)>,
     out: World,
     left: Vec<NotTaken>,
 }
@@ -119,6 +120,7 @@ pub fn words(model: &Model, names: &Names) -> Result<World, Refusal> {
         laws: Vec::new(),
         ties: Vec::new(),
         pulls: Vec::new(),
+        servos: Vec::new(),
         out: World::default(),
         left: Vec::new(),
     };
@@ -636,7 +638,7 @@ impl Finder<'_> {
         // The same with a greatest force, all in one.
         let (range, inner) = held(signal);
         if let (Some([least, most]), Some([stiffness, target, damping, speed])) = (range, numbers(inner)) {
-            let is_whole = least == -most && *inner == driven(measure, stiffness, target, damping, speed);
+            let is_whole = least == -most && *inner == driven(measure, stiffness, Signal::Steady(target), damping, speed);
             let (plain, yields, from_rest) = self.beside(measure)?;
             let on = self.on(&plain, part.id)?;
             if !is_whole || from_rest || matches!(on, On::Tendon(_)) || self.laws.iter().any(|(own, _)| *own == on) {
@@ -645,6 +647,14 @@ impl Finder<'_> {
             let yields = yields.map(|most| most / stiffness);
             *self.law(on) = Law { stiffness, damping, rest: Some([target; 2]), most: Some(most), speed, yields };
             return Some(());
+        }
+        // The same with a target that is told.
+        if let (Some([least, most]), Some((stiffness, told @ Signal::Live(live), damping))) = (range, told(inner)) {
+            let is_whole = least == -most && self.model.lives.get(*live as usize) == Some(&Live::Given);
+            let is_it = is_whole && *inner == driven(measure, stiffness, told.clone(), damping, 0.0);
+            let On::Joint(joint) = self.on(measure, part.id)? else { return None };
+            self.servos.push((part.id, Servo { name: self.name(part.id), joint, stiffness, damping, most }));
+            return is_it.then_some(());
         }
         // What a person or a device asks for.
         let Signal::Times(two) = signal else { return None };
@@ -673,6 +683,8 @@ impl Finder<'_> {
         self.out.ties = std::mem::take(&mut self.ties).into_iter().map(|(_, tie)| tie).collect();
         self.pulls.sort_by_key(|(part, _)| *part);
         self.out.pulls = std::mem::take(&mut self.pulls).into_iter().map(|(_, pull)| pull).collect();
+        self.servos.sort_by_key(|(part, _)| *part);
+        self.out.servos = std::mem::take(&mut self.servos).into_iter().map(|(_, servo)| servo).collect();
         for (on, law) in std::mem::take(&mut self.laws) {
             let Law { stiffness, damping, rest, most, speed, yields } = law;
             match on {
@@ -708,6 +720,14 @@ fn numbers(signal: &Signal) -> Option<[f64; 4]> {
     };
     let ([stiffness, target], [damping, speed]) = (side(&sides[0])?, side(&sides[1])?);
     Some([stiffness, target, damping, speed])
+}
+
+/// The same for one whose target is a signal: its stiffness, that signal and its damping.
+fn told(signal: &Signal) -> Option<(f64, &Signal, f64)> {
+    let Signal::Plus(sides) = signal else { return None };
+    let (Signal::Times(still), Signal::Times(moving)) = (&sides[0], &sides[1]) else { return None };
+    let Signal::Plus(from) = &still[1] else { return None };
+    Some((steady(&still[0])?, &from[0], steady(&moving[0])?))
 }
 
 /// What a tendon can go round: a ball, or a round bar, which has no end for it.

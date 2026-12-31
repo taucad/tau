@@ -175,7 +175,7 @@ actor TestRoom {
         let pieces = pieces(of: scene)
         var parts: [String] = []
         for case let name? in pieces.map(\.part) where parts.last != name && !parts.contains(name) { parts.append(name) }
-        return record.checklist(parts: parts, tests: neededTests(pieces: pieces, isAssembly: asked.isAssembly, ways: asked.ways, studies: asked.studies.compactMap { study($0, scene) }))
+        return record.checklist(parts: parts, tests: neededTests(pieces: pieces, isAssembly: asked.isAssembly, ways: asked.ways, studies: asked.studies.compactMap { study($0, scene) }, circuits: scene.build.circuits))
     }
 
     /// The project's own parts, without what stands beside them.
@@ -232,7 +232,7 @@ actor TestRoom {
                 guard looked.contains(one.name), let name = names[one.meshKey], let mesh = scene.meshes[one.meshKey] else { return nil }
                 return DrawnPiece(piece: TestPiece(one, mesh: name), mesh: mesh.read())
             }
-            do { _ = try record.runRule(test: test, drawn: drawn, when: UInt64(Date.now.timeIntervalSince1970)) } catch {
+            do { _ = try record.runRule(test: test, drawn: drawn, circuits: scene.build.circuits, when: UInt64(Date.now.timeIntervalSince1970)) } catch {
                 Logger(subsystem: "com.taucad.revzero", category: "tests").error("\(test.id, privacy: .private) did not run: \(error, privacy: .public)")
             }
             await Task.yield()

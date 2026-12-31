@@ -13,6 +13,11 @@ pub enum GrowingList {
     OwnChanges,
     /// The pictures of the last messages, until the disk has them.
     SentPictures,
+    /// The pictures that agents saw, on the disk. One is about a hundred kilobytes.
+    SeenOnDisk,
+    /// The pictures that the person sent, on the disk, apart from those so that neither takes the other's room. One is about
+    /// three hundred kilobytes.
+    SentOnDisk,
 }
 
 /// How many of the oldest go when a list has `count`. The newest always stay.
@@ -23,6 +28,8 @@ pub fn oldest_that_go(list: GrowingList, count: u32) -> u32 {
         GrowingList::Finished => 60,
         GrowingList::OwnChanges => 50,
         GrowingList::SentPictures => 6,
+        GrowingList::SeenOnDisk => 120,
+        GrowingList::SentOnDisk => 80,
     };
     count.saturating_sub(most)
 }

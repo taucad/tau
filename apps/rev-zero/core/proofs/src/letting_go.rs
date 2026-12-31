@@ -6,7 +6,7 @@ fn only_the_oldest_go() {
     let (list, count): (GrowingList, u32) = kani::any();
     let gone = oldest_that_go(list, count);
     assert!(gone <= count && (count == 0 || gone < count));
-    assert!(count - gone <= 80);
+    assert!(count - gone <= 120);
     // One more lets at most one more go, and it is let go again and again without losing more.
     assert!(oldest_that_go(list, count - gone) == 0);
     assert!(count == u32::MAX || oldest_that_go(list, count + 1) - gone <= 1);

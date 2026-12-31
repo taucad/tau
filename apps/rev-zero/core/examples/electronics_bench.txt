@@ -1,0 +1,96 @@
+10 parts, 890 pins, 126 metals of which 2 are held, 38 laws, 28 islands
+wired as meant
+
+the islands, each after those that it reads
+  C1 P: held in every state
+    metal: C1 P, Host VBUS, Pico USB_VBUS, Pico VBUS, Pico/Inside/D1 A
+    metal: Pico VSYS, Pico/Inside/D1 K, Pico/Inside/Reg IN
+    metal: Servo VCC
+    load: Pico takes 0.05 to 0.35 A, from Pico VSYS to Pico GND38
+    edge: Pico/Inside/D1 passes with 0 to 0.35 V, from Pico/Inside/D1 A to Pico/Inside/D1 K
+    load: Pico/Inside/Reg takes what its output gave, from Pico/Inside/Reg IN to Pico/Inside/Reg GND
+    edge: Host feeds 4.4 to 5.25 V behind 0.25, from Host VBUS to Host GND
+    load: Servo takes 0.01 to 0.65 A, from Servo VCC to Servo GND
+    load: Servo takes 0 to 0.0001 A, from Servo VCC to Servo SIG
+    edge: C1 stores 0.00047, from C1 P to C1 N
+    edge: WirePower resists 0.02646, from WirePower A to WirePower B
+    held at its edge: C1 N
+  Pico GP15: held in every state
+    metal: Pico GP15
+    metal: Servo SIG
+    edge: Pico drives behind 40, from Pico GP15 to Pico P3V3
+    load: Servo takes 0 to 0.0001 A, from Servo SIG to Servo GND
+    load: Servo takes 0 to 0.0001 A, from Servo VCC to Servo SIG
+    edge: WireSignal resists 0.02646, from WireSignal A to WireSignal B
+    held at its edge: C1 N, Pico P3V3
+  Servo GND: held in every state
+    metal: Servo GND
+    load: Servo takes 0.01 to 0.65 A, from Servo VCC to Servo GND
+    load: Servo takes 0 to 0.0001 A, from Servo SIG to Servo GND
+    edge: WireGround resists 0.02646, from WireGround A to WireGround B
+    held at its edge: C1 N
+  and 25 of one unused pad each, with its own capacitance
+
+what is plugged where
+  Pico: pin 1 (GP0) in Board c1 to pin 40 (VBUS) in Board h1, 40 pins
+  Host: VBUS in Pico USB_VBUS, GND in Pico USB_GND
+  C1: pin 1 (P) in Board i1, pin 2 (N) in Board i3
+  WireSignal: Board a20 to Servo SIG
+  WirePower: Board j1 to Servo VCC
+  WireGround: Board j3 to Servo GND
+
+each wire out
+  WireSignal: Pico GP15 and Servo SIG should be joined and are not. 29 islands, held by nothing: Servo SIG
+  WirePower: Pico VBUS and Servo VCC should be joined and are not. 29 islands, held by nothing: Servo VCC
+  WireGround: Pico GND3 and Servo GND should be joined and are not. 28 islands, held by nothing: Servo GND
+
+bridges between neighbouring rows: 40, noticed: 38; not a fault, since no part is in the second row: Board a20 to Board a21, Board j20 to Board j21
+  j1 to j2: Pico VSYS and Pico VBUS are joined and should not be.
+
+names that an edit changes
+  nothing
+    parts: none; nets: none; islands: none; what touches: same; the circuit: same
+  the servo is moved on the table
+    parts: none; nets: none; islands: none; what touches: same; the circuit: same
+  the signal wire goes to another hole of its strip, a20 to b20
+    parts: none; nets: none; islands: none; what touches: same; the circuit: same
+  the signal wire is longer
+    parts: WireSignal; nets: none; islands: Pico GP15; what touches: same; the circuit: new
+  the ground wire is longer
+    parts: WireGround; nets: none; islands: Servo GND; what touches: same; the circuit: new
+  the capacitor is 1000 uF
+    parts: C1; nets: GND, V5; islands: C1 P; what touches: same; the circuit: new
+  the Pico takes at most 0.4 A
+    parts: Pico; nets: GND, SERVO_SIG, V5; islands: C1 P; what touches: same; the circuit: new
+  the Pico, the capacitor and the wires go two rows down
+    parts: none; nets: none; islands: none; what touches: same; the circuit: same
+  the lines of the file are in another order
+    parts: none; nets: none; islands: none; what touches: same; the circuit: same
+  the signal comes from GP14 and not GP15
+    parts: none; nets: SERVO_SIG; islands: Pico GP14, Pico GP15; what touches: new; the circuit: new
+  a resistor from the Pico's 3.3 V to the ground
+    parts: R1; nets: none; islands: none; what touches: new; the circuit: same
+  GP15 lets go while the board is not allowed to move
+    parts: none; nets: none; islands: C1 P, Pico GP15, Servo GND; what touches: same; the circuit: new
+  the capacitor is called C7
+    parts: none; nets: GND, V5; islands: C7 P; what touches: new; the circuit: new
+  the net V5 is called SUPPLY
+    parts: none; nets: none; islands: none; what touches: same; the circuit: same
+  the red wire is out
+    parts: none; nets: none; islands: C1 P, Pico GP15, Servo GND, Servo VCC; what touches: new; the circuit: new
+
+versions with other islands
+  a switch from GP14 to GP15, open: 27 islands, and that of GP14 has 3 metals
+  a switch from GP14 to GP15, closed: 27 islands, and that of GP14 has 3 metals
+  a port without resistance: 4 islands with a law that settles: Pico VSYS, Pico GP15, Servo VCC, Servo GND
+  a regulator that feeds itself through a resistor: refused, fed from its own output: Boost
+  a Pico whose ground comes by a wire, with a resistor on its 3.3 V: 2 islands
+  a Pico whose ground comes by a wire, with a capacitor on its supply: 1 islands
+  a Pico whose ground comes by a wire, with a capacitor on its supply and a resistor on its 3.3 V: refused, fed from its own output: Pico/Inside/Reg
+
+holes for a wire, on the bench without its three wires
+  Pico GP15 to Servo SIG: Board b20 to Servo SIG
+  Pico VBUS to Servo VCC: Board j1 to Servo VCC
+  Pico GND38 to Servo GND: Board j8 to Servo GND
+  Pico GP14 to Pico GP16: Board b19 to Board i20
+  Pico VBUS to Host VBUS: no room

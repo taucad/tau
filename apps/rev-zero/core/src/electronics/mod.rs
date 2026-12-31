@@ -14,7 +14,12 @@ mod program;
 mod usd;
 
 pub use crate::protocol::{wiring, wiring_rules};
+pub use islands::*;
+pub use joined::*;
+pub use keys::*;
 pub use model::*;
+pub use placing::*;
+pub use plugged::*;
 
 /// The plain types, and the laws of each part.
 pub mod circuit {

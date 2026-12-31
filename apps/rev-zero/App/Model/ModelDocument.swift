@@ -1046,7 +1046,13 @@ final class ModelDocument: Identifiable, ModelInWords {
             // Also when something only moved.
             if isOther, isMain { (isPictured, isPhotographed) = (false, false) }
             let step = Snapshot(files: page.files.merging([page.start: ""]) { text, _ in text }, start: page.start, overrides: page.overrides)
-            if step.files != files || step.start != project.start || step.overrides != project.overrides { apply(step, isChange: !isElsewhere) }
+            if step.files != files || step.start != project.start || step.overrides != project.overrides {
+                apply(step, isChange: !isElsewhere)
+            } else if isOther, !isElsewhere {
+                // Such as a question about the model, which is no text of it and has to reach the project's files all the same.
+                project.updatedAt = .now
+                save()
+            }
         }
         settle(\.items, at: page.items)
         settle(\.studies, at: page.others.filter { ProjectStudy.isStudy($0.key) })

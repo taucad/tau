@@ -1,7 +1,8 @@
 //! Writes a model or an assembly for other programs.
 //!
 //! USDZ keeps what the author wrote: structure, names, materials in any language, physics and
-//! attributes all pass through composition untouched. What is added is geometry, under each prim
+//! attributes all pass through composition untouched. So does what the datasheet of a part from the warehouse says: a file has
+//! the labels of its choices beside its values, and no variant is left to choose. What is added is geometry, under each prim
 //! that stood for a model and beside each tendon, and for a rigid body the boxes it rests on and its mass. Every shape is
 //! stored once however often it is placed.
 
@@ -21,11 +22,11 @@ use openusd::vt::{Dictionary, Value};
 use openusd_schemas::geom::XformCache;
 
 use super::mapper::{self, PARAMETERS, SOURCE};
-use super::{Checked, Space, failed, joints, look, open_checked, shown, stuff, tendons};
+use super::{Checked, Space, failed, joints, look, open_checked, shown, source_of, stuff, tendons, used};
 use crate::engine::{EngineError, ExportFormat};
 use crate::contact::{self, Contacts, Together};
 use crate::inspect::{self, Claimed, Depth, MAXIMUM_TRIANGLES, Measured, Place, Point, Surface};
-use crate::kernel::{Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
+use crate::kernel::{Input, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
 use crate::matrix::Matrix;
 use crate::memo::Memo;
 use crate::mesh::PartMesh;
@@ -34,6 +35,8 @@ use crate::reads::{Digest, Files, Planner, Recorder};
 use crate::solids::Solids;
 use crate::source::ParameterOverride;
 use crate::store::{Kind, Store};
+use crate::warehouse::datasheet::{Used, used_at};
+use crate::warehouse::json;
 use crate::world::{PIECES_BUDGET, Pose, Told, Unread, World, fit, floor, join, mjcf_file, names};
 
 /// The assembly written around a model that is not one.
@@ -187,16 +190,55 @@ pub(crate) fn package(
     };
     let files = Recorder::new(&files);
     let is_assembly = mapper::is_layer(entry) && entry != WRAPPER;
-    let Checked { stage, used, .. } = open_checked(entry, &files, &planner.kernels, if is_assembly { overrides } else { &[] })?;
-    // A file for others has no part in it that does not exist (D714).
-    if let Some((part, fault)) = used.iter().find_map(|part| Some((part, part.faults.first()?))) {
-        return Err(EngineError::Geometry { reason: format!("{}: {}", part.name, fault.told) });
+    let overrides = if is_assembly { overrides } else { &[] };
+    let Checked { stage, mut used, .. } = open_checked(entry, &files, &planner.kernels, overrides)?;
+    used::rules(&stage, &mut used, &Input { path: entry, files: &files, overrides, planner })?;
+    // Others cannot see that something is missing.
+    if let Some((one, fault)) = used.iter().find_map(|one| Some((one, one.faults.first()?))) {
+        return Err(EngineError::Geometry { reason: format!("{}: {}", one.name, fault.told) });
     }
     if is_assembly {
         joints::complete(&stage)?;
         joints::pose(&stage)?;
     }
-    write(planner, files, &stage, Spaces::one(Space::of(&stage)?.from_ours), stop)
+    let given = given(planner, &files, &stage, &used)?;
+    write(planner, files, &stage, Spaces { given, ..Spaces::one(Space::of(&stage)?.from_ours) }, stop)
+}
+
+/// Every use of a part of the warehouse in an assembly, as the assistant reads it.
+pub(crate) fn uses(planner: &Planner, files: &Arc<dyn Files>, entry: &str, overrides: &[ParameterOverride]) -> Result<String, EngineError> {
+    if !mapper::is_layer(entry) {
+        return Ok("[]".to_owned());
+    }
+    let files = Recorder::new(files);
+    let Checked { stage, mut used, .. } = open_checked(entry, &files, &planner.kernels, overrides)?;
+    used::rules(&stage, &mut used, &Input { path: entry, files: &files, overrides, planner })?;
+    let prims = used.into_iter().map(|one| Ok((stage.prim(one.name.as_str()).map_err(failed)?, one)));
+    Ok(json::uses(&prims.collect::<Result<Vec<_>, EngineError>>()?).to_string())
+}
+
+/// What each model of a part from the warehouse is built with, by its prim: the checked values in the model's own units, as in
+/// the build ([`mapper::given`]). The file has the values of the datasheet.
+pub(super) fn given(
+    planner: &Planner,
+    files: &Recorder,
+    stage: &Stage,
+    used: &[Arc<Used>],
+) -> Result<HashMap<Path, Vec<ParameterOverride>>, EngineError> {
+    let mut found = HashMap::new();
+    if used.is_empty() {
+        return Ok(found);
+    }
+    let all = PrimPredicate::DEFAULT.with_instance_proxies(true);
+    for prim in stage.prim("/").map_err(failed)?.filtered_descendants(all).map_err(failed)? {
+        let prim = prim.map_err(failed)?;
+        let (Some(one), Some(source)) = (used_at(used, prim.path().as_str()), source_of(&prim.attribute(SOURCE))) else { continue };
+        let (Some(kernel), Some(bytes)) = (planner.kernels.reading(&source), files.read(&source)) else { continue };
+        let Ok(text) = std::str::from_utf8(&bytes) else { continue };
+        let (values, _) = mapper::given(&kernel.parameters(text), one, &used::own_values(&prim, one)?);
+        found.insert(prim.path().clone(), values);
+    }
+    Ok(found)
 }
 
 /// A model and how it was moved from where its file has it.
@@ -261,6 +303,8 @@ pub(crate) fn simulated(planner: &Planner, files: &Arc<dyn Files>, items: &[Stoo
 pub(super) struct Spaces {
     pub all: Matrix,
     pub items: Vec<ItemPrim>,
+    /// [`given`] of the stage as it was put together.
+    pub given: HashMap<Path, Vec<ParameterOverride>>,
 }
 
 /// An item of a scene in the stage that is written out.
@@ -275,7 +319,7 @@ pub(super) struct ItemPrim {
 
 impl Spaces {
     fn one(all: Matrix) -> Self {
-        Self { all, items: Vec::new() }
+        Self { all, items: Vec::new(), given: HashMap::new() }
     }
 
     fn item(&self, prim: &Path) -> Option<&ItemPrim> {
@@ -608,7 +652,7 @@ impl Writer<'_> {
         let text = self.files.read(source).ok_or_else(|| failed(format!("“{source}” is not there yet")))?;
         let text = std::str::from_utf8(&text).map_err(failed)?;
         let set = self.spaces.items.iter().find(|item| item.prim == *prim).and_then(|item| item.values.clone());
-        let overrides = set.unwrap_or_else(|| mapper::overrides(&kernel.parameters(text), values).0);
+        let overrides = set.or_else(|| self.spaces.given.get(prim).cloned()).unwrap_or_else(|| mapper::overrides(&kernel.parameters(text), values).0);
         let from_ours = self.spaces.from_ours(prim);
         let plan = self.planner.plan_within(source, &overrides, &self.files, self.stop)?;
         let painted = self.painted(prim);

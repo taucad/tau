@@ -163,7 +163,7 @@ pub use kernel::ShapeKey;
 pub use second::{SecondOpinion, TwiceMade};
 pub use landings::*;
 pub use libraries::library_reference;
-pub use listing::ListedPart;
+pub use listing::{ListedPart, NeededPackage, NeededPart, NeededParts};
 pub use measure::*;
 pub use mesh::PartMesh;
 pub use morph::{Passage, trace_passage};

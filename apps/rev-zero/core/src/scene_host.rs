@@ -19,12 +19,13 @@ use crate::claims::{CheckedClaim, Claim};
 use crate::engine::{Build, EngineError, ExportFormat, ProjectFile};
 use crate::inspect::{Expectation, Inspection};
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
+use crate::listing::{LOCK, ListedPart, NeededParts};
 use crate::mesh::PartMesh;
 use crate::ways::Ways;
 use crate::protocol::scene::*;
 use crate::reads::{folder, surface};
 use crate::scene_build::{Mended, Model, Reading, SceneEngine};
-use crate::scene_draw::{CardShape, compose, picture_content};
+use crate::scene_draw::{CardShape, compose, needed, picture_content};
 use crate::scene_log::{Contents, Copied, Reply, SceneError, SceneLog, address_of};
 use crate::scene_view::{Done, Export, OnCard, SceneView, SurfaceName, Trouble, Work};
 use crate::source::{Parameter, ParameterOverride, is_same};
@@ -1454,6 +1455,16 @@ impl SceneHost {
         let page = owner.page_on(name);
         let building = unsettled.iter().filter_map(|item| page.map(|page| owner.called(page, *item))).collect();
         SceneDrawing { turn, build, troubles, older, building, settled: unsettled.is_empty() }
+    }
+
+    /// What there is to buy and to make for all that a surface draws now. `parts` is what the build of its last drawing listed.
+    pub fn needed_parts(&self, name: u32, parts: Vec<ListedPart>, ways: Ways) -> NeededParts {
+        let owner = self.owner();
+        let lock = owner.page_on(name).and_then(|page| match page.value(&Register::File(LOCK.to_owned())) {
+            Some(Value::Content(address)) => page.content(address),
+            _ => None,
+        });
+        needed(&owner.view.drawings(name), &parts, lock.as_deref(), &ways)
     }
 
     /// The surface's picture shows this drawing, and no older one can be seen in it any more.

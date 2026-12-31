@@ -9,13 +9,15 @@ use std::sync::Arc;
 use crate::bulk::Bulk;
 use crate::engine::{Bounds, Build, Finish, Instance, Picture, Texture, grow};
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
-use crate::listing::{self, Look};
+use crate::listing::{self, Drawn, ListedPart, Look, NeededParts};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::protocol::scene::{Address, Item, Number, Register, Value};
 use crate::scene_build::{Model, moved};
 use crate::scene_view::Drawing;
 use crate::usd::PICTURE_COVERS;
+use crate::warehouse::datasheet::Used;
+use crate::ways::Ways;
 
 /// What is known of a shape on the graphics card. Its triangles are with the host.
 pub struct CardShape {
@@ -107,8 +109,7 @@ pub(crate) fn compose(
         let is_first = drawing.item == Item::FIRST;
         // Beside others nobody sees which one the words about a mistake mean. One thing alone keeps its look.
         let is_older = drawing.trouble.is_some() && drawings.len() > 1;
-        // A name is how the app finds a part again, so two items must not have one in common.
-        let named = |name: &str| if is_first { name.to_owned() } else { format!("/Item{}{name}", drawing.item.0) };
+        let named = |name: &str| self::called(drawing.item, name);
         build.warnings.extend_from_slice(&model.warnings);
         // One thing alone needs no name.
         let owned = |error: &String| {
@@ -182,6 +183,24 @@ pub(crate) fn compose(
     build.parts = listing::list(names.iter().map(String::as_str).zip(pieces).collect());
     build.bounds = bounds.map(|(min, max): ([f64; 3], [f64; 3])| Bounds { min: min.to_vec(), max: max.to_vec() });
     build
+}
+
+/// What there is to buy and to make for all that a surface draws. `parts` is what [`compose`] listed of the same drawings, and
+/// the names are the same.
+pub(crate) fn needed(drawings: &[Drawing], parts: &[ListedPart], lock: Option<&[u8]>, ways: &Ways) -> NeededParts {
+    let (mut drawn, mut used) = (Vec::new(), Vec::new());
+    for drawing in drawings {
+        let Some(model) = drawing.draws.as_ref().and_then(|looked| looked.look.model.as_ref().ok()) else { continue };
+        let named = |name: &str| called(drawing.item, name);
+        drawn.extend(model.parts.iter().map(|part| Drawn { name: named(part.name.as_deref().unwrap_or_default()), made: part.made, material: part.material }));
+        used.extend(model.used.iter().map(|one| if drawing.item == Item::FIRST { Arc::clone(one) } else { Arc::new(Used { name: named(&one.name), ..Used::clone(one) }) }));
+    }
+    NeededParts::of(parts, &drawn, &used, lock, ways)
+}
+
+/// A name is how the app finds a part again, so two items must not have one in common.
+fn called(item: Item, name: &str) -> String {
+    if item == Item::FIRST { name.to_owned() } else { format!("/Item{}{name}", item.0) }
 }
 
 /// The colour of a shape that is not the newest of its item: near to grey, and as dense as before.

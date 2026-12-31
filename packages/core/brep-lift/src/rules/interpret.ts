@@ -6,7 +6,7 @@
  */
 import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { betweenRoom, rimRoom, shellTolerance } from '#room.js';
+import { aheadOf, betweenRoom, rimRoom, shellTolerance } from '#room.js';
 import type { BaseRecord } from '#base.js';
 import { add3, arithmetic, cross3, dot3, isNear, said, scale3, sub3, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec2, Vec3, Tape } from '#tape.js';
@@ -200,6 +200,8 @@ export type RuleSolid = Readonly<{
   why?: string | undefined;
   /** The boolean it comes from, when it is no leaf. */
   joined?: string | undefined;
+  /** The surfaces of each solid of a group, which stay solids of their own; none for one solid. */
+  members?: ReadonlyArray<readonly RuleSurface[]> | undefined;
 }>;
 
 /**
@@ -387,6 +389,8 @@ export function* interpret(
   const drawings: Drawing[] = [];
   const sketches: Sketch[] = [];
   const solids: RuleSolid[] = [];
+  /** The numbers of each shell and fillet, once for those that are the same. */
+  const offers = new Map<string, readonly Term[]>();
 
   const guard = (name: string, value: Term): void => {
     if (tape.live(value)) {
@@ -910,6 +914,10 @@ export function* interpret(
       const ends = { a: moved(index, 'a'), b: moved(index, 'b') };
       return segment.kind === 'arc' ? { ...segment, ...ends, r: radiusOf(segment, index) } : { ...segment, ...ends };
     });
+    /** How long each side is, the way the side it is moved from runs: under zero where the walls leave it no room. */
+    const lengths = segments.map((side, index) =>
+      side.kind === 'arc' ? math.hypot(...sub2(side.b, side.a)) : aheadOf(math, drawn[index]!, side),
+    );
     for (const [index, segment] of drawn.entries()) {
       if (drawn.length === 1) {
         // A circle has no corner.
@@ -919,11 +927,12 @@ export function* interpret(
       const sine = abs(turn);
       // How far the corner moves along each side.
       const cut = div(abs(mul(thickness, sine)), add(1, bend));
-      for (const side of [segments.at(index - 1)!, segments[index]!]) {
+      for (const at of [index - 1, index]) {
+        const side = segments.at(at)!;
         // An arc beside a face that stays ends there already.
         const isTrimmed = by.at(index - 1)!.v * by[index]!.v;
         const [trim, least] = side.kind === 'arc' ? [isTrimmed ? cut : 0, mul(side.r, leastSweep)] : [0, 0];
-        const length = sub(math.hypot(...sub2(side.b, side.a)), trim);
+        const length = sub(lengths.at(at)!, trim);
         guard(
           'shell: hollow keeps sides',
           math.min(
@@ -952,7 +961,11 @@ export function* interpret(
       span: ends,
       isVoid: thickness.v > 0 !== (leaf.isVoid === true),
       needs,
-    } satisfies Leaf;
+      /** Whether its walls leave it any room at the base: the kernel makes no such hollow where they do not. */
+      hasRoom:
+        segments.every((side, index) => (side.kind === 'arc' ? side.r : lengths[index]!).v > shellTolerance) &&
+        (!span || !ends || (ends[1].v - ends[0].v) * Math.sign(span[1].v - span[0].v) > shellTolerance),
+    };
   };
 
   const shell = (operand: RuleSolid, thickness: Term, clauses: readonly FinderClause[]): RuleSolid => {
@@ -1014,9 +1027,14 @@ export function* interpret(
       return needs ? { ...leaf, outline: { ...leaf.outline, simple: false } } : leaf;
     };
     const settle = (leaf: Leaf): Leaf => (isSecond || !leaf.outline.simple ? settled(leaf) : leaf);
-    const hollows = operand.profiles.map((leaf) =>
-      settle(hollowOf(leaf, thickness, (...points) => isKnown && isIn(...points))),
-    );
+    const hollows = operand.profiles.map((leaf) => {
+      const { hasRoom, ...hollow } = hollowOf(leaf, thickness, (...points) => isKnown && isIn(...points));
+      if (!hasRoom) {
+        // Another solid may have faces where its sides would be, so no face of the table says that it is not there.
+        mark([thickness, ...numbersOf(operand)], 'no-guard', 'shell: a hollow with no room between its walls');
+      }
+      return settle(hollow);
+    });
     // A shell that grows outwards leaves a void where the solid was.
     const isTurnedOut = thickness.v < 0;
     const made: RuleSolid = {
@@ -1312,6 +1330,11 @@ export function* interpret(
     ...described(first.why ?? second.why ?? `solids side by side`),
     joined,
   });
+  /** Two solids that stay two: a face of one says nothing of the other. */
+  const grouped = (first: RuleSolid, second: RuleSolid, joined: string): RuleSolid => ({
+    ...both(first, second, joined),
+    members: [first, second].flatMap(({ members, surfaces }) => members ?? [surfaces]),
+  });
 
   /** How a solid is moved: its points, its directions, and its points at the base as plain numbers. */
   type Move = Readonly<{
@@ -1368,6 +1391,7 @@ export function* interpret(
     return {
       ...operand,
       surfaces: [...surfaces.values()],
+      members: operand.members?.map((member) => member.map((surface) => surfaces.get(surface)!)),
       ...(operand.nets
         ? {
             nets: operand.nets.map((net) => ({
@@ -1709,7 +1733,11 @@ export function* interpret(
             index += 1;
           }
           const radius = rule === 'solid.fillet' && isPrism(operand) ? amount : undefined;
-          const offer = [amount, ...numbersOf(operand)];
+          const numbers = [amount, ...numbersOf(operand)];
+          // The same again of a solid that is the same comes out the same: one name for both.
+          const name = [rule, ...numbers.map(({ r }) => r)].join(' ');
+          const offer = offers.get(name) ?? numbers;
+          offers.set(name, offer);
           if (elements ?? radius) {
             finders.push({
               operation: operation.op,
@@ -1782,7 +1810,7 @@ export function* interpret(
         }
         case 'solid.group': {
           const operand = take(solids);
-          solids.push(both(take(solids), operand, operation.op));
+          solids.push(grouped(take(solids), operand, operation.op));
           break;
         }
         case 'solid.fuse':

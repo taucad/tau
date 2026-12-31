@@ -3,7 +3,7 @@
  * `specs/lean/Room.lean`: a value above zero says that blends stay apart, that a rim is in no doubt, that an arc keeps
  * its middle and that the table can hold a face. What the kernel's limits are is measured, and no part of the proof.
  */
-import type { Arithmetic, Term } from '#tape.js';
+import type { Arithmetic, Term, Vec2 } from '#tape.js';
 
 /** The tolerance of Replicad's shell, in mm: no wall is thinner, and ends of edges nearer than this are one vertex. */
 export const shellTolerance = 1e-3;
@@ -38,6 +38,22 @@ export function wallRoom({ sub, add, term }: Arithmetic, length: Term, trims: re
     taken = add(taken, trim);
   }
   return sub(length, taken);
+}
+
+/**
+ * How long a side of a hollow is along the side of the outline it is moved from.
+ * @param math - The arithmetic.
+ * @param side - The side of the outline, by its ends.
+ * @param moved - The side of the hollow.
+ * @returns The length; under zero where the walls at its two ends meet before it, and leave no hollow.
+ */
+export function aheadOf(
+  { sub2, dot2, div, hypot }: Arithmetic,
+  side: Readonly<{ a: Vec2; b: Vec2 }>,
+  moved: Readonly<{ a: Vec2; b: Vec2 }>,
+): Term {
+  const way = sub2(side.b, side.a);
+  return div(dot2(sub2(moved.b, moved.a), way), hypot(...way));
 }
 
 /**

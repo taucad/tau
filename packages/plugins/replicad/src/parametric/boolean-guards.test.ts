@@ -35,6 +35,19 @@ const turning = `draw([0, 0]).hLine(20).tangentArc(10, 10).lineTo([p.x + 22, 25]
 const slotted = `draw([20, 0]).hLine(40).vLine(20).hLine(-15).vLine(-8 - p.x).hLine(-10).vLineTo(20).hLineTo(20).close()`;
 /** Two of its sides cross. */
 const bowTie = `draw([0, 0]).hLine(p.x + 30).lineTo([4, 20]).hLineTo(26).close()`;
+/** A box with no room for the walls of its shell until `x` is over 2. */
+const noRoom = `makeBaseBox(20, 20, 30).shell(12 - p.x, (f) => f.inPlane('XY', 30))`;
+/** A tray round it, whose own walls go where the sides of that shell's hollow would. */
+const tray = `makeBaseBox(46 - 2 * p.x, 46 - 2 * p.x, 19 + p.x).translate([0, 0, 11 - p.x])
+  .shell(1, (f) => f.inPlane('XY', 30))`;
+/** The same two with room for both hollows at the base, the tray at `x` and `y`. */
+const hollowsAt = (x: number, y: number): string => `makeBaseBox(20, 20, 30).shell(6 - p.x, (f) => f.inPlane('XY', 30)),
+  makeBaseBox(34 - 2 * p.x, 34 - 2 * p.x, 25 + p.x).translate([${x}, ${y}, 5 - p.x]).shell(1, (f) => f.inPlane('XY', 30))`;
+const block = `makeBaseBox(4, 5, 4).translate([61, 9, 52])`;
+/** A tray with its inner walls and its floor at numbers of `p.x`, and open at `top`. */
+const trayAt = (low: string, x: string, y: string, floor: string, top: number): string =>
+  `draw([${low} - 1, ${low} - 1]).hLineTo(${x} + 1).vLineTo(${y} + 1).hLineTo(${low} - 1).close()
+    .sketchOnPlane('XY', ${floor} - 1).extrude(${top} - (${floor}) + 1).shell(1, (f) => f.inPlane('XY', ${top}))`;
 /** A plate with an outline cut out of it. */
 const holed = (hole: string): string => `drawRectangle(40, 40).cut(${hole}).sketchOnPlane().extrude(7)`;
 const moved: Record<string, string> = {
@@ -143,13 +156,24 @@ const moved: Record<string, string> = {
   // One wall of the two level ones is opened: a wall of 1.6 mm still leaves a hollow, 1.4 mm high.
   'low-channel.ts': `draw([0, 0]).hLine(10).vLine(3).hLineTo(0).close().sketchOnPlane('XZ').extrude(8).translate([0, 0, 10])
     .shell(p.x + 1, (f) => f.inPlane('XY', 13))`,
-  // The box has no room for the walls of its shell until `x` is over 2, and the walls of the tray beside it go where the
-  // sides of that shell's hollow would.
-  'two-shells.ts': `[makeBaseBox(20, 20, 30).shell(12 - p.x, (f) => f.inPlane('XY', 30)),
-    makeBaseBox(46 - 2 * p.x, 46 - 2 * p.x, 19 + p.x).translate([0, 0, 11 - p.x]).shell(1, (f) => f.inPlane('XY', 30))]`,
-  // The same two with room for both hollows at the base.
-  'two-hollows.ts': `[makeBaseBox(20, 20, 30).shell(6 - p.x, (f) => f.inPlane('XY', 30)),
-    makeBaseBox(34 - 2 * p.x, 34 - 2 * p.x, 25 + p.x).translate([0, 0, 5 - p.x]).shell(1, (f) => f.inPlane('XY', 30))]`,
+  'two-shells.ts': `[${noRoom}, ${tray}]`,
+  'two-shells-group.ts': `makeCompound([${noRoom}, ${tray}])`,
+  'two-shells-nested.ts': `makeCompound([${block}, makeCompound([${tray}, ${noRoom}])])`,
+  'two-shells-moved.ts': `makeCompound([${block}, makeCompound([${tray}, ${noRoom}]).mirror('XZ')]).rotate(20).translate([3, 4, 5])`,
+  'two-shells-fuse.ts': `${noRoom}.fuse(${tray})`,
+  'two-shells-group-fuse.ts': `makeCompound([${noRoom}.fuse(${block}), ${tray}])`,
+  // The kernel's shell leaves this one whole, outwards round a corner that turns in, though its hollow would have room. The
+  // trays have a wall for each side of that hollow.
+  'unshelled-group.ts': `makeCompound([draw([0, 0]).hLine(40).vLine(5).hLine(-35).vLine(25).hLine(-5).close()
+    .sketchOnPlane().extrude(20).shell(-3 - p.x, (f) => f.inPlane('XY', 20)),
+    ${trayAt('-3 - p.x', '43 + p.x', '33 + p.x', '-3 - p.x', 20)}, ${trayAt('-70', '8 + p.x', '8 + p.x', '-90', -60.5)}])`,
+  'two-hollows.ts': `[${hollowsAt(0, 0)}]`,
+  'two-hollows-group.ts': `makeCompound([${hollowsAt(50, 0.3)}])`,
+  // Two trays that share a whole side, and one tray beside itself with a boss.
+  'two-trays-touch.ts': `makeCompound([makeBaseBox(20, 30, 20 + p.x).shell(2, (f) => f.inPlane('XY', 20 + p.x)),
+    makeBaseBox(20, 30, 20 + p.x).translate([20, 0, 0]).shell(3, (f) => f.inPlane('XY', 20 + p.x))])`,
+  'tray-and-boss.ts': `((body) => [body.clone(), body.fuse(makeBaseBox(4, 4, 30))])(
+    makeBaseBox(20, 30, 20).shell(p.x + 2, (f) => f.inPlane('XY', 20)))`,
   'closed-ring.ts': `draw([8, 0]).hLine(5 - p.x).vLine(20).hLineTo(8).close().sketchOnPlane('XZ').revolve()
     .shell(1, (f) => f.inPlane('XY', 20))`,
   // The corner at the bottom turns by 5 degrees; the side of the hollow after it is 0.02 mm long at 4.5455.
@@ -639,6 +663,12 @@ describe('boolean guards', () => {
     ['closed-neck-below.ts', 'the hollow of a shell that is opened below closes in a neck', 0.71],
     ['closed-ring.ts', 'the hollow of a turned shell gets too thin for the kernel', 2.9995],
     ['two-shells.ts', 'the shell of one part gets room, where only the other part has a hollow at the base', 3],
+    ['two-shells-group.ts', 'the same in one compound', 3],
+    ['two-shells-nested.ts', 'the same in a compound of a compound', 3],
+    ['two-shells-moved.ts', 'the same in a compound that was mirrored, turned and moved', 3],
+    ['two-shells-fuse.ts', 'the same in a fuse', 1],
+    ['two-shells-group-fuse.ts', 'the same in a compound, after a fuse', 1],
+    ['unshelled-group.ts', 'the kernel leaves a solid whole, where others have a wall for each side of its hollow', 2],
     ['square-rim.ts', 'a wall comes to stand square on the opened face', 4.98],
     ['short-side.ts', 'the kernel joins two corners of a hollow', 4.5455],
     ['flat-arc.ts', 'an arc sweeps too little for the kernel', 2.995],
@@ -817,6 +847,10 @@ describe('boolean guards', () => {
     ['closed-ring.ts', 2.99],
     ['two-hollows.ts', 3],
     ['two-hollows.ts', -3],
+    ['two-hollows-group.ts', 3],
+    ['two-hollows-group.ts', -3],
+    ['two-trays-touch.ts', 9],
+    ['tray-and-boss.ts', 3],
     ['square-rim.ts', 4.96],
     ['short-side.ts', 4.535],
     ['flat-arc.ts', 2.96],

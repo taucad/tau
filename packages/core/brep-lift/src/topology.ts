@@ -41,6 +41,11 @@ export type Topology = Readonly<{
   vertices: readonly Vertex[];
   /** The first face with an edge that no face shares, which no solid has; undefined where a trim says too little. */
   open: number | undefined;
+  /**
+   * Of each face, the first face it hangs together with through edges that two trims share. Such faces are of one solid;
+   * those of one solid may be several pieces.
+   */
+  pieces: readonly number[];
 }>;
 
 /** A plain plane: a point and a unit normal. */
@@ -361,12 +366,25 @@ export function* readTopology(
   const pairOf = ({ v0, v1 }: { v0: number; v1: number }): number =>
     Math.min(v0, v1) * points.length + Math.max(v0, v1);
   const byPair = Map.groupBy(flat, ({ ref }) => pairOf(ref));
+  const pieces = part.faces.map((_, index) => index);
+  const pieceOf = (face: number): number => {
+    let first = face;
+    while (pieces[first] !== first) {
+      first = pieces[first]!;
+    }
+    return first;
+  };
   for (const { ref, mid } of flat) {
     if (mid && ref.v0 >= 0) {
-      const twin = byPair
+      const twins = byPair
         .get(pairOf(ref))!
-        .find((other) => other.ref !== ref && other.mid && isNear(other.mid, mid, joinTolerance));
-      ref.neighbour = twin?.ref.face ?? -1;
+        .filter((other) => other.ref !== ref && other.mid && isNear(other.mid, mid, joinTolerance));
+      ref.neighbour = twins[0]?.ref.face ?? -1;
+      if (twins.length === 1) {
+        // Where two solids touch in an edge, four trims share it.
+        const [a, b] = [pieceOf(ref.face), pieceOf(ref.neighbour)];
+        pieces[Math.max(a, b)] = Math.min(a, b);
+      }
     }
   }
   // Halfway along a trim that is no line or arc may be another place than on its twin: such a part is not judged. An edge
@@ -421,5 +439,5 @@ export function* readTopology(
       );
     }
   }
-  return { curves, vertices, open };
+  return { curves, vertices, open, pieces: pieces.map((face) => pieceOf(face)) };
 }

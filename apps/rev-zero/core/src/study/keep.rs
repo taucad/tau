@@ -193,6 +193,11 @@ impl Namer {
         }
     }
 
+    pub(super) fn short(self) -> u64 {
+        let [a, b, c, d, e, f, g, h, ..] = self.done();
+        u64::from_le_bytes([a, b, c, d, e, f, g, h])
+    }
+
     pub(super) fn done(self) -> StudyName {
         self.0.key().0
     }
@@ -391,8 +396,7 @@ impl StudyPlan {
         for name in [engine, shape, grid, held, ratio, size, mix, limits].into_iter().chain(loads) {
             namer = namer.name(name);
         }
-        let [a, b, c, d, e, f, g, h, ..] = namer.done();
-        u64::from_le_bytes([a, b, c, d, e, f, g, h])
+        namer.short()
     }
 }
 

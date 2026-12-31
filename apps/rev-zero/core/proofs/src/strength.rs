@@ -1,6 +1,7 @@
 use crate::protocol::{
-    STRENGTH_ALL, StrengthLasts, StrengthSeen, StrengthState, strength_crushed, strength_first, strength_lasts,
-    strength_off, strength_range, strength_state, strength_verdict,
+    STRENGTH_ALL, STRENGTH_LEAST, StrengthLasts, StrengthSeen, StrengthState, StudyMet, strength_again,
+    strength_crushed, strength_first, strength_lasts, strength_met, strength_off, strength_range, strength_state,
+    strength_verdict, strength_warm,
 };
 
 /// A number that is as near as was said lies in the range.
@@ -113,4 +114,41 @@ fn a_press_that_is_too_hard_is_never_passed_over() {
     let (bends_first, breaks, press): (bool, f64, f64) = (kani::any(), kani::any(), kani::any());
     assert!(strength_crushed(bends_first, Some(breaks), press) == (!bends_first && !(press <= breaks)));
     assert!(!strength_crushed(bends_first, None, press));
+}
+
+/// Somebody is told that the part takes its load only when it is under what the material takes and the sums are known to
+/// be good. That it does not is told whether or not they are.
+#[kani::proof]
+fn yes_needs_a_bound_and_no_does_not() {
+    let seen: StrengthSeen = kani::any();
+    let (has_strength, is_bound): (bool, bool) = (kani::any(), kani::any());
+    let state = has_strength.then(|| strength_verdict(seen));
+    let met = strength_met(state, is_bound);
+    assert!((met == StudyMet::Yes) == (is_bound && state == Some(StrengthState::Under)));
+    assert!((met == StudyMet::No) == (state == Some(StrengthState::Over)));
+}
+
+/// Each solve is asked for a quarter of what the last one was asked for, or less, or for the least there is, and after that
+/// for nothing. So 20 are enough from anything up to a whole load.
+#[kani::proof]
+fn a_study_stops_asking_for_better_sums() {
+    let (ask, less): (f64, f64) = (kani::any(), kani::any());
+    kani::assume(ask <= 1.0);
+    match strength_again(ask, less) {
+        None => assert!(!(ask > STRENGTH_LEAST)),
+        Some(next) => {
+            assert!(next >= STRENGTH_LEAST && next < ask);
+            assert!(next == STRENGTH_LEAST || next <= ask * 0.25);
+        }
+    }
+}
+
+/// Nothing is said of the stress in a part that is hotter than its strength is known for, or whose warmth cannot be
+/// counted.
+#[kani::proof]
+fn what_is_too_hot_is_not_judged() {
+    let (hottest, keeps, off): (f64, f64, Option<f64>) = (kani::any(), kani::any(), kani::any());
+    if strength_warm(hottest, keeps, off).is_some() {
+        assert!(hottest <= keeps && off.is_some());
+    }
 }

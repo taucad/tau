@@ -14,7 +14,7 @@ mod stuff;
 pub use stuff::{Across, GivesWay, Lasts, Made, Stuff, ends, even, parting, splitting};
 
 use crate::{
-    analysis::{Answer, Body, Grid, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Touch, sharpen, solve, worst},
+    analysis::{Answer, Body, Grid, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Touch, Warm, sharpen, solve, worst},
     protocol::{STRENGTH_ALL, StrengthSeen, StrengthState, strength_off, strength_verdict},
 };
 
@@ -36,6 +36,16 @@ pub struct Loaded {
     /// Along which axes each triangle cannot move.
     pub held: Vec<[bool; 3]>,
     pub loads: Vec<Pull>,
+    pub heated: Option<Heated>,
+}
+
+/// How warm a part is, on top of its loads.
+#[derive(Clone, Debug)]
+pub struct Heated {
+    pub warm: Warm,
+    /// How far off any stress can be because of what is not known of the warmth, in pascals. `None` when the part is so hot
+    /// that nobody can say what it still takes.
+    pub off: Option<f64>,
 }
 
 /// One load.
@@ -94,7 +104,7 @@ pub struct Hardest {
 }
 
 impl Loaded {
-    /// With each load so many times.
+    /// With each load so many times, and as warm as it is.
     pub fn with(&self, times: &[f64]) -> Part {
         let mut touch: Vec<Touch> = self.held.iter().map(|held| Touch { held: *held, ..Touch::default() }).collect();
         let mut body = Body::default();
@@ -107,7 +117,8 @@ impl Loaded {
             body.still.iter_mut().zip(load.body.still).for_each(|(a, m)| *a += times * m);
             body.grows.iter_mut().flatten().zip(load.body.grows.iter().flatten()).for_each(|(a, m)| *a += times * m);
         }
-        Part { mesh: self.mesh.clone(), touch, body, material: self.stuff.values() }
+        let warm = self.heated.as_ref().map(|heated| heated.warm.clone());
+        Part { mesh: self.mesh.clone(), touch, body, material: self.stuff.values(), warm }
     }
 
     /// Solves for each load by itself.
@@ -116,11 +127,11 @@ impl Loaded {
         let (mut each, mut rough) = (vec![], vec![]);
         for load in 0..self.loads.len() {
             let part = self.with(&only(load, self.loads.len()));
-            let coarse = match part.on(&wide).and_then(|problem| solve(&problem, None, 10.0 * work.good, work.runner, work.stop)) {
+            let coarse = match part.clone().snapped(&wide).on(&wide).and_then(|problem| solve(&problem, None, 10.0 * work.good, work.runner, work.stop)) {
                 Err(Refusal::Stopped) => return Err(Refusal::Stopped),
                 other => other.ok(),
             };
-            each.push(solve(&part.on(&grid)?, None, work.good, work.runner, work.stop)?);
+            each.push(solve(&part.snapped(&grid).on(&grid)?, None, work.good, work.runner, work.stop)?);
             rough.push(coarse);
         }
         Ok(Ready { part: self, grid, each, rough })
@@ -171,14 +182,21 @@ impl Loaded {
         let bend_off = rough.map(|rough| if bend.0 > 0.0 { (rough / bend.0 - 1.0).abs().max(LEAST) } else { 0.0 });
         let stuff = &self.stuff;
         let spot = worst(&solved, work.settled, &|s| stuff.hard(s).0, work.runner, work.stop)?.filter(|spot| spot.hard > 0.0);
+        // Next to nothing is left where warmth meets no resistance. Looked at closer, that is another number each time, and
+        // all of it is in what is not known of the warmth.
+        let is_noise = |spot: &Spot| {
+            let stress = spot.hard * stuff.takes(stuff.hard(&spot.stress).1).unwrap_or(1.0);
+            self.heated.as_ref().and_then(|heated| heated.off).is_some_and(|off| stress <= off)
+        };
+        let spot = spot.map(|spot| Spot { off: spot.off.or(is_noise(&spot).then_some(1.0)), ..spot });
         let is_crushed = solved.stress.iter().flatten().any(|s| stuff.is_crushed(s));
-        let hardest = spot.map(|spot| judged(stuff, spot, bend_off, is_crushed));
+        let hardest = spot.map(|spot| judged(stuff, spot, bend_off, is_crushed, self.heated.as_ref().map_or(Some(0.0), |heated| heated.off)));
         Ok(Strength { solved, bend, bend_off, hardest })
     }
 
     /// An answer on plain cubes, made exact at the surface.
     fn sharpened(&self, grid: &Grid, answer: &Answer, times: &[f64], work: Work) -> Result<Answer, Refusal> {
-        let part = self.with(times);
+        let part = self.with(times).snapped(grid);
         sharpen(&part, &part.on(grid)?, answer, work.good, work.runner, work.stop)
     }
 }
@@ -188,11 +206,12 @@ pub(crate) fn wider(grid: &Grid) -> Grid {
     Grid { cells: grid.cells.map(|n| n.div_ceil(2)), side: 2.0 * grid.side, origin: grid.origin }
 }
 
-fn judged(stuff: &Stuff, spot: Spot, bend_off: Option<f64>, is_crushed: bool) -> Hardest {
+fn judged(stuff: &Stuff, spot: Spot, bend_off: Option<f64>, is_crushed: bool, warmth_off: Option<f64>) -> Hardest {
     let way = stuff.hard(&spot.stress).1;
     let takes = stuff.takes(way);
     // A part that bends otherwise on a coarser grid also passes its load on otherwise.
-    let read = spot.off.zip(bend_off).map(|(look, bend)| look + bend + if spot.edge.is_some() { BESIDE } else { METHOD });
+    let warmth = warmth_off.map(|off| off / (spot.hard * takes.unwrap_or(1.0)));
+    let read = spot.off.zip(bend_off).zip(warmth).map(|((look, bend), warmth)| look + bend + warmth + if spot.edge.is_some() { BESIDE } else { METHOD });
     let count = |share: f64| (share * f64::from(STRENGTH_ALL)).ceil().min(f64::from(u32::MAX)) as u32;
     let seen = StrengthSeen {
         hard: count(spot.hard),

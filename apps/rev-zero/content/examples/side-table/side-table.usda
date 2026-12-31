@@ -1,0 +1,52 @@
+#usda 1.0
+(
+    defaultPrim = "SideTable"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A small table on one thin column of steel. studies/ asks at what weight the column gives way sideways.
+
+def Xform "SideTable" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+    }
+
+    def Xform "Base" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./base.scad@
+    )
+    {
+        rel material:binding = </SideTable/Looks/Steel>
+    }
+
+    def Xform "Column" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./column.scad@
+    )
+    {
+        rel material:binding = </SideTable/Looks/Steel>
+    }
+
+    def Xform "Top" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+        prepend payload = @./top.scad@
+    )
+    {
+        rel material:binding = </SideTable/Looks/Oak>
+    }
+}

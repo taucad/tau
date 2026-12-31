@@ -40,7 +40,7 @@ open RevZero.xcodeproj
 | Run Replicad models               | `cd core && cargo run --release -p rev-zero-replicad --example run -- <main.ts>` |
 | Check how sliders move surfaces   | `cd core && cargo run -rp rev-zero-replicad --example moves -- <main.ts>`        |
 
-Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-long` artifact of the pull request's run. That part of CI fails when an example has none.
+Each folder in `content/examples` holds a `thumbnail.png`, the picture on the page of examples. After changing an example or how models are drawn, take the new one from `samples/sample-<name>.png` in the `screens-long` artifact of the pull request's run, or in `screens-named` of a draft that names `samples`. That part of CI fails when an example has none.
 
 ### Drafts
 

@@ -82,3 +82,26 @@ impl Table {
         println!("{} {what}", if holds { ' ' } else { '!' });
     }
 }
+
+/// An outline of radius and height, with the solid on its left, turned about z.
+pub fn turned(outline: &[[f64; 2]], many: usize) -> Mesh {
+    let n = outline.len();
+    let angle = |k: usize| 2.0 * PI * (k % many) as f64 / many as f64;
+    let points = (0..many).flat_map(|k| outline.iter().map(move |[r, z]| [r * angle(k).cos(), r * angle(k).sin(), *z])).collect();
+    let mut triangles = vec![];
+    for k in 0..many {
+        for i in 0..n {
+            let j = (i + 1) % n;
+            let corner = |k: usize, i: usize| (if outline[i][0] == 0.0 { i } else { k % many * n + i }) as u32;
+            let [a, b, c, d] = [corner(k, i), corner(k + 1, i), corner(k + 1, j), corner(k, j)];
+            triangles.extend([[a, b, c], [a, c, d]].into_iter().filter(|[a, b, c]| a != b && b != c && c != a));
+        }
+    }
+    Mesh { points, triangles }
+}
+
+/// Turned about y by an angle.
+pub fn leaning(mesh: &Mesh, angle: f64) -> Mesh {
+    let (sin, cos) = angle.sin_cos();
+    Mesh { points: mesh.points.iter().map(|[x, y, z]| [cos * x + sin * z, *y, cos * z - sin * x]).collect(), triangles: mesh.triangles.clone() }
+}

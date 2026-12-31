@@ -27,6 +27,7 @@ mod rules;
 mod script;
 mod seepage;
 mod stand;
+mod tell;
 mod words;
 
 use std::fmt;
@@ -47,6 +48,7 @@ pub use outcome::*;
 pub use ring::*;
 pub use script::*;
 pub(crate) use stand::question_name;
+pub use tell::*;
 pub use words::*;
 
 use crate::reads::model_path;

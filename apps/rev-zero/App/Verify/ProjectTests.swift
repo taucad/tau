@@ -67,6 +67,8 @@ final class ProjectTests: TestBench {
         guard let scene = await page.still(of: now)?.scene else { return }
         await room(of: page.id).run(tests, on: scene)
     }
+
+    func file(_ told: StudyTold, took: Duration, for project: UUID) async { await room(of: project).file(told, took: took) }
 }
 
 /// What a project asks of its model, beside the shapes.
@@ -248,13 +250,28 @@ actor TestRoom {
                 try await Task.detached(priority: .utility) { try desk.answerOf(study: study, parts: parts, read: now) }.value
             } onCancel: { desk.stop() }
             let took = (ContinuousClock.now - start) / .milliseconds(1)
-            try record.keep(id: test.id, read: now, result: studyResult(outcome: outcome, when: UInt64(Date.now.timeIntervalSince1970), tookMilliseconds: UInt32(took)))
-            seen.removeAll { $0.id == test.id }
-            seen = [(test.id, now, outcome)] + seen.prefix(Self.mostSeen - 1)
+            try keep(outcome, of: test.id, read: now, took: took, in: record)
         } catch {
             // One that was stopped finds nothing.
             Logger(subsystem: "com.taucad.revzero", category: "tests").error("A study did not run: \(error, privacy: .private)")
         }
+    }
+
+    /// An answer that the assistant has, for the question that it put into the project. The list finds it by the name of what it
+    /// read, so an answer of another model or another question stands for nothing (D571).
+    func file(_ told: StudyTold, took: Duration) async {
+        guard let record, let read = told.read, let outcome = told.outcome else { return }
+        do { try keep(outcome, of: told.path, read: read, took: took / .milliseconds(1), in: record) } catch {
+            // It is worked out again when somebody asks.
+            Logger(subsystem: "com.taucad.revzero", category: "tests").error("An answer was not kept: \(error, privacy: .public)")
+        }
+        await tellAll()
+    }
+
+    private func keep(_ outcome: StudyOutcome, of id: String, read: Data, took: Double, in record: TestRecord) throws {
+        try record.keep(id: id, read: read, result: studyResult(outcome: outcome, when: UInt64(Date.now.timeIntervalSince1970), tookMilliseconds: UInt32(took)))
+        seen.removeAll { $0.id == id }
+        seen = [(id, read, outcome)] + seen.prefix(Self.mostSeen - 1)
     }
 
     func outcome(of id: String, on scene: ModelScene) throws -> CheckOutcome {

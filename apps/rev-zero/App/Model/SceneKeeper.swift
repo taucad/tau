@@ -885,6 +885,17 @@ final class ModelPage {
         try await stage.answer(to: question, about: file, in: reading.version)
     }
 
+    /// What makes these files, which are no text of a model, again what they were in a version, or takes them away.
+    func before(_ paths: [String], in reading: Reading) async -> SceneChange {
+        var files: [ProjectFile] = []
+        for path in paths {
+            var bytes: Data?
+            if let name = reading.plain.others[path] { bytes = await stage.content(name) }
+            files.append(ProjectFile(path: path, bytes: bytes))
+        }
+        return SceneChange(files: files, start: nil, values: [], items: [])
+    }
+
     /// Something was asked for that may have changed this view or ended it. Only the document calls it, after each answer
     /// and before the next, so that every landing is counted by itself.
     func turn() async {

@@ -64,7 +64,7 @@ That only holds when a test can read nothing that its name leaves out, so the co
 
 ## D572: Limits stand beside kept numbers
 
-A study's result keeps its numbers and how far off each can be. That is the two numbers its engine is sure of (`StudyFinding.sure`), because each engine knows it in a way of its own: a bound of the sums and the grid, a range that was measured for a flow, half of the answer for warping. The limits come from the study as it is now, whenever the list is made. Another limit needs no new run. A limit on something that the answer does not say is not kept. A study without a limit is a question: it is shown with its answer and no count has it.
+A study's result keeps its numbers and how far off each can be. That is the two numbers its engine is sure of (`StudyFinding.sure`), because each engine knows it in a way of its own: a bound of the sums and the grid, a range that was measured for a flow, half of the answer for warping. The limits come from the study as it is now, whenever the list is made. Another limit needs no new run. A limit on something that the answer does not say is not kept. A study without a limit is a question: it is shown with its answer and no count has it. One with a limit fails when its part gives way under the load, also when nobody put a limit on that (D673 in [check-tool.md](check-tool.md)).
 
 ## D573: Which parts are in each other is asked of assemblies only
 

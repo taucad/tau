@@ -338,11 +338,14 @@ protocol TestBench: AnyObject {
     /// Run these once each, also those that take long, and keep every whole result. Returns when all are done, or soon after
     /// its task is cancelled. A test that was cut short leaves nothing.
     func run(_ tests: [NeededTest], of now: ModelPage.Reading, on page: ModelPage) async
+    /// Keeps an answer that the assistant has already for a question that is one of the project's tests from now on.
+    func file(_ told: StudyTold, took: Duration, for project: UUID) async
     /// The project was deleted.
     func forget(_ project: UUID)
 }
 
 extension TestBench {
+    func file(_ told: StudyTold, took: Duration, for project: UUID) async {}
     func forget(_ project: UUID) {}
 }
 
@@ -425,7 +428,7 @@ extension AppModel {
 }
 
 extension AgentTool {
-    static let runChecksSummary = "Run the checks of the open model that are due, also those that take long, such as whether a shelf holds its load. Quick ones run by themselves after each change, so correct the model with those first. Use this once the shape is settled and no quick check fails. A check that has an answer for the model as it is does not run again. It changes nothing in the model. The result says what came of each, and how all of them stand."
+    static let runChecksSummary = "Run the checks of the open model that are due, also those that take long, such as whether a shelf holds its load. They are what the project keeps asking of the model; to ask something new, or to try a change, use check_model. Quick ones run by themselves after each change, so correct the model with those first. Use this once the shape is settled and no quick check fails. A check that has an answer for the model as it is does not run again. It changes nothing in the model. The result says what came of each, and how all of them stand."
 
     static let runChecksInput: JSONValue = [
         "type": "object",

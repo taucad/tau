@@ -1367,6 +1367,7 @@ nonisolated func message(for error: any Error) -> String {
     case EngineError.Geometry(let reason): reason
     case SceneFault.NotRecorded(let reason), SceneFault.Unreadable(let reason): reason
     case SceneFault.Unknown: "This project was made by a newer version of Rev0. Update the app to open it."
+    case StudyFault.Problems(let problems): problems.joined(separator: " ")
     case EngineError.StaleEdit: "That value changed a moment ago. Try again."
     case EngineError.Internal: "The model engine stopped. Your project is safe; undo the last change or try again."
     case SigningError.Form: "The signature could not be made."

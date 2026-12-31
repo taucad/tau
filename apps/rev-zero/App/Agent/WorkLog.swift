@@ -231,6 +231,7 @@ extension AgentTool {
         case .checkClaims: "Checked what it says about the model"
         case .lookAtModel: "Looked at the model"
         case .tryModel: "Tried the model"
+        case .checkModel: "Checked whether it holds up"
         case .askModel: "Worked something out from the model"
         case .runChecks: "Ran the checks"
         case .history: "Went through the history"
@@ -248,7 +249,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .askModel, .runChecks, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .checkModel, .askModel, .runChecks, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
         }
     }
 
@@ -274,6 +275,7 @@ extension AgentTool {
         case .checkClaims: input["claims"]?.array?.compactMap { $0["name"]?.string }.joined(separator: "\n")
         case .askModel: input["about"]?.string
         case .lookAtModel, .tryModel: input["expecting"]?.string
+        case .checkModel: input["name"]?.string
         case .runChecks: input["checks"]?.array?.compactMap(\.string).joined(separator: ", ")
         case .writeReport: input["title"]?.string
         // What they did says it all.

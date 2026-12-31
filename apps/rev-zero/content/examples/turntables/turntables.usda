@@ -1,0 +1,95 @@
+#usda 1.0
+(
+    defaultPrim = "Turntables"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Two motors that are told the same speed, 200 degrees a second, with 0.01 N m for each radian a second that is missing, and
+# 0.002 N m of friction. The first keeps turning, a little slower than it is told: 3.49 - 0.002 / 0.01 rad/s. The second has a
+# spring too, 0.05 N m to a radian, so it turns only until spring and motor push alike, at 0.70 rad.
+
+def Xform "Turntables" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Walnut" (
+            prepend references = @./surfaces/materials.usda@</Materials/Walnut>
+        )
+        {
+        }
+
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+        }
+
+        def Material "Rubber" (
+            prepend references = @./surfaces/materials.usda@</Materials/Rubber>
+        )
+        {
+        }
+
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+        }
+    }
+
+    def Xform "Plinth" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        prepend payload = @./plinth.scad@
+    )
+    {
+        rel material:binding = </Turntables/Looks/Walnut>
+    }
+
+    def Xform "Free" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./platter.scad@
+    )
+    {
+        rel material:binding = </Turntables/Looks/Aluminium>
+        double3 xformOp:translate = (-85, 0, 33)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Sprung" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./platter.scad@
+    )
+    {
+        rel material:binding = </Turntables/Looks/Aluminium>
+        double3 xformOp:translate = (85, 0, 33)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsRevoluteJoint "Free_spin" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Turntables/Plinth>
+        rel physics:body1 = </Turntables/Free>
+        uniform token physics:axis = "Z"
+        float drive:angular:physics:damping = 174.533
+        float drive:angular:physics:targetVelocity = 200
+        float mjc:frictionloss = 0.002
+    }
+
+    def PhysicsRevoluteJoint "Sprung_spin" (
+        prepend apiSchemas = ["PhysicsDriveAPI:angular"]
+    )
+    {
+        rel physics:body0 = </Turntables/Plinth>
+        rel physics:body1 = </Turntables/Sprung>
+        uniform token physics:axis = "Z"
+        float drive:angular:physics:damping = 174.533
+        float drive:angular:physics:targetVelocity = 200
+        float drive:angular:physics:stiffness = 872.665
+        float mjc:frictionloss = 0.002
+    }
+}

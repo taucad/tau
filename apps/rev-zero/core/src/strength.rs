@@ -13,6 +13,8 @@ mod stuff;
 
 pub use stuff::{Across, GivesWay, Lasts, Made, Stuff, ends, even, parting, splitting};
 
+use std::collections::BTreeMap;
+
 use crate::{
     analysis::{Answer, Body, Grid, Mesh, Part, Refusal, Runner, Solved, Spot, Stop, Touch, Warm, sharpen, solve, worst},
     protocol::{STRENGTH_ALL, StrengthSeen, StrengthState, strength_off, strength_verdict},
@@ -119,6 +121,33 @@ impl Loaded {
         }
         let warm = self.heated.as_ref().map(|heated| heated.warm.clone());
         Part { mesh: self.mesh.clone(), touch, body, material: self.stuff.values(), warm }
+    }
+
+    /// The grid round the part, with a layer of nodes in the largest flat face that is held along each axis. Only nodes can be
+    /// held, and moving that face to them would make a thin part thicker or thinner, which changes how far it bends far more.
+    pub fn grid(&self, low: [f64; 3], high: [f64; 3], side: f64) -> Result<Grid, Refusal> {
+        let from: [f64; 3] = std::array::from_fn(|axis| {
+            let mut planes: BTreeMap<i64, (f64, f64)> = BTreeMap::new();
+            for (triangle, _) in self.mesh.triangles.iter().enumerate().filter(|(t, _)| self.held.get(*t).is_some_and(|held| held.contains(&true))) {
+                let [a, b, c] = self.mesh.triangles[triangle].map(|c| self.mesh.points[c as usize][axis]);
+                let near = 1e-6 * side;
+                if (a - b).abs() < near && (b - c).abs() < near {
+                    let plane = planes.entry((a / near).round() as i64).or_insert((a, 0.0));
+                    plane.1 += self.triangle(triangle as u32).1;
+                }
+            }
+            planes.values().fold((0.0, 0.0), |most, plane| if plane.1 > most.1 { *plane } else { most }).0
+        });
+        let grid = Grid::round(std::array::from_fn(|x| low[x] - from[x]), std::array::from_fn(|x| high[x] - from[x]), side)?;
+        Ok(Grid { origin: std::array::from_fn(|x| grid.origin[x] + from[x]), ..grid })
+    }
+
+    /// The middle of a triangle, and its area.
+    fn triangle(&self, at: u32) -> ([f64; 3], f64) {
+        let [a, b, c] = self.mesh.triangles[at as usize].map(|c| self.mesh.points[c as usize]);
+        let [u, v]: [[f64; 3]; 2] = [b, c].map(|p| std::array::from_fn(|x| p[x] - a[x]));
+        let across: [f64; 3] = std::array::from_fn(|x| u[(x + 1) % 3] * v[(x + 2) % 3] - u[(x + 2) % 3] * v[(x + 1) % 3]);
+        (std::array::from_fn(|x| (a[x] + b[x] + c[x]) / 3.0), across.iter().map(|v| v * v).sum::<f64>().sqrt() / 2.0)
     }
 
     /// Solves for each load by itself.

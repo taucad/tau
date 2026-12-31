@@ -1,0 +1,151 @@
+#usda 1.0
+(
+    defaultPrim = "SixForms"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A block, an egg, a bar, a pill and a wedge of oak, on a floor: the six forms that a thing can touch with. The wedge is a mesh,
+# and the floor is a plane without an end. Each weighs its volume times the density of oak.
+
+def Xform "SixForms" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+    }
+
+    def Xform "Block" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (-90, 0, 15)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Wood" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./block.scad@
+        )
+        {
+            rel material:binding = </SixForms/Looks/Oak>
+        }
+
+        # What touches: the form itself, not the triangles that show it.
+        def Cube "Skin" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double size = 1
+            float3 xformOp:scale = (50, 40, 30)
+            uniform token[] xformOpOrder = ["xformOp:scale"]
+            rel material:binding = </SixForms/Looks/Oak>
+        }
+    }
+
+    def Xform "Egg" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (-25, 0, 14)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Wood" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./egg.scad@
+        )
+        {
+            rel material:binding = </SixForms/Looks/Oak>
+        }
+
+        # What touches: the form itself, not the triangles that show it.
+        def Sphere "Skin" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            double radius = 1
+            float3 xformOp:scale = (26, 18, 14)
+            uniform token[] xformOpOrder = ["xformOp:scale"]
+            rel material:binding = </SixForms/Looks/Oak>
+        }
+    }
+
+    def Xform "Bar" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (35, 0, 25)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Wood" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./bar.scad@
+        )
+        {
+            rel material:binding = </SixForms/Looks/Oak>
+        }
+
+        # What touches: the form itself, not the triangles that show it.
+        def Cylinder "Skin" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            uniform token axis = "Z"
+            double radius = 14
+            double height = 50
+            rel material:binding = </SixForms/Looks/Oak>
+        }
+    }
+
+    def Xform "Pill" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (85, 0, 13)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Wood" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./pill.scad@
+        )
+        {
+            rel material:binding = </SixForms/Looks/Oak>
+        }
+
+        # What touches: the form itself, not the triangles that show it.
+        def Capsule "Skin" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            uniform token axis = "Y"
+            double radius = 13
+            double height = 30
+            rel material:binding = </SixForms/Looks/Oak>
+        }
+    }
+
+    def Xform "Wedge" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        double3 xformOp:translate = (140, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Wood" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+            prepend payload = @./wedge.scad@
+        )
+        {
+            rel material:binding = </SixForms/Looks/Oak>
+        }
+    }
+}

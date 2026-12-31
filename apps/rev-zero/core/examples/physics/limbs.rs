@@ -3,6 +3,7 @@
 
 use std::error::Error;
 
+use rev_zero_core::laws::Curve;
 use rev_zero_core::world::{Drive, Motion, PullOn};
 
 use crate::run::{Example, Outcome, Report, Run};
@@ -160,7 +161,7 @@ fn hand(example: &Example, report: &mut Report) -> Outcome {
     report.near("tendons that run by lever arm times angle", inside as f64, count as f64, 0.0);
 
     // A finger that is pulled aside takes its neighbour with it. What a tendon does by itself shows without that.
-    let mut world = rest.world;
+    let mut world = rest.world.clone();
     world.bodies.iter_mut().for_each(|body| body.shapes.clear());
     let settled = |pulled: Option<(&str, f64)>| -> Result<Vec<f64>, Box<dyn Error>> {
         let mut run = Run::of(world.clone())?;
@@ -216,7 +217,8 @@ const HELD: f64 = 10.0;
 fn elbow(example: &Example, report: &mut Report) -> Outcome {
     let mut pulled = vec![Vec::new(); MUSCLES.len()];
     let mut cords = vec![0.0; MUSCLES.len()];
-    let still = example.run()?.world;
+    let mut off = 0.0_f64;
+    let still = example.run()?.world.clone();
     for step in 0..=14 {
         let mut world = still.clone();
         for joint in &mut world.joints {
@@ -226,8 +228,11 @@ fn elbow(example: &Example, report: &mut Report) -> Outcome {
         for (index, (muscle, ..)) in MUSCLES.iter().enumerate() {
             let pull = run.world.pulls.iter().find(|pull| pull.name.ends_with(muscle)).ok_or("a muscle is missing")?;
             let (Some(shape), PullOn::Tendon(_)) = (&pull.muscle, pull.on) else { return Err(format!("{muscle} is no muscle").into()) };
-            let shortest = shape.lengths.ok_or("a muscle has no range of lengths")?[0];
-            cords[index] = shortest - shape.curve[0] * MUSCLES[index].2;
+            // Its file has it no longer pull when it gets shorter by 1.5 of its best length a second.
+            let (Curve::Pieces { knots: lengths, .. }, Curve::Pieces { knots: speeds, .. }) = (&shape.by_length, &shape.by_speed) else {
+                return Err(format!("{muscle} has other curves").into());
+            };
+            cords[index] = lengths[2].at + speeds[0].at / 1.5;
         }
         run.go(1.0)?;
         let idle = MUSCLES.iter().map(|(muscle, ..)| run.tendon(muscle)).collect::<Result<Vec<_>, _>>()?;
@@ -237,6 +242,11 @@ fn elbow(example: &Example, report: &mut Report) -> Outcome {
         run.go(0.5)?;
         for (index, (muscle, ..)) in MUSCLES.iter().enumerate() {
             let (length, tension) = run.tendon(muscle)?;
+            // At rest and all awake, it pulls with what its curves say.
+            let pull = run.world.pulls.iter().find(|pull| pull.name.ends_with(muscle)).ok_or("a muscle is missing")?;
+            let shape = pull.muscle.as_ref().ok_or("it is no muscle")?;
+            let said = shape.by_length.at(length) * pull.gain.abs() + shape.rest.at(length);
+            off = off.max((tension - said).abs() / pull.gain.abs());
             let angle = run.joint("Bend")?;
             pulled[index].push((angle, length, tension - idle[index].1));
         }
@@ -247,6 +257,7 @@ fn elbow(example: &Example, report: &mut Report) -> Outcome {
         report.within(&format!("{muscle}, fibre where it has it, mm"), (best.1 - cord) * 1e3, fibre * 1e3, BAND);
         report.within(&format!("{muscle}, mean lever arm, mm"), (first.1 - last.1) * 1e3 / (last.0 - first.0).to_radians(), arm, BAND);
     }
+    report.near("pull against the curves, most it is off, as a share of the greatest", off, 0.0, 0.001);
     // Let go of: the muscles that bend it raise the arm, and the triceps lowers it.
     let settled = |pulled: Option<&str>| -> Result<f64, Box<dyn Error>> {
         let mut run = Run::of(still.clone())?;

@@ -402,6 +402,36 @@ fn refused(table: &mut Table) {
     must("A load on nothing", r#"{"how": "fixed", "on": {"side": "left"}}"#, r#"{"what": "push", "on": "Lamp", "amount": [0, 0, -10]}"#);
 }
 
+/// A thin board on two ledges that is pressed in its middle. How high it was drawn changes nothing, though the cubes would lie
+/// another way in it then: its underside must stay where it is, or the board gets thicker.
+fn board(table: &mut Table) -> Result<(), Error> {
+    let json = r#"{ "name": "Board", "of": "Board", "kind": "strength",
+        "held": [{ "how": "fixed", "on": "Left" }, { "how": "fixed", "on": "Right" }],
+        "loads": { "battery": { "what": "push", "on": "Battery", "amount": [0, 0, -20] } } }"#;
+    let drawn_at = |z: f64| {
+        let is = |name: &str, x: [f64; 2], y: [f64; 2], z: [f64; 2]| placed(name, Some("fr4"), block(x, y, z));
+        vec![
+            is("Board", [0.0, 80.0], [0.0, 20.0], [z, z + 1.6]),
+            is("Left", [0.0, 3.0], [0.0, 20.0], [z - 5.0, z]),
+            is("Right", [77.0, 80.0], [0.0, 20.0], [z - 5.0, z]),
+            is("Battery", [25.0, 55.0], [2.0, 18.0], [z + 1.6, z + 6.6]),
+        ]
+    };
+    let at_nought = table.ask("a thin board on two ledges", json, &drawn_at(0.0))?;
+    // A beam that is built in at both ends, with the push spread over the 30 mm under the battery.
+    let (span, thick, stiff) = (0.074f64, 0.0016f64, materials::material("fr4").and_then(|board| board.young).ok_or("stiffness")?);
+    let under = |at: f64| at * at * (3.0 * span - 4.0 * at) / (48.0 * stiff * 0.02 * thick.powi(3) / 12.0);
+    let sinks = (0..1000).map(|i| under(span / 2.0 - 0.015 * (f64::from(i) + 0.5) / 1000.0)).sum::<f64>() / 1000.0;
+    table.row("    it bends as a beam that is built in", number(&at_nought, "bend", None)?.value, 20e3 * sinks, "mm", 0.15);
+    for up in [0.45, 9.0] {
+        let higher = table.ask(&format!("the same, drawn {up} mm higher"), json, &drawn_at(up))?;
+        for (name, unit) in [("bend", "mm"), ("stress", "MPa")] {
+            table.row(&format!("    {name} is the same"), number(&higher, name, None)?.value, number(&at_nought, name, None)?.value, unit, 0.02);
+        }
+    }
+    Ok(())
+}
+
 fn run() -> Result<bool, Error> {
     let mut table = Table { failed: false, desk: StudyDesk::new(400 << 20) };
     println!("  {:<66} {:>11} {:>11}", "what", "worked out", "known");
@@ -412,6 +442,7 @@ fn run() -> Result<bool, Error> {
     printed(&mut table)?;
     warm(&mut table)?;
     kept(&mut table)?;
+    board(&mut table)?;
     refused(&mut table);
     Ok(!table.failed)
 }

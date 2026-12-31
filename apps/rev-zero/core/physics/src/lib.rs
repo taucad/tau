@@ -20,6 +20,9 @@ pub struct Mjcf {
     pub ties: Vec<Vec<usize>>,
 }
 
+/// Where a body is at each time, in seconds from the start: one that goes its way whatever pushes on it.
+pub type Course = std::sync::Arc<dyn Fn(f64) -> Place + Send + Sync>;
+
 /// Why a world cannot be run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal(pub String);
@@ -91,6 +94,25 @@ pub struct Tendon {
     pub tension: f64,
     first: usize,
     points: usize,
+}
+
+/// What a run has done with its energy since the account was opened, in joules.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(C)]
+pub struct Account {
+    /// What is held now, by speeds, heights and springs. Only a difference of two of these means anything.
+    pub kept: f64,
+    /// What a hand has brought in.
+    pub hand: f64,
+    /// What pulls and motors have brought in.
+    pub pulls: f64,
+    /// What bodies have brought in that go their own way.
+    pub led: f64,
+    /// What damping, contacts, dry friction, stops and ties have lost. They are one sum: MuJoCo works out how hard a stop
+    /// holds as if nothing were damped, and its damping then takes back what was too much.
+    pub lost: f64,
+    /// What went into bending things for good.
+    pub yielded: f64,
 }
 
 /// One moment of a run. Keep one and fill it again: it then takes no new memory.

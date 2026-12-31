@@ -98,6 +98,7 @@ fn clips(example: &Example, report: &mut Report) -> Outcome {
                 name: "/Guide".to_owned(),
                 carrier: None,
                 body: 0,
+                after: None,
                 motion: Motion::Slide { limits: None },
                 at: [0.0; 3],
                 axis: [0.0, 0.0, 1.0],

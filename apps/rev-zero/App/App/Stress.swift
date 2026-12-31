@@ -30,6 +30,7 @@ enum Stress {
     /// Counts how often a view is laid out, and has it say why a few times.
     static func laysOut(_ view: String, _ why: () -> Void) {
         layouts[view, default: 0] += 1
+        Loops.body(view, why)
         if isDragging, layouts[view, default: 0] < 8 { why() }
     }
     private static var isDragging = false

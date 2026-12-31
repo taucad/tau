@@ -1,4 +1,4 @@
-//! Springs, a spring that stays bent, pulleys, friction round a bend and stretched cords (T1 to T5).
+//! Springs, a spring that stays bent, pulleys, friction round a bend and stretched cords (T1 to T6).
 
 use crate::run::{Example, Outcome, Report, Run, length};
 
@@ -9,6 +9,7 @@ pub const EXAMPLES: &[Example] = &[
     Example { id: "T3", folder: "block-and-tackle", entry: "block-and-tackle.usda", fails: None, measure: lifts },
     Example { id: "T4", folder: "rope-on-a-bollard", entry: "rope-on-a-bollard.usda", fails: None, measure: holds_fast },
     Example { id: "T5", folder: "catapult", entry: "catapult.usda", fails: None, measure: throws },
+    Example { id: "T5b", folder: "stiff-cable", entry: "stiff-cable.usda", fails: None, measure: rubs },
 ];
 
 const G: f64 = 9.81;
@@ -145,5 +146,25 @@ fn throws(example: &Example, report: &mut Report) -> Outcome {
     report.within("speed of the ball, m/s", fastest, far * (2.0 * (start - left) / whole).sqrt(), 0.1);
     run.each(2.0, |run| run.at(ball)[2] < 0.015)?;
     report.holds("it lands more than half a metre away", run.at(ball)[0] > 0.5);
+    Ok(())
+}
+
+/// A cable that rubs all along its way takes that much more to pull, and holds that much when it is eased.
+fn rubs(example: &Example, report: &mut Report) -> Outcome {
+    let mut run = example.run()?;
+    let load = run.mass(run.body("Load")?) * G;
+    let friction = run.world.tendons.first().ok_or("there is no cable")?.friction;
+    let up = ramp(&mut run, "Pull", [0.0, -16.0], 10.0, |run| run.joint("Lift").is_ok_and(|up| up > 1e-3))?;
+    report.within("pull that raises it, N", -up.unwrap_or(f64::NAN), load + friction, 0.05);
+    // Between the two it stays where it is.
+    run.each(5.0, |run| run.joint("Lift").is_ok_and(|up| up > 0.03))?;
+    run.pull("Pull", -load)?;
+    run.go(0.5)?;
+    let before = run.joint("Lift")?;
+    run.go(5.0)?;
+    report.near("way in 5 s under a pull of its weight, mm", (run.joint("Lift")? - before) * 1e3, 0.0, 0.5);
+    let start = run.joint("Lift")?;
+    let down = ramp(&mut run, "Pull", [-load, 0.0], 10.0, |run| run.joint("Lift").is_ok_and(|up| up < start - 1e-3))?;
+    report.within("pull at which it comes down, N", -down.unwrap_or(f64::NAN), load - friction, 0.05);
     Ok(())
 }

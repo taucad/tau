@@ -5,26 +5,33 @@
 //!
 //! The bodies stand as the model is posed: a joint that is set to 20° starts there.
 
+mod course;
 mod drive;
 mod fit;
 mod join;
 mod mass;
 mod mjcf;
+mod muscle;
 pub(crate) mod names;
+mod parts;
 mod pose;
 mod read;
 mod refusal;
 
 use std::sync::Arc;
 
+pub use course::Course;
 pub use drive::Drive;
 pub use fit::fit;
 pub use join::join;
 pub use mass::Mass;
-pub use mjcf::{Mjcf, mjcf, mjcf_file};
+pub use mjcf::{Mjcf, TAKES, mjcf, mjcf_file};
+pub use muscle::Muscle;
+pub use parts::{Names, parts};
 pub use pose::Pose;
 pub(crate) use read::{floor, loose, read};
 pub use refusal::{NotTaken, Refusal};
+pub use crate::laws::Surface;
 
 use crate::engine::{EngineError, ProjectFile, on_deep_stack, planner};
 use crate::kernel::Stop;
@@ -38,6 +45,9 @@ pub(crate) const MILLIMETRE: f64 = 1e-3;
 /// Seconds to a step, unless the file says otherwise. A contact has to take several steps and still be over before things
 /// sink into each other, so small things need short ones.
 const STEP: f64 = 5e-4;
+
+/// Stands for no limit at the open end of a range, in metres or radians. No joint gets there.
+const FAR: f64 = 1e6;
 
 /// Bytes for the pieces of one world.
 pub(crate) const PIECES_BUDGET: usize = 64 << 20;
@@ -81,11 +91,20 @@ pub struct Body {
     pub shapes: Vec<Shape>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     /// It goes where forces and its joint let it.
     Free,
     Fixed,
+    /// It goes where its file says, whatever pushes on it.
+    Moved(Arc<Course>),
+}
+
+impl Kind {
+    /// Nothing that pushes on it moves it.
+    pub fn is_set(&self) -> bool {
+        !matches!(self, Self::Free)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -116,13 +135,6 @@ pub enum Form {
     Plane,
     /// It collides as its pieces ([`Shape::pieces`]).
     Mesh(Arc<Surface>),
-}
-
-/// Triangles in metres.
-#[derive(Clone, Debug, Default)]
-pub struct Surface {
-    pub points: Vec<[f64; 3]>,
-    pub triangles: Vec<[u32; 3]>,
 }
 
 /// What a shape is made of.
@@ -223,6 +235,9 @@ pub struct Joint {
     /// The body that carries it. `None` is the ground.
     pub carrier: Option<usize>,
     pub body: usize,
+    /// The joint before this one, where several move the same body one after the other. This one moves it from where that one
+    /// has put it.
+    pub after: Option<usize>,
     pub motion: Motion,
     /// A point it goes through and its direction, in the world at the start.
     pub at: [f64; 3],
@@ -311,7 +326,8 @@ pub struct BodyPoint {
 pub struct Pull {
     pub name: String,
     pub on: PullOn,
-    /// Newtons, or newton metres on a joint that turns, to one of the slider. A negative one shortens a tendon.
+    /// Newtons, or newton metres on a joint that turns, to one of the slider, or of a muscle that is all awake. A negative one
+    /// shortens a tendon.
     pub gain: f64,
     /// The ends of the slider.
     pub range: Option<[f64; 2]>,
@@ -324,19 +340,6 @@ pub struct Pull {
 pub enum PullOn {
     Tendon(usize),
     Joint(usize),
-}
-
-/// A muscle pulls harder at its best length and less the faster it shortens. Its slider is how far it is told to work, from 0
-/// to 1.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Muscle {
-    /// Seconds to start and to let go, and how softly it goes from one to the other.
-    pub timing: [f64; 3],
-    /// The nine numbers of MuJoCo's muscle: the shortest and the longest it gets in measures of its best length, its force
-    /// in newtons, a scale for when that is not known, and five that shape its curves.
-    pub curve: [f64; 9],
-    /// The shortest and the longest that what it pulls on gets, in metres. The solver finds out by itself if nobody says so.
-    pub lengths: Option<[f64; 2]>,
 }
 
 /// What holds between bodies beyond the joints that move them.

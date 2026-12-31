@@ -590,7 +590,7 @@ impl StudySolver for OnGrid<'_> {
 
     fn prepare(&self) -> Result<Ready, Failed> {
         let [low, high] = self.model.single()?.shape.bounds();
-        Ok(Ready { grid: Grid::round(low, high, self.side)? })
+        Ok(Ready { grid: self.part.grid(low, high, self.side)? })
     }
 
     fn solve(&self, ready: &Ready, what: &StudySolve, from: Option<&Bent>, good: f64) -> Result<StudySolved<Bent>, Failed> {

@@ -22,13 +22,13 @@
       "theorems": ["form_means"]
     },
     "Kind": {
-      "theorems": ["fixed_means"]
+      "theorems": ["fixed_means", "moved_means"]
     },
     "carried": {
       "theorems": ["carried_means"]
     },
     "Motion": {
-      "theorems": ["joint_means", "limits_mean"]
+      "theorems": ["joint_means", "limits_mean", "chain_means"]
     },
     "Drive": {
       "theorems": ["drive_means", "drive_sound", "drive_yields"]
@@ -121,7 +121,6 @@
   "helpers": {
     "Prim": "What geometry is asked to see. A notion of the core's side, not a word of the program.",
     "Enc": "The generic stored forms of a region.",
-    "Curves": "The curves that the reader of a file makes of the numbers of a muscle.",
     "Place": "Where a number of a material goes.",
     "Course": "A course over time as three curves.",
     "Meets": "Whether a word of a study becomes a law, one that is there only for a time, or belongs to the question.",
@@ -151,9 +150,12 @@
       "most": "that the gain is taken of"
     },
     "Muscle": {
-      "timing": "Seconds",
-      "curve": "in measures of its best length",
-      "lengths": "in metres"
+      "byLength": "in metres or radians",
+      "bySpeed": "in metres or radians a second",
+      "rest": "Newtons, or newton metres",
+      "wakes": "Seconds",
+      "sleeps": "Seconds",
+      "blends": "How much of the first"
     },
     "Breaks": {
       "force": "N.",

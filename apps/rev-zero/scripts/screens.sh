@@ -92,6 +92,7 @@ take() {
     sleep 0.5
   done
   ready=$((SECONDS - began))
+  grep '^long: ' "$log" || true
   sleep 2
   xcrun simctl io "$device" screenshot "$out/$prefix$view-$look.png" > /dev/null || return 2
   echo "$prefix$view ($look): ready after $ready s, photographed after $((SECONDS - began)) s"
@@ -280,7 +281,12 @@ said() {
         && grep -Fxq 'paused: resumed: The cup has a handle now.' "$log"
       ;;
     # The app was closed while threads were at work. The bar and the end of the conversation offer to go on.
-    threads-left | threads-left-chat | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
+    # The conversation opens at that end.
+    threads-left-chat)
+      grep '^scroll: ' "$log" || true
+      grep -Fxq 'left: waits to go on: true' "$log" && grep -q '^scroll: opened: .*, steady: true$' "$log"
+      ;;
+    threads-left | threads-left-open) grep -Fxq 'left: waits to go on: true' "$log" ;;
     # Every session stands still while the project is paused, and goes on from there.
     no-credit-chat | no-credit-typing) grep -Fxq 'credit: opened again, waits to go on: true, needs credit: true' "$log" ;;
     # Credit that comes in is seen, also from the web, and only then is resuming the main button.
@@ -396,6 +402,23 @@ said() {
         grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
       done
       ;;
+    # How far the triangles of a formula are off it.
+    claims-shape)
+      grep '^claims: ' "$log" || true
+      local line
+      for line in '^claims: PROVED: What is printed is the shape' '^claims: NOT TRUE: It is exact to a two-hundredth' '^claims: PROVED: It takes'; do
+        grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
+      done
+      ;;
+    # How a door opens, comes off and prints.
+    claims-motion)
+      grep '^claims: ' "$log" || true
+      local line
+      for line in '^claims: PROVED: The door opens by' '^claims: NOT TRUE: It opens all the way round' '^claims: NOT TRUE: The door lifts off' \
+        '^claims: PROVED: No wall of the door' '^claims: PROVED: The door prints'; do
+        grep -q "$line" "$log" || { echo "claims: not said: $line"; return 1; }
+      done
+      ;;
     pictures*)
       grep '^pictures: ' "$log" || true
       grep -Fxq 'pictures: rows of [3, 1], kept 4' "$log" || return 1
@@ -412,6 +435,11 @@ said() {
     threads-held | threads-held-main) grep '^hold: ' "$log" || true; grep -Eq '^hold: (Clasp|Box), menu shown: true$' "$log" ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: asks_person: Lid; working: Clasp; idle: Base; closed: Feet; Memory: Wall and floor' "$log" ;;
+    # On one way through a long conversation, and at its end, each button comes and goes once at most. New words never
+    # pull anyone down, and at its end it stays there, also when the phone goes dark or light.
+    scrolling) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: .*, steady: true$' "$log")" == 7 ]] ;;
+    # Of a long conversation the last parts are drawn. The earlier ones come above what is in sight and do not move it.
+    talk-long) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: earlier words: .*, steady: true$' "$log")" == 3 ]] ;;
     # What was read in an answer: its bubbles, and in each the blocks with their depth and mark.
     formatting | formatting-lists | formatting-wide | formatting-formulas | formatting-formulas-more)
       grep '^said' "$log" || true
@@ -679,11 +707,9 @@ if wants phone; then
   shape= prefix=
 fi
 if wants dark; then views dark pictures pictures-shown pictures-alone pictures-drawing threads-looks; fi
-if wants text; then prefix=large-text- views light pictures pictures-shown pictures-drawing threads-looks; fi
 # What the assistant says about a model, proved or refused.
-if wants phone; then views light claims; fi
-if wants dark; then views dark claims; fi
-if wants text; then prefix=large-text- views light claims; fi
+if wants phone; then views light claims claims-shape claims-motion; fi
+if wants dark; then views dark claims claims-shape claims-motion; fi
 # A project picked up from the list, and its picture where the viewer takes over.
 if wants phone; then views light preview-list preview-landed tapped list-tapped turning leaving; fi
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
@@ -719,7 +745,7 @@ if wants phone; then views light threads-held threads-held-main; fi
 if wants dark; then views dark threads-held threads-held-main; fi
 # Tables, lists and all else that an answer can have in it, also in a session and before all of it is there.
 if wants phone; then
-  views light formatting formatting-lists formatting-wide formatting-half formatting-formulas formatting-formulas-more reply-formula threads-table
+  views light formatting formatting-lists formatting-wide formatting-half formatting-formulas formatting-formulas-more reply-formula threads-table scrolling talk-long
   shape=sideways prefix=sideways-
   views light formatting-wide
   shape= prefix=
@@ -736,6 +762,8 @@ if wants text; then
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-
   views light styles
+  views light pictures pictures-shown pictures-drawing threads-looks
+  views light claims
   views light threads-held threads-held-main
   views light title-long title-long-conversation threads-long
   views light formatting formatting-lists formatting-wide formatting-formulas

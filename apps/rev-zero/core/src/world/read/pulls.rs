@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::protocol::tendons::{Step, pieces};
-use crate::world::{BodyPoint, Muscle, Pull, PullOn, Route, Guide, GuideKind, Strand, Tendon};
+use crate::world::muscle::Numbers;
+use crate::world::{BodyPoint, Pull, PullOn, Route, Guide, GuideKind, Strand, Tendon};
 
 /// What was read, or why it cannot be taken. What is left out is so left out only with a reason to tell.
 type Read<T> = Result<Result<T, String>, EngineError>;
@@ -221,11 +222,31 @@ impl Reader<'_> {
                     }
                     _ => self.units.metre,
                 };
-                Some(Muscle {
+                let [first, last, force, _, shortest, longest, fastest, stretched, drawn] = std::array::from_fn(|i| or(&values, i, CURVE[i]));
+                let Some([least, most]) = self.file.range(prim, None, names::PULL_LENGTHS)? else {
+                    return Ok(Err("a muscle has to say how short and how long what it pulls on gets, in mjc:lengthRange".into()));
+                };
+                if force <= 0.0 || gain == 0.0 {
+                    return Ok(Err("a muscle has to say how hard it can pull, as the third number of mjc:gainPrm".into()));
+                }
+                // MuJoCo counts the length of a muscle in what its gear makes of the way. Here it is counted in the way itself.
+                let far = unit / gain.abs();
+                let best = (most - least) * far / (last - first);
+                let numbers = Numbers {
                     timing: std::array::from_fn(|i| or(&timing, i, TIMING[i])),
-                    curve: std::array::from_fn(|i| or(&values, i, CURVE[i])),
-                    lengths: self.file.range(prim, None, names::PULL_LENGTHS)?.map(|lengths| lengths.map(|length| length * unit)),
-                })
+                    zero: least * far - first * best,
+                    best,
+                    shortest,
+                    longest,
+                    fastest,
+                    stretched,
+                    drawn,
+                };
+                gain *= -force;
+                let Some(muscle) = numbers.muscle(gain.abs()) else {
+                    return Ok(Err("the numbers of its muscle make none".into()));
+                };
+                Some(muscle)
             }
             _ => {
                 return Ok(Err("only a plain pull and a muscle are read; give a joint a drive for the rest".into()));
@@ -236,7 +257,8 @@ impl Reader<'_> {
             name: prim.path().to_string(),
             on,
             gain,
-            range: range.or(muscle.is_some().then_some([0.0, 1.0])),
+            // A muscle is told how far to work, and that is never more than all.
+            range: if muscle.is_some() { Some(range.unwrap_or([0.0, 1.0]).map(|end| end.clamp(0.0, 1.0))) } else { range },
             most: self.file.range(prim, Some(names::PULL_FORCE_LIMITED), names::PULL_FORCE)?,
             muscle,
         }))

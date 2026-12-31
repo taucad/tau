@@ -114,18 +114,29 @@ impl Part {
                     planes.push((a, grid::facing(corners)[axis] > 0.0));
                 }
             }
+            // What surface each point is in: one that faces up the axis, and one that faces down it.
+            let mut faces = vec![[false; 2]; points.len()];
+            for triangle in &self.mesh.triangles {
+                let facing = grid::facing(triangle.map(|c| points[c as usize]));
+                let long = facing.iter().map(|v| v * v).sum::<f64>().sqrt();
+                if facing[axis].abs() > 1e-6 * long {
+                    triangle.iter().for_each(|c| faces[*c as usize][usize::from(facing[axis] < 0.0)] = true);
+                }
+            }
             for (plane, is_upper) in planes {
                 let at = (plane - grid.origin[axis]) / grid.side;
                 let to = |layer: f64| grid.origin[axis] + layer * grid.side;
                 let (inner, outer) = if is_upper { (at.floor(), at.ceil()) } else { (at.ceil(), at.floor()) };
-                // It must not be pushed past something else of the part.
-                let is_clear = |layer: f64| {
+                let is_passed = |at: f64, layer: f64| {
                     let (low, high) = (plane.min(to(layer)), plane.max(to(layer)));
-                    !points.iter().any(|p| p[axis] > low - 1e-6 * grid.side && p[axis] < high + 1e-6 * grid.side && !near(p[axis], plane))
+                    at > low - 1e-6 * grid.side && at < high + 1e-6 * grid.side && !near(at, plane)
                 };
+                // It must not be pushed past a face that faces the other way: nothing of the part would be left there, or a gap
+                // of it would be closed. The walls beside it, and a step or a round edge that faces as it does, go with it.
+                let is_clear = |layer: f64| !points.iter().zip(&faces).any(|(p, faces)| faces[usize::from(is_upper)] && is_passed(p[axis], layer));
                 let layer = if (at - inner).abs() <= 0.5 && is_clear(inner) { inner } else { outer };
                 if (0.0..=f64::from(grid.cells[axis])).contains(&layer) {
-                    points.iter_mut().filter(|p| near(p[axis], plane)).for_each(|p| p[axis] = to(layer));
+                    points.iter_mut().filter(|p| near(p[axis], plane) || is_passed(p[axis], layer)).for_each(|p| p[axis] = to(layer));
                 }
             }
         }

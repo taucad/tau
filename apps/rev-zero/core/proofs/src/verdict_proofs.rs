@@ -1,6 +1,6 @@
 //! Proofs of `core/examples/physics/verdict.rs`: the check of the examples passes only what was measured and is right.
 
-use crate::verdict::{Event, Tally, Verdict, is_inside};
+use crate::verdict::{Event, Tally, Verdict, is_inside, is_paid};
 
 fn any_event() -> Event {
     if kani::any() { Event::Measured { is_inside: kani::any() } } else { Event::Broke }
@@ -23,6 +23,20 @@ fn what_is_no_further_off_is_inside() {
     let (found, expected, band): (f64, f64, f64) = (kani::any(), kani::any(), kani::any());
     kani::assume(found.is_finite() && expected.is_finite() && band.is_finite());
     assert!(is_inside(found, expected, band) == ((found - expected).abs() <= band));
+}
+
+/// No run whose energy came from nowhere is let through, for any bits whatever, and one with nothing amiss always is.
+#[kani::proof]
+fn energy_from_nowhere_is_not_paid() {
+    let (unpaid, lost, band): (f64, f64, f64) = (kani::any(), kani::any(), kani::any());
+    let paid = is_paid(unpaid, lost, band);
+    if paid {
+        assert!(unpaid.abs() <= band && lost >= -band);
+    }
+    if unpaid == 0.0 && lost.is_finite() && lost >= 0.0 && band.is_finite() && band >= 0.0 {
+        assert!(paid);
+    }
+    kani::cover!(paid && lost < 0.0);
 }
 
 /// What a tally says of all that happened: by induction, from an example that has not begun, over any number of events.

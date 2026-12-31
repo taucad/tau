@@ -3,9 +3,10 @@
 //! The model itself says which. A file that names none is Replicad's, so a model never changes hands because of a setting
 //! (`protocol::maker`). Nothing here decides: `protocol::maker` reads the name, and this passes the model on.
 
+use crate::claims::exactly::Skin;
 use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::{Depth, Measured};
-use crate::kernel::{Identity, Input, Kernel, Plan, Stop};
+use crate::kernel::{ExactShape, Identity, Input, Kernel, Plan, Stop};
 use crate::protocol::maker::{Maker, named};
 use crate::second::{self, PATIENCE, SecondOpinion, Volume};
 use crate::replicad::Replicad;
@@ -76,6 +77,10 @@ impl Kernel for Exact {
 
     fn measure(&self, input: &Input<'_>, depth: Depth<'_>, stop: &Stop) -> Result<Measured, EngineError> {
         self.maker(input)?.measure(input, depth, stop)
+    }
+
+    fn exact(&self, input: &Input<'_>, look: &mut dyn FnMut(&Skin) -> bool, stop: &Stop) -> Result<ExactShape, EngineError> {
+        self.maker(input)?.exact(input, look, stop)
     }
 
     fn ask(&self, input: &Input<'_>, about: &str, stop: &Stop) -> Result<Vec<String>, EngineError> {

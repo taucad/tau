@@ -22,6 +22,7 @@ pub fn join(all: &mut World, mut one: World, place: &Pose, prefix: &str) {
         named(&mut joint.name);
         joint.carrier = joint.carrier.map(|body| body + bodies);
         joint.body += bodies;
+        joint.after = joint.after.map(|joint| joint + joints);
         (joint.at, joint.axis) = (place.apply(joint.at), place.turned(joint.axis));
     }
     for tie in &mut one.ties {

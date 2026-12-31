@@ -9,16 +9,18 @@ use std::hash::Hasher as _;
 use std::sync::{Arc, OnceLock};
 
 use openrscad_geom::Mesh;
-use rev_zero_replicad::{self as replicad, Program};
+use rev_zero_analysis as analysis;
+use rev_zero_replicad::{self as replicad, Program, Why};
 
 use crate::engine::{EngineError, ExportFormat, Finish};
+use crate::claims::exactly::Skin;
 use crate::common::{Common, Shared};
 use crate::contact::{Closeness, Faces, Looked};
 use crate::faces;
 use crate::facts::{Made, Measures};
 use crate::inspect::{self, CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface, wound};
 use crate::kernel::{
-    Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
+    ExactShape, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
     no_flat_pattern,
 };
 use crate::materials::{self, MadeOf};
@@ -63,6 +65,23 @@ pub(crate) fn high(size: f64) -> Fineness {
     Fineness { stray: ((stray.log2() * 4.0).floor() / 4.0).exp2(), turn: 12_f64.to_radians() }
 }
 
+/// How the surface of a part moves with a slider, for the questions about its strength. The reasons are for a reader.
+pub fn surface_moves(moves: replicad::Moves) -> analysis::Moves {
+    let side = |side: Result<replicad::Speeds, Why>| match side {
+        Ok(replicad::Speeds { speed, holds }) => Ok(analysis::Speeds { speed, holds }),
+        Err(why) => Err(match why {
+            Why::Faces => "the part gets other faces as soon as this changes",
+            Why::Fails => "the model does not build beside this value",
+            Why::End => "the slider ends here",
+            Why::Jumps => "the part jumps when this changes",
+            Why::Counts => "this counts something, and there is nothing between one number and the next",
+            Why::Volume => "how the surface moves could not be measured",
+        }
+        .to_owned()),
+    };
+    analysis::Moves { below: side(moves.below), above: side(moves.above) }
+}
+
 pub(crate) struct Replicad {
     engine: Shared<Arc<replicad::Engine>>,
 }
@@ -102,7 +121,7 @@ pub fn skin_stray(mesh: &replicad::Mesh) -> Vec<FaceStray> {
 /// Between which two numbers the volume of the exact part lies, in cubic millimetres, or None when that is not known. The part has to
 /// be one closed solid, meshed with its edges (D521).
 pub fn exact_volume(mesh: &replicad::Mesh) -> Option<[f64; 2]> {
-    faces::volume(&mesh.points, &mesh.triangles, &mesh.faces, &skin_stray(mesh))
+    faces::volume(&faces::known(&mesh.points, &mesh.triangles, &mesh.faces, &skin_stray(mesh))?)
 }
 
 fn exact_surface(surface: &replicad::ExactSurface) -> Option<faces::find::Surface> {
@@ -420,6 +439,31 @@ impl Kernel for Replicad {
         let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
         let Mesh { verts, tris } = mesh(&self.engine, &shapes, CHECKED, stop)?.welded(CONTACT);
         Ok(measured.fused(loose, &Surface { verts, tris }, depth))
+    }
+
+    fn exact(&self, input: &Input<'_>, look: &mut dyn FnMut(&Skin) -> bool, stop: &Stop) -> Result<ExactShape, EngineError> {
+        let (model, _) = self.run(input, stop)?;
+        let shapes: Vec<_> = model.parts.iter().map(|part| &part.shape).collect();
+        let mut is_seen = false;
+        // Each eight times as near as the last.
+        for finer in [1.0, 8.0, 64.0] {
+            let (stray, turn) = (CHECKED.stray / finer, CHECKED.turn / f64::sqrt(finer));
+            let mesh = self.engine.mesh_with_edges(&shapes, stray, turn, &|| stop.check().is_err()).map_err(failed)?;
+            let far = skin_stray(&mesh);
+            if far.contains(&FaceStray::FreeForm) {
+                return Ok(ExactShape::Unknown("some of its faces are free-form"));
+            }
+            if mesh.triangles.len() > MAXIMUM_TRIANGLES {
+                break;
+            }
+            let Some(triangles) = faces::known(&mesh.points, &mesh.triangles, &mesh.faces, &far) else { continue };
+            is_seen = true;
+            // The next mesh has several times as many.
+            if look(&Skin { volume: faces::volume(&triangles), triangles }) || mesh.triangles.len() > MAXIMUM_TRIANGLES / 4 {
+                break;
+            }
+        }
+        Ok(if is_seen { ExactShape::Seen } else { ExactShape::Unknown("nothing shows how far some of its faces are from their triangles") })
     }
 
     fn trim(&self, bytes: usize) {

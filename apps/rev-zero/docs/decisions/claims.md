@@ -12,7 +12,7 @@ A claim names a region (a box, a rod, a tube or a ball) and says one of three th
 - Skins may touch. A shaft of 20 mm goes through a bore of 20 mm. Whoever wants play claims a larger shaft.
 - A region that might hold nothing at some position is refused, because everything is true of nothing.
 
-For a `.field` file it is about the formula, not about its triangles. How far those are off is a claim of its own (`Represents`), and is not checked yet. For every other model it is about the triangles (D495).
+For a `.field` file it is about the formula, not about its triangles. How far those are off is a claim of its own (D501). For every other model it is about the triangles (D495).
 
 ## D491: Bounds in whole numbers, and no trust in a sine
 
@@ -98,4 +98,71 @@ Not chosen: cutting space into boxes, of which each holds one of the parts at mo
 - It is the volume of the triangles. A round part made of flat pieces has a little less than its formula gives.
 - What two parts of an assembly share would be counted twice. When parts are in the same place, or that was not checked, the claim is left open.
 - Not proved: that this sum is the measure of the set of points that the mesh stands for. That needs integrals, so Mathlib.
-- A `.field` model has no such claim yet, because its claims are about its formula.
+- For a `.field` model it is about its triangles too, as its sliders stand.
+
+## D501: The triangles of a formula are claimed to be the shape itself
+
+“What is printed is the shape that was meant, to 0.2 mm.” A `.field` model is a formula, and what is shown, printed and exported is a mesh that was made from it. The claim says how far the two may be apart: whatever is material in the one has material of the other within that distance, and the same for air (`Represents`). So no wall, hole or gap is lost or made up. Lean proves that what passes is so at every point (`match_sound`), whoever made the evidence.
+
+- Space is cut into cells. In most of them no triangle comes near and the formula has one sign, so all that is left is that both say the same.
+- Where the skin passes, the triangles in a cell lie between two planes, and the formula changes its sign between them. Both sides are then settled at once. Without this every cell along the skin would have to be smaller than the distance.
+- Where neither works, as at a sharp edge, four places within the distance do: material and air of each.
+- One ray tells which side a part of a cell is on. It is handed on from cell to cell through places that two cells share, so few rays are needed.
+- False means a place where the other one has nothing of the kind within the distance (`match_refused`). The search looks there first, because a false claim is worth more than a slow answer.
+- It holds as the sliders stand. Asked for every position, the answer is open, because every position has its own mesh.
+
+With what is claimed about the formula, it says something about the print: a gap that the formula has everywhere is there between the triangles, less twice this distance (`Represents.apart`).
+
+Not chosen: measuring at the corners of the mesh, which says nothing about a wall that the mesh lacks, and trusting the size of the grid that the mesh was made with, because a formula can have a wall that is thinner than that.
+
+## D502: A model with fine detail is claimed one box at a time
+
+A gyroid of 40 mm has so much skin that all of it does not fit in the time a person waits. `true_shape` takes an optional box, and the claim is then about the points in that box (`match_in`). The sentence that the person reads names the box, so a proof about a corner is never read as one about the whole. A false claim is mostly found quickly in all of it, because one place is enough.
+
+## D503: How steep a formula is, is proved too
+
+To see that a formula changes its sign between two planes, its bounds have to follow it as it rises. So every step of a formula carries a slope beside its two bounds: how much it changes along each axis, and what is left over (`F.slope_holds`). A step without a slope of its own, such as a jump, passes its plain bounds on, which is slower and as true. Everything is in whole numbers that are proved to fit in 128 bits (`mix_fits`, `across_fits`).
+
+## D504: That the real numbers fit is shown, not taken for granted
+
+The proofs hold for any numbers that follow a short list of laws about roots, sines, angles, powers of e and logarithms (`Curves`). `mathlib/RealCurves.lean` shows that the real numbers follow all of them, down to how far the start of a series may be off. So “proved” means at every real point and at every real position of the sliders (`kept_real`, `match_real`, `gap_real`). It is checked apart from the app, as D489 says.
+
+`RealRoots.lean` is a file of its own because `Quantity` and `Curves` both call their formulas `F`, and no file can take in both.
+
+## D557: A claim about a region reads the faces that reach it, and one count
+
+"There is a wall of 4 mm round this hole" is about one place. What is changed at the other end of the part cannot make it false, so it need not be checked again. `Engine::name_claims` gives each claim a name of 16 bytes for what it reads. An answer that was found under a name is true of every model that gives the claim the same name.
+
+| Claim                               | Its name is made of                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Free or full: a box, a rod, a ball  | The region, the triangles that reach it, a point in it, and how often the skin goes round that point    |
+| Free or full: the wall round a hole | The same. The point is the first of a ring round the hole. What lies in the hole is not read            |
+| Nothing outside a region            | The region, and the triangles that are not within it. For a tube also what a claim about its hole reads |
+| A volume in a range                 | The volume and the range                                                                                |
+| A gap between two parts             | All triangles of both parts, where they stand, and the gap                                              |
+| Any claim about a `.field` model    | The whole formula in its steps, the region and the sliders. Not its text, its names or its remarks      |
+| Its volume, or that it is the shape | The same, and the grid that its triangles are made on                                                   |
+| What moves, or how it is made       | All triangles of the parts it is about, and the numbers. For putting together also the parts' names     |
+| One that cannot be checked          | The reason                                                                                              |
+
+The version of the core is in every name, so an answer never outlives the code that found it.
+
+The proof is `reads_sound` and `reads_wall` in [specs/geometry](../../specs/geometry/README.md#what-a-claim-reads). Lay one mesh on the other turned inside out: what they share cancels, what is left is closed again, and none of it is in the region. There one ray speaks for every point.
+
+## D558: How often, and not only whether the point is inside
+
+It was planned to read only whether one point of the region is inside. That is not enough. A point can be in two bodies at once, and then the same wall ends in material and not in air. `inside_is_not_enough` is such a pair of models. So the count is read.
+
+## D559: The name may be too careful, and never too lax
+
+Triangles are left out only when a plane shows that they do not reach the region. A plane that was not found leaves one more in. Then the name can change without need, and the claim is checked once more.
+
+This happens: when a hole in a flat face is made wider, the kernel cuts that face into other triangles, and some of those may reach a region whose faces look the same as before. A claim that was kept is seldom touched by it, because mostly no triangle at all reaches its region.
+
+`core/examples/claims_stand.rs` counts it. Of ten claims about a plate with two holes, a wider hole at the other end leaves eight in force, and going back needs no check. The two that are due are the volume and the gap, which read whole parts.
+
+## D560: A name costs a reading of the model
+
+For a mesh of 250,000 triangles it takes about 0.1 s on a server to read and join the triangles, once for all claims that are named together. After that a name costs between nothing and half of the check. So names spare the slow checks and keep answers in force, and for one quick claim there is little gained. Whoever knows that the model did not change at all should not ask for names.
+
+Not done yet: a gap that reads only what is near the other part, and a pair that keeps its name when both are moved together.

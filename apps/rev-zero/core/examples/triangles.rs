@@ -10,11 +10,14 @@
 mod triangles;
 #[path = "../src/claims/gap.rs"]
 mod gap;
+#[allow(dead_code)]
+#[path = "../src/claims/reads.rs"]
+mod reads;
 
 use std::fmt::Write as _;
 
 use gap::{Pairs, Spot, WHOLE, Walk, is_shared, is_tight, keeps};
-use triangles::{Evidence, Mesh, P, Zone, dot, shows, sub};
+use triangles::{Evidence, Mesh, P, Zone, dot, shows, shows_exactly, sub};
 
 /// Numbers that look like chance and are the same every time.
 struct Chance(u64);
@@ -188,9 +191,10 @@ fn zone(mesh: &Mesh, chance: &mut Chance) -> Zone {
 }
 
 /// A plane for each triangle, found by trying, and now and then a wrong one.
-fn planes(mesh: &Mesh, zone: &Zone, chance: &mut Chance) -> Vec<P> {
+fn planes(mesh: &Mesh, zone: &Zone, far: &[i64], chance: &mut Chance) -> Vec<P> {
     let mut found: Vec<P> = Vec::new();
-    for face in &mesh.faces {
+    for (place, face) in mesh.faces.iter().enumerate() {
+        let zone = &far.get(place).and_then(|e| zone.grown(*e)).unwrap_or(*zone);
         let corners = mesh.corners_of(*face);
         let straight = (0..6).map(|n| [0, 1, 2].map(|axis| if n / 2 == axis { 1 - n % 2 * 2 } else { 0 }));
         // Across the triangle, and from the middle of the zone to each side of it.
@@ -232,22 +236,125 @@ fn regions(trace: &mut Trace, mesh: &Mesh, chance: &mut Chance) {
     trace.ask(&format!("I {} {}", written(&zone), listed(p)), format!("{} {}", yes(zone.holds(p)), yes(zone.has(p))));
     let is_within = mesh.is_closed() && mesh.faces.iter().all(|face| mesh.corners_of(*face).iter().all(|corner| zone.has(*corner)));
     trace.ask(&format!("W {}", written(&zone)), yes(is_within));
-    let evidence = Evidence { planes: planes(mesh, &zone, chance), rays: vec![(p, chance.point(4000))], half: 0 };
+    let evidence = Evidence { planes: planes(mesh, &zone, &[], chance), rays: vec![(p, chance.point(4000))], half: 0 };
     shown(trace, mesh, &zone, None, &evidence);
+    read(trace, mesh, &zone, None, &evidence);
+    exactly(trace, mesh, &zone, None, evidence, chance);
+}
+
+fn told_of(faces: &[reads::Tri]) -> String {
+    listed(faces.iter().flatten().flatten().copied())
+}
+
+/// What a claim about the zone reads, with one ray that may be bad, and what is outside.
+fn read(trace: &mut Trace, mesh: &Mesh, zone: &Zone, hole: Option<i64>, evidence: &Evidence) {
+    trace.ask(&format!("outside {}", written(zone)), told_of(&reads::outside(mesh, zone)));
+    // A plane for each triangle is what the app always has.
+    let Some((at, along)) = evidence.rays.first().filter(|_| evidence.planes.len() == mesh.faces.len()) else { return };
+    let mut planes = evidence.planes.iter().copied();
+    let read = Some(mesh).filter(|mesh| mesh.is_closed());
+    let read = read.and_then(|mesh| reads::reads(mesh, zone, hole, *at, *along, |_| planes.next().unwrap_or([0; 3])));
+    let question = format!(
+        "reads {} {} {} {} {}",
+        written(zone),
+        hole.map_or("-".to_owned(), |hole| hole.to_string()),
+        listed(evidence.planes.iter().flatten().copied()),
+        listed(*at),
+        listed(*along)
+    );
+    trace.ask(&question, read.map_or("none".to_owned(), |read| format!("{} {}", read.winds, told_of(&read.faces))));
+}
+
+/// The same of the exact shape, where each triangle may be off by a number of its own.
+fn exactly(trace: &mut Trace, mesh: &Mesh, zone: &Zone, hole: Option<i64>, evidence: Evidence, chance: &mut Chance) {
+    // Its own row of numbers, so that the other questions stay as they were.
+    let chance = &mut Chance(!chance.0);
+    let size = mesh.corners.iter().flatten().fold(1, |most, x| most.max(x.abs()));
+    // Sums that no longer fit are refused here and not in Lean, which has no such end.
+    let most = (size / [400, 60, 8][chance.below(3) as usize]).max(1);
+    if zone.r + most > 1 << 30 {
+        return;
+    }
+    let mut far: Vec<i64> = mesh.faces.iter().map(|_| chance.between(1, most)).collect();
+    let planes = planes(mesh, zone, &far, chance);
+    if chance.one_in(6) {
+        let place = chance.below(far.len() as u64) as usize;
+        if chance.one_in(2) { far[place] = chance.between(-1, 0) } else { far.truncate(place) }
+    }
+    let evidence = Evidence { planes, ..evidence };
+    for is_full in [true, false] {
+        let answer = mesh.is_closed() && shows_exactly(mesh, zone, hole, is_full, &evidence, &far);
+        trace.ask(&format!("{} {}", asked("exact", zone, hole, is_full, &evidence), listed(far.iter().copied())), yes(answer));
+    }
+}
+
+/// A region in a block, or in the room within one, about as far from the skin as the exact shape may be off.
+fn spared(trace: &mut Trace, chance: &mut Chance) {
+    let size = 1 << chance.between(4, 26);
+    let mut mesh = block([-size; 3], [size; 3]);
+    let is_room = chance.one_in(2);
+    if is_room {
+        mesh.faces.iter_mut().for_each(|face| face.swap(1, 2));
+        mesh = joined(mesh, block([-3 * size; 3], [3 * size; 3]));
+    }
+    trace.mesh(&mesh);
+    let most = chance.between(1, size / 4);
+    let far: Vec<i64> = mesh.faces.iter().map(|_| if chance.one_in(3) { most } else { chance.between(1, most) }).collect();
+    let round = [[false; 3], [true, true, false], [true, false, true], [false, true, true], [true; 3]][chance.below(5) as usize];
+    // Enough by one or two, just enough, or too little by one.
+    let end = size - most - chance.between(-1, 2);
+    let zone = Zone {
+        round,
+        lo: round.map(|round| if round { 0 } else { -end }),
+        hi: round.map(|round| if round { 0 } else { end }),
+        r: if round[0] || round[1] { end } else { -i64::from(chance.one_in(8)) },
+    };
+    let evidence = Evidence { planes: planes(&mesh, &zone, &far, chance), rays: vec![(inside(&zone, chance), chance.point(4000))], half: 0 };
+    for is_full in [true, false] {
+        let answer = mesh.is_closed() && shows_exactly(&mesh, &zone, None, is_full, &evidence, &far);
+        trace.ask(&format!("{} {}", asked("exact", &zone, None, is_full, &evidence), listed(far.iter().copied())), yes(answer));
+    }
+}
+
+/// A ring of air round a bar that is in its hole, as far from the ring as the exact bar may be off, or a little less.
+fn cored(trace: &mut Trace, chance: &mut Chance) {
+    let size = 1 << chance.between(4, 22);
+    // Its corners are five of these from the axis.
+    let part = chance.between(1, size / 8);
+    let mesh = block([-3 * part, -4 * part, -size], [3 * part, 4 * part, size]);
+    trace.mesh(&mesh);
+    let hole = 5 * part + chance.between(1, size);
+    let zone = Zone { round: [true, true, false], lo: [0, 0, -size], hi: [0, 0, size], r: 2 * hole + 40 };
+    // So far that it would come out on the other side is too far as well.
+    let far = if chance.one_in(4) { hole + 5 * part } else { hole - 5 * part } + chance.between(-1, 1);
+    let far = vec![far; mesh.faces.len()];
+    let count = 16;
+    let out = (hole + zone.r) as f64 / 2.0;
+    let point = |place: usize| {
+        let (sin, cos) = (std::f64::consts::TAU * place as f64 / count as f64).sin_cos();
+        [(out * cos).round() as i64, (out * sin).round() as i64, 0]
+    };
+    let rays = (0..=count).map(|place| (point(place), chance.point(4000))).collect();
+    let evidence = Evidence { planes: vec![[0; 3]; mesh.faces.len()], rays, half: count / 2 };
+    let answer = mesh.is_closed() && shows_exactly(&mesh, &zone, Some(hole), false, &evidence, &far);
+    trace.ask(&format!("{} {}", asked("exact", &zone, Some(hole), false, &evidence), listed(far.iter().copied())), yes(answer));
+}
+
+fn asked(what: &str, zone: &Zone, hole: Option<i64>, is_full: bool, evidence: &Evidence) -> String {
+    format!(
+        "{what} {} {} {} {} {} {}",
+        if is_full { "full" } else { "free" },
+        written(zone),
+        hole.map_or("-".to_owned(), |hole| hole.to_string()),
+        listed(evidence.planes.iter().flatten().copied()),
+        listed(evidence.rays.iter().flat_map(|(at, along)| at.iter().chain(along).copied())),
+        evidence.half
+    )
 }
 
 fn shown(trace: &mut Trace, mesh: &Mesh, zone: &Zone, hole: Option<i64>, evidence: &Evidence) {
     for is_full in [true, false] {
-        let question = format!(
-            "S {} {} {} {} {} {}",
-            if is_full { "full" } else { "free" },
-            written(zone),
-            hole.map_or("-".to_owned(), |hole| hole.to_string()),
-            listed(evidence.planes.iter().flatten().copied()),
-            listed(evidence.rays.iter().flat_map(|(at, along)| at.iter().chain(along).copied())),
-            evidence.half
-        );
-        trace.ask(&question, yes(mesh.is_closed() && shows(mesh, zone, hole, is_full, evidence)));
+        trace.ask(&asked("S", zone, hole, is_full, evidence), yes(mesh.is_closed() && shows(mesh, zone, hole, is_full, evidence)));
     }
 }
 
@@ -268,7 +375,9 @@ fn walls(trace: &mut Trace, chance: &mut Chance) {
     let (hole, r) = (hole * big, r * big);
     let mut round = [true; 3];
     round[axis] = false;
-    let zone = Zone { round, lo: [0; 3], hi: turned([0, 0, 600 * big]), r };
+    // Mostly as long as the pipe is, and else with some to spare.
+    let short = if chance.one_in(3) { 0 } else { chance.between(1, 60) * big };
+    let zone = Zone { round, lo: turned([0, 0, short]), hi: turned([0, 0, 600 * big - short]), r };
     let count = [4, 8, 12, 16][chance.below(4) as usize];
     let out = (hole + (r - hole) * 3 / 4) as f64;
     let mut rays: Vec<(P, P)> = (0..=count)
@@ -285,8 +394,20 @@ fn walls(trace: &mut Trace, chance: &mut Chance) {
             _ => drop(rays.remove(1)),
         }
     }
-    let evidence = Evidence { planes: planes(&mesh, &zone, chance), rays, half };
+    let evidence = Evidence { planes: planes(&mesh, &zone, &[], chance), rays, half };
     shown(trace, &mesh, &zone, Some(hole), &evidence);
+    read(trace, &mesh, &zone, Some(hole), &evidence);
+    let points: Vec<P> = evidence.rays.iter().map(|(at, _)| *at).collect();
+    // One of them above the rod, which seen along the axis is where it should be.
+    let mut lifted = points.clone();
+    lifted[chance.below(points.len() as u64) as usize][axis] = zone.hi[axis] + chance.between(-1, 1);
+    // A ball has no way through, so a ring in it is not enough.
+    let ball = Zone { round: [true; 3], ..zone };
+    for (zone, hole, points) in [(zone, hole, &points), (zone, -hole, &points), (zone, hole, &lifted), (ball, hole, &points)] {
+        let question = format!("ring {} {hole} {} {}", written(&zone), listed(points.iter().flatten().copied()), evidence.half);
+        trace.ask(&question, yes(reads::goes_round(&zone, hole, points, evidence.half)));
+    }
+    exactly(trace, &mesh, &zone, Some(hole), evidence, chance);
 }
 
 /// Planes between all pairs, found by trying, where some may be missing.
@@ -508,6 +629,10 @@ fn main() {
     for _ in 0..110 {
         gaps(&mut trace, &mut chance);
     }
+    for _ in 0..150 {
+        spared(&mut trace, &mut chance);
+        cored(&mut trace, &mut chance);
+    }
     let (asked, expected) = (format!("{corpus}/triangles.trace"), format!("{corpus}/triangles.expected"));
     if std::env::args().any(|word| word == "--write") {
         std::fs::write(&asked, &trace.asked).expect("the corpus can be written");
@@ -524,9 +649,18 @@ fn main() {
         println!("answer {}: here {rust}, in Lean {lean}: {}", at + 1, asked[*at].chars().take(200).collect::<String>());
     }
     println!("{} answers, {} of them different from Lean's", trace.answered.len(), differ.len());
-    for kind in ["C", "V", "N", "I", "W", "S free", "S full", "G", "T", "X"] {
+    for kind in ["C", "V", "N", "I", "W", "S free", "S full", "exact free", "exact full", "G", "T", "X", "ring"] {
         let of = || asked.iter().zip(&trace.answered).filter(|(line, _)| line.starts_with(kind)).map(|(_, answer)| answer);
         println!("{kind}: {} asked, {} times yes, {} times no", of().count(), of().filter(|a| *a == "yes").count(), of().filter(|a| *a == "no").count());
     }
+    // Questions that all have one answer would compare nothing.
+    let is_varied = ["C", "W", "S free", "S full", "exact free", "exact full", "G", "T", "X", "ring"]
+        .iter()
+        .all(|kind| ["yes", "no"].iter().all(|told| asked.iter().zip(&trace.answered).any(|(line, answer)| line.starts_with(kind) && answer == told)));
+    assert!(is_varied, "some kind of question has only one answer");
+    // How much of a mesh is read, or nothing of it could be.
+    let read: Vec<_> = asked.iter().zip(&trace.answered).filter(|(line, _)| line.starts_with("reads")).map(|(_, answer)| answer).collect();
+    let (none, bare) = (read.iter().filter(|a| *a == &"none").count(), read.iter().filter(|a| a.ends_with(" -")).count());
+    println!("reads: {} asked, {none} without an answer, {bare} without a triangle in the region", read.len());
     std::process::exit(i32::from(!differ.is_empty() || trace.answered.len() != lean.len()));
 }

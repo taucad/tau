@@ -1,0 +1,124 @@
+#usda 1.0
+(
+    defaultPrim = "JointRow"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Four equal bars on one rail, each on a joint of its own kind. The first turns about the rail's cross pin, to the front and back
+# only. The second slides along the rail. The third hangs on a ball and swings every way. The fourth is held.
+
+def Xform "JointRow" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Oak" (
+            prepend references = @./surfaces/materials.usda@</Materials/Oak>
+        )
+        {
+        }
+
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+        }
+
+        def Material "Copper" (
+            prepend references = @./surfaces/materials.usda@</Materials/Copper>
+        )
+        {
+        }
+
+        def Material "Steel" (
+            prepend references = @./surfaces/materials.usda@</Materials/Steel>
+        )
+        {
+        }
+
+        def Material "Aluminium" (
+            prepend references = @./surfaces/materials.usda@</Materials/Aluminium>
+        )
+        {
+        }
+    }
+
+    def Xform "Frame" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        prepend payload = @./frame.scad@
+    )
+    {
+        rel material:binding = </JointRow/Looks/Oak>
+    }
+
+    def Xform "Turns" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./bar.scad@
+    )
+    {
+        rel material:binding = </JointRow/Looks/Brass>
+        double3 xformOp:translate = (-90, 0, 146)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Slides" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./bar.scad@
+    )
+    {
+        rel material:binding = </JointRow/Looks/Copper>
+        double3 xformOp:translate = (-30, 0, 146)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Meets" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./bar.scad@
+    )
+    {
+        rel material:binding = </JointRow/Looks/Steel>
+        double3 xformOp:translate = (30, 0, 146)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Holds" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./bar.scad@
+    )
+    {
+        rel material:binding = </JointRow/Looks/Aluminium>
+        double3 xformOp:translate = (90, 0, 146)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsRevoluteJoint "Turn"
+    {
+        rel physics:body0 = </JointRow/Frame>
+        rel physics:body1 = </JointRow/Turns>
+        uniform token physics:axis = "X"
+    }
+
+    def PhysicsPrismaticJoint "Slide"
+    {
+        rel physics:body0 = </JointRow/Frame>
+        rel physics:body1 = </JointRow/Slides>
+        uniform token physics:axis = "X"
+        float physics:lowerLimit = -18
+        float physics:upperLimit = 18
+    }
+
+    def PhysicsSphericalJoint "Ball"
+    {
+        rel physics:body0 = </JointRow/Frame>
+        rel physics:body1 = </JointRow/Meets>
+        uniform token physics:axis = "Z"
+    }
+
+    def PhysicsFixedJoint "Hold"
+    {
+        rel physics:body0 = </JointRow/Frame>
+        rel physics:body1 = </JointRow/Holds>
+    }
+}

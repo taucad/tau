@@ -40,7 +40,7 @@ An exact face arrives in millimetres and is rounded to whole ticks, seen from th
 
 ## D519: Not yet a claim about the part
 
-A triangle near an endless cylinder says nothing about where the face stops, or about a hole. D520 follows the faces to their edges, and D521 says what that gives for the volume. "This wall is there" for the exact part comes with the check of claims a person reads.
+A triangle near an endless cylinder says nothing about where the face stops, or about a hole. D520 follows the faces to their edges, and D521 says what that gives for the volume. D522 says what it gives for a wall or a room.
 
 ## D520: A face is followed to its edges, and any form of edge has a number
 
@@ -66,3 +66,18 @@ OpenCascade gives one number for a volume, and it can be 0.1% off or more withou
 - Of 35 single changes to the Rust check the questions noticed all but three, and those alter no answer.
 
 What is assumed: the exact skin is that of the mesh, moved by no more than the proved numbers (D518, D520). The mesh is closed, which is checked where it is used, and it goes round no place twice. The last is proved for meshes without a dent only.
+
+## D522: A claim about the triangles is told of the exact part too, with the border it needs
+
+A claim that a person reads is about triangles (D495). Where a model was made from exact faces, the answer now also says what is proved of the exact part: “The same is proved of its exact shape, but for the outer 0.004 mm of that place.”
+
+- **How it is proved.** Each triangle keeps its own number from the region: what the exact skin may be off there. Then the exact solid is full, or free, wherever the mesh is (`fills_sound`, and `wall_fills_sound` for the wall round a hole). When all corners are within a region, the exact solid reaches no further than the largest number beyond it (`all_within`).
+- **Why there is a border.** Most walls that matter end at a face. There the exact skin may lie a little to this side or that, so the region gives way by just as much. The answer names that width. It is never more than 0.25 mm, because half of a thin wall would then be left out.
+- **How it gets narrow.** With a border wider than 0.01 mm, or a volume that is not surely in the range or out of it, the model is meshed again with an eighth of the distance, and once more with a 64th. It stops when that hardly helps, or when the next mesh would be too large.
+- **A volume** is told as the two numbers of D521.
+- **Free-form faces** have no number, so of such a part nothing is told but that. Of 53 example files that make a solid 31 have one.
+- **The answer to the claim stays that of the triangles**, because those are what is shown and printed. A shaft of 19.98 mm does not go through the triangles of a bore of 20 mm, and does go through the bore. Then both are said. That is only done with a border of 0.01 mm or less, so that a claim which is false by more cannot hide in it.
+
+In the 19 examples where every face has a number, all 1,831 balls of material and of air that were made up for this are proved for the exact part, most with a border of 0.0001 mm. It takes up to a few seconds more on one core of a server. Models with more than 200,000 triangles are left out, because joining their parts once more takes minutes.
+
+What is assumed is what D518, D520 and D521 say. The check is written in Rust (`shows_exactly`) and in Lean, and both answer the same questions in `corpus/triangles.trace`. Of 18 single changes to it the questions noticed all but two, and those alter no answer that matters.

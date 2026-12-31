@@ -1,0 +1,170 @@
+#usda 1.0
+(
+    defaultPrim = "Shaker"
+    metersPerUnit = 0.001
+    timeCodesPerSecond = 1000
+    upAxis = "Z"
+)
+
+# Two trays that the file moves from side to side, by keyframes. Nothing that lies on them can hold them up. The friction
+# between a block and its tray gives it 0.3 g at most. The slow tray asks for less than that, so its block rides along. The
+# fast one asks for more, so its block is left behind at each end.
+
+def Xform "Shaker" (
+    kind = "assembly"
+)
+{
+    def Scope "Looks"
+    {
+        def Material "Blue" (
+            prepend references = @./surfaces/materials.usda@</Materials/Nylon>
+        )
+        {
+            float physics:dynamicFriction = 0.3
+        }
+
+        def Material "Red" (
+            prepend references = @./surfaces/materials.usda@</Materials/ABS>
+        )
+        {
+            float physics:dynamicFriction = 0.3
+        }
+
+        def Material "Brass" (
+            prepend references = @./surfaces/materials.usda@</Materials/Brass>
+        )
+        {
+            float physics:dynamicFriction = 0.3
+        }
+
+        def Material "CastIron" (
+            prepend references = @./surfaces/materials.usda@</Materials/CastIron>
+        )
+        {
+        }
+    }
+
+    def Xform "Base" (
+        prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        prepend payload = @./base.scad@
+    )
+    {
+        rel material:binding = </Shaker/Looks/CastIron>
+    }
+
+    def Xform "SlowTray" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./tray.scad@
+    )
+    {
+        rel material:binding = </Shaker/Looks/Blue>
+        # 1.5 times a second, 20 mm to each side.
+        bool physics:kinematicEnabled = 1
+        bool tau:body:repeats = 1
+        double3 xformOp:translate = (20, -40, 0)
+        double3 xformOp:translate.timeSamples = {
+            0: (20, -40, 0),
+            20.8333: (19.615706, -40, 0),
+            41.6667: (18.477591, -40, 0),
+            62.5: (16.629392, -40, 0),
+            83.3333: (14.142136, -40, 0),
+            104.1667: (11.111405, -40, 0),
+            125: (7.653669, -40, 0),
+            145.8333: (3.901806, -40, 0),
+            166.6667: (0, -40, 0),
+            187.5: (-3.901806, -40, 0),
+            208.3333: (-7.653669, -40, 0),
+            229.1667: (-11.111405, -40, 0),
+            250: (-14.142136, -40, 0),
+            270.8333: (-16.629392, -40, 0),
+            291.6667: (-18.477591, -40, 0),
+            312.5: (-19.615706, -40, 0),
+            333.3333: (-20, -40, 0),
+            354.1667: (-19.615706, -40, 0),
+            375: (-18.477591, -40, 0),
+            395.8333: (-16.629392, -40, 0),
+            416.6667: (-14.142136, -40, 0),
+            437.5: (-11.111405, -40, 0),
+            458.3333: (-7.653669, -40, 0),
+            479.1667: (-3.901806, -40, 0),
+            500: (0, -40, 0),
+            520.8333: (3.901806, -40, 0),
+            541.6667: (7.653669, -40, 0),
+            562.5: (11.111405, -40, 0),
+            583.3333: (14.142136, -40, 0),
+            604.1667: (16.629392, -40, 0),
+            625: (18.477591, -40, 0),
+            645.8333: (19.615706, -40, 0),
+            666.6667: (20, -40, 0),
+        }
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "FastTray" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./tray.scad@
+    )
+    {
+        rel material:binding = </Shaker/Looks/Red>
+        # 3 times a second, 20 mm to each side.
+        bool physics:kinematicEnabled = 1
+        bool tau:body:repeats = 1
+        double3 xformOp:translate = (20, 40, 0)
+        double3 xformOp:translate.timeSamples = {
+            0: (20, 40, 0),
+            10.4167: (19.615706, 40, 0),
+            20.8333: (18.477591, 40, 0),
+            31.25: (16.629392, 40, 0),
+            41.6667: (14.142136, 40, 0),
+            52.0833: (11.111405, 40, 0),
+            62.5: (7.653669, 40, 0),
+            72.9167: (3.901806, 40, 0),
+            83.3333: (0, 40, 0),
+            93.75: (-3.901806, 40, 0),
+            104.1667: (-7.653669, 40, 0),
+            114.5833: (-11.111405, 40, 0),
+            125: (-14.142136, 40, 0),
+            135.4167: (-16.629392, 40, 0),
+            145.8333: (-18.477591, 40, 0),
+            156.25: (-19.615706, 40, 0),
+            166.6667: (-20, 40, 0),
+            177.0833: (-19.615706, 40, 0),
+            187.5: (-18.477591, 40, 0),
+            197.9167: (-16.629392, 40, 0),
+            208.3333: (-14.142136, 40, 0),
+            218.75: (-11.111405, 40, 0),
+            229.1667: (-7.653669, 40, 0),
+            239.5833: (-3.901806, 40, 0),
+            250: (0, 40, 0),
+            260.4167: (3.901806, 40, 0),
+            270.8333: (7.653669, 40, 0),
+            281.25: (11.111405, 40, 0),
+            291.6667: (14.142136, 40, 0),
+            302.0833: (16.629392, 40, 0),
+            312.5: (18.477591, 40, 0),
+            322.9167: (19.615706, 40, 0),
+            333.3333: (20, 40, 0),
+        }
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "SlowBlock" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./block.scad@
+    )
+    {
+        rel material:binding = </Shaker/Looks/Brass>
+        double3 xformOp:translate = (20, -40, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "FastBlock" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "MaterialBindingAPI"]
+        prepend payload = @./block.scad@
+    )
+    {
+        rel material:binding = </Shaker/Looks/Brass>
+        double3 xformOp:translate = (20, 40, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

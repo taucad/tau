@@ -48,7 +48,10 @@ struct SlideOver<Under: View, Content: View>: View {
             }
             .background { if isEnabled, isShown { Theme.side.ignoresSafeArea().transition(.identity) } }
             .background(Theme.canvas)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                Loops.note("slide over", "\($0)")
+                width = $0
+            }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { margin = $0 }
             .onChange(of: isOpen, initial: true) { if progress != ($1 ? 1 : 0) { settle(open: $1) } }
     }

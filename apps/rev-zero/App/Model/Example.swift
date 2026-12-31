@@ -116,6 +116,7 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("overstretched-spring", "Overstretched spring", "ruler", "Pulled too far, it stays longer", is: "a coil spring beside a ruler", entry: "overstretched-spring.usda"),
             Example("block-and-tackle", "Block and tackle", "arrow.up.and.down", "Four strands share the load", is: "pulleys and a rope that lift a weight", entry: "block-and-tackle.usda"),
             Example("rope-on-a-bollard", "Rope on a bollard", "sailboat", "One turn holds a boat with a light hand", is: "a boat tied to a mooring post", entry: "rope-on-a-bollard.usda"),
+            Example("stiff-cable", "Stiff cable", "cable.coaxial", "It rubs in its sleeve, so the weight stays where you leave it", entry: "stiff-cable.usda"),
             Example("catapult", "Catapult", "arrow.up.right", "A stretched cord throws a ball", is: "a catapult that throws a ball", entry: "catapult.usda"),
         ]),
         Group(name: "Mechanisms", detail: "Hinges, motors, screws and linkages, with their real weights and forces.", examples: [
@@ -126,6 +127,10 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("scissor-lift", "Scissor lift", "arrow.up.and.down", "A cable pulls, and crossed arms raise the platform", is: "a lifting platform on crossed arms", entry: "scissor-lift.usda"),
             Example("screw-jack", "Screw jack", "arrow.up.to.line", "One turn of the nut lifts it by 4 mm", is: "a jack that lifts with a screw", entry: "screw-jack.usda"),
             Example("breakaway-clip", "Breakaway clip", "link", "It lets go at 25 newtons", is: "a safety clip of a neck strap that lets go", entry: "breakaway-clip.usda"),
+            Example("joystick", "Joystick", "gamecontroller", "It leans against its springs, and does not twist", entry: "joystick.usda"),
+            Example("turntables", "Two turntables", "record.circle", "One keeps its speed, and a spring stops the other", entry: "turntables.usda"),
+            Example("joint-row", "Four joints in a row", "align.horizontal.center", "A pin, a slide, a ball and a weld", entry: "joint-row.usda"),
+            Example("closed-loops", "Closed loops", "point.3.connected.trianglepath.dotted", "Two go round, and the welded one cannot", entry: "closed-loops.usda"),
         ]),
         Group(name: "With physics", detail: "They have weight, and rest, slide, roll and bounce as the real ones do.", examples: [
             Example("phone-stand", "Phone on a stand", "iphone", "Held by nothing but its weight", entry: "phone-stand.usda"),
@@ -136,6 +141,9 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("bouncing-balls", "Bouncing balls", "basketball", "Rubber, oak and steel from the same height", entry: "bouncing-balls.usda"),
             Example("ball-and-glass", "Ball at a pane", "square.split.2x1", "A spring shoots it at 12 metres a second", entry: "ball-and-glass.usda"),
             Example("note-magnet", "Magnet and a note", "note.text", "It holds almost six kilograms", entry: "note-magnet.usda"),
+            Example("shaker", "Two shaking trays", "arrow.left.and.right", "The fast one leaves its block behind", entry: "shaker.usda"),
+            Example("puck-table", "Puck table", "circle.fill", "Flick it slantwise, and it stops on a straight line", entry: "puck-table.usda"),
+            Example("six-forms", "Six forms of oak", "cube", "A block, an egg, a bar, a pill and a wedge, on a floor", entry: "six-forms.usda"),
         ]),
         Group(name: "Things that bend", detail: "Real materials that give way, spring back or stay bent.", examples: [
             Example("phone-case", "Phone case", "iphone", "Two clips hold a phone", entry: "phone-case.usda"),

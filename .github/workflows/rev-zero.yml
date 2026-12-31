@@ -292,13 +292,15 @@ jobs:
       - run: rustup toolchain install 1.98 --profile minimal
       - name: Build the questions
         working-directory: apps/rev-zero/core
-        run: cargo build --locked --release --example promises --example triangles --example claims --example claims_solid
+        run: cargo build --locked --release --example promises --example triangles --example follows --example doings --example claims --example claims_solid --example claims_doing --example claims_stand
       # Lean answered these questions with what it proved, so the checker that ships has to answer them the same.
       - name: Compare the check of claims with Lean
         working-directory: apps/rev-zero/core
         run: |
           cargo run --locked --release --example promises
           cargo run --locked --release --example triangles
+          cargo run --locked --release --example follows
+          cargo run --locked --release --example doings
       # A true and a false claim with every step a formula can have. No false one may pass.
       - name: Refuse false claims
         working-directory: apps/rev-zero/core
@@ -307,6 +309,14 @@ jobs:
       - name: Refuse false claims about triangles
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release --example claims_solid
+      # A hinge, a slide, a way in, a tool, walls and printing: each true claim has a neighbour that is false.
+      - name: Refuse false claims about motion and making
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example claims_doing
+      # Counts the claims that a change makes due, and compares every answer that was kept with a fresh one.
+      - name: Keep the claims that a change does not touch
+        working-directory: apps/rev-zero/core
+        run: cargo run --locked --release --example claims_stand
 
   # For the eye, and quick to fail: what needs a Mac but no build.
   looks:

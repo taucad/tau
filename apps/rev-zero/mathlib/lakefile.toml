@@ -28,6 +28,19 @@ roots = [
   "Edges",
   "Around",
   "Assembly",
+  "Curves",
+  "Bounds",
+  "Waves",
+  "Fields",
+  "Steps",
+  "Promises",
+  "Reach",
+  "Wall",
+  "Meet",
+  "Gap",
+  "Slopes",
+  "Cells",
+  "Match",
 ]
 
 [[lean_lib]]
@@ -38,6 +51,7 @@ roots = ["Phys", "Core", "Balance", "Laws", "Combine", "Shapes", "Signals", "Eve
 [[lean_lib]]
 name = "Reals"
 roots = [
+  "RealRoots",
   "RealNumbers",
   "RealClaims",
   "RealVolume",
@@ -52,6 +66,7 @@ roots = [
   "RealInside",
   "RealYield",
   "RealMoved",
+  "RealCurves",
   "RealEnergy",
   "RealLaws",
 ]

@@ -60,7 +60,10 @@ struct HomeScreen: View {
         .animation(Theme.quick, value: app.links.isReading)
         .background {
             Color.clear
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: {
+                    Loops.note("window", "\($0)")
+                    room = $0
+                }
                 .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.top == 0 } action: { isAtTop = $0 }
                 // The keyboard makes no window smaller, and must not move what stands beside the model.
                 .ignoresSafeArea(.keyboard)

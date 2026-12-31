@@ -1,4 +1,4 @@
-//! How parts move on each other: hinges, slides, balls, motors, gears, loops, screws and clips (M1 to M8).
+//! How parts move on each other: hinges, slides, balls, motors, gears, loops, screws and clips (M1 to M9).
 
 use rev_zero_core::world::{Drive, World};
 
@@ -13,6 +13,7 @@ pub const EXAMPLES: &[Example] = &[
     Example { id: "M6", folder: "scissor-lift", entry: "scissor-lift.usda", fails: None, measure: rises },
     Example { id: "M7", folder: "screw-jack", entry: "screw-jack.usda", fails: None, measure: screws },
     Example { id: "M8", folder: "breakaway-clip", entry: "breakaway-clip.usda", fails: None, measure: lets_go },
+    Example { id: "M9", folder: "joystick", entry: "joystick.usda", fails: None, measure: steers },
 ];
 
 const UP: Vector = [0.0, 0.0, 1.0];
@@ -230,5 +231,30 @@ fn lets_go(example: &Example, report: &mut Report) -> Outcome {
     run.pull("Pull", 0.0)?;
     run.go(1.0)?;
     report.holds("the keys fell", start[2] - run.at(keys)[2] > 0.02);
+    Ok(())
+}
+
+/// A stick on one joint with six ways: two of them are free up to 25 degrees, each with its spring, and four are held.
+fn steers(example: &Example, report: &mut Report) -> Outcome {
+    // Pushed sideways by its own weight, as if the desk stood on its side. The spring bears the torque of that, which is less the
+    // further it leans.
+    let push = 9.81;
+    let mut run = example.run_with(&[], |world| world.gravity = [push, 0.0, 0.0])?;
+    let stiffness = drive(&run.world, "Lean.rotY")?.stiffness;
+    let pivot = joint_named(&run.world, "Lean.rotY")?.at;
+    let stick = run.body("Stick")?;
+    let torque = run.mass(stick) * push * (run.at(stick)[2] - pivot[2]);
+    let expected = (0..50).fold(0.0_f64, |lean, _| torque * lean.cos() / stiffness);
+    run.go(3.0)?;
+    report.within("lean under its own weight, degrees", run.lean(stick, UP), expected.to_degrees(), 0.02);
+    // As hard as it takes to get to the ends.
+    let most = 25_f64.to_radians();
+    let corner = (most.cos() * most.cos()).acos().to_degrees();
+    for (name, toward, lean) in [("the side", [1.0, 0.0], 25.0), ("the front", [0.0, -1.0], 25.0), ("a corner", [1.0, -1.0], corner)] {
+        let mut run = example.run_with(&[], |world| world.gravity = [100.0 * toward[0], 100.0 * toward[1], 0.0])?;
+        run.go(2.0)?;
+        report.near(&format!("lean toward {name}, degrees"), run.lean(stick, UP), lean, 1.0);
+        report.near(&format!("way of its ball toward {name}, mm"), length(less(run.point(stick, pivot), pivot)) * 1e3, 0.0, 0.1);
+    }
     Ok(())
 }

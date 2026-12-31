@@ -126,6 +126,7 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("scissor-lift", "Scissor lift", "arrow.up.and.down", "A cable pulls, and crossed arms raise the platform", is: "a lifting platform on crossed arms", entry: "scissor-lift.usda"),
             Example("screw-jack", "Screw jack", "arrow.up.to.line", "One turn of the nut lifts it by 4 mm", is: "a jack that lifts with a screw", entry: "screw-jack.usda"),
             Example("breakaway-clip", "Breakaway clip", "link", "It lets go at 25 newtons", is: "a safety clip of a neck strap that lets go", entry: "breakaway-clip.usda"),
+            Example("joystick", "Joystick", "gamecontroller", "It leans against its springs, and does not twist", entry: "joystick.usda"),
         ]),
         Group(name: "With physics", detail: "They have weight, and rest, slide, roll and bounce as the real ones do.", examples: [
             Example("phone-stand", "Phone on a stand", "iphone", "Held by nothing but its weight", entry: "phone-stand.usda"),

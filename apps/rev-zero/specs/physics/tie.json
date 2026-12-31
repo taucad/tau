@@ -28,7 +28,7 @@
       "theorems": ["carried_means"]
     },
     "Motion": {
-      "theorems": ["joint_means", "limits_mean"]
+      "theorems": ["joint_means", "limits_mean", "chain_means"]
     },
     "Drive": {
       "theorems": ["drive_means", "drive_sound", "drive_yields"]

@@ -70,6 +70,8 @@ struct Finder<'a> {
     bodies: Vec<u32>,
     /// The frame of each body.
     loose: Vec<u32>,
+    /// The loose frames that nothing is in, and the joint that moves each. Another goes on from there.
+    between: Vec<(u32, Option<usize>)>,
     /// Of each frame, whether something sets where it is.
     kinds: Vec<Kind>,
     kept: Vec<Kept>,
@@ -92,11 +94,16 @@ pub fn words(model: &Model, names: &Names) -> Result<World, Refusal> {
     let all: Vec<Part> = model.all_parts().cloned().collect();
     let unfit = check(&all, |prim| model.dim(prim));
     Refusal::unless_none(unfit.into_iter().map(|one| NotTaken::Unfit { name: names.of(one.part).to_owned(), why: one.why }).collect())?;
+    // Whatever a body is, it carries something. A frame without that only stands between two joints.
+    let carries = |frame: u32| model.parts.iter().filter_map(matter::carried).any(|point| model.home(point) == frame);
+    let loose = (0..).zip(&model.frames).filter(|(_, frame)| frame.is_loose).map(|(index, _)| index);
+    let (loose, between): (Vec<u32>, Vec<u32>) = loose.partition(|frame| carries(*frame));
     let mut finder = Finder {
         model,
         names,
         bodies: Vec::with_capacity(model.frames.len()),
-        loose: (0..).zip(&model.frames).filter(|(_, frame)| frame.is_loose).map(|(index, _)| index).collect(),
+        loose,
+        between: between.into_iter().map(|frame| (frame, None)).collect(),
         kinds: vec![Kind::Free; model.frames.len()],
         kept: model.owns.iter().map(|_| Kept::Nothing).collect(),
         ways: Vec::new(),
@@ -165,6 +172,9 @@ fn held(signal: &Signal) -> (Option<[f64; 2]>, &Signal) {
     }
 }
 
+/// The body of a joint while the one after it is not found yet.
+const NOWHERE: usize = usize::MAX;
+
 impl Finder<'_> {
     fn find(&mut self) {
         for (index, frame) in self.model.frames.iter().enumerate() {
@@ -178,6 +188,10 @@ impl Finder<'_> {
         self.matter(&mut left);
         let pairs = self.pairs(&mut left);
         pairs.iter().for_each(|pair| self.hang(pair));
+        // One that leads to no body.
+        for joint in self.out.joints.iter().filter(|joint| joint.body == NOWHERE) {
+            self.left.push(NotTaken::Part { name: joint.name.clone() });
+        }
         self.name_lengths();
         for part in left {
             if self.take(part).is_none() {
@@ -292,14 +306,33 @@ impl Finder<'_> {
         false
     }
 
-    /// MuJoCo hangs each body on one joint at most, and never in a loop. What is beyond that, or can let go, is a tie.
+    /// The place in `between` of the frame that another stands still in, if it is one of those.
+    fn between(&self, frame: u32) -> Option<usize> {
+        self.between.iter().position(|(own, _)| *own == self.bodies[frame as usize])
+    }
+
+    /// MuJoCo hangs each body on another once at most, and never in a loop. What is beyond that, or can let go, is a tie. Several
+    /// joints can follow each other between the two, and each of them turns or slides.
     fn hang(&mut self, held: &Held) {
-        let (one, other) = (self.body(held.a), self.body(held.b));
+        let (from, to) = (self.between(held.a), self.between(held.b));
+        let after = from.and_then(|from| self.between[from].1);
+        if from.is_some() || to.is_some() {
+            let is_open = from.is_some() == after.is_some() && to.is_none_or(|to| self.between[to].1.is_none());
+            if !is_open || held.breaks.is_some() || !matches!(held.ways, TURNS | SLIDES) {
+                return self.leave(held.part);
+            }
+        }
+        let one = after.map_or_else(|| self.body(held.a), |before| self.out.joints[before].carrier);
+        let other = if to.is_some() { Some(NOWHERE) } else { self.body(held.b) };
         let Pose { at, turn } = self.place(held.b);
         let axis: Vector = Pose { at: [0.0; 3], turn }.turned([1.0, 0.0, 0.0]);
         let name = self.name(held.part);
         let is_hung = |body: usize| self.out.joints.iter().any(|joint| joint.body == body);
-        if let Some(body) = other.filter(|body| held.breaks.is_none() && !self.kinds[self.loose[*body] as usize].is_set() && !is_hung(*body) && !self.is_under(one, *body)) {
+        let can_hang = |body: &usize| {
+            let is_set = || self.kinds[self.loose[*body] as usize].is_set();
+            *body == NOWHERE || !is_set() && !is_hung(*body) && !self.is_under(one, *body)
+        };
+        if let Some(body) = other.filter(can_hang).filter(|_| held.breaks.is_none()) {
             let (motion, way) = match held.ways {
                 TURNS => (Motion::Turn { limits: None }, Some(3)),
                 SLIDES => (Motion::Slide { limits: None }, Some(0)),
@@ -311,8 +344,21 @@ impl Finder<'_> {
             let is_it = |(measure, _): &&(Measure, f64)| way.is_some() && measure.as_prim() == way;
             let position = self.model.first.values.iter().find(is_it).map_or(0.0, |(_, start)| *start);
             self.ways.push(way);
-            self.out.joints.push(Joint { name, carrier: one, body, motion, at, axis, position, drive: None, friction: 0.0 });
+            let index = self.out.joints.len();
+            self.out.joints.push(Joint { name, carrier: one, body, after, motion, at, axis, position, drive: None, friction: 0.0 });
+            if let Some(to) = to {
+                self.between[to].1 = Some(index);
+                return;
+            }
+            let mut before = after;
+            while let Some(joint) = before {
+                self.out.joints[joint].body = body;
+                before = self.out.joints[joint].after;
+            }
             return;
+        }
+        if after.is_some() {
+            return self.leave(held.part);
         }
         let bodies: Pair = [one, other];
         let hold = match held.ways {

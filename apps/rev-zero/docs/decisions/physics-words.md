@@ -99,3 +99,11 @@ A body with `physics:kinematicEnabled` and keyframes was read as one that stands
 Between two keyframes USD goes straight on, so the speed jumps at each of them, and nothing that lies on the body could follow. We round each corner over 1/24 s at most, at one steady acceleration (`a_corner_joins_two_lines`, Kani). A curve through all keyframes would be smoother, but it swings past a place where the file keeps still, and a press would then not rest.
 
 MuJoCo has no word for this. In its own way to move a body, what lies on it does not feel the speed. So the body is written a million times heavier than all else, and the solver is given its place, its speed and the push that takes it to its next place, at every step. A file that is shared for MuJoCo cannot hold a course, so such a body stands still there.
+
+## D655: A joint of no kind is several joints, one after the other
+
+USD's plain `PhysicsJoint` has a limit and a drive for each of its six ways. It was passed over with a warning. Now each way that it does not hold becomes a joint that slides or turns: first the three that slide, then the turns about X, about the new Y and about the new Z. Each has its own limits and drive, and the frames between them carry nothing (`chain_means` in `Meaning.lean`). So the core got no new word for it, and MuJoCo gets what it does best, several joints on one body.
+
+Where all six ways are held it is a weld, with one free it is an ordinary hinge or slide, and with three free turns that nothing limits or drives it is a ball. Turns one after the other have a place where the first and the last are the same, at 90° of the second. A ball has none.
+
+A joint with several free ways cannot close a loop and cannot break, and both are told. It has no slider in the app yet.

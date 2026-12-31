@@ -47,9 +47,13 @@ impl Writer<'_> {
 
     /// Whether a body moves, and only slides.
     fn slides(&self, body: usize) -> bool {
-        let Some(joint) = self.hangs[body] else { return false };
+        let Some(joint) = self.hangs[body].first().map(|joint| &self.world.joints[*joint]) else { return false };
         let carrier = joint.carrier.is_some_and(|carrier| self.slides(carrier));
-        let is_still = |body: usize| self.hangs[body].is_none() && self.world.bodies[body].kind == Kind::Fixed;
+        let is_still = |body: usize| self.hangs[body].is_empty() && self.world.bodies[body].kind == Kind::Fixed;
+        if self.hangs[body].len() > 1 {
+            let slides = |joint: &usize| matches!(self.world.joints[*joint].motion, Motion::Slide { .. });
+            return self.hangs[body].iter().all(slides) && (carrier || joint.carrier.is_none_or(is_still));
+        }
         match joint.motion {
             Motion::Slide { .. } => carrier || joint.carrier.is_none_or(is_still),
             Motion::Hold => carrier,

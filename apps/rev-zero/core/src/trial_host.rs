@@ -309,6 +309,10 @@ fn sliders(world: &World, controls: &[Parameter], values: &[ParameterOverride]) 
         if world.ties.iter().any(|tie| matches!(tie.hold, Hold::Follow { joint, .. } if joint == index)) {
             continue;
         }
+        // Nor has a joint of several ways a slider.
+        if joint.after.is_some() || world.joints.iter().any(|other| other.after == Some(index)) {
+            continue;
+        }
         let Some((_, inside)) = joint.name.trim_start_matches('/').split_once('/') else { continue };
         let control = usd::joint_control(inside);
         let Some(parameter) = controls.iter().find(|parameter| parameter.name == control) else { continue };

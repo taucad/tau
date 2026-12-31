@@ -262,6 +262,38 @@ theorem limits_mean (id a b : Nat) (lo hi : K) :
     (one (id + 6) (.prim (.lean a b)) (.bounds none (some hi)) : P K) ∈ (Motion.Ball (some hi)).parts id a b := by
   simp only [Motion.parts, within, leaning, List.mem_append, List.mem_cons, List.not_mem_nil, or_false, or_true, and_self]
 
+/-- How many of its six ways a joint leaves free. -/
+def Motion.free (m : Motion K) : Nat := ([0, 1, 2, 3, 4, 5].filter m.frees).length
+
+/-- The joints of a chain: the number of the first part of each, the frame it goes on from, and the frame it moves. -/
+def links (id a : Nat) : List (Motion K × Nat) → List (Nat × Nat × Motion K × Nat)
+  | [] => []
+  | (m, b) :: more => (id, a, m, b) :: links (id + 8) b more
+
+/-- **Joints one after the other each lock what they do not leave free, and nothing else holds the body.** Every part of the
+chain is a part of one of them. So a chain that turns or slides at each step leaves one way for each of them. -/
+theorem chain_means (steps : List (Motion K × Nat)) : ∀ id a : Nat,
+    (∀ p : P K, p ∈ chain id a steps ↔ ∃ l ∈ links id a steps, p ∈ l.2.2.1.parts l.1 l.2.1 l.2.2.2) ∧
+    (∀ l ∈ links id a steps, ∀ w, w < 6 → (Locks (l.2.2.1.parts l.1 l.2.1 l.2.2.2) l.1 l.2.1 l.2.2.2 w ↔ l.2.2.1.frees w = false)) ∧
+    ((∀ s ∈ steps, ∃ limits, s.1 = .Turn limits ∨ s.1 = .Slide limits) → (steps.map (fun s => s.1.free)).sum = steps.length) := by
+  induction steps with
+  | nil => intro id a; simp [chain, links]
+  | cons s more ih =>
+    intro id a
+    obtain ⟨m, b⟩ := s
+    obtain ⟨parts, locks, count⟩ := ih (id + 8) b
+    refine ⟨fun p => ?_, fun l hl w hw => ?_, fun all => ?_⟩
+    · simp only [chain, links, List.mem_append, List.mem_cons, exists_eq_or_imp, parts p]
+    · simp only [links, List.mem_cons] at hl
+      rcases hl with rfl | hl
+      · exact joint_means m id a b w hw
+      · exact locks l hl w hw
+    · have rest := count (fun s hs => all s (List.mem_cons_of_mem _ hs))
+      have one : m.free = 1 := by
+        obtain ⟨limits, h | h⟩ := all (m, b) (List.mem_cons_self ..) <;>
+          (simp only at h; subst h; simp [Motion.free, Motion.frees])
+      simp only [List.map_cons, List.sum_cons, List.length_cons, rest, one]; omega
+
 /-- Which ways a tie between two frames leaves free, said directly. A tie on a distance or on two coordinates leaves
 all six. -/
 def Hold.frees : Hold K → Nat → Bool
@@ -485,6 +517,7 @@ theorem drive_sound (d : Drive K) (hk : 0 ≤ d.stiffness) (hc : 0 ≤ d.damping
 #print axioms Phys.six
 #print axioms Phys.joint_means
 #print axioms Phys.limits_mean
+#print axioms Phys.chain_means
 #print axioms Phys.tie_means
 #print axioms Phys.rate_own
 #print axioms Phys.follow_means

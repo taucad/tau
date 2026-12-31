@@ -233,6 +233,9 @@ pub struct Joint {
     /// The body that carries it. `None` is the ground.
     pub carrier: Option<usize>,
     pub body: usize,
+    /// The joint before this one, where several move the same body one after the other. This one moves it from where that one
+    /// has put it.
+    pub after: Option<usize>,
     pub motion: Motion,
     /// A point it goes through and its direction, in the world at the start.
     pub at: [f64; 3],

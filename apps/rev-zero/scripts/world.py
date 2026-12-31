@@ -96,6 +96,27 @@ def stop(run):
     yield "angle at rest, degrees", run.degrees("Hinge"), 30, 0.1
 
 
+def ways(run):
+    # A plate that is free to slide along X and Y and to turn about Z, with a spring for each, and with its two sides apart and
+    # turned at the start. Springs of 20 and 40 N/m, and a pull of 9.81 m/s2
+    # along X and Y at once, as the file says. The turn has nothing that drives it but its target, 40 degrees.
+    run.go(6)
+    mass = 0.2
+    side = 9.81 / math.sqrt(2)
+    ground = [mass * side / k * 1e3 for k in (20, 40)]
+    here, other = run.at("Plate"), run.at("Other")
+    turn = lambda name: math.degrees(2 * math.atan2(*run.data.body(f"/World/{name}").xquat[[3, 0]]))
+    return [
+        ("way along X, mm", here[0], ground[0], 0.1),
+        ("way along Y, mm", here[1], ground[1], 0.1),
+        ("way up, mm", here[2], 50, 0.01),
+        ("turn about Z, degrees", turn("Plate"), 40, 0.1),
+        ("way of the other along X, mm", other[0] - 500, mass * side / 30 * 1e3, 0.1),
+        ("way of the other along Y, mm", other[1], mass * side / 30 * 1e3, 0.1),
+        ("turn of the other, degrees", turn("Other"), -40, 0.1),
+    ]
+
+
 def spring(run):
     run.go(6)
     mass = 0.05**3 * 7850
@@ -385,6 +406,9 @@ def shared(out):
         ):
             on = body.GetTargets()
             place = places.GetLocalToWorldTransform(stage.GetPrimAtPath(on[0])) if on else Gf.Matrix4d(1)
+            # The sides of a joint of no kind are apart along its free ways.
+            if prim.GetTypeName() == "PhysicsJoint":
+                continue
             name = prim.GetAttribute("physics:axis").Get() or "X"
             way = Gf.Rotation(Gf.Quatd(turn.Get())).TransformDir(Gf.Vec3d(*(float(name == axis) for axis in "XYZ")))
             sides.append((place.Transform(Gf.Vec3d(at.Get())), place.TransformDir(way).GetNormalized()))

@@ -178,6 +178,12 @@ def Motion.parts (id a b : Nat) : Motion K → List (P K)
       locks id a b [0, 1, 2] [] ++ leaning (id + 6) (.prim (.lean a b)) cone
   | .Hold => locks id a b [0, 1, 2] [3, 4, 5]
 
+/-- Joints one after the other between the frame `a` and a body: each with the frame that it moves, which the next one goes on
+from. Nothing is in the frames between, so they need no part. -/
+def chain (id a : Nat) : List (Motion K × Nat) → List (P K)
+  | [] => []
+  | (m, b) :: more => m.parts id a b ++ chain (id + 8) b more
+
 structure Drive (K : Type) where
   stiffness : K
   damping : K

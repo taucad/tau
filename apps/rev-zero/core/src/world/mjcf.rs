@@ -171,15 +171,15 @@ fn written(surface: &Surface) -> String {
 
 struct Writer<'a> {
     world: &'a World,
-    /// The joint each body hangs on.
-    hangs: Vec<Option<&'a Joint>>,
+    /// The joints each body hangs on, by their place in the world, from what carries it on.
+    hangs: Vec<Vec<usize>>,
     carried: Vec<Vec<usize>>,
     /// Points on bodies, by the body, with their names. The ground's come last.
     sites: Vec<Vec<(String, Vector)>>,
     /// The same of what tendons run over.
     rounds: Vec<Vec<(String, Form, Pose)>>,
     settle: f64,
-    /// By body, as `hangs`.
+    /// By joint.
     drives: Vec<Option<DriveForm>>,
     /// Whether the text holds its meshes and names no other file.
     is_alone: bool,
@@ -205,14 +205,14 @@ pub fn mjcf_file(world: &World) -> Result<String, Refusal> {
     Ok(write(world, true)?.text)
 }
 
-/// The drive of the joint of each body, in the form it is written in. MuJoCo's ball joints have none.
+/// The drive of each joint, in the form it is written in. MuJoCo's ball joints have none.
 fn drives(world: &World) -> Result<Vec<Option<DriveForm>>, Refusal> {
     let mut not_taken = Vec::new();
-    let mut forms = vec![None; world.bodies.len()];
-    for joint in &world.joints {
+    let mut forms = vec![None; world.joints.len()];
+    for (index, joint) in world.joints.iter().enumerate() {
         let Some(drive) = joint.drive.filter(|_| matches!(joint.motion, Motion::Turn { .. } | Motion::Slide { .. })) else { continue };
         match drive.form() {
-            Ok(form) => forms[joint.body] = Some(form),
+            Ok(form) => forms[index] = Some(form),
             Err(beside) => not_taken.push(NotTaken::Drive { joint: joint.name.clone(), motion: joint.motion, beside }),
         }
     }
@@ -233,7 +233,7 @@ fn write(world: &World, is_alone: bool) -> Result<Mjcf, Refusal> {
     let mut writer = Writer {
         world,
         drives: drives(world)?,
-        hangs: vec![None; count],
+        hangs: vec![Vec::new(); count],
         carried: vec![Vec::new(); count],
         sites: vec![Vec::new(); count + 1],
         rounds: vec![Vec::new(); count + 1],
@@ -242,9 +242,9 @@ fn write(world: &World, is_alone: bool) -> Result<Mjcf, Refusal> {
         meshes: HashMap::new(),
         out: Mjcf::default(),
     };
-    for joint in &world.joints {
-        writer.hangs[joint.body] = Some(joint);
-        if let Some(carrier) = joint.carrier {
+    for (index, joint) in world.joints.iter().enumerate() {
+        writer.hangs[joint.body].push(index);
+        if let Some(carrier) = joint.carrier.filter(|_| joint.after.is_none()) {
             writer.carried[carrier].push(joint.body);
         }
     }
@@ -329,7 +329,7 @@ impl Writer<'_> {
         self.points(world.bodies.len(), 2);
         self.softs(None, 2);
         for body in 0..world.bodies.len() {
-            if self.hangs[body].is_none_or(|joint| joint.carrier.is_none()) {
+            if self.hangs[body].iter().all(|joint| world.joints[*joint].carrier.is_none()) {
                 self.body(body, &Pose::HERE, 2);
             }
         }
@@ -396,10 +396,11 @@ impl Writer<'_> {
         let floats = if is_moved { " gravcomp=\"1\"" } else { "" };
         self.line(depth, &format!("<body name=\"{name}\" pos=\"{}\" quat=\"{}\"{floats}>", list(&at), list(&turn)));
         let depth = depth + 1;
-        match self.hangs[index] {
-            Some(joint) => self.joint(joint, &body.place, depth),
-            None if body.kind != Kind::Fixed => self.line(depth, "<freejoint align=\"false\"/>"),
-            None => {}
+        for joint in self.hangs[index].clone() {
+            self.joint(joint, &body.place, depth);
+        }
+        if self.hangs[index].is_empty() && body.kind != Kind::Fixed {
+            self.line(depth, "<freejoint align=\"false\"/>");
         }
         let mass = &body.mass;
         if let Kind::Moved(course) = &body.kind {
@@ -425,7 +426,8 @@ impl Writer<'_> {
         self.line(depth - 1, "</body>");
     }
 
-    fn joint(&mut self, joint: &Joint, body: &Pose, depth: usize) {
+    fn joint(&mut self, index: usize, body: &Pose, depth: usize) {
+        let joint = &self.world.joints[index];
         let back = body.inverse();
         let (at, axis) = (list(&back.apply(joint.at)), list(&back.turned(joint.axis)));
         let name = escaped(&joint.name);
@@ -442,7 +444,7 @@ impl Writer<'_> {
         if let Some(limits) = limits {
             let _ = write!(line, " range=\"{}\"", list(&limits));
         }
-        if let Some(DriveForm::Spring { stiffness, damping, target, yields }) = self.drives[joint.body] {
+        if let Some(DriveForm::Spring { stiffness, damping, target, yields }) = self.drives[index] {
             let _ = write!(line, " stiffness=\"{stiffness}\" springref=\"{target}\" damping=\"{damping}\"");
             if let Some(yields) = yields {
                 let _ = write!(line, " springyield=\"{yields}\"");
@@ -713,13 +715,13 @@ impl Writer<'_> {
 
     /// The drives that a joint's own spring cannot be.
     fn motors(&self) -> Vec<String> {
-        let motor = |joint: &Joint| {
-            let Some(DriveForm::Motor { stiffness, damping, target, speed, most }) = self.drives[joint.body] else { return None };
+        let motor = |(joint, form): (&Joint, &Option<DriveForm>)| {
+            let Some(DriveForm::Motor { stiffness, damping, target, speed, most }) = *form else { return None };
             let name = escaped(&joint.name);
             let push = list(&[stiffness * target + damping * speed, -stiffness, -damping]);
             let range = most.map_or(String::new(), |most| format!(" forcerange=\"{}\"", list(&[-most, most])));
             Some(format!("<general name=\"{name}\" joint=\"{name}\" gainprm=\"0\" biastype=\"affine\" biasprm=\"{push}\"{range}/>"))
         };
-        self.world.joints.iter().filter_map(motor).collect()
+        self.world.joints.iter().zip(&self.drives).filter_map(motor).collect()
     }
 }

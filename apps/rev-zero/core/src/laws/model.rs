@@ -157,6 +157,15 @@ impl Model {
         self.parts.iter().chain(self.every.iter().flat_map(|every| &every.parts))
     }
 
+    /// The loose frame that a point stands still in, or the still one.
+    pub fn home(&self, point: u32) -> u32 {
+        let mut frame = self.points[point as usize].frame;
+        while frame != STILL && !self.frames[frame as usize].is_loose {
+            frame = self.frames[frame as usize].within;
+        }
+        frame
+    }
+
     /// What a primitive counts.
     pub fn dim(&self, prim: Prim) -> Dim {
         match prim {

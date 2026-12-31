@@ -84,15 +84,24 @@ struct Builder<'a> {
     names: Names,
     /// The free way of each joint, where it has one.
     ways: Vec<Option<Measure>>,
+    /// The frame that a joint moves, where another joint goes on from it to the body. Nothing is in it.
+    between: Vec<Option<u32>>,
 }
 
 /// A world as parts.
 pub fn parts(world: &World) -> (Model, Names) {
-    let mut to = Builder { of: world, model: Model::default(), names: Names::default(), ways: Vec::new() };
+    let mut to = Builder { of: world, model: Model::default(), names: Names::default(), ways: Vec::new(), between: Vec::new() };
     to.model.frames.push(Frame { within: 0, is_loose: false, at: Pose::HERE.at, turn: Pose::HERE.turn });
     for body in &world.bodies {
         to.model.frames.push(Frame { within: 0, is_loose: true, at: body.place.at, turn: body.place.turn });
         to.names.frames.insert(to.model.frames.len() as u32 - 1, body.name.clone());
+    }
+    for (index, joint) in world.joints.iter().enumerate() {
+        let goes_on = world.joints.iter().any(|other| other.after == Some(index));
+        to.between.push(goes_on.then(|| to.model.frames.len() as u32));
+        if goes_on {
+            to.model.frames.push(Frame { within: 0, is_loose: true, at: joint.at, turn: facing(joint.axis) });
+        }
     }
     for (index, body) in world.bodies.iter().enumerate() {
         to.names.parts.insert(to.next(), body.name.clone());
@@ -106,7 +115,7 @@ pub fn parts(world: &World) -> (Model, Names) {
     if let Some(height) = world.floor {
         to.floor(height);
     }
-    world.joints.iter().for_each(|joint| to.joint(joint));
+    world.joints.iter().enumerate().for_each(|(index, joint)| to.joint(index, joint));
     for tie in &world.ties {
         let first = to.next();
         to.names.parts.insert(first, tie.name.clone());
@@ -135,8 +144,12 @@ impl Builder<'_> {
 
     /// Another way to see where a body is: a frame that stands still in it.
     fn seen(&mut self, body: Option<usize>, place: &Pose) -> u32 {
-        let Pose { at, turn } = self.on(body, place);
-        self.model.frames.push(Frame { within: frame_of(body), is_loose: false, at, turn });
+        let own = self.on(body, place);
+        self.stands(frame_of(body), own)
+    }
+
+    fn stands(&mut self, within: u32, Pose { at, turn }: Pose) -> u32 {
+        self.model.frames.push(Frame { within, is_loose: false, at, turn });
         self.model.frames.len() as u32 - 1
     }
 
@@ -197,7 +210,7 @@ impl Builder<'_> {
     }
 
     /// Between a frame on each side, whose X is the axis of the joint. The first is moved back by where the joint is.
-    fn joint(&mut self, joint: &Joint) {
+    fn joint(&mut self, index: usize, joint: &Joint) {
         let place = Pose { at: joint.at, turn: facing(joint.axis) };
         let back = match joint.motion {
             Motion::Turn { .. } => {
@@ -207,7 +220,17 @@ impl Builder<'_> {
             Motion::Slide { .. } => Pose { at: less(place.at, times(joint.axis, joint.position)), ..place },
             Motion::Ball { .. } | Motion::Hold => place,
         };
-        let (a, b) = (self.seen(joint.carrier, &back), self.seen(Some(joint.body), &place));
+        let a = match joint.after.and_then(|before| Some((self.between[before]?, &self.of.joints[before]))) {
+            Some((frame, before)) => {
+                let there = Pose { at: before.at, turn: facing(before.axis) };
+                self.stands(frame, there.inverse().after(&back))
+            }
+            None => self.seen(joint.carrier, &back),
+        };
+        let b = match self.between[index] {
+            Some(frame) => self.stands(frame, Pose::HERE),
+            None => self.seen(Some(joint.body), &place),
+        };
         self.names.parts.insert(self.next(), joint.name.clone());
         let free = free(joint.motion, a, b);
         let limits = match joint.motion {

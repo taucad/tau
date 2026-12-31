@@ -9,6 +9,7 @@ mod drawn_in;
 mod file;
 mod pulls;
 mod soft;
+mod ways;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Display;
@@ -23,6 +24,7 @@ use openusd_schemas::geom::XformCache;
 use openusd_schemas::shade::MaterialBindingAPI;
 
 use self::file::File;
+use self::ways::Way;
 use super::mass::Mass;
 use super::pose::{Pose, Vector, add, bounds, cross, dot, length, less, times, unit};
 use super::{
@@ -101,6 +103,8 @@ struct Written {
     friction: f64,
     breaks: Option<Breaks>,
     follows: Option<Path>,
+    /// The ways that a joint of no kind leaves free, where there are several.
+    ways: Vec<Way>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,6 +114,8 @@ enum WrittenKind {
     Ball,
     Holds,
     Distance,
+    /// Several ways, each with limits and a drive of its own.
+    Ways,
 }
 
 #[derive(Clone, Copy)]
@@ -278,7 +284,7 @@ impl Reader<'_> {
                 Some(names::BALL) => Some(WrittenKind::Ball),
                 Some(names::HOLDS) => Some(WrittenKind::Holds),
                 Some(names::DISTANCE) => Some(WrittenKind::Distance),
-                Some(names::OTHER_JOINT) => None,
+                Some(names::OTHER_JOINT) => Some(WrittenKind::Ways),
                 _ => continue,
             };
             if self.file.flag(prim, names::JOINT_ENABLED, true)? {
@@ -291,10 +297,7 @@ impl Reader<'_> {
         let mut found = rigid.clone();
         let mut whole = Vec::new();
         for (prim, kind) in joints {
-            let Some(kind) = kind else {
-                self.leave_out(prim.path(), "a joint of no kind is passed over; use one that turns, slides, meets or holds");
-                continue;
-            };
+            let Some(kind) = kind else { continue };
             let sides = names::SIDES.map(|side| self.file.targets(&prim, side.body).map(|targets| targets.into_iter().next()));
             let [Ok(first), Ok(second)] = sides else { return Err(failed("a joint names no body")) };
             let [first, second] = [first, second].map(|path| path.map(|path| self.soft(&path).unwrap_or(path)));
@@ -347,7 +350,15 @@ impl Reader<'_> {
     }
 
     fn joint(&mut self, prim: Prim, kind: WrittenKind, bodies: [Option<Path>; 2]) -> Result<Option<Written>, EngineError> {
-        let own = self.file.axis(&prim, names::AXIS, 0)?;
+        let (kind, ways) = if kind == WrittenKind::Ways { self.ways(&prim)? } else { (kind, Vec::new()) };
+        let is_plain = ways.is_empty();
+        // One free way alone is a joint of a kind. It has the names of its way, and the same place in all else.
+        let single = <&[Way; 1]>::try_from(&ways[..]).ok().map(|[way]| way.index);
+        let own = match single {
+            Some(way) => way % 3,
+            None if is_plain => self.file.axis(&prim, names::AXIS, 0)?,
+            None => 0,
+        };
         let mut sides = Vec::with_capacity(2);
         for (names, body) in names::SIDES.iter().zip(&bodies) {
             let place = match body {
@@ -391,6 +402,7 @@ impl Reader<'_> {
             _ => (1_f64.to_radians(), torque, &names::ANGULAR),
         };
         let limits = match kind {
+            _ if !is_plain => ways[0].limits.filter(|_| single.is_some()),
             WrittenKind::Turns | WrittenKind::Slides => {
                 let limits = [self.file.number(&prim, names::LOWER_LIMIT)?, self.file.number(&prim, names::UPPER_LIMIT)?];
                 let [lower, upper] = limits.map(|limit| limit.map(|limit| limit * unit));
@@ -411,10 +423,10 @@ impl Reader<'_> {
                     .map(|limit| limit.filter(|limit| *limit >= 0.0).map(|limit| limit * metre));
                 Some([least.unwrap_or(0.0), most.unwrap_or(FAR)])
             }
-            WrittenKind::Holds => None,
+            WrittenKind::Holds | WrittenKind::Ways => None,
         };
         let moves = matches!(kind, WrittenKind::Turns | WrittenKind::Slides);
-        let drive = if moves { self.drive(&prim, drive, unit, push)? } else { None };
+        let drive = if single.is_some() { ways[0].drive } else if moves { self.drive(&prim, drive, unit, push)? } else { None };
         let friction = if moves { self.file.positive(&prim, names::JOINT_FRICTION)?.unwrap_or(0.0) } else { 0.0 };
         let breaks = [self.file.positive(&prim, names::BREAK_FORCE)?, self.file.positive(&prim, names::BREAK_TORQUE)?];
         let breaks = (breaks != [None, None]).then(|| Breaks {
@@ -425,7 +437,7 @@ impl Reader<'_> {
             self.warn(prim.path(), format!("{} is not read; use {}", names::JOINT_EQUALITY, names::FOLLOWS));
         }
         let follows = if moves { self.file.targets(&prim, names::FOLLOWS)?.into_iter().next() } else { None };
-        Ok(Some(Written { prim, kind, from, to, sides, ours, limits, drive, friction, breaks, follows }))
+        Ok(Some(Written { prim, kind, from, to, sides, ours, limits, drive, friction, breaks, follows, ways: if single.is_some() { Vec::new() } else { ways } }))
     }
 
     fn drive(&mut self, prim: &Prim, names: &names::Drive, unit: f64, push: f64) -> Result<Option<Drive>, EngineError> {
@@ -712,7 +724,7 @@ impl Reader<'_> {
                 || joint.follows.is_some()
                 || leaders.contains(joint.prim.path());
             let closes = self.file.flag(&joint.prim, names::CLOSES_LOOP, false)?;
-            order.push((joint.kind != WrittenKind::Slides, closes, !has_more, index));
+            order.push((!matches!(joint.kind, WrittenKind::Slides | WrittenKind::Ways), closes, !has_more, index));
         }
         order.sort_unstable();
         let mut ties = Vec::new();
@@ -720,7 +732,7 @@ impl Reader<'_> {
             let joint = &written[index];
             let is_tie = match joint.kind {
                 WrittenKind::Distance => true,
-                WrittenKind::Slides => false,
+                WrittenKind::Slides | WrittenKind::Ways => false,
                 _ => joint.breaks.is_some(),
             };
             if is_tie || !linkage::link(&mut tree, node(joint.from), node(joint.to), index) {
@@ -731,21 +743,26 @@ impl Reader<'_> {
             let Some(link) = tree[body + 1].filter(|link| link.joint != HELD) else { continue };
             let joint = &written[link.joint];
             let side = joint.sides[joint.ours];
+            if matches!(joint.kind, WrittenKind::Slides | WrittenKind::Ways) && joint.breaks.is_some() {
+                self.warnings.push(format!("{}: only a joint that turns, meets or holds can break", joint.prim.path()));
+            }
+            if joint.kind == WrittenKind::Ways {
+                self.world.joints.extend(joint.chain(link.from.checked_sub(1), body, link.is_reversed, self.world.joints.len()));
+                continue;
+            }
             let motion = match joint.kind {
                 WrittenKind::Turns => Motion::Turn { limits: joint.limits },
                 WrittenKind::Slides => Motion::Slide { limits: joint.limits },
                 WrittenKind::Ball => Motion::Ball { cone: joint.limits.map(|[_, most]| most) },
-                WrittenKind::Holds | WrittenKind::Distance => Motion::Hold,
+                WrittenKind::Holds | WrittenKind::Distance | WrittenKind::Ways => Motion::Hold,
             };
             self.joints.insert(joint.prim.path().clone(), self.world.joints.len());
             let position = self.position(&written, link.joint, 0)?;
-            if joint.kind == WrittenKind::Slides && joint.breaks.is_some() {
-                self.warn(joint.prim.path(), "a joint that slides cannot break");
-            }
             self.world.joints.push(Joint {
                 name: joint.prim.path().to_string(),
                 carrier: link.from.checked_sub(1),
                 body,
+                after: None,
                 motion,
                 at: side.at,
                 // Seen from the other side, the same way round is the other way round.
@@ -854,8 +871,8 @@ impl Reader<'_> {
                 let points = joint.sides.map(|side| side.at);
                 Hold::Reach { bodies, points, least, most: (most < FAR).then_some(most) }
             }
-            WrittenKind::Slides => {
-                self.leave_out(path, "a loop cannot be closed by a joint that slides, so it is left out");
+            WrittenKind::Slides | WrittenKind::Ways => {
+                self.leave_out(path, "a loop cannot be closed by a joint that slides or moves in several ways, so it is left out");
                 return;
             }
         };

@@ -61,6 +61,7 @@ impl Reader<'_> {
                 name: format!("{name}.held"),
                 carrier: Some(holder),
                 body,
+                after: None,
                 motion: Motion::Hold,
                 at: self.world.bodies[body].place.at,
                 axis: along(2),

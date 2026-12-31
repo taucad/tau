@@ -9,7 +9,7 @@ use crate::world::mass::Mass;
 use crate::world::parts::material;
 use crate::world::pose::{Vector, less, times};
 use crate::world::refusal::NotTaken;
-use crate::world::{Body, Form, Held, Kind, MaterialValues, Pose, Shape, Soft, SoftForm};
+use crate::world::{Body, Form, Held, MaterialValues, Pose, Shape, Soft, SoftForm};
 
 const NOBODY_SAID: MaterialValues = MaterialValues {
     name: None,
@@ -30,6 +30,11 @@ fn place_of(part: &Part) -> Option<u32> {
         Prim::Place { frame: STILL, point, way: 0 } if part.measures.len() == 3 => Some(point),
         _ => None,
     }
+}
+
+/// The point that a part says something is carried at.
+pub(super) fn carried(part: &Part) -> Option<u32> {
+    place_of(part).filter(|_| matches!(part.shape, Law::Carries(_)))
 }
 
 /// The node of a field and the point that it is held at.
@@ -58,7 +63,7 @@ fn felt(feel: Feel) -> MaterialValues {
 impl Finder<'_> {
     /// Takes out of `left` what bodies and soft parts are made of.
     pub(super) fn matter(&mut self, left: &mut Vec<&Part>) {
-        for (index, frame) in self.model.frames.iter().enumerate().filter(|(_, frame)| frame.is_loose) {
+        for (index, frame) in self.model.frames.iter().enumerate().filter(|(index, _)| self.loose.contains(&(*index as u32))) {
             self.out.bodies.push(Body {
                 name: self.names.frames.get(&(index as u32)).cloned().unwrap_or_default(),
                 parts: Vec::new(),

@@ -8,7 +8,7 @@
 //! Three proofs name MiniSat, which answers them in less than half the time of Kani's usual solver.
 //!
 //! The tree of agents is left out of a plain `cargo kani`: its proofs take minutes, and `scripts/agents.sh` runs them.
-//! So is the scene, which `scripts/scene.sh` runs.
+//! So is the scene, which `scripts/scene.sh` runs, and the parts warehouse, which `scripts/warehouse.sh` runs.
 
 #![cfg(kani)]
 #![allow(dead_code)]
@@ -132,6 +132,7 @@ mod heat;
 mod install;
 mod keep;
 mod kernel;
+mod knowing;
 mod landings;
 mod fine;
 mod halves_proofs;
@@ -157,6 +158,28 @@ mod offer;
 mod opens;
 mod pack;
 mod pages;
+#[cfg(feature = "warehouse")]
+mod part_bom;
+#[cfg(feature = "warehouse")]
+mod part_datasheet;
+#[cfg(feature = "warehouse")]
+mod part_guard;
+#[cfg(feature = "warehouse")]
+mod part_json;
+#[cfg(feature = "warehouse")]
+mod part_lock;
+#[cfg(feature = "warehouse")]
+mod part_meet;
+#[cfg(feature = "warehouse")]
+mod part_model;
+#[cfg(feature = "warehouse")]
+mod part_pin;
+#[cfg(feature = "warehouse")]
+mod part_plan;
+#[cfg(feature = "warehouse")]
+mod part_seal;
+#[cfg(feature = "warehouse")]
+mod part_search;
 mod partners;
 mod pasting;
 mod physics;
@@ -173,6 +196,7 @@ mod remedy;
 mod report;
 mod remember;
 mod replay;
+mod resting;
 mod reuse_proofs;
 mod room;
 mod roster;

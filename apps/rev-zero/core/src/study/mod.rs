@@ -26,6 +26,7 @@ mod printing;
 mod ring;
 mod rules;
 mod script;
+mod shake;
 mod seepage;
 mod stand;
 mod tell;
@@ -48,6 +49,7 @@ pub use on_grid::*;
 pub use outcome::*;
 pub use ring::*;
 pub use script::*;
+pub use shake::*;
 pub(crate) use stand::question_name;
 pub(crate) use tell::GIVES_WAY;
 pub use tell::*;
@@ -247,6 +249,28 @@ pub fn study_problems(study: &Study) -> Vec<String> {
             check(held.on == StudyPlace::All, &|| format!("{name}: “{}” is for all of it, so leave out “on”.", row.word));
             check(study.held.len() == 1, &|| format!("“{}” can stand there once.", row.word));
             check(held.amount.iter().all(|high| *high > 0.0), &|| format!("{name}: “{}” takes more than 0 mm.", row.word));
+        }
+    }
+    let has_fades = study.held.iter().filter(|held| held.how == StudyHold::Fades).count();
+    check(has_fades <= 1, &|| "“fades” can stand there once.".into());
+    for (index, held) in study.held.iter().enumerate() {
+        let name = format!("held {}", index + 1);
+        check(held.how != StudyHold::Weighs || held.amount.first().is_none_or(|grams| *grams > 0.0), &|| format!("{name}: “weighs” takes more than 0 g."));
+        check(held.how != StudyHold::Weighs || held.on != StudyPlace::All, &|| format!("{name}: “weighs” needs “on”, the place where it is fixed."));
+        check(held.how != StudyHold::Fades || held.on == StudyPlace::All, &|| format!("{name}: “fades” is for all of it, so leave out “on”."));
+        check(held.how != StudyHold::Fades || held.amount.first().is_none_or(|share| *share >= 0.001 && *share <= 0.5), &|| {
+            format!("{name}: “fades” takes a share from 0.001 to 0.5, such as 0.01 for metal.")
+        });
+    }
+    for load in study.loads.iter().filter(|load| matches!(load.what, StudyCause::Shake | StudyCause::Sweep | StudyCause::Knock | StudyCause::Fall)) {
+        let (name, word) = (format!("load “{}”", load.name), cause_row(load.what).word);
+        check(load.on == StudyPlace::All, &|| format!("{name}: “{word}” is for all that holds the part, so leave out “on”."));
+        if let [x, y, z, ref last @ ..] = load.amount[..] {
+            check([x, y, z].iter().any(|v| *v != 0.0), &|| format!("{name}: “{word}” needs a direction."));
+            check(last.iter().all(|last| *last > 0.0), &|| match load.what {
+                StudyCause::Shake => format!("{name}: it shakes more than 0 times a second. For every speed, write “sweep”."),
+                _ => format!("{name}: a knock takes more than 0 ms."),
+            });
         }
     }
     if study.kind == StudyKind::Heat {

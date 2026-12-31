@@ -122,6 +122,8 @@
     "Prim": "What geometry is asked to see. A notion of the core's side, not a word of the program.",
     "Enc": "The generic stored forms of a region.",
     "Place": "Where a number of a material goes.",
+    "Ground": "How what holds a part goes: to and fro, one knock, or a stop. shaken_course, knock_course and stopped_course in mathlib/RealLaws.lean prove its three curves for the sines.",
+    "follows": "A motion from outside, by the three curves of a course.",
     "Course": "A course over time as three curves.",
     "Meets": "Whether a word of a study becomes a law, one that is there only for a time, or belongs to the question.",
     "Mix": "One way in which a cell answers: shares of its ways, a stiffness and a damping."

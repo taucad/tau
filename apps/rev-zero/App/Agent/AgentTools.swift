@@ -1130,7 +1130,7 @@ extension AppModel {
             let found = try await page.measure(now, expected: work.expected(at: now.revision), for: ways, joined: joined).report
             result.text += "\n" + found
             result.measured = Measured(text: found, before: now.stamp, after: now.stamp)
-            if (now.build?.milliseconds ?? 0) >= Self.slowBuild {
+            if buildsSlowly(build: now.build?.milliseconds ?? 0) {
                 result.text += "\nNOT CHECKED: it builds too slowly to try its sliders at both ends."
             }
         } catch {

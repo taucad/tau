@@ -525,6 +525,140 @@
           ]
         },
         {
+          "id": "V2",
+          "group": "Vibration and sound",
+          "name": "How strongly it shakes",
+          "example": "engine-camera",
+          "source": "Formula for one mass on one spring",
+          "band": 0.05,
+          "measured": 0.02956,
+          "known": 0.02933,
+          "unit": "mm",
+          "shows": [
+            {
+              "study": "While it runs",
+              "finding": "safety",
+              "value": 409.3,
+              "unit": "×"
+            },
+            {
+              "study": "While it runs",
+              "finding": "stress",
+              "value": 0.6743,
+              "unit": "MPa"
+            },
+            {
+              "study": "While it runs",
+              "finding": "bend",
+              "value": 0.004572,
+              "unit": "mm"
+            },
+            {
+              "study": "While it runs",
+              "finding": "feels",
+              "value": 0.5555,
+              "unit": "×"
+            },
+            {
+              "study": "While it runs",
+              "finding": "safety",
+              "value": 301.2,
+              "unit": "×"
+            },
+            {
+              "study": "While it runs",
+              "finding": "stress",
+              "value": 0.9162,
+              "unit": "MPa"
+            },
+            {
+              "study": "While it runs",
+              "finding": "bend",
+              "value": 0.006226,
+              "unit": "mm"
+            },
+            {
+              "study": "While it runs",
+              "finding": "feels",
+              "value": 0.7596,
+              "unit": "×"
+            },
+            {
+              "study": "While it runs",
+              "finding": "lowest_tone",
+              "value": 175.2,
+              "unit": "Hz"
+            }
+          ]
+        },
+        {
+          "id": "V3",
+          "group": "Vibration and sound",
+          "name": "A drop or a knock",
+          "example": "dropped-remote",
+          "source": "Formula for a shock in the form of half a wave",
+          "band": 0.15,
+          "measured": 0.5087,
+          "known": 0.5252,
+          "unit": "mm",
+          "shows": [
+            {
+              "study": "Off the table",
+              "finding": "safety",
+              "value": 2.151,
+              "unit": "×"
+            },
+            {
+              "study": "Off the table",
+              "finding": "stress",
+              "value": 102.7,
+              "unit": "MPa"
+            },
+            {
+              "study": "Off the table",
+              "finding": "bend",
+              "value": 4.003,
+              "unit": "mm"
+            },
+            {
+              "study": "Off the table",
+              "finding": "feels",
+              "value": 325.4,
+              "unit": "×"
+            },
+            {
+              "study": "Off the table",
+              "finding": "safety",
+              "value": 7.121,
+              "unit": "×"
+            },
+            {
+              "study": "Off the table",
+              "finding": "stress",
+              "value": 31.03,
+              "unit": "MPa"
+            },
+            {
+              "study": "Off the table",
+              "finding": "bend",
+              "value": 1.299,
+              "unit": "mm"
+            },
+            {
+              "study": "Off the table",
+              "finding": "feels",
+              "value": 97.59,
+              "unit": "×"
+            },
+            {
+              "study": "Off the table",
+              "finding": "lowest_tone",
+              "value": 141.6,
+              "unit": "Hz"
+            }
+          ]
+        },
+        {
           "id": "V4",
           "group": "Vibration and sound",
           "name": "The tones of a room or a hollow",
@@ -888,24 +1022,6 @@
       "source": "Air in a square room, G. de Vahl Davis, 1983",
       "band": 0.05,
       "waits": "Flow"
-    },
-    {
-      "id": "V2",
-      "group": "Vibration and sound",
-      "name": "How strongly it shakes",
-      "example": null,
-      "source": "Formula for one mass on one spring",
-      "band": 0.05,
-      "waits": "Shaking and knocks"
-    },
-    {
-      "id": "V3",
-      "group": "Vibration and sound",
-      "name": "A drop or a knock",
-      "example": null,
-      "source": "Formula for a shock in the form of half a wave",
-      "band": 0.15,
-      "waits": "Shaking and knocks"
     },
     {
       "id": "Q3",

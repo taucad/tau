@@ -1,0 +1,53 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Cypress, CYW43439 data sheet 002-30348 Rev. *B, figure 36 and the ordering table",
+      "kind": "maker's drawing",
+      "address": "https://www.farnell.com/datasheets/3758304.pdf",
+      "read": "2026-12-31",
+      "note": "E 4.87, D 2.87, A 0.55 at most, A1 0.19: 63 balls of 0.25; CYW43439KUBG. The height is given by the maker alone"
+    },
+    {
+      "name": "DigiKey, CYW43439KUBGT",
+      "kind": "distributor",
+      "address": "https://www.digikey.com/short/2tj7twdc",
+      "read": "2026-12-31",
+      "note": "2.87 x 4.87, the same chip on a reel"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {},
+      "designation": null,
+      "size": [4.87, 2.87, 0.55],
+      "solids": 1,
+      "volume": {
+        "from": 7.5335,
+        "to": 7.7642,
+        "why": "The box around chip and balls, 4.87 x 2.87 x 0.55; together 7.69 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.01
+      },
+      "from": "E, D and the most of A in figure 36"
+    },
+    {
+      "set": {
+        "size": 3
+      },
+      "refused": ["unknown size"],
+      "from": "The datasheet: it has no parameter"
+    }
+  ]
+}

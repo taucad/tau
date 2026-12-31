@@ -142,7 +142,7 @@ actor ProjectStore {
         return files
     }
 
-    /// Those in a project's folder that are not the app's own.
+    /// Those in a project's folder that the model reads.
     /// Reports belong to the project and not to the model, so they are left out unless they are asked for.
     static func modelFiles(in folder: URL, withReports: Bool = false) throws -> [ProjectFile] {
         // The list comes back with links resolved, so the folder's own path must be too.
@@ -151,7 +151,7 @@ actor ProjectStore {
         return try (found?.compactMap { $0 as? URL } ?? []).compactMap { url in
             guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return nil }
             let path = String(url.resolvingSymlinksInPath().path(percentEncoded: false).dropFirst(root.count).drop { $0 == "/" })
-            guard ![ProjectParts.former, ProjectParts.manifest, "thumbnail.png", "turntable.plist", "tile.plist"].contains(path), !path.hasPrefix("\(ContextItem.folder)/"), !path.hasPrefix("."), withReports || !WrittenReport.holds(path, in: folder) else { return nil }
+            guard isModelFile(path: path), withReports || !WrittenReport.holds(path, in: folder) else { return nil }
             return ProjectFile(path: path, bytes: try Data(contentsOf: url))
         }
     }

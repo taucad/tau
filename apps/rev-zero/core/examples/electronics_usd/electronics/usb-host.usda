@@ -1,0 +1,63 @@
+#usda 1.0
+(
+    defaultPrim = "Host"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# What a USB port gives a device that has asked for nothing: 5 V, and 0.5 A at most (USB 2.0). A port may give more.
+def Xform "Host" (
+    kind = "component"
+    prepend apiSchemas = ["TauElecPartAPI", "TauElecSourceAPI"]
+)
+{
+    uniform token tau:elec:part:kind = "source"
+    uniform string tau:elec:part:model = "USB port, 5 V"
+    rel tau:elec:source:plus = </Host/Pins/VBUS>
+    rel tau:elec:source:minus = </Host/Pins/GND>
+    double tau:elec:source:voltage = 5
+    double tau:elec:source:voltage:min = 4.4 (
+        customData = {
+            dictionary tau = {
+                bool assumed = 1
+                string source = "USB 2.0's range at a device, typed from memory"
+            }
+        }
+    )
+    double tau:elec:source:voltage:max = 5.25
+    double tau:elec:source:current:max = 0.5 (
+        customData = {
+            dictionary tau = {
+                bool assumed = 1
+                string source = "USB 2.0, a device that has been given 500 mA; typed from memory. An iPad's port may give more or less"
+            }
+        }
+    )
+    # Ohms inside the port and its cable, by which the voltage sags under load.
+    double tau:elec:source:resistance = 0.25 (
+        customData = {
+            dictionary tau = {
+                bool assumed = 1
+                string source = "No number is printed; to be measured with the owner's meter"
+            }
+        }
+    )
+
+    def Scope "Pins"
+    {
+        def Xform "VBUS" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            uniform token tau:elec:pin:role = "power_out"
+            double tau:elec:pin:current:max = 0.5
+        }
+
+        def Xform "GND" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            uniform token tau:elec:pin:role = "ground"
+        }
+    }
+}

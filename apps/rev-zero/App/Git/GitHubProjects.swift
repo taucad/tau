@@ -356,8 +356,8 @@ nonisolated struct GitHubSource: Codable, Hashable, Sendable {
 
     /// The branch is at that version, which the project sent. `isNew` when it was made for this, and so names `also`.
     mutating func settle(_ branch: String, at version: String, isNew: Bool) {
-        self.version = version
-        if isNew { also = nil }
+        let ground = groundAfterSending(ground: ChangeGround(version: self.version, also: also), version: version, isNew: isNew)
+        (self.version, also) = (ground.version, ground.also)
         stand(on: branch, at: version)
     }
 

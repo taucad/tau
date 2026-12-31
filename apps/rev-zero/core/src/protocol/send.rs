@@ -68,6 +68,11 @@ pub fn after_bringing<V: PartialEq>(ground: WorkGround<V>, stand: &V, news: V) -
     WorkGround { version: news, also }
 }
 
+/// After a branch moved to `version`, which the project sent. `is_new` when that was made for this, and so names `also`.
+pub fn after_sending<V>(ground: WorkGround<V>, version: V, is_new: bool) -> WorkGround<V> {
+    WorkGround { version, also: if is_new { None } else { ground.also } }
+}
+
 /// What a file was before both sides changed it. `before` is the file in the branch when the project's work last contained
 /// it, `sent` as the project sent it to another branch since, and `now` as the branch has it.
 pub fn common<T: PartialEq>(before: T, sent: T, now: T) -> T {

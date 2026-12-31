@@ -27,6 +27,7 @@ mathlib/check.sh                # what needs the real numbers: energy over time,
 | `Question`, `Settled`, `Answers`, `Best` | What can be asked of a model, and what an answer is                                                   |
 | `Part.Fits`                              | Which measures may stand together in one law                                                          |
 | `Everyday.lean`                          | Each word of the app as parts of the core. The `says` and `Locks` beside the theorems say it directly |
+| `Electronics.lean`                       | Each word of a circuit in the same way: a wire, a source, a regulator, a pin, a channel, a servo      |
 
 ## What holds
 

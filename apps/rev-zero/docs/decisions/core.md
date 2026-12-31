@@ -208,6 +208,30 @@ The same file says how much still holds of the size that an agent promised, whet
 
 `protocol/resting.rs` says whether a request without an answer is kept to go on with, whether another model may take it, how a misread command is taken back, and what the bar calls the trouble. Proved: a request that failed or stands still is never lost, and always shows a button that lets it go on. What the model would not do is not offered again. No other model steps in once something was said or changed, or against the person's choice. Taking back a misread command undoes that command alone.
 
+## D445: One list says whose a file of a project is
+
+The store, the versions and the assistant each had their own list of the files that are the app's. `protocol/owning.rs` has the only one now. Proved: whatever the assistant may write is read back and goes to every device, and nothing hidden is read as a part of the model. The lists did differ in one thing: what the Finder leaves in a folder (`.DS_Store`) went to the model as one of its files. It no longer does.
+
+What a model is written in is asked of the core too (`start_kind`), and not told from its name in the app.
+
+The proof that a branch on GitHub never goes back wrote out for itself what the app does after it has sent something. That is a rule of the core now (`after_sending`), and the proof reads it.
+
+## D446: The question before projects are deleted is proved to be true
+
+`protocol/belonging.rs` says whose a project is, which cloud it goes to, and what becomes of it when it is deleted. Proved: nothing made under one account is sent to another or deleted there, and whenever something cannot be undone for one of the projects, the question says so. It did not before: of two projects, one that stays in the cloud and one that is only on this device, the person read that everything stays there. What is told comes from the same rule as what is done.
+
+## D447: Where the app goes is the core's to say
+
+`protocol/routing.rs` says what is on the screen after the person or the assistant went to a view, and what the button of a panel does. Proved: whatever was open before, what was asked for is what is seen, only one sheet lies over the model at a time, and the assistant reads the true reason when there is no way there. A view that cannot be shown leaves the screen as it was. Before, it still closed the settings or an open session.
+
+Which projects of the cloud the list shows beside those on the device is in `protocol/listing.rs` with the rest of the list. Proved: one that was deleted here does not come back, and none is shown twice.
+
+## D448: One set of sizes for a finger and a mouse
+
+The plan was a second, smaller set for the mouse. The owner then found the Mac's words too small and asked for the usual sizes, so there is one set. `protocol/measures.rs` has what a page and a window need, beside `spacing.rs`, `style.rs` and `columns.rs`, and `Theme` has no such numbers of its own.
+
+A window grows when more is opened beside the model than it has room for, and cannot be made narrower than what is open needs. That is proved, and the smallest window is photographed. Before, the app closed by itself when a window with both columns was made narrow: AppKit counts the width of the list twice, and a model narrower than the list was a layout without an end.
+
 ## D590: The core sets formulas
 
 The owner sent a picture of an answer with `\times` and `\text{N}` in it and asked for formulas to be shown properly wherever they can occur.

@@ -1,0 +1,3 @@
+{
+  "open": "All of it: the radio, the pins and the flash. What a board decides (which frame counts, when it moves and when it stops, how its program runs and how a file goes into its flash) is in the link crate, which is proved with Kani (../../core/link). tools/talk.py tries this image in an emulator, by hand (README.md)."
+}

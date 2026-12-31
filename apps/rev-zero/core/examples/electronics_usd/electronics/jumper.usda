@@ -1,0 +1,50 @@
+#usda 1.0
+(
+    defaultPrim = "Jumper"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A jumper wire with a pin at each end. Its ends are where its seats are, and it is drawn as a cord between them.
+# A wire that should be drawn along a path of its own may add a BasisCurves named Run: that is for looks only.
+def Xform "Jumper" (
+    kind = "component"
+    prepend apiSchemas = ["TauElecPartAPI", "TauElecWireAPI", "MaterialBindingAPI"]
+)
+{
+    uniform token tau:elec:part:kind = "wire"
+    # Square metres of copper (0.13 mm2 is AWG 26) and metres of it. The resistance follows from these and the material,
+    # and from nothing else: where the wire lies changes no electrical number.
+    double tau:elec:wire:area = 1.3e-7
+    double tau:elec:wire:length = 0.2
+    double tau:elec:rating:current:max = 2
+    double tau:elec:rating:voltage:max = 50
+    custom token tau:material:id = "copper"
+
+    def Scope "Pins"
+    {
+        def Xform "A" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            uniform token tau:elec:pin:role = "passive"
+        }
+
+        def Xform "B" (
+            prepend apiSchemas = ["TauElecPinAPI"]
+        )
+        {
+            uniform token tau:elec:pin:role = "passive"
+        }
+    }
+
+    def Scope "Joined"
+    {
+        def Scope "wire" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            rel tau:elec:net:pins = [<../../Pins/A>, <../../Pins/B>]
+        }
+    }
+}

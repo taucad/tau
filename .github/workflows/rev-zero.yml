@@ -217,13 +217,6 @@ jobs:
       - name: Open projects of another device
         working-directory: apps/rev-zero/core
         run: cargo run --locked --release --example arrive -- "$RUNNER_TEMP/arrive"
-      # The stress at the hardest place, then when a part gives way there.
-      - name: Compare strength with known answers
-        working-directory: apps/rev-zero/core
-        run: |
-          cargo run --locked --release -p rev-zero-analysis --example holds
-          cargo run --locked --release --example strength
-          cargo run --locked --release --example strength_studies
       # Each has to be as large and as heavy as its source says.
       - name: Measure the real things
         working-directory: apps/rev-zero/core
@@ -232,14 +225,6 @@ jobs:
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core
         run: cargo run --release --example studies -- examples/study-files
-      # Fins, pipes, radiation, ice and seepage against formulas, and whole studies of parts as the app draws them.
-      - name: Compare heat with known answers
-        working-directory: apps/rev-zero/core
-        run: cargo run --release --example heat && cargo run --release --example heat_studies && cargo run --release --example content_studies -- ../content/examples
-      # Every kind of analysis, asked as the app asks, against an answer that is known (docs/analyses.md).
-      - name: Compare every kind of analysis with its list
-        working-directory: apps/rev-zero/core
-        run: cargo run --release --example analyses
       # What the assistant's tool is told: a limit that is kept, broken or not known, and refusals.
       - name: Ask what the assistant asks
         working-directory: apps/rev-zero/core
@@ -281,6 +266,47 @@ jobs:
       - name: Make the shapes for physics
         working-directory: apps/rev-zero/core
         run: cargo run --release --example solids
+
+  # The longest comparisons with known answers. On their own, because the feature lists fill their time already.
+  answers:
+    name: Known answers
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: '1.98'
+      # Each example links the whole core. Optimized once more as a whole, as the app is, that takes a minute for each.
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name != 'merge_group'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/rev-zero/core/target
+          key: rev-zero-answers-${{ runner.os }}-${{ hashFiles('apps/rev-zero/core/**', 'libs/git-engine/**') }}
+          restore-keys: rev-zero-answers-${{ runner.os }}-
+      - run: rustup toolchain install 1.98 --profile minimal
+      # The stress at the hardest place, then when a part gives way there.
+      - name: Compare strength with known answers
+        working-directory: apps/rev-zero/core
+        run: |
+          cargo run --locked --release -p rev-zero-analysis --example holds
+          cargo run --locked --release --example strength
+          cargo run --locked --release --example strength_studies
+      # Fins, pipes, radiation, ice and seepage against formulas, and whole studies of parts as the app draws them.
+      - name: Compare heat with known answers
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example heat && cargo run --release --example heat_studies && cargo run --release --example content_studies -- ../content/examples
+      # Every kind of analysis, asked as the app asks, against an answer that is known (docs/analyses.md).
+      - name: Compare every kind of analysis with its list
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example analyses
 
   # What is claimed about a model. On its own, because the feature lists fill their time already.
   claims:
@@ -759,7 +785,7 @@ jobs:
   checks:
     # A draft answers under another name, so that the trunk goes on waiting for the run with every photograph.
     name: Rev0 checks${{ github.event.pull_request.draft && ' of a draft' || '' }}
-    needs: [plan, proofs, specs, judges, features, claims, looks, app, building, turn, screens, phone, mac]
+    needs: [plan, proofs, specs, judges, features, answers, claims, looks, app, building, turn, screens, phone, mac]
     # A run that a newer push replaced says nothing, rather than that something failed.
     if: ${{ github.event_name == 'merge_group' && always() || github.event_name == 'pull_request' && !cancelled() }}
     runs-on: ubuntu-latest

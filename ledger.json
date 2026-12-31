@@ -1,19 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-31T00:16:57.793Z",
+  "updatedAt": "2026-12-31T00:22:41.926Z",
   "ingested": [
-    {
-      "run": 49936149933,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "9a1d48204d5e7937d339e23c024340b0395331f3",
-      "at": "2026-12-17T00:20:00Z",
-      "conclusion": "cancelled",
-      "artifacts": 2,
-      "counted": 125,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 49940501706,
       "attempt": 1,
@@ -17259,6 +17247,19 @@
       "rejected": 0
     },
     {
+      "run": 52867739401,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4449",
+      "sha": "351bb76d4cc5e84412f33b61f4d33a8087fcaf59",
+      "at": "2026-12-31T00:22:21Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
       "run": 52868170871,
       "attempt": 1,
       "event": "merge_group",
@@ -17268,6 +17269,19 @@
       "conclusion": "success",
       "artifacts": 0,
       "counted": 0,
+      "replayed": 0,
+      "rejected": 0
+    },
+    {
+      "run": 52869032682,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "21c8b4f145ac6eac614ffce2524d785f237d8157",
+      "at": "2026-12-31T00:22:38Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
       "replayed": 0,
       "rejected": 0
     }
@@ -17616,14 +17630,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 943,
-      "tests": 943,
+      "executions": 944,
+      "tests": 944,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2026-12-30T22:58:12Z",
+      "lastSeen": "2026-12-31T00:22:38Z",
       "targets": {
-        "vitest linux-x64 project=suites": 910
+        "vitest linux-x64 project=suites": 911
       }
     },
     "archive-core:test": {
@@ -151522,7 +151536,6 @@
     }
   },
   "shadowTimedRuns": [
-    51928381996,
     51944500127,
     51946178372,
     51946296727,
@@ -151921,6 +151934,7 @@
     52856613898,
     52862590187,
     52865427482,
+    52867739401,
     52868170871
   ],
   "quarantineTracks": {
@@ -152694,117 +152708,6 @@
         }
       ]
     },
-    "packages/host/quarantine.json [\"src/runtime-child-render.integration.test.ts > daemon runtime child per agent root (from source) > renders an export and a project STEP on send on its image runtime, beside the root runtime child (R9)\",null,\"win32\",null] #383 2026-12-17": {
-      "path": "packages/host/quarantine.json",
-      "id": "host › src/runtime-child-render.integration.test.ts > daemon runtime child per agent root (from source) > renders an export and a project STEP on send on its image runtime, beside the root runtime child (R9)",
-      "since": "2026-12-17T08:05:11.931Z",
-      "executions": 160,
-      "failures": 6,
-      "streak": 16,
-      "streakRuns": [
-        {
-          "run": 52614032460,
-          "attempt": 1,
-          "at": "2026-12-29T21:07:37Z",
-          "passes": 1
-        },
-        {
-          "run": 52617917467,
-          "attempt": 1,
-          "at": "2026-12-29T21:30:13Z",
-          "passes": 1
-        },
-        {
-          "run": 52624188811,
-          "attempt": 1,
-          "at": "2026-12-29T22:07:39Z",
-          "passes": 1
-        },
-        {
-          "run": 52635454894,
-          "attempt": 1,
-          "at": "2026-12-29T23:18:47Z",
-          "passes": 1
-        },
-        {
-          "run": 52637666456,
-          "attempt": 1,
-          "at": "2026-12-29T23:33:06Z",
-          "passes": 1
-        },
-        {
-          "run": 52640183394,
-          "attempt": 1,
-          "at": "2026-12-29T23:49:53Z",
-          "passes": 1
-        },
-        {
-          "run": 52644207144,
-          "attempt": 1,
-          "at": "2026-12-30T00:16:17Z",
-          "passes": 1
-        },
-        {
-          "run": 52647465920,
-          "attempt": 1,
-          "at": "2026-12-30T00:38:08Z",
-          "passes": 1
-        },
-        {
-          "run": 52684059726,
-          "attempt": 1,
-          "at": "2026-12-30T05:06:28Z",
-          "passes": 1
-        },
-        {
-          "run": 52689159436,
-          "attempt": 1,
-          "at": "2026-12-30T05:45:17Z",
-          "passes": 1
-        },
-        {
-          "run": 52712342687,
-          "attempt": 1,
-          "at": "2026-12-30T08:30:56Z",
-          "passes": 1
-        },
-        {
-          "run": 52717767928,
-          "attempt": 1,
-          "at": "2026-12-30T09:06:21Z",
-          "passes": 1
-        },
-        {
-          "run": 52723750125,
-          "attempt": 1,
-          "at": "2026-12-30T09:43:40Z",
-          "passes": 1
-        },
-        {
-          "run": 52729420964,
-          "attempt": 1,
-          "at": "2026-12-30T10:18:53Z",
-          "passes": 1
-        },
-        {
-          "run": 52730896218,
-          "attempt": 1,
-          "at": "2026-12-30T10:28:07Z",
-          "passes": 1
-        },
-        {
-          "run": 52856613898,
-          "attempt": 1,
-          "at": "2026-12-30T22:51:21Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 52234204859,
-        "attempt": 1,
-        "at": "2026-12-28T05:46:42Z"
-      }
-    },
     "packages/plugins/middleware/quarantine.json [\"src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the open keys\",null,null,null] #360 2026-12-23": {
       "path": "packages/plugins/middleware/quarantine.json",
       "id": "middleware › src/geometry-cache.key-hygiene.test.ts > geometry cache key hygiene > parameters keyed after the record resolves them > should serve an editor revert and the export after it with no build, on the open keys",
@@ -153064,117 +152967,6 @@
           "passes": 1
         }
       ]
-    },
-    "packages/revisions/quarantine.json [\"src/revision-effects.test.ts > opening before large objects arrive > fills a placeholder an ignored attributes file would untrack, as the capture and the look read it\",null,\"win32\",null] #385 2026-12-17": {
-      "path": "packages/revisions/quarantine.json",
-      "id": "revisions › src/revision-effects.test.ts > opening before large objects arrive > fills a placeholder an ignored attributes file would untrack, as the capture and the look read it",
-      "since": "2026-12-17T15:35:35.649Z",
-      "executions": 149,
-      "failures": 1,
-      "streak": 16,
-      "streakRuns": [
-        {
-          "run": 52614032460,
-          "attempt": 1,
-          "at": "2026-12-29T21:07:37Z",
-          "passes": 1
-        },
-        {
-          "run": 52617917467,
-          "attempt": 1,
-          "at": "2026-12-29T21:30:13Z",
-          "passes": 1
-        },
-        {
-          "run": 52624188811,
-          "attempt": 1,
-          "at": "2026-12-29T22:07:39Z",
-          "passes": 1
-        },
-        {
-          "run": 52635454894,
-          "attempt": 1,
-          "at": "2026-12-29T23:18:47Z",
-          "passes": 1
-        },
-        {
-          "run": 52637666456,
-          "attempt": 1,
-          "at": "2026-12-29T23:33:06Z",
-          "passes": 1
-        },
-        {
-          "run": 52640183394,
-          "attempt": 1,
-          "at": "2026-12-29T23:49:53Z",
-          "passes": 1
-        },
-        {
-          "run": 52644207144,
-          "attempt": 1,
-          "at": "2026-12-30T00:16:17Z",
-          "passes": 1
-        },
-        {
-          "run": 52647465920,
-          "attempt": 1,
-          "at": "2026-12-30T00:38:08Z",
-          "passes": 1
-        },
-        {
-          "run": 52684059726,
-          "attempt": 1,
-          "at": "2026-12-30T05:06:28Z",
-          "passes": 1
-        },
-        {
-          "run": 52689159436,
-          "attempt": 1,
-          "at": "2026-12-30T05:45:17Z",
-          "passes": 1
-        },
-        {
-          "run": 52712342687,
-          "attempt": 1,
-          "at": "2026-12-30T08:30:56Z",
-          "passes": 1
-        },
-        {
-          "run": 52717767928,
-          "attempt": 1,
-          "at": "2026-12-30T09:06:21Z",
-          "passes": 1
-        },
-        {
-          "run": 52723750125,
-          "attempt": 1,
-          "at": "2026-12-30T09:43:40Z",
-          "passes": 1
-        },
-        {
-          "run": 52729420964,
-          "attempt": 1,
-          "at": "2026-12-30T10:18:53Z",
-          "passes": 1
-        },
-        {
-          "run": 52730896218,
-          "attempt": 1,
-          "at": "2026-12-30T10:28:07Z",
-          "passes": 1
-        },
-        {
-          "run": 52856613898,
-          "attempt": 1,
-          "at": "2026-12-30T22:51:21Z",
-          "passes": 1
-        }
-      ],
-      "lastFailure": {
-        "run": 50990667255,
-        "attempt": 1,
-        "at": "2026-12-22T06:29:08Z"
-      }
     },
     "packages/revisions/quarantine.json [\"src/revision-effects.working-copy.test.ts > the person chooses for a held copy (OQ1, OQ19, W9) > should converge when two clients with separate locks take the first-open step at once (W9)\",null,\"win32\",null] #402 2026-12-25": {
       "path": "packages/revisions/quarantine.json",

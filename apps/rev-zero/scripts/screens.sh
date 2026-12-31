@@ -992,6 +992,16 @@ if [[ "$part" == named ]]; then
   for view in "${named[@]}"; do
     [[ "$known" == *" $view "* ]] || { echo "There is no view called $view"; exit 1; }
   done
+  # TEMPORARY, only for the draft that compares the two: the same view on a Mac that is kept busy, the old way and the new.
+  for _ in $(seq "$((3 * $(sysctl -n hw.ncpu)))"); do yes > /dev/null & done
+  for round in $(seq 40); do
+    ((SECONDS < 1800)) || break
+    if ((round % 2)); then export SIMCTL_CHILD_OLD_GROWTH=1; way=old; else unset SIMCTL_CHILD_OLD_GROWTH; way=new; fi
+    prefix="$way-$round-"
+    take talk-long light > /dev/null 2>&1 || echo "compare: $way $round did not get ready"
+    grep '^scroll: earlier' "$out/$prefix"talk-long-light.log | sed "s/^/compare: $way $round: /" || true
+  done
+  exit 0
   views light "${named[@]}"
   if [[ " ${named[*]} " == *" samples "* ]]; then keep_samples; fi
   views dark "${named[@]}"

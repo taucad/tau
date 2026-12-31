@@ -120,7 +120,10 @@ struct Talk<Now: View>: View {
         // a fixed time moved what somebody read, and the same parts were asked for once more.
         (ends.hasGrown, ends.calm) = (false, 0)
         var turns: UInt32 = 0
-        while !growthIsOver(hasGrown: ends.hasGrown, calm: ends.calm, turns: turns) {
+        // TEMPORARY, only for the draft that compares the two.
+        let isOld = ProcessInfo.processInfo.environment["OLD_GROWTH"] != nil
+        if isOld { try? await Task.sleep(for: .milliseconds(150)) }
+        while !isOld, !growthIsOver(hasGrown: ends.hasGrown, calm: ends.calm, turns: turns) {
             try? await Task.sleep(for: .milliseconds(25))
             turns += 1
             ends.calm += 1

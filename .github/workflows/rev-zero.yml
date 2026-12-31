@@ -240,6 +240,10 @@ jobs:
       - name: Compare every kind of analysis with its list
         working-directory: apps/rev-zero/core
         run: cargo run --release --example analyses
+      # What the assistant's tool is told: a limit that is kept, broken or not known, and refusals.
+      - name: Ask what the assistant asks
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example told
       # Also those that nothing runs in CI.
       - name: Check that every example compiles
         working-directory: apps/rev-zero/core

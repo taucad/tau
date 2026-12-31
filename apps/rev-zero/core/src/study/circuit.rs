@@ -30,7 +30,7 @@ struct Ran {
 pub(super) fn circuit(study: &Study, circuits: &[String], bodies: &[StudyBody]) -> Result<StudyOutcome, StudyFault> {
     let (wiring, board) = board_of(study, circuits)?;
     let of = match study.of.as_deref().map(last) {
-        Some(of) if board.names.iter().any(|name| name == of) => Some(of),
+        Some(of) if has(&board, of) => Some(of),
         Some(of) => return Err(StudyFault::one(format!("“{of}” does nothing in the circuit, or is not in it. These do: {}.", listed(board.names.iter())))),
         None => None,
     };
@@ -86,6 +86,15 @@ pub(super) fn circuit(study: &Study, circuits: &[String], bodies: &[StudyBody]) 
     Ok(outcome)
 }
 
+/// Whether a board of the model has the component that the study is about.
+pub(super) fn is_on_board(study: &Study, circuits: &[String]) -> bool {
+    board_of(study, circuits).is_ok_and(|(_, board)| study.of.as_deref().is_none_or(|of| has(&board, last(of))))
+}
+
+fn has(board: &Board, component: &str) -> bool {
+    board.names.iter().any(|name| name == component)
+}
+
 /// The last part of a path such as `/Lantern/Board/LED1`.
 fn last(name: &str) -> &str {
     name.rsplit('/').next().unwrap_or(name)
@@ -116,7 +125,7 @@ fn board_of<'a>(study: &Study, circuits: &'a [String]) -> Result<(&'a String, Bo
     let has_all = |board: &Board| {
         let places = study.held.iter().map(|held| &held.on).chain(study.loads.iter().map(|load| &load.on));
         let mut pins = places.filter_map(|on| if let StudyPlace::Named { name } = on { Some(last(name)) } else { None });
-        pins.all(|pin| board.pins.contains_key(pin)) && study.of.as_deref().is_none_or(|of| board.names.iter().any(|name| name == last(of)))
+        pins.all(|pin| board.pins.contains_key(pin)) && study.of.as_deref().is_none_or(|of| has(board, last(of)))
     };
     let mut fits: Vec<_> = read.into_iter().filter(|(_, board)| has_all(board)).collect();
     match (fits.pop(), fits.is_empty()) {

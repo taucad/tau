@@ -125,6 +125,8 @@ final class AppModel {
     /// Where the pictures of projects are for other devices. A demo has its own.
     @ObservationIgnored lazy var previewPlace: any PreviewPlace = TauCloud(account: account)
     @ObservationIgnored private var previewing: Task<Void, Never>?
+    /// Works out what the assistant asks of its models. There is none until it does.
+    @ObservationIgnored var analyses: AnalysisAsker?
     /// Which project is on its way from a tap to the screen. The rule is in the core (`visit`).
     private var visiting = visitInitial()
     /// Those tapped since nothing was on its way. The core knows them by their place here.
@@ -361,6 +363,7 @@ final class AppModel {
         touched = nil
         ready.release()
         document?.check.release()
+        analyses?.release()
         Task { await releaseEngines() }
     }
 

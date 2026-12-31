@@ -1,0 +1,477 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The place of the set screws (a sixth of the length from each end, two at a right angle), the jaws and the spider (28 % of the length, arms of 12 % of the diameter) are generic: no two sources agree on them.",
+  "sources": [
+    {
+      "name": "3D Printing Canada, rigid coupling",
+      "kind": "shop",
+      "address": "https://3dprintingcanada.com/products/rigid-coupling-d14l25-5x8mm",
+      "read": "2026-12-31",
+      "note": "14 outside, 25 long, bores 5 and 8, aluminium, set screws"
+    },
+    {
+      "name": "Bobshop, rigid coupling D14 L25",
+      "kind": "shop",
+      "address": "https://www.bobshop.co.za/5mm-9mm-red-aluminum-alloy-coupling/p/614718680",
+      "read": "2026-12-31",
+      "note": "14 x 25, bores 5 to 9, M4 set screws. Read as the search engine showed it: the page itself refused"
+    },
+    {
+      "name": "3D Printing Canada, flexible coupling",
+      "kind": "shop",
+      "address": "https://3dprintingcanada.com/a/p/products/flexible-coupling-5mmx8mm",
+      "read": "2026-12-31",
+      "note": "D19 L25, bores 5 and 8"
+    },
+    {
+      "name": "Lazada, beam coupling",
+      "kind": "shop",
+      "address": "https://www.lazada.com.ph/products/i15761911115.html",
+      "read": "2026-12-31",
+      "note": "19 x 25, bores 2 to 10. Read as the search engine showed it"
+    },
+    {
+      "name": "123-3D, semi-flexible coupling XB-D20L30",
+      "kind": "shop",
+      "address": "https://www.123-3d.co.uk/123-3D-XB-D20L30-semi-flexible-motor-coupling-8mm-x-8mm-i2506.html",
+      "read": "2026-12-31",
+      "note": "20 outside, 30 long"
+    },
+    {
+      "name": "MISUMI, economy jaw couplings with set screws",
+      "kind": "maker's catalogue",
+      "address": "https://th.c.misumi-ec.com/book/THA_EconomySeries_e-catalog2025/files/basic-html/page618.html",
+      "read": "2026-12-31",
+      "note": "D20 L30 with bores 3 to 10 and M4; D25 L30 with M4. Read as the search engine showed it"
+    },
+    {
+      "name": "VXB, coupling D25 x L30",
+      "kind": "shop",
+      "address": "https://vxb.com/products/d25xl30-flexible-shaft-coupling-aluminum-plum-conn",
+      "read": "2026-12-31",
+      "note": "25 x 30, bores 5 to 10, aluminium with a polyurethane spider"
+    },
+    {
+      "name": "eBay, coupling D30 L40",
+      "kind": "shop",
+      "address": "https://www.ebay.com/itm/303527345356",
+      "read": "2026-12-31",
+      "note": "30 x 40, bores from 5 to 12. Read as the search engine showed it"
+    },
+    {
+      "name": "Bigamart, coupling D30 L40",
+      "kind": "shop",
+      "address": "https://bigamart.com/?p=5119228",
+      "read": "2026-12-31",
+      "note": "30 x 40, bores 10 to 14. Read as the search engine showed it"
+    },
+    {
+      "name": "Ondrives, jaw couplings MJT",
+      "kind": "maker's catalogue",
+      "address": "https://ondrives.com/mjt-30-rd",
+      "read": "2026-12-31",
+      "note": "30 outside with M4 set screws. Its length is 35, so it speaks for the screw alone. Read as the search engine showed it"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 6000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "style": "rigid",
+        "size": "14x25",
+        "bore_a": 5,
+        "bore_b": 8
+      },
+      "designation": "Shaft coupling, rigid, 14x25, 5 to 8",
+      "size": [
+        14.0,
+        14.0,
+        25.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2699.1968,
+        "to": 2796.0911,
+        "why": "Two halves pi/4 (14^2 - 5^2) x 12.5 and pi/4 (14^2 - 8^2) x 12.5, less the edge breaks and four holes of 4 through the wall; together 2768.41 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "rigid",
+        "size": "14x25",
+        "bore_a": 8,
+        "bore_b": 5
+      },
+      "designation": "Shaft coupling, rigid, 14x25, 8 to 5",
+      "size": [
+        14.0,
+        14.0,
+        25.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2699.1968,
+        "to": 2796.0911,
+        "why": "Two halves pi/4 (14^2 - 8^2) x 12.5 and pi/4 (14^2 - 5^2) x 12.5, less the edge breaks and four holes of 4 through the wall; together 2768.41 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "beam",
+        "size": "19x25",
+        "bore_a": 5,
+        "bore_b": 8
+      },
+      "designation": "Shaft coupling, beam, 19x25, 5 to 8",
+      "size": [
+        19.0,
+        19.0,
+        25.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 5730.6756,
+        "to": 5936.3922,
+        "why": "Two halves pi/4 (19^2 - 5^2) x 12.5 and pi/4 (19^2 - 8^2) x 12.5, less the edge breaks and four holes of 4 through the wall; together 5877.62 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "beam",
+        "size": "19x25",
+        "bore_a": 3,
+        "bore_b": 10
+      },
+      "designation": "Shaft coupling, beam, 19x25, 3 to 10",
+      "size": [
+        19.0,
+        19.0,
+        25.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 5534.0092,
+        "to": 5732.6659,
+        "why": "Two halves pi/4 (19^2 - 3^2) x 12.5 and pi/4 (19^2 - 10^2) x 12.5, less the edge breaks and four holes of 4 through the wall; together 5675.91 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "beam",
+        "size": "19x25",
+        "bore_a": 10,
+        "bore_b": 3
+      },
+      "designation": "Shaft coupling, beam, 19x25, 10 to 3",
+      "size": [
+        19.0,
+        19.0,
+        25.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 5534.0092,
+        "to": 5732.6659,
+        "why": "Two halves pi/4 (19^2 - 10^2) x 12.5 and pi/4 (19^2 - 3^2) x 12.5, less the edge breaks and four holes of 4 through the wall; together 5675.91 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "jaw",
+        "size": "20x30",
+        "bore_a": 5,
+        "bore_b": 8
+      },
+      "designation": "Shaft coupling, jaw, 20x30, 5 to 8",
+      "size": [
+        20.0,
+        20.0,
+        30.0
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 7612.9509,
+        "to": 7886.2363,
+        "why": "Two hubs pi/4 (20^2 - bore^2) x 10.8 less their edge breaks and four holes of 4; six jaws of 26.00 mm2 (a sixth of the ring from 5.4 to 10, less half an arm of 2.4 at each side) x 7.9; the spider of 122.65 mm2 x 7.4; together 7808.15 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "jaw",
+        "size": "20x30",
+        "bore_a": 3,
+        "bore_b": 10
+      },
+      "designation": "Shaft coupling, jaw, 20x30, 3 to 10",
+      "size": [
+        20.0,
+        20.0,
+        30.0
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 7442.3205,
+        "to": 7709.4807,
+        "why": "Two hubs pi/4 (20^2 - bore^2) x 10.8 less their edge breaks and four holes of 4; six jaws of 26.00 mm2 (a sixth of the ring from 5.4 to 10, less half an arm of 2.4 at each side) x 7.9; the spider of 122.65 mm2 x 7.4; together 7633.15 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "jaw",
+        "size": "20x30",
+        "bore_a": 10,
+        "bore_b": 3
+      },
+      "designation": "Shaft coupling, jaw, 20x30, 10 to 3",
+      "size": [
+        20.0,
+        20.0,
+        30.0
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 7442.3205,
+        "to": 7709.4807,
+        "why": "Two hubs pi/4 (20^2 - bore^2) x 10.8 less their edge breaks and four holes of 4; six jaws of 26.00 mm2 (a sixth of the ring from 5.4 to 10, less half an arm of 2.4 at each side) x 7.9; the spider of 122.65 mm2 x 7.4; together 7633.15 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "jaw",
+        "size": "25x30",
+        "bore_a": 5,
+        "bore_b": 8
+      },
+      "designation": "Shaft coupling, jaw, 25x30, 5 to 8",
+      "size": [
+        25.0,
+        25.0,
+        30.0
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 12397.7221,
+        "to": 12842.7685,
+        "why": "Two hubs pi/4 (25^2 - bore^2) x 10.8 less their edge breaks and four holes of 4; six jaws of 40.63 mm2 (a sixth of the ring from 6.75 to 12.5, less half an arm of 3 at each side) x 7.9; the spider of 193.90 mm2 x 7.4; together 12715.61 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "jaw",
+        "size": "25x30",
+        "bore_a": 5,
+        "bore_b": 10
+      },
+      "designation": "Shaft coupling, jaw, 25x30, 5 to 10",
+      "size": [
+        25.0,
+        25.0,
+        30.0
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 12124.8872,
+        "to": 12560.1396,
+        "why": "Two hubs pi/4 (25^2 - bore^2) x 10.8 less their edge breaks and four holes of 4; six jaws of 40.63 mm2 (a sixth of the ring from 6.75 to 12.5, less half an arm of 3 at each side) x 7.9; the spider of 193.90 mm2 x 7.4; together 12435.78 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "jaw",
+        "size": "25x30",
+        "bore_a": 10,
+        "bore_b": 5
+      },
+      "designation": "Shaft coupling, jaw, 25x30, 10 to 5",
+      "size": [
+        25.0,
+        25.0,
+        30.0
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 12124.8872,
+        "to": 12560.1396,
+        "why": "Two hubs pi/4 (25^2 - bore^2) x 10.8 less their edge breaks and four holes of 4; six jaws of 40.63 mm2 (a sixth of the ring from 6.75 to 12.5, less half an arm of 3 at each side) x 7.9; the spider of 193.90 mm2 x 7.4; together 12435.78 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "jaw",
+        "size": "30x40",
+        "bore_a": 8,
+        "bore_b": 10
+      },
+      "designation": "Shaft coupling, jaw, 30x40, 8 to 10",
+      "size": [
+        30.0,
+        30.0,
+        40.0
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 23956.7604,
+        "to": 24816.7467,
+        "why": "Two hubs pi/4 (30^2 - bore^2) x 14.4 less their edge breaks and four holes of 4; six jaws of 58.50 mm2 (a sixth of the ring from 8.1 to 15, less half an arm of 3.6 at each side) x 10.7; the spider of 281.39 mm2 x 10.2; together 24571.04 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "jaw",
+        "size": "30x40",
+        "bore_a": 5,
+        "bore_b": 14
+      },
+      "designation": "Shaft coupling, jaw, 30x40, 5 to 14",
+      "size": [
+        30.0,
+        30.0,
+        40.0
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 23338.8315,
+        "to": 24176.6357,
+        "why": "Two hubs pi/4 (30^2 - bore^2) x 14.4 less their edge breaks and four holes of 4; six jaws of 58.50 mm2 (a sixth of the ring from 8.1 to 15, less half an arm of 3.6 at each side) x 10.7; the spider of 281.39 mm2 x 10.2; together 23937.26 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "jaw",
+        "size": "30x40",
+        "bore_a": 14,
+        "bore_b": 5
+      },
+      "designation": "Shaft coupling, jaw, 30x40, 14 to 5",
+      "size": [
+        30.0,
+        30.0,
+        40.0
+      ],
+      "solids": 3,
+      "volume": {
+        "from": 23338.8315,
+        "to": 24176.6357,
+        "why": "Two hubs pi/4 (30^2 - bore^2) x 14.4 less their edge breaks and four holes of 4; six jaws of 58.50 mm2 (a sixth of the ring from 8.1 to 15, less half an arm of 3.6 at each side) x 10.7; the spider of 281.39 mm2 x 10.2; together 23937.26 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Outside and length are the size"
+    },
+    {
+      "set": {
+        "style": "rigid",
+        "size": "19x25"
+      },
+      "refused": [
+        "notAmong size"
+      ],
+      "from": "The datasheet: the 19 by 25 coupling is a beam coupling"
+    },
+    {
+      "set": {
+        "style": "rigid",
+        "size": "14x25",
+        "bore_a": 4
+      },
+      "refused": [
+        "below bore_a"
+      ],
+      "from": "The datasheet: the coupling of 14 has bores from 5"
+    },
+    {
+      "set": {
+        "style": "rigid",
+        "size": "14x25",
+        "bore_b": 10
+      },
+      "refused": [
+        "above bore_b"
+      ],
+      "from": "The datasheet: and up to 8"
+    },
+    {
+      "set": {
+        "style": "jaw",
+        "size": "25x30",
+        "bore_b": 12
+      },
+      "refused": [
+        "above bore_b"
+      ],
+      "from": "The datasheet: the coupling of 25 has bores up to 10"
+    },
+    {
+      "set": {
+        "style": "jaw",
+        "size": "30x40",
+        "bore_a": 7
+      },
+      "refused": [
+        "notAmong bore_a"
+      ],
+      "from": "The datasheet: there is no bore of 7"
+    }
+  ]
+}

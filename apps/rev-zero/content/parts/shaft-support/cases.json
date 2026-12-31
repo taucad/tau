@@ -1,0 +1,211 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Her Shin Bearing, SK shaft end supports, in a data sheet of Handson Technology",
+      "kind": "maker's table",
+      "address": "https://www.handsontec.com/dataspecs/sk-shaft-holder.pdf",
+      "read": "2026-12-31",
+      "note": "SK08 to SK16: every size, and the weight in grams"
+    },
+    {
+      "name": "Wangong (ERSK), SK and SHF supports, in a data sheet of Phidgets",
+      "kind": "maker's table",
+      "address": "https://phidgets.com/productfiles/LMN4221/LMN4221_0/Documentation/LMN4221_0_DataSheet.pdf",
+      "read": "2026-12-31",
+      "note": "SK-8 to SK-16: the same, all equal, with the weight. SHF-8 to SHF-12: L, T, H, B, S and the weight; the thickness of the flange and the boss for SHF-12 only"
+    },
+    {
+      "name": "Nippon Bearing, SHF supports, at MISUMI",
+      "kind": "maker's table",
+      "address": "https://mx.misumi-ec.com/en/vona2/detail/110300013850",
+      "read": "2026-12-31",
+      "note": "SHF10 and SHF12: L, T, B, S, height and weight, all equal to Wangong, and the flange 5 and 7 thick on a boss of 20 and 25. Read in the extract that a search returned, because the page itself refuses programs. For SHF10 the flange and the boss have this source alone"
+    },
+    {
+      "name": "Motion and Drives, SK supports",
+      "kind": "distributor's table",
+      "address": "https://cdn.shopify.com/s/files/1/0509/9690/4105/files/SK_supports_technical_specification.pdf",
+      "read": "2026-12-31",
+      "note": "SK8 to SK16 again: all equal"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "SK8"
+      },
+      "designation": "SK8",
+      "size": [
+        14,
+        42,
+        32.8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 8648.4684,
+        "to": 8913.2174,
+        "why": "Outline 42 x 6 + 18 x 26.8 with rounds of 2 in the corners and 0.5 at the edges = 735.90 mm2; less bore and slit 59.08; times 14; less two holes of 5.5 through 6 and the clamp hole (4.3 through, 7.5 for 4 deep) = 365.50; together 8824.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, W 42, L 14, height 32.8, feet or flange 6, holes 5.5 at 32. The weight, 24 g, is the maker's"
+    },
+    {
+      "set": {
+        "size": "SK10"
+      },
+      "designation": "SK10",
+      "size": [
+        14,
+        42,
+        32.8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 8274.2933,
+        "to": 8527.588,
+        "why": "Outline 42 x 6 + 18 x 26.8 with rounds of 2 in the corners and 0.5 at the edges = 735.90 mm2; less bore and slit 86.35; times 14; less two holes of 5.5 through 6 and the clamp hole (4.3 through, 7.5 for 4 deep) = 365.50; together 8443.16 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, W 42, L 14, height 32.8, feet or flange 6, holes 5.5 at 32. The weight, 24 g, is the maker's"
+    },
+    {
+      "set": {
+        "size": "SK12"
+      },
+      "designation": "SK12",
+      "size": [
+        14,
+        42,
+        37.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 9787.1881,
+        "to": 10086.7959,
+        "why": "Outline 42 x 6 + 20 x 31.5 with rounds of 2 in the corners and 0.5 at the edges = 883.50 mm2; less bore and slit 121.60; times 14; less two holes of 5.5 through 6 and the clamp hole (4.3 through, 7.5 for 4 deep) = 394.54; together 9986.93 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 12, W 42, L 14, height 37.5, feet or flange 6, holes 5.5 at 32. The weight, 30 g, is the maker's"
+    },
+    {
+      "set": {
+        "size": "SK16"
+      },
+      "designation": "SK16",
+      "size": [
+        16,
+        48,
+        44
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 16032.4801,
+        "to": 16523.2703,
+        "why": "Outline 48 x 8 + 25 x 36 with rounds of 2 in the corners and 0.5 at the edges = 1285.50 mm2; less bore and slit 210.07; times 16; less two holes of 5.5 through 8 and the clamp hole (4.3 through, 7.5 for 4 deep) = 467.15; together 16359.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 16, W 48, L 16, height 44, feet or flange 8, holes 5.5 at 38. The weight, 40 g, is the maker's"
+    },
+    {
+      "set": {
+        "size": "SHF8"
+      },
+      "designation": "SHF8",
+      "size": [
+        10,
+        43,
+        24
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 4274.23,
+        "to": 4405.0738,
+        "why": "Boss pi x 10.0^2 with the ears 68.47 mm2 above it, less bore and slit 60.28, times 10; the flange outside them 312.86 mm2 times 5; less two holes of 5.5 through it and the clamp hole 188.79; together 4361.46 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, W 43, L 10, height 24, feet or flange 5, holes 5.5 at 32. The weight, 13 g, is the maker's. Its flange and boss are those of SHF10: the maker's table leaves the two out and gives the same body to both"
+    },
+    {
+      "set": {
+        "size": "SHF10"
+      },
+      "designation": "SHF10",
+      "size": [
+        10,
+        43,
+        24
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 4006.9621,
+        "to": 4129.6242,
+        "why": "Boss pi x 10.0^2 with the ears 68.47 mm2 above it, less bore and slit 87.55, times 10; the flange outside them 312.86 mm2 times 5; less two holes of 5.5 through it and the clamp hole 188.79; together 4088.74 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, W 43, L 10, height 24, feet or flange 5, holes 5.5 at 32. The weight, 13 g, is the maker's"
+    },
+    {
+      "set": {
+        "size": "SHF12"
+      },
+      "designation": "SHF12",
+      "size": [
+        13,
+        47,
+        28
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 7433.3795,
+        "to": 7660.932,
+        "why": "Boss pi x 12.5^2 with the ears 71.98 mm2 above it, less bore and slit 122.60, times 13; the flange outside them 347.71 mm2 times 7; less two holes of 5.5 through it and the clamp hole 239.61; together 7585.08 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 12, W 47, L 13, height 28, feet or flange 7, holes 5.5 at 36. The weight, 20 g, is the maker's"
+    },
+    {
+      "set": {
+        "size": "SK9"
+      },
+      "refused": [
+        "notAmong size"
+      ],
+      "from": "The datasheet: there is no SK9"
+    },
+    {
+      "set": {
+        "size": "SK8",
+        "d": 9
+      },
+      "refused": [
+        "notFree d"
+      ],
+      "from": "The datasheet: the bore is fixed by the size"
+    }
+  ]
+}

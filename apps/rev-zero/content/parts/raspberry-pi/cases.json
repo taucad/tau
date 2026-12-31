@@ -1,0 +1,157 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Raspberry Pi, mechanical drawing of the 4 B",
+      "kind": "maker's drawing",
+      "address": "https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf",
+      "read": "2026-12-31",
+      "note": "85 x 56, corners of 3, holes of 2.7 at 58 x 49 and 3.5 from the edges; the middles of the sockets; heights over the board: USB 16, network 13.5, audio 6, flat cables 5.5, USB-C 3.2, HDMI 3, main chip 2.4. Outlines without a figure are measured in the drawing"
+    },
+    {
+      "name": "Raspberry Pi, mechanical drawing of the 5",
+      "kind": "maker's drawing",
+      "address": "https://datasheets.raspberrypi.com/rpi5/raspberry-pi-5-mechanical-drawing.pdf",
+      "read": "2026-12-31",
+      "note": "The same outline and holes, and two holes of 3; USB and network 3 beyond the edge, the button 0.45; heights of 3.2, 3.4, 4.1 and 4.4. The side view measures 1.4 for the board, 13.5 to 14 for the network socket and 16 for the USB sockets"
+    },
+    {
+      "name": "digitec, Raspberry Pi 5",
+      "kind": "shop",
+      "address": "https://www.digitec.ch/en/s1/product/raspberry-pi-new-raspberry-pi-5-4gb-development-boards-kits-38955609",
+      "read": "2026-12-31",
+      "note": "17 high over all, where 1.4 and 16 come to 17.4; 50 g. No figure of the maker was found, and a reader's page says 46 g"
+    },
+    {
+      "name": "RobotShop, Raspberry Pi 4 B",
+      "kind": "shop",
+      "address": "https://www.robotshop.com/en/raspberry-pi-4-b-4g-computer-board.html",
+      "read": "2026-12-31",
+      "note": "45 g"
+    },
+    {
+      "name": "Heltec, Raspberry Pi 4 Model B",
+      "kind": "shop",
+      "address": "https://heltec.org/?p=81049",
+      "read": "2026-12-31",
+      "note": "50 g, where 45 g is used"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 6000,
+    "kept_bytes": 4000000,
+    "package_bytes": 65536,
+    "why": "The board is some thirty small solids with hollow sockets, which together keep 3.2 to 3.5 MB."
+  },
+  "cases": [
+    {
+      "set": {
+        "model": "4 B"
+      },
+      "designation": "Raspberry Pi 4 Model B",
+      "size": [
+        88,
+        58.5,
+        17.4
+      ],
+      "solids": 29,
+      "volume": {
+        "from": 16057.7415,
+        "to": 16549.305,
+        "why": "Each worked out from the outline and height of its block, less the opening of a socket and with its tongue: board 6621.12, chips 814.00, shields 208.65, flat cable sockets 891.00, USB-C 90.85, HDMI 125.25, USB 4475.15, network 2584.55, audio 574.87; together 16385.45 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "Header",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 20,
+            "rows": 2
+          }
+        },
+        {
+          "prim": "Power_header",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 2,
+            "rows": 2
+          }
+        }
+      ],
+      "from": "85 and the USB sockets 3 beyond the edge; 56 and the audio collar 2.5 beyond it; 1.4 of the board and 16 of the USB sockets"
+    },
+    {
+      "set": {
+        "model": "5"
+      },
+      "designation": "Raspberry Pi 5",
+      "size": [
+        88.45,
+        57.7,
+        17.4
+      ],
+      "solids": 32,
+      "volume": {
+        "from": 15454.3715,
+        "to": 15927.4645,
+        "why": "Each worked out from the outline and height of its block, less the opening of a socket and with its tongue: board 6601.33, chips 985.50, shields 246.37, flat cable sockets 432.80, USB-C 92.63, HDMI 147.80, USB 4253.10, network 2728.33, white sockets 281.91; together 15769.77 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "Header",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 20,
+            "rows": 2
+          }
+        },
+        {
+          "prim": "Power_header",
+          "part": "rev0/pin-header",
+          "set": {
+            "pitch": "2.54",
+            "angled": false,
+            "pins": 2,
+            "rows": 2
+          }
+        }
+      ],
+      "from": "85, the USB sockets 3 beyond one edge and the button 0.45 beyond the other; 56 and the HDMI sockets 1.7 beyond it; 1.4 and 16"
+    },
+    {
+      "set": {
+        "model": "3 B+"
+      },
+      "refused": [
+        "notAmong model"
+      ],
+      "from": "The datasheet: the 4 B and the 5 alone"
+    },
+    {
+      "set": {
+        "model": 5
+      },
+      "refused": [
+        "notAmong model"
+      ],
+      "from": "The datasheet: a number is not one of the two names"
+    }
+  ]
+}

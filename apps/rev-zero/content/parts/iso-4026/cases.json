@@ -1,0 +1,580 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or this file says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The socket end is turned off at 45 degrees to the root of the thread, 0.6134 of the pitch deep. The length up to which a screw takes the shallower socket is read from the stepped line of one source, the edition of 1993; both depths are in two.",
+  "sources": [
+    {
+      "name": "ISO 4026 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "ISO 4026:1993, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/9714/6f55d27205c147f48f9a0369c47679ce/ISO-4026-1993.pdf",
+      "read": "2026-12-31",
+      "note": "Table 1: P, dp, s, both depths t, the lengths, and which lengths take the shallower socket; the class 45H"
+    },
+    {
+      "name": "fasten.it, DIN EN ISO 4026",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_en_iso_4026",
+      "read": "2026-12-31",
+      "note": "P, dp (it calls it d1), s and the shallower t: all equal. The lengths on sale, from its table of masses, are used: from M2.5 on they begin one or two steps later than in the edition of 1993, and they end at the same length. The classes 45H and 21H"
+    },
+    {
+      "name": "Westfield Fasteners, socket set screws with flat point",
+      "kind": "public table",
+      "address": "https://www.westfieldfasteners.co.uk/Standards/ScrewBolt-GrubFlat-M.html",
+      "read": "2026-12-31",
+      "note": "P, dp, s and both depths t: all equal"
+    },
+    {
+      "name": "Wuerth, ISO 4026 in stainless steel",
+      "kind": "seller's page",
+      "address": "https://eshop.wuerth.de/Product-categories/ISO-4026-stainless-steel-A4-21H-plain/14013511052002.cyid/1401.cgid/en/US/EUR",
+      "read": "2026-12-31",
+      "note": "The form of the stainless class with 21H"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M1.6",
+        "length": 2.0,
+        "material": "45H"
+      },
+      "designation": "ISO 4026 - M1.6 x 2 - 45H",
+      "size": [
+        1.6,
+        1.6,
+        2.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 3.2179,
+        "to": 3.3164,
+        "why": "Point, a cone from 1.6 to 0.8 at 45 degrees: 0.47; the other end, turned off by 0.6134 x 0.35: 0.33; between them pi x 0.8^2 x 1.3853 = 2.79; less the socket (sqrt(3)/2) x 0.7^2 x 0.7 = 0.30, the depth of a short screw. Together 3.28 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 1.6, dp max 0.8, s 0.7, t min 1.5, or 0.7 up to a length of 2; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M1.6",
+        "length": 8.0,
+        "material": "A2-21H"
+      },
+      "designation": "ISO 4026 - M1.6 x 8 - A2-21H",
+      "size": [
+        1.6,
+        1.6,
+        8.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 14.7077,
+        "to": 15.1579,
+        "why": "Point, a cone from 1.6 to 0.8 at 45 degrees: 0.47; the other end, turned off by 0.6134 x 0.35: 0.33; between them pi x 0.8^2 x 7.3853 = 14.85; less the socket (sqrt(3)/2) x 0.7^2 x 1.5 = 0.64, the depth of a longer screw. Together 15.01 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 1.6, dp max 0.8, s 0.7, t min 1.5, or 0.7 up to a length of 2; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M2",
+        "length": 2.0,
+        "material": "45H"
+      },
+      "designation": "ISO 4026 - M2 x 2 - 45H",
+      "size": [
+        2.0,
+        2.0,
+        2.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 4.796,
+        "to": 4.9428,
+        "why": "Point, a cone from 2 to 1 at 45 degrees: 0.92; the other end, turned off by 0.6134 x 0.4: 0.60; between them pi x 1^2 x 1.2546 = 3.94; less the socket (sqrt(3)/2) x 0.9^2 x 0.8 = 0.56, the depth of a short screw. Together 4.89 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 2, dp max 1, s 0.9, t min 1.7, or 0.8 up to a length of 2.5; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M2",
+        "length": 10.0,
+        "material": "A2-21H"
+      },
+      "designation": "ISO 4026 - M2 x 10 - A2-21H",
+      "size": [
+        2.0,
+        2.0,
+        10.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 28.8073,
+        "to": 29.6892,
+        "why": "Point, a cone from 2 to 1 at 45 degrees: 0.92; the other end, turned off by 0.6134 x 0.4: 0.60; between them pi x 1^2 x 9.2546 = 29.07; less the socket (sqrt(3)/2) x 0.9^2 x 1.7 = 1.19, the depth of a longer screw. Together 29.40 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 2, dp max 1, s 0.9, t min 1.7, or 0.8 up to a length of 2.5; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M2.5",
+        "length": 2.5,
+        "material": "45H"
+      },
+      "designation": "ISO 4026 - M2.5 x 2.5 - 45H",
+      "size": [
+        2.5,
+        2.5,
+        2.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 9.1998,
+        "to": 9.4814,
+        "why": "Point, a cone from 2.5 to 1.5 at 45 degrees: 1.60; the other end, turned off by 0.6134 x 0.45: 1.08; between them pi x 1.25^2 x 1.7240 = 8.46; less the socket (sqrt(3)/2) x 1.3^2 x 1.2 = 1.76, the depth of a short screw. Together 9.39 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 2.5, dp max 1.5, s 1.3, t min 2, or 1.2 up to a length of 3; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M2.5",
+        "length": 12.0,
+        "material": "A2-21H"
+      },
+      "designation": "ISO 4026 - M2.5 x 12 - A2-21H",
+      "size": [
+        2.5,
+        2.5,
+        12.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 53.7527,
+        "to": 55.3982,
+        "why": "Point, a cone from 2.5 to 1.5 at 45 degrees: 1.60; the other end, turned off by 0.6134 x 0.45: 1.08; between them pi x 1.25^2 x 11.2240 = 55.10; less the socket (sqrt(3)/2) x 1.3^2 x 2 = 2.93, the depth of a longer screw. Together 54.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 2.5, dp max 1.5, s 1.3, t min 2, or 1.2 up to a length of 3; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": 3.0,
+        "material": "45H"
+      },
+      "designation": "ISO 4026 - M3 x 3 - 45H",
+      "size": [
+        3.0,
+        3.0,
+        3.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 17.0591,
+        "to": 17.5813,
+        "why": "Point, a cone from 3 to 2 at 45 degrees: 2.49; the other end, turned off by 0.6134 x 0.5: 1.75; between them pi x 1.5^2 x 2.1933 = 15.50; less the socket (sqrt(3)/2) x 1.5^2 x 1.2 = 2.34, the depth of a short screw. Together 17.41 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 3, dp max 2, s 1.5, t min 2, or 1.2 up to a length of 3; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": 16.0,
+        "material": "A2-21H"
+      },
+      "designation": "ISO 4026 - M3 x 16 - A2-21H",
+      "size": [
+        3.0,
+        3.0,
+        16.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 105.5852,
+        "to": 108.8174,
+        "why": "Point, a cone from 3 to 2 at 45 degrees: 2.49; the other end, turned off by 0.6134 x 0.5: 1.75; between them pi x 1.5^2 x 15.1933 = 107.40; less the socket (sqrt(3)/2) x 1.5^2 x 2 = 3.90, the depth of a longer screw. Together 107.74 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 3, dp max 2, s 1.5, t min 2, or 1.2 up to a length of 3; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": 4.0,
+        "material": "45H"
+      },
+      "designation": "ISO 4026 - M4 x 4 - 45H",
+      "size": [
+        4.0,
+        4.0,
+        4.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 40.0833,
+        "to": 41.3103,
+        "why": "Point, a cone from 4 to 2.5 at 45 degrees: 6.33; the other end, turned off by 0.6134 x 0.7: 4.32; between them pi x 2^2 x 2.8206 = 35.44; less the socket (sqrt(3)/2) x 2^2 x 1.5 = 5.20, the depth of a short screw. Together 40.90 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 4, dp max 2.5, s 2, t min 2.5, or 1.5 up to a length of 4; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": 20.0,
+        "material": "A2-21H"
+      },
+      "designation": "ISO 4026 - M4 x 20 - A2-21H",
+      "size": [
+        4.0,
+        4.0,
+        20.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 233.7292,
+        "to": 240.8841,
+        "why": "Point, a cone from 4 to 2.5 at 45 degrees: 6.33; the other end, turned off by 0.6134 x 0.7: 4.32; between them pi x 2^2 x 18.8206 = 236.51; less the socket (sqrt(3)/2) x 2^2 x 2.5 = 8.66, the depth of a longer screw. Together 238.50 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 4, dp max 2.5, s 2, t min 2.5, or 1.5 up to a length of 4; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "length": 5.0,
+        "material": "45H"
+      },
+      "designation": "ISO 4026 - M5 x 5 - 45H",
+      "size": [
+        5.0,
+        5.0,
+        5.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 79.9737,
+        "to": 82.4219,
+        "why": "Point, a cone from 5 to 3.5 at 45 degrees: 10.75; the other end, turned off by 0.6134 x 0.8: 7.87; between them pi x 2.5^2 x 3.7593 = 73.81; less the socket (sqrt(3)/2) x 2.5^2 x 2 = 10.83, the depth of a short screw. Together 81.61 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 5, dp max 3.5, s 2.5, t min 3, or 2 up to a length of 5; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "length": 25.0,
+        "material": "A2-21H"
+      },
+      "designation": "ISO 4026 - M5 x 25 - A2-21H",
+      "size": [
+        5.0,
+        5.0,
+        25.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 459.5144,
+        "to": 473.5812,
+        "why": "Point, a cone from 5 to 3.5 at 45 degrees: 10.75; the other end, turned off by 0.6134 x 0.8: 7.87; between them pi x 2.5^2 x 23.7593 = 466.51; less the socket (sqrt(3)/2) x 2.5^2 x 3 = 16.24, the depth of a longer screw. Together 468.89 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 5, dp max 3.5, s 2.5, t min 3, or 2 up to a length of 5; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "length": 6.0,
+        "material": "45H"
+      },
+      "designation": "ISO 4026 - M6 x 6 - 45H",
+      "size": [
+        6.0,
+        6.0,
+        6.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 139.528,
+        "to": 143.7992,
+        "why": "Point, a cone from 6 to 4 at 45 degrees: 19.90; the other end, turned off by 0.6134 x 1: 14.04; between them pi x 3^2 x 4.3866 = 124.03; less the socket (sqrt(3)/2) x 3^2 x 2 = 15.59, the depth of a short screw. Together 142.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 6, dp max 4, s 3, t min 3.5, or 2 up to a length of 6; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "length": 30.0,
+        "material": "A2-21H"
+      },
+      "designation": "ISO 4026 - M6 x 30 - A2-21H",
+      "size": [
+        6.0,
+        6.0,
+        30.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 793.0828,
+        "to": 817.3608,
+        "why": "Point, a cone from 6 to 4 at 45 degrees: 19.90; the other end, turned off by 0.6134 x 1: 14.04; between them pi x 3^2 x 28.3866 = 802.61; less the socket (sqrt(3)/2) x 3^2 x 3.5 = 27.28, the depth of a longer screw. Together 809.27 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 6, dp max 4, s 3, t min 3.5, or 2 up to a length of 6; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "length": 8.0,
+        "material": "45H"
+      },
+      "designation": "ISO 4026 - M8 x 8 - 45H",
+      "size": [
+        8.0,
+        8.0,
+        8.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 302.1697,
+        "to": 311.4198,
+        "why": "Point, a cone from 8 to 5.5 at 45 degrees: 45.24; the other end, turned off by 0.6134 x 1.25: 31.63; between them pi x 4^2 x 5.9832 = 300.75; less the socket (sqrt(3)/2) x 4^2 x 5 = 69.28, the depth of a longer screw. Together 308.34 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, dp max 5.5, s 4, t min 5, or 3 up to a length of 6; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "length": 40.0,
+        "material": "A2-21H"
+      },
+      "designation": "ISO 4026 - M8 x 40 - A2-21H",
+      "size": [
+        8.0,
+        8.0,
+        40.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1878.4952,
+        "to": 1936.0002,
+        "why": "Point, a cone from 8 to 5.5 at 45 degrees: 45.24; the other end, turned off by 0.6134 x 1.25: 31.63; between them pi x 4^2 x 37.9832 = 1909.25; less the socket (sqrt(3)/2) x 4^2 x 5 = 69.28, the depth of a longer screw. Together 1916.83 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, dp max 5.5, s 4, t min 5, or 3 up to a length of 6; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "length": 10.0,
+        "material": "45H"
+      },
+      "designation": "ISO 4026 - M10 x 10 - 45H",
+      "size": [
+        10.0,
+        10.0,
+        10.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 598.9793,
+        "to": 617.3154,
+        "why": "Point, a cone from 10 to 7 at 45 degrees: 86.00; the other end, turned off by 0.6134 x 1.5: 59.78; between them pi x 5^2 x 7.5799 = 595.32; less the socket (sqrt(3)/2) x 5^2 x 6 = 129.90, the depth of a longer screw. Together 611.20 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, dp max 7, s 5, t min 6, or 4 up to a length of 8; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "length": 50.0,
+        "material": "A2-21H"
+      },
+      "designation": "ISO 4026 - M10 x 50 - A2-21H",
+      "size": [
+        10.0,
+        10.0,
+        50.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 3677.7401,
+        "to": 3790.3239,
+        "why": "Point, a cone from 10 to 7 at 45 degrees: 86.00; the other end, turned off by 0.6134 x 1.5: 59.78; between them pi x 5^2 x 47.5799 = 3736.92; less the socket (sqrt(3)/2) x 5^2 x 6 = 129.90, the depth of a longer screw. Together 3752.80 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, dp max 7, s 5, t min 6, or 4 up to a length of 8; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "length": 12.0,
+        "material": "45H"
+      },
+      "designation": "ISO 4026 - M12 x 12 - 45H",
+      "size": [
+        12.0,
+        12.0,
+        12.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1112.2799,
+        "to": 1146.3293,
+        "why": "Point, a cone from 12 to 8.5 at 45 degrees: 145.81; the other end, turned off by 0.6134 x 1.75: 100.98; between them pi x 6^2 x 9.1766 = 1037.84; less the socket (sqrt(3)/2) x 6^2 x 4.8 = 149.65, the depth of a short screw. Together 1134.98 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 12, dp max 8.5, s 6, t min 8, or 4.8 up to a length of 12; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "length": 60.0,
+        "material": "A2-21H"
+      },
+      "designation": "ISO 4026 - M12 x 60 - A2-21H",
+      "size": [
+        12.0,
+        12.0,
+        60.0
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 6334.6077,
+        "to": 6528.5243,
+        "why": "Point, a cone from 12 to 8.5 at 45 degrees: 145.81; the other end, turned off by 0.6134 x 1.75: 100.98; between them pi x 6^2 x 57.1765 = 6466.52; less the socket (sqrt(3)/2) x 6^2 x 8 = 249.42, the depth of a longer screw. Together 6463.89 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 12, dp max 8.5, s 6, t min 8, or 4.8 up to a length of 12; the socket end is at Z = 0"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": 25
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: with thread M4 the length goes from 4 to 20"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": 3
+      },
+      "refused": [
+        "below length"
+      ],
+      "from": "The datasheet: with thread M4 the length goes from 4 to 20"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": 8.5
+      },
+      "refused": [
+        "notAmong length"
+      ],
+      "from": "The datasheet: the length is one of those listed, and 8.5 is none of them"
+    },
+    {
+      "set": {
+        "thread": "M7"
+      },
+      "refused": [
+        "notAmong thread"
+      ],
+      "from": "The datasheet: there is no M7 here"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "s": 2.5
+      },
+      "refused": [
+        "notFree s"
+      ],
+      "from": "The datasheet: this size is fixed by the thread"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "material": "8.8"
+      },
+      "refused": [
+        "notAmong material"
+      ],
+      "from": "The datasheet: 8.8 is none of its materials"
+    },
+    {
+      "set": {
+        "thread": "M4"
+      },
+      "typed": {
+        "thread": "M5"
+      },
+      "refused": [
+        "notFree thread"
+      ],
+      "from": "The datasheet: a thread is chosen, not typed; the selection is M4 and the value written is M5"
+    }
+  ]
+}

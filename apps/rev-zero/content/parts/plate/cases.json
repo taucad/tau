@@ -1,0 +1,469 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Bieber Marburg, list of the steel it keeps in stock",
+      "kind": "distributor",
+      "address": "https://www.bieber-marburg.de/wp-content/uploads/2025/12/lagervorratsliste.pdf",
+      "read": "2026-12-31",
+      "note": "Steel sheet 0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15 and 20; stainless 1.4301 the same from 0.8 and with 2.5; aluminium 1 to 6. The thin steel sheet is DC01 and not S235. For steel this is the one list of single thicknesses that was found"
+    },
+    {
+      "name": "Righton Blackburns, aluminium 1050A H14 sheet",
+      "kind": "distributor",
+      "address": "https://www.rightonblackburns.co.uk/datasheets/view/1050a-h14-sheet",
+      "read": "2026-12-31",
+      "note": "Aluminium sheet from 0.5 to 3 mm, as a range; read as a search result"
+    },
+    {
+      "name": "Righton Blackburns, aluminium 5754 H114 sheet and plate",
+      "kind": "distributor",
+      "address": "https://www.rightonblackburns.co.uk/datasheets/view/5754-h114-sheet-plate",
+      "read": "2026-12-31",
+      "note": "Aluminium sheet from 1.5 to 9.5 mm, as a range; read as a search result"
+    },
+    {
+      "name": "Righton Blackburns, brass CW508L sheet",
+      "kind": "distributor",
+      "address": "https://www.rightonblackburns.co.uk/datasheets/view/Righton-Blackburns-Ltd_Copper-and-Copper-Alloys-CW508L-CZ108-Sheet_114.pdf",
+      "read": "2026-12-31",
+      "note": "Brass sheet from 0.45 to 5 mm, as a range; read as a search result"
+    },
+    {
+      "name": "RS PRO, brass CZ108 sheet",
+      "kind": "distributor",
+      "address": "https://docs.rs-online.com/24de/A700000015869291.pdf",
+      "read": "2026-12-31",
+      "note": "Brass sheet of 0.5, 0.8, 1, 1.5, 2, 3, 4 and 5 mm; read as a search result"
+    },
+    {
+      "name": "Chemcast, cast acrylic sheet",
+      "kind": "maker's data sheet",
+      "address": "https://courses.cit.cornell.edu/mae2250/Emerson/Chemcast_Acrylic_brochure.pdf",
+      "read": "2026-12-31",
+      "note": "Acrylic of 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15 and 18 mm. A second list, of RS PRO, has only those from 1.5 to 6"
+    },
+    {
+      "name": "Makrolon, overview of solid sheets",
+      "kind": "maker's data sheet",
+      "address": "https://alphapub.blob.core.windows.net/arena/documents/7807341.pdf",
+      "read": "2026-12-31",
+      "note": "Polycarbonate GP from 0.75 to 15 mm, as a range. The single thicknesses in it are the usual ones and have no list of their own here"
+    },
+    {
+      "name": "Riga Ply, birch plywood",
+      "kind": "maker's data sheet",
+      "address": "https://www.finieris.com/wp-content/uploads/2025/02/Riga-Ply-datasheet-EN.pdf",
+      "read": "2026-12-31",
+      "note": "4, 6.5, 9, 12, 15, 18 and 21 mm. A second maker, Estply, lists all of these to 18"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "material": "steel",
+        "width": 5,
+        "depth": 3000,
+        "thickness": 0.5
+      },
+      "designation": "Plate 5 x 3000 x 0.5 - steel",
+      "size": [
+        5,
+        3000,
+        0.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 7492.5,
+        "to": 7507.5,
+        "why": "5 x 3000 x 0.5 = 7500 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "width": 3000,
+        "depth": 5,
+        "thickness": 20
+      },
+      "designation": "Plate 3000 x 5 x 20 - steel",
+      "size": [
+        3000,
+        5,
+        20
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 299700.0,
+        "to": 300300.0,
+        "why": "3000 x 5 x 20 = 300000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "stainless 304",
+        "width": 150,
+        "depth": 80,
+        "thickness": 0.8
+      },
+      "designation": "Plate 150 x 80 x 0.8 - stainless 304",
+      "size": [
+        150,
+        80,
+        0.8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 9590.4,
+        "to": 9609.6,
+        "why": "150 x 80 x 0.8 = 9600 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "stainless 304",
+        "width": 150,
+        "depth": 80,
+        "thickness": 20
+      },
+      "designation": "Plate 150 x 80 x 20 - stainless 304",
+      "size": [
+        150,
+        80,
+        20
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 239760.0,
+        "to": 240240.0,
+        "why": "150 x 80 x 20 = 240000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "width": 200,
+        "depth": 80,
+        "thickness": 0.5
+      },
+      "designation": "Plate 200 x 80 x 0.5 - aluminium",
+      "size": [
+        200,
+        80,
+        0.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 7992.0,
+        "to": 8008.0,
+        "why": "200 x 80 x 0.5 = 8000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "width": 200,
+        "depth": 80,
+        "thickness": 6
+      },
+      "designation": "Plate 200 x 80 x 6 - aluminium",
+      "size": [
+        200,
+        80,
+        6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 95904.0,
+        "to": 96096.0,
+        "why": "200 x 80 x 6 = 96000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "width": 250,
+        "depth": 80,
+        "thickness": 0.5
+      },
+      "designation": "Plate 250 x 80 x 0.5 - brass",
+      "size": [
+        250,
+        80,
+        0.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 9990.0,
+        "to": 10010.0,
+        "why": "250 x 80 x 0.5 = 10000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "width": 250,
+        "depth": 80,
+        "thickness": 5
+      },
+      "designation": "Plate 250 x 80 x 5 - brass",
+      "size": [
+        250,
+        80,
+        5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 99900.0,
+        "to": 100100.0,
+        "why": "250 x 80 x 5 = 100000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "acrylic",
+        "width": 300,
+        "depth": 80,
+        "thickness": 1.5
+      },
+      "designation": "Plate 300 x 80 x 1.5 - acrylic",
+      "size": [
+        300,
+        80,
+        1.5
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 35964.0,
+        "to": 36036.0,
+        "why": "300 x 80 x 1.5 = 36000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "acrylic",
+        "width": 300,
+        "depth": 80,
+        "thickness": 18
+      },
+      "designation": "Plate 300 x 80 x 18 - acrylic",
+      "size": [
+        300,
+        80,
+        18
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 431568.0,
+        "to": 432432.0,
+        "why": "300 x 80 x 18 = 432000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "polycarbonate",
+        "width": 350,
+        "depth": 80,
+        "thickness": 1
+      },
+      "designation": "Plate 350 x 80 x 1 - polycarbonate",
+      "size": [
+        350,
+        80,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 27972.0,
+        "to": 28028.0,
+        "why": "350 x 80 x 1 = 28000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "polycarbonate",
+        "width": 350,
+        "depth": 80,
+        "thickness": 15
+      },
+      "designation": "Plate 350 x 80 x 15 - polycarbonate",
+      "size": [
+        350,
+        80,
+        15
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 419580.0,
+        "to": 420420.0,
+        "why": "350 x 80 x 15 = 420000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "plywood",
+        "width": 400,
+        "depth": 80,
+        "thickness": 4
+      },
+      "designation": "Plate 400 x 80 x 4 - plywood",
+      "size": [
+        400,
+        80,
+        4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 127872.0,
+        "to": 128128.0,
+        "why": "400 x 80 x 4 = 128000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "plywood",
+        "width": 400,
+        "depth": 80,
+        "thickness": 21
+      },
+      "designation": "Plate 400 x 80 x 21 - plywood",
+      "size": [
+        400,
+        80,
+        21
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 671328.0,
+        "to": 672672.0,
+        "why": "400 x 80 x 21 = 672000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The three sizes of a flat box"
+    },
+    {
+      "set": {
+        "material": "plywood",
+        "thickness": 10
+      },
+      "refused": [
+        "notAmong thickness"
+      ],
+      "from": "Birch plywood is sold in 9 and 12 mm and not in 10"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "thickness": 8
+      },
+      "refused": [
+        "above thickness",
+        "notAmong thickness"
+      ],
+      "from": "The brass sheet of the sources ends at 5 mm"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "thickness": 2.2
+      },
+      "refused": [
+        "notAmong thickness"
+      ],
+      "from": "No source lists 2.2 mm"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "width": 4
+      },
+      "refused": [
+        "below width"
+      ],
+      "from": "The datasheet: at least 5 mm"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "depth": 3001
+      },
+      "refused": [
+        "above depth"
+      ],
+      "from": "The datasheet: at most 3 m"
+    },
+    {
+      "set": {
+        "material": "oak"
+      },
+      "refused": [
+        "notAmong material"
+      ],
+      "from": "The datasheet: oak is not one of the materials"
+    }
+  ]
+}

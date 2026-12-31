@@ -1,0 +1,231 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Phoenix Contact, MKDS 1/3-3,5 product sheet with the series drawing",
+      "kind": "maker's drawing",
+      "address": "https://extranet.mandieselturbo.com/electronics/datasheets/Phoenix/MKDS%20Series/1751251_04_en_04.pdf",
+      "read": "2026-12-31",
+      "note": "3.5 pitch: 7.3 deep, 8.5 high, 3.5 below, pins 0.5 x 0.9, 3.6 from the front and 2 from the end; a + 4 long, from 7.5 with 2 poles to 42.5 with 12"
+    },
+    {
+      "name": "Phoenix Contact, MKDS 1 in the COMBICON catalogue",
+      "kind": "maker's drawing",
+      "address": "https://media.distrelec.com/Web/Downloads/_b/ro/mkds1-series_eng_bro.pdf",
+      "read": "2026-12-31",
+      "note": "The same: 7.3, a + 4, 8.5, 3.5, 3.6. No page of anyone but the maker was found that gives the sizes of the 3.5 block"
+    },
+    {
+      "name": "Phoenix Contact, MKDS 1,5/2",
+      "kind": "maker's drawing",
+      "address": "https://static.rapidonline.com/pdf/52-3851_v1.pdf",
+      "read": "2026-12-31",
+      "note": "5.0 pitch: 9.8 deep, 10 wide, 13.8 high, 3.5 below, pins 0.9 x 0.9, 4.6 from the front; a + 5 long, and a + 5.08 for a pitch of 5.08"
+    },
+    {
+      "name": "Phoenix Contact, MKDS 1,5/2-5,08",
+      "kind": "maker's drawing",
+      "address": "https://www.farnell.com/datasheets/2138244.pdf",
+      "read": "2026-12-31",
+      "note": "5.08 pitch: 9.8 deep, 13.8 high, 3.5 below, pins 0.9 x 0.9. Its table says 12.7 wide where its own drawing says a + 5.08 = 10.16: the drawing is followed, and RS agrees"
+    },
+    {
+      "name": "RS, MKDS 1.5/2-5.08",
+      "kind": "distributor",
+      "address": "https://uk.rs-online.com/web/p/pcb-terminal-blocks/1930564",
+      "read": "2026-12-31",
+      "note": "10.16 x 9.8 x 13.8, as a search showed the page"
+    },
+    {
+      "name": "Arrow, 1715721",
+      "kind": "distributor",
+      "address": "https://www.arrow.com/en/products/1715721/phoenix-contact?region=nac",
+      "read": "2026-12-31",
+      "note": "9.8 deep and 13.8 high, as a search showed the page"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 8000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "why": "Twelve poles have twelve round screws in twelve round shafts, about 310 triangles for each round pair and its slot, where the class has 6000 in all."
+  },
+  "cases": [
+    {
+      "set": {
+        "pitch": "3.5",
+        "poles": 2
+      },
+      "designation": "Terminal block 3.5 mm, 2 poles",
+      "size": [
+        7.5,
+        7.3,
+        12
+      ],
+      "solids": 10,
+      "volume": {
+        "from": 358.7526,
+        "to": 369.7348,
+        "why": "Side 54.85 mm2 x 7.5 long = 411.41; less, for each of 2 poles, the clamp's chamber 2.6 cubed, the funnel 6.84 and the shaft 22.85; and with the clamp 10.19, the screw 12.94 and the pin 1.46; together 366.07 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "2 poles of 3.5, a + 4 = 7.5 long; 7.3 deep; 8.5 over the board and 3.5 under it"
+    },
+    {
+      "set": {
+        "pitch": "3.5",
+        "poles": 12
+      },
+      "designation": "Terminal block 3.5 mm, 12 poles",
+      "size": [
+        42.5,
+        7.3,
+        12
+      ],
+      "solids": 50,
+      "volume": {
+        "from": 2018.121,
+        "to": 2079.9002,
+        "why": "Side 54.85 mm2 x 42.5 long = 2331.34; less, for each of 12 poles, the clamp's chamber 2.6 cubed, the funnel 6.84 and the shaft 22.85; and with the clamp 10.19, the screw 12.94 and the pin 1.46; together 2059.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "12 poles of 3.5, a + 4 = 42.5 long; 7.3 deep; 8.5 over the board and 3.5 under it"
+    },
+    {
+      "set": {
+        "pitch": "5.0",
+        "poles": 2
+      },
+      "designation": "Terminal block 5.0 mm, 2 poles",
+      "size": [
+        10,
+        9.8,
+        17.3
+      ],
+      "solids": 8,
+      "volume": {
+        "from": 993.3655,
+        "to": 1023.7746,
+        "why": "Side 114.47 mm2 x 10 long = 1144.65; less, for each of 2 poles, the clamp's chamber 3.8 cubed, the funnel 20.66 and the shaft 87.74; and with the clamp 31.83, the screw 63.31 and the pin 2.63; together 1013.64 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "2 poles of 5, a + 5 = 10 long; 9.8 deep; 13.8 over the board and 3.5 under it"
+    },
+    {
+      "set": {
+        "pitch": "5.0",
+        "poles": 12
+      },
+      "designation": "Terminal block 5.0 mm, 12 poles",
+      "size": [
+        60,
+        9.8,
+        17.3
+      ],
+      "solids": 48,
+      "volume": {
+        "from": 5960.1929,
+        "to": 6142.6478,
+        "why": "Side 114.47 mm2 x 60 long = 6867.90; less, for each of 12 poles, the clamp's chamber 3.8 cubed, the funnel 20.66 and the shaft 87.74; and with the clamp 31.83, the screw 63.31 and the pin 2.63; together 6081.83 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "12 poles of 5, a + 5 = 60 long; 9.8 deep; 13.8 over the board and 3.5 under it"
+    },
+    {
+      "set": {
+        "pitch": "5.08",
+        "poles": 2
+      },
+      "designation": "Terminal block 5.08 mm, 2 poles",
+      "size": [
+        10.16,
+        9.8,
+        17.3
+      ],
+      "solids": 8,
+      "volume": {
+        "from": 1011.3136,
+        "to": 1042.2722,
+        "why": "Side 114.47 mm2 x 10.16 long = 1162.96; less, for each of 2 poles, the clamp's chamber 3.8 cubed, the funnel 20.66 and the shaft 87.74; and with the clamp 31.83, the screw 63.31 and the pin 2.63; together 1031.95 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "2 poles of 5.08, a + 5.08 = 10.16 long; 9.8 deep; 13.8 over the board and 3.5 under it"
+    },
+    {
+      "set": {
+        "pitch": "5.08",
+        "poles": 12
+      },
+      "designation": "Terminal block 5.08 mm, 12 poles",
+      "size": [
+        60.96,
+        9.8,
+        17.3
+      ],
+      "solids": 48,
+      "volume": {
+        "from": 6067.8816,
+        "to": 6253.633,
+        "why": "Side 114.47 mm2 x 60.96 long = 6977.79; less, for each of 12 poles, the clamp's chamber 3.8 cubed, the funnel 20.66 and the shaft 87.74; and with the clamp 31.83, the screw 63.31 and the pin 2.63; together 6191.72 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "12 poles of 5.08, a + 5.08 = 60.96 long; 9.8 deep; 13.8 over the board and 3.5 under it"
+    },
+    {
+      "set": {
+        "pitch": "5.0",
+        "poles": 1
+      },
+      "refused": [
+        "below poles"
+      ],
+      "from": "The datasheet: 2 to 12 poles"
+    },
+    {
+      "set": {
+        "pitch": "5.0",
+        "poles": 13
+      },
+      "refused": [
+        "above poles"
+      ],
+      "from": "The datasheet: 2 to 12 poles"
+    },
+    {
+      "set": {
+        "pitch": "7.5"
+      },
+      "refused": [
+        "notAmong pitch"
+      ],
+      "from": "The datasheet: 7.5 is none of its pitches"
+    },
+    {
+      "set": {
+        "pitch": "5.08",
+        "height": 10
+      },
+      "refused": [
+        "notFree height"
+      ],
+      "from": "The datasheet: the height is fixed by the pitch"
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string mount = "16_pin__on_the_board"
+    }
+    prepend variantSets = "mount"
+)
+{
+    custom string tau:part:summary = "USB Type-C socket. The board's top is Z = 0, and the socket opens towards -X at the origin."
+    custom token tau:part:category = "electronics/connectors"
+    custom string[] tau:part:words = ["USB-C connector", "USB C port", "type C socket", "charging port"]
+    custom string[] tau:part:standard = ["USB Type-C"]
+    custom string tau:part:designation = "USB-C socket, {mount}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the springs and windows of the shell", "the contacts on the tongue", "the lettering"]
+    custom string[] tau:part:dimensions = ["The opening of 8.34 by 2.56 mm: USB Type-C, as makers of sockets draw it", "16 pin: GCT USB4105. 6 pin: GCT USB4125. Mid-mount: GCT USB4520", "The tongue is drawn by GCT for USB4520 alone and is used for all three, because the same plug goes over it", "Sockets of other makers have other pegs and pins", "The weight is worked out as if all were stainless steel"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:mount (
+        doc = "How it is mounted"
+    )
+    custom double tau:part:params:length (
+        doc = "Length of the shell"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:under (
+        doc = "From the board to the underside of the shell"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:tail (
+        doc = "How far the contacts reach beyond the shell"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom int tau:part:params:pins (
+        doc = "Contacts"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "mount" = {
+        "16_pin__on_the_board" {
+            custom string tau:part:params:mount = "16 pin, on the board"
+            custom double tau:part:params:length = 7.35
+            custom double tau:part:params:under = 0.15
+            custom double tau:part:params:tail = 0.38
+            custom int tau:part:params:pins = 16
+            custom string tau:part:name = "USB-C socket"
+        }
+        "6_pin__power_only" {
+            custom string tau:part:params:mount = "6 pin, power only"
+            custom double tau:part:params:length = 6.8
+            custom double tau:part:params:under = 0
+            custom double tau:part:params:tail = 0
+            custom int tau:part:params:pins = 6
+            custom string tau:part:name = "USB-C socket for power"
+        }
+        "mid-mount" {
+            custom string tau:part:params:mount = "mid-mount"
+            custom double tau:part:params:length = 6.5
+            custom double tau:part:params:under = -2.1
+            custom double tau:part:params:tail = 0.7
+            custom int tau:part:params:pins = 16
+            custom string tau:part:name = "USB-C socket, sunk into the board"
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "stainless-304"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Opening"
+    {
+        custom token tau:mate:kind = "socket"
+    }
+}

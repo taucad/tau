@@ -1,0 +1,1232 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string style = "sintered"
+    }
+    prepend variantSets = ["style"]
+)
+{
+    custom string tau:part:name = "Sleeve bushing"
+    custom string tau:part:summary = "Plain bearing bush for a shaft, plain or with a flange, sintered bronze soaked in oil or solid bronze. It stands on Z = 0, centred on Z, with the flange below."
+    custom token tau:part:category = "bearings/plain"
+    custom string[] tau:part:words = ["plain bearing", "bronze bushing", "oilite bushing", "bush", "sintered bushing", "flanged bushing"]
+    custom string[] tau:part:standard = ["ISO 2795", "ISO 4379"]
+    custom string tau:part:designation = "{code} {size}x{length}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the fillet or groove where the flange meets the body", "oil grooves"]
+    custom string[] tau:part:dimensions = ["ISO 2795: bore, outside, flange, lengths and the largest chamfer of a sintered bush", "ISO 4379: bore, outside, flange, lengths and the largest chamfer of a solid bush, which is 0.5 from a bore of 12 on; a wall of 1 would vanish under two of them, so it has 0.3", "The length is over all, with the flange in it"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:style (
+        doc = "Sintered or solid, plain or with a flange"
+    )
+    custom string tau:part:params:size (
+        doc = "Bore by outside"
+    )
+    custom double tau:part:params:length (
+        doc = "Length over all, with the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+            }
+        }
+    )
+    custom double tau:part:params:d (
+        doc = "Bore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:D (
+        doc = "Outside diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:Df (
+        doc = "Diameter of the flange, or the outside where there is none"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:e (
+        doc = "Thickness of the flange, or 0"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:c (
+        doc = "Chamfer"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom string tau:part:params:code (
+        doc = "The standard and its form"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "style" = {
+        "sintered" (
+            variants = {
+                string size = "8x12"
+            }
+            prepend variantSets = ["size"]
+        ) {
+            custom string tau:part:params:style = "sintered"
+            custom string tau:part:params:code = "ISO 2795"
+            rel material:binding = </Part/Sintered>
+            variantSet "size" = {
+                "3x6" {
+                    custom string tau:part:params:size = "3x6"
+                    custom double tau:part:params:d = 3
+                    custom double tau:part:params:D = 6
+                    custom double tau:part:params:Df = 6
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 4 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [3, 4]
+                            }
+                        }
+                    )
+                }
+                "3x5" {
+                    custom string tau:part:params:size = "3x5"
+                    custom double tau:part:params:d = 3
+                    custom double tau:part:params:D = 5
+                    custom double tau:part:params:Df = 5
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.2
+                    custom double tau:part:params:length = 4 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [3, 4]
+                            }
+                        }
+                    )
+                }
+                "4x8" {
+                    custom string tau:part:params:size = "4x8"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:D = 8
+                    custom double tau:part:params:Df = 8
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 4 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [3, 4, 6]
+                            }
+                        }
+                    )
+                }
+                "4x7" {
+                    custom string tau:part:params:size = "4x7"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:D = 7
+                    custom double tau:part:params:Df = 7
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 4 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [3, 4, 6]
+                            }
+                        }
+                    )
+                }
+                "5x9" {
+                    custom string tau:part:params:size = "5x9"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:D = 9
+                    custom double tau:part:params:Df = 9
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [4, 5, 8]
+                            }
+                        }
+                    )
+                }
+                "5x8" {
+                    custom string tau:part:params:size = "5x8"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:D = 8
+                    custom double tau:part:params:Df = 8
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [4, 5, 8]
+                            }
+                        }
+                    )
+                }
+                "6x10" {
+                    custom string tau:part:params:size = "6x10"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:D = 10
+                    custom double tau:part:params:Df = 10
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 6 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [4, 6, 10]
+                            }
+                        }
+                    )
+                }
+                "6x9" {
+                    custom string tau:part:params:size = "6x9"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:D = 9
+                    custom double tau:part:params:Df = 9
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 6 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [4, 6, 10]
+                            }
+                        }
+                    )
+                }
+                "8x12" {
+                    custom string tau:part:params:size = "8x12"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:D = 12
+                    custom double tau:part:params:Df = 12
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 8 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [6, 8, 12]
+                            }
+                        }
+                    )
+                }
+                "8x11" {
+                    custom string tau:part:params:size = "8x11"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:D = 11
+                    custom double tau:part:params:Df = 11
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 8 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [6, 8, 12]
+                            }
+                        }
+                    )
+                }
+                "10x16" {
+                    custom string tau:part:params:size = "10x16"
+                    custom double tau:part:params:d = 10
+                    custom double tau:part:params:D = 16
+                    custom double tau:part:params:Df = 16
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.4
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [8, 10, 16]
+                            }
+                        }
+                    )
+                }
+                "10x14" {
+                    custom string tau:part:params:size = "10x14"
+                    custom double tau:part:params:d = 10
+                    custom double tau:part:params:D = 14
+                    custom double tau:part:params:Df = 14
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [8, 10, 16]
+                            }
+                        }
+                    )
+                }
+                "12x18" {
+                    custom string tau:part:params:size = "12x18"
+                    custom double tau:part:params:d = 12
+                    custom double tau:part:params:D = 18
+                    custom double tau:part:params:Df = 18
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.4
+                    custom double tau:part:params:length = 12 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [8, 12, 20]
+                            }
+                        }
+                    )
+                }
+                "12x16" {
+                    custom string tau:part:params:size = "12x16"
+                    custom double tau:part:params:d = 12
+                    custom double tau:part:params:D = 16
+                    custom double tau:part:params:Df = 16
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 12 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [8, 12, 20]
+                            }
+                        }
+                    )
+                }
+                "15x21" {
+                    custom string tau:part:params:size = "15x21"
+                    custom double tau:part:params:d = 15
+                    custom double tau:part:params:D = 21
+                    custom double tau:part:params:Df = 21
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.4
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 25]
+                            }
+                        }
+                    )
+                }
+                "15x19" {
+                    custom string tau:part:params:size = "15x19"
+                    custom double tau:part:params:d = 15
+                    custom double tau:part:params:D = 19
+                    custom double tau:part:params:Df = 19
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 25]
+                            }
+                        }
+                    )
+                }
+                "16x22" {
+                    custom string tau:part:params:size = "16x22"
+                    custom double tau:part:params:d = 16
+                    custom double tau:part:params:D = 22
+                    custom double tau:part:params:Df = 22
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.4
+                    custom double tau:part:params:length = 16 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [12, 16, 25]
+                            }
+                        }
+                    )
+                }
+                "16x20" {
+                    custom string tau:part:params:size = "16x20"
+                    custom double tau:part:params:d = 16
+                    custom double tau:part:params:D = 20
+                    custom double tau:part:params:Df = 20
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 16 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [12, 16, 25]
+                            }
+                        }
+                    )
+                }
+                "20x26" {
+                    custom string tau:part:params:size = "20x26"
+                    custom double tau:part:params:d = 20
+                    custom double tau:part:params:D = 26
+                    custom double tau:part:params:Df = 26
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.4
+                    custom double tau:part:params:length = 25 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [15, 20, 25, 30]
+                            }
+                        }
+                    )
+                }
+                "20x25" {
+                    custom string tau:part:params:size = "20x25"
+                    custom double tau:part:params:d = 20
+                    custom double tau:part:params:D = 25
+                    custom double tau:part:params:Df = 25
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.4
+                    custom double tau:part:params:length = 20 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [15, 20, 25]
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        "sintered_flanged" (
+            variants = {
+                string size = "8x12"
+            }
+            prepend variantSets = ["size"]
+        ) {
+            custom string tau:part:params:style = "sintered flanged"
+            custom string tau:part:params:code = "ISO 2795 flanged"
+            rel material:binding = </Part/Sintered>
+            variantSet "size" = {
+                "3x6" {
+                    custom string tau:part:params:size = "3x6"
+                    custom double tau:part:params:d = 3
+                    custom double tau:part:params:D = 6
+                    custom double tau:part:params:Df = 9
+                    custom double tau:part:params:e = 1.5
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 4 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [4]
+                            }
+                        }
+                    )
+                }
+                "4x8" {
+                    custom string tau:part:params:size = "4x8"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:D = 8
+                    custom double tau:part:params:Df = 12
+                    custom double tau:part:params:e = 2
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 4 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [3, 4, 6]
+                            }
+                        }
+                    )
+                }
+                "5x9" {
+                    custom string tau:part:params:size = "5x9"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:D = 9
+                    custom double tau:part:params:Df = 13
+                    custom double tau:part:params:e = 2
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [4, 5, 8]
+                            }
+                        }
+                    )
+                }
+                "6x10" {
+                    custom string tau:part:params:size = "6x10"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:D = 10
+                    custom double tau:part:params:Df = 14
+                    custom double tau:part:params:e = 2
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 6 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [4, 6, 10]
+                            }
+                        }
+                    )
+                }
+                "8x12" {
+                    custom string tau:part:params:size = "8x12"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:D = 12
+                    custom double tau:part:params:Df = 16
+                    custom double tau:part:params:e = 2
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 8 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [6, 8, 12]
+                            }
+                        }
+                    )
+                }
+                "10x16" {
+                    custom string tau:part:params:size = "10x16"
+                    custom double tau:part:params:d = 10
+                    custom double tau:part:params:D = 16
+                    custom double tau:part:params:Df = 22
+                    custom double tau:part:params:e = 3
+                    custom double tau:part:params:c = 0.4
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [8, 10, 16]
+                            }
+                        }
+                    )
+                }
+                "10x14" {
+                    custom string tau:part:params:size = "10x14"
+                    custom double tau:part:params:d = 10
+                    custom double tau:part:params:D = 14
+                    custom double tau:part:params:Df = 18
+                    custom double tau:part:params:e = 2
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [8, 10, 16]
+                            }
+                        }
+                    )
+                }
+                "12x18" {
+                    custom string tau:part:params:size = "12x18"
+                    custom double tau:part:params:d = 12
+                    custom double tau:part:params:D = 18
+                    custom double tau:part:params:Df = 24
+                    custom double tau:part:params:e = 3
+                    custom double tau:part:params:c = 0.4
+                    custom double tau:part:params:length = 12 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [8, 12, 20]
+                            }
+                        }
+                    )
+                }
+                "12x16" {
+                    custom string tau:part:params:size = "12x16"
+                    custom double tau:part:params:d = 12
+                    custom double tau:part:params:D = 16
+                    custom double tau:part:params:Df = 20
+                    custom double tau:part:params:e = 2
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 12 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [8, 12, 20]
+                            }
+                        }
+                    )
+                }
+                "15x21" {
+                    custom string tau:part:params:size = "15x21"
+                    custom double tau:part:params:d = 15
+                    custom double tau:part:params:D = 21
+                    custom double tau:part:params:Df = 27
+                    custom double tau:part:params:e = 3
+                    custom double tau:part:params:c = 0.4
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 25]
+                            }
+                        }
+                    )
+                }
+                "15x19" {
+                    custom string tau:part:params:size = "15x19"
+                    custom double tau:part:params:d = 15
+                    custom double tau:part:params:D = 19
+                    custom double tau:part:params:Df = 23
+                    custom double tau:part:params:e = 2
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 25]
+                            }
+                        }
+                    )
+                }
+                "16x22" {
+                    custom string tau:part:params:size = "16x22"
+                    custom double tau:part:params:d = 16
+                    custom double tau:part:params:D = 22
+                    custom double tau:part:params:Df = 28
+                    custom double tau:part:params:e = 3
+                    custom double tau:part:params:c = 0.4
+                    custom double tau:part:params:length = 16 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [12, 16, 25]
+                            }
+                        }
+                    )
+                }
+                "16x20" {
+                    custom string tau:part:params:size = "16x20"
+                    custom double tau:part:params:d = 16
+                    custom double tau:part:params:D = 20
+                    custom double tau:part:params:Df = 24
+                    custom double tau:part:params:e = 2
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 16 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [12, 16, 25]
+                            }
+                        }
+                    )
+                }
+                "20x26" {
+                    custom string tau:part:params:size = "20x26"
+                    custom double tau:part:params:d = 20
+                    custom double tau:part:params:D = 26
+                    custom double tau:part:params:Df = 32
+                    custom double tau:part:params:e = 3
+                    custom double tau:part:params:c = 0.4
+                    custom double tau:part:params:length = 25 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [15, 20, 25, 30]
+                            }
+                        }
+                    )
+                }
+                "20x25" {
+                    custom string tau:part:params:size = "20x25"
+                    custom double tau:part:params:d = 20
+                    custom double tau:part:params:D = 25
+                    custom double tau:part:params:Df = 30
+                    custom double tau:part:params:e = 2.5
+                    custom double tau:part:params:c = 0.4
+                    custom double tau:part:params:length = 20 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [15, 20, 25]
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        "solid" (
+            variants = {
+                string size = "8x12"
+            }
+            prepend variantSets = ["size"]
+        ) {
+            custom string tau:part:params:style = "solid"
+            custom string tau:part:params:code = "ISO 4379-C"
+            rel material:binding = </Part/Bronze>
+            variantSet "size" = {
+                "6x8" {
+                    custom string tau:part:params:size = "6x8"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:D = 8
+                    custom double tau:part:params:Df = 8
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [6, 10]
+                            }
+                        }
+                    )
+                }
+                "6x10" {
+                    custom string tau:part:params:size = "6x10"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:D = 10
+                    custom double tau:part:params:Df = 10
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [6, 10]
+                            }
+                        }
+                    )
+                }
+                "6x12" {
+                    custom string tau:part:params:size = "6x12"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:D = 12
+                    custom double tau:part:params:Df = 12
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [6, 10]
+                            }
+                        }
+                    )
+                }
+                "8x10" {
+                    custom string tau:part:params:size = "8x10"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:D = 10
+                    custom double tau:part:params:Df = 10
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [6, 10]
+                            }
+                        }
+                    )
+                }
+                "8x12" {
+                    custom string tau:part:params:size = "8x12"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:D = 12
+                    custom double tau:part:params:Df = 12
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [6, 10]
+                            }
+                        }
+                    )
+                }
+                "8x14" {
+                    custom string tau:part:params:size = "8x14"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:D = 14
+                    custom double tau:part:params:Df = 14
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [6, 10]
+                            }
+                        }
+                    )
+                }
+                "10x12" {
+                    custom string tau:part:params:size = "10x12"
+                    custom double tau:part:params:d = 10
+                    custom double tau:part:params:D = 12
+                    custom double tau:part:params:Df = 12
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [6, 10]
+                            }
+                        }
+                    )
+                }
+                "10x14" {
+                    custom string tau:part:params:size = "10x14"
+                    custom double tau:part:params:d = 10
+                    custom double tau:part:params:D = 14
+                    custom double tau:part:params:Df = 14
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [6, 10]
+                            }
+                        }
+                    )
+                }
+                "10x16" {
+                    custom string tau:part:params:size = "10x16"
+                    custom double tau:part:params:d = 10
+                    custom double tau:part:params:D = 16
+                    custom double tau:part:params:Df = 16
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [6, 10]
+                            }
+                        }
+                    )
+                }
+                "12x14" {
+                    custom string tau:part:params:size = "12x14"
+                    custom double tau:part:params:d = 12
+                    custom double tau:part:params:D = 14
+                    custom double tau:part:params:Df = 14
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "12x16" {
+                    custom string tau:part:params:size = "12x16"
+                    custom double tau:part:params:d = 12
+                    custom double tau:part:params:D = 16
+                    custom double tau:part:params:Df = 16
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "12x18" {
+                    custom string tau:part:params:size = "12x18"
+                    custom double tau:part:params:d = 12
+                    custom double tau:part:params:D = 18
+                    custom double tau:part:params:Df = 18
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "15x17" {
+                    custom string tau:part:params:size = "15x17"
+                    custom double tau:part:params:d = 15
+                    custom double tau:part:params:D = 17
+                    custom double tau:part:params:Df = 17
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "15x19" {
+                    custom string tau:part:params:size = "15x19"
+                    custom double tau:part:params:d = 15
+                    custom double tau:part:params:D = 19
+                    custom double tau:part:params:Df = 19
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "15x21" {
+                    custom string tau:part:params:size = "15x21"
+                    custom double tau:part:params:d = 15
+                    custom double tau:part:params:D = 21
+                    custom double tau:part:params:Df = 21
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "16x18" {
+                    custom string tau:part:params:size = "16x18"
+                    custom double tau:part:params:d = 16
+                    custom double tau:part:params:D = 18
+                    custom double tau:part:params:Df = 18
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [12, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "16x20" {
+                    custom string tau:part:params:size = "16x20"
+                    custom double tau:part:params:d = 16
+                    custom double tau:part:params:D = 20
+                    custom double tau:part:params:Df = 20
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [12, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "16x22" {
+                    custom string tau:part:params:size = "16x22"
+                    custom double tau:part:params:d = 16
+                    custom double tau:part:params:D = 22
+                    custom double tau:part:params:Df = 22
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [12, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "20x23" {
+                    custom string tau:part:params:size = "20x23"
+                    custom double tau:part:params:d = 20
+                    custom double tau:part:params:D = 23
+                    custom double tau:part:params:Df = 23
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 20 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [15, 20, 30]
+                            }
+                        }
+                    )
+                }
+                "20x24" {
+                    custom string tau:part:params:size = "20x24"
+                    custom double tau:part:params:d = 20
+                    custom double tau:part:params:D = 24
+                    custom double tau:part:params:Df = 24
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 20 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [15, 20, 30]
+                            }
+                        }
+                    )
+                }
+                "20x26" {
+                    custom string tau:part:params:size = "20x26"
+                    custom double tau:part:params:d = 20
+                    custom double tau:part:params:D = 26
+                    custom double tau:part:params:Df = 26
+                    custom double tau:part:params:e = 0
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 20 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [15, 20, 30]
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        "solid_flanged" (
+            variants = {
+                string size = "8x14"
+            }
+            prepend variantSets = ["size"]
+        ) {
+            custom string tau:part:params:style = "solid flanged"
+            custom string tau:part:params:code = "ISO 4379-F"
+            rel material:binding = </Part/Bronze>
+            variantSet "size" = {
+                "6x8" {
+                    custom string tau:part:params:size = "6x8"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:D = 8
+                    custom double tau:part:params:Df = 10
+                    custom double tau:part:params:e = 1
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10]
+                            }
+                        }
+                    )
+                }
+                "6x12" {
+                    custom string tau:part:params:size = "6x12"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:D = 12
+                    custom double tau:part:params:Df = 14
+                    custom double tau:part:params:e = 3
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10]
+                            }
+                        }
+                    )
+                }
+                "8x10" {
+                    custom string tau:part:params:size = "8x10"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:D = 10
+                    custom double tau:part:params:Df = 12
+                    custom double tau:part:params:e = 1
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10]
+                            }
+                        }
+                    )
+                }
+                "8x14" {
+                    custom string tau:part:params:size = "8x14"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:D = 14
+                    custom double tau:part:params:Df = 18
+                    custom double tau:part:params:e = 3
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10]
+                            }
+                        }
+                    )
+                }
+                "10x12" {
+                    custom string tau:part:params:size = "10x12"
+                    custom double tau:part:params:d = 10
+                    custom double tau:part:params:D = 12
+                    custom double tau:part:params:Df = 14
+                    custom double tau:part:params:e = 1
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10]
+                            }
+                        }
+                    )
+                }
+                "10x16" {
+                    custom string tau:part:params:size = "10x16"
+                    custom double tau:part:params:d = 10
+                    custom double tau:part:params:D = 16
+                    custom double tau:part:params:Df = 20
+                    custom double tau:part:params:e = 3
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10]
+                            }
+                        }
+                    )
+                }
+                "12x14" {
+                    custom string tau:part:params:size = "12x14"
+                    custom double tau:part:params:d = 12
+                    custom double tau:part:params:D = 14
+                    custom double tau:part:params:Df = 16
+                    custom double tau:part:params:e = 1
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "12x18" {
+                    custom string tau:part:params:size = "12x18"
+                    custom double tau:part:params:d = 12
+                    custom double tau:part:params:D = 18
+                    custom double tau:part:params:Df = 22
+                    custom double tau:part:params:e = 3
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "15x17" {
+                    custom string tau:part:params:size = "15x17"
+                    custom double tau:part:params:d = 15
+                    custom double tau:part:params:D = 17
+                    custom double tau:part:params:Df = 19
+                    custom double tau:part:params:e = 1
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "15x21" {
+                    custom string tau:part:params:size = "15x21"
+                    custom double tau:part:params:d = 15
+                    custom double tau:part:params:D = 21
+                    custom double tau:part:params:Df = 27
+                    custom double tau:part:params:e = 3
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [10, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "16x18" {
+                    custom string tau:part:params:size = "16x18"
+                    custom double tau:part:params:d = 16
+                    custom double tau:part:params:D = 18
+                    custom double tau:part:params:Df = 20
+                    custom double tau:part:params:e = 1
+                    custom double tau:part:params:c = 0.3
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [12, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "16x22" {
+                    custom string tau:part:params:size = "16x22"
+                    custom double tau:part:params:d = 16
+                    custom double tau:part:params:D = 22
+                    custom double tau:part:params:Df = 28
+                    custom double tau:part:params:e = 3
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 15 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [12, 15, 20]
+                            }
+                        }
+                    )
+                }
+                "20x23" {
+                    custom string tau:part:params:size = "20x23"
+                    custom double tau:part:params:d = 20
+                    custom double tau:part:params:D = 23
+                    custom double tau:part:params:Df = 26
+                    custom double tau:part:params:e = 1.5
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 20 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [15, 20, 30]
+                            }
+                        }
+                    )
+                }
+                "20x26" {
+                    custom string tau:part:params:size = "20x26"
+                    custom double tau:part:params:d = 20
+                    custom double tau:part:params:D = 26
+                    custom double tau:part:params:Df = 32
+                    custom double tau:part:params:e = 3
+                    custom double tau:part:params:c = 0.5
+                    custom double tau:part:params:length = 20 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [15, 20, 30]
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    def Material "Sintered"
+    {
+        custom string tau:material:id = "bronze-sintered"
+    }
+
+    def Material "Bronze"
+    {
+        custom string tau:material:id = "bronze-c932"
+    }
+
+    def Xform "Bore"
+    {
+        custom token tau:mate:kind = "bore"
+        custom string tau:mate:size = "{d}"
+    }
+
+    def Xform "Outside"
+    {
+        custom token tau:mate:kind = "shaft"
+        custom string tau:mate:size = "{D}"
+    }
+
+    def Xform "Under"
+    {
+        custom token tau:mate:kind = "face"
+    }
+
+    def Xform "Axis"
+    {
+        custom token tau:mate:kind = "axis"
+    }
+}

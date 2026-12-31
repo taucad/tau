@@ -1,0 +1,253 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Zack Freedman, Gridfinity, as kept by the unofficial specification",
+      "kind": "specification",
+      "address": "https://github.com/gridfinity-unofficial/specification",
+      "read": "2026-12-31",
+      "note": "MIT licence. The grid of 42 x 42 x 7, bins 41.5 square, magnets of 6 x 2 in the four corners of every unit; the profiles are in its pictures"
+    },
+    {
+      "name": "Stu142, Gridfinity Documentation, drawings of the original specification",
+      "kind": "drawings",
+      "address": "https://github.com/Stu142/Gridfinity-Documentation",
+      "read": "2026-12-31",
+      "note": "Foot 0.8, 1.8, 2.15 with 35.6, 37.2 and 41.5 across and corners of 0.8, 1.6 and 3.75; floor at 7; lip 0.7, 1.8, 1.9, so 7 x units + 4.4 high; plate 0.7, 1.8, 2.15 with 36.3, 37.7 and 42 across and corners of 1.15, 1.85 and 4; magnet holes 6.5 x 2.4, 26 apart"
+    },
+    {
+      "name": "kennetek, gridfinity-rebuilt-openscad, src/core/standard.scad and gridfinity-baseplate.scad",
+      "kind": "published constants",
+      "address": "https://github.com/kennetek/gridfinity-rebuilt-openscad",
+      "read": "2026-12-31",
+      "note": "The same profiles, radii and magnet holes, written on their own from the specification; magnet plate 6.4 thicker, with a pocket of 21.4 x 21.4 x 4"
+    },
+    {
+      "name": "Michael Gale, cq-gridfinity, constants.py",
+      "kind": "published constants",
+      "address": "https://github.com/michaelgale/cq-gridfinity",
+      "read": "2026-12-31",
+      "note": "Foot 0.8 and 1.8 of 4.75; floor at 7; walls of 1; magnet holes 6.5 x 2.4, 26 apart. Its plate is 4.75 high and not 4.65: the drawings and kennetek are followed"
+    }
+  ],
+  "limits": {
+    "class": "made",
+    "first_build_ms": 2000,
+    "build_again_ms": 100,
+    "mesh_ms": 1500,
+    "triangles": 65000,
+    "kept_bytes": 8000000,
+    "package_bytes": 65536,
+    "why": "At 6 x 6 with holes for magnets there are 36 feet and 144 holes. The app meshes a full circle in 60 pieces, so one hole alone is 230 triangles and one foot has about 1,700; 62,284 were measured. A smaller bin is well inside the class."
+  },
+  "cases": [
+    {
+      "set": {
+        "across": 1,
+        "deep": 1,
+        "high": 2,
+        "lip": false,
+        "magnets": false
+      },
+      "designation": "Gridfinity bin 1 x 1 x 2",
+      "size": [
+        41.5,
+        41.5,
+        14
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 11571.2697,
+        "to": 11925.4922,
+        "why": "A rounded rectangle is a x b - (4 - pi) x r^2, and a sloping piece is its height x (bottom + 4 x middle + top) / 6. 1 feet of 6864.57; outside 41.5 x 41.5 from 4.75 to 14 = 15819.15; less the inside from 7 up = 10876.31; together 11807.42 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "42 x 1 - 0.5, 42 x 1 - 0.5, 7 x 2"
+    },
+    {
+      "set": {
+        "across": 1,
+        "deep": 1,
+        "high": 2,
+        "lip": true,
+        "magnets": true
+      },
+      "designation": "Gridfinity bin 1 x 1 x 2",
+      "size": [
+        41.5,
+        41.5,
+        18.4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 12751.3816,
+        "to": 13141.73,
+        "why": "A rounded rectangle is a x b - (4 - pi) x r^2, and a sloping piece is its height x (bottom + 4 x middle + top) / 6. 1 feet of 6864.57 less four holes pi x 3.25^2 x 2.4 = 318.56 each; outside 41.5 x 41.5 from 4.75 to 18.4 = 23343.94; less the inside from 7 up = 16878.34; together 13011.61 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "42 x 1 - 0.5, 42 x 1 - 0.5, 7 x 2 + 4.4 of the lip"
+    },
+    {
+      "set": {
+        "across": 2,
+        "deep": 1,
+        "high": 3,
+        "lip": true,
+        "magnets": false
+      },
+      "designation": "Gridfinity bin 2 x 1 x 3",
+      "size": [
+        83.5,
+        41.5,
+        25.4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 26682.8887,
+        "to": 27499.7118,
+        "why": "A rounded rectangle is a x b - (4 - pi) x r^2, and a sloping piece is its height x (bottom + 4 x middle + top) / 6. 2 feet of 6864.57; outside 83.5 x 41.5 from 4.75 to 25.4 = 71308.14; less the inside from 7 up = 57809.85; together 27227.44 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "42 x 2 - 0.5, 42 x 1 - 0.5, 7 x 3 + 4.4 of the lip"
+    },
+    {
+      "set": {
+        "across": 6,
+        "deep": 6,
+        "high": 12,
+        "lip": false,
+        "magnets": true
+      },
+      "designation": "Gridfinity bin 6 x 6 x 12",
+      "size": [
+        251.5,
+        251.5,
+        84
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 445577.922,
+        "to": 459218.0624,
+        "why": "A rounded rectangle is a x b - (4 - pi) x r^2, and a sloping piece is its height x (bottom + 4 x middle + top) / 6. 36 feet of 6864.57 less four holes pi x 3.25^2 x 2.4 = 318.56 each; outside 251.5 x 251.5 from 4.75 to 84 = 5011784.16; less the inside from 7 up = 4792769.39; together 454671.35 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "42 x 6 - 0.5, 42 x 6 - 0.5, 7 x 12"
+    },
+    {
+      "set": {
+        "across": 6,
+        "deep": 6,
+        "high": 12,
+        "lip": true,
+        "magnets": false
+      },
+      "designation": "Gridfinity bin 6 x 6 x 12",
+      "size": [
+        251.5,
+        251.5,
+        88.4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 466540.9287,
+        "to": 480822.7938,
+        "why": "A rounded rectangle is a x b - (4 - pi) x r^2, and a sloping piece is its height x (bottom + 4 x middle + top) / 6. 36 feet of 6864.57; outside 251.5 x 251.5 from 4.75 to 88.4 = 5290040.94; less the inside from 7 up = 5061103.42; together 476062.17 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "42 x 6 - 0.5, 42 x 6 - 0.5, 7 x 12 + 4.4 of the lip"
+    },
+    {
+      "set": {
+        "across": 6,
+        "deep": 6,
+        "high": 12,
+        "lip": true,
+        "magnets": true
+      },
+      "designation": "Gridfinity bin 6 x 6 x 12",
+      "size": [
+        251.5,
+        251.5,
+        88.4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 455302.2202,
+        "to": 469240.0433,
+        "why": "A rounded rectangle is a x b - (4 - pi) x r^2, and a sloping piece is its height x (bottom + 4 x middle + top) / 6. 36 feet of 6864.57 less four holes pi x 3.25^2 x 2.4 = 318.56 each; outside 251.5 x 251.5 from 4.75 to 88.4 = 5290040.94; less the inside from 7 up = 5061103.42; together 464594.10 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "42 x 6 - 0.5, 42 x 6 - 0.5, 7 x 12 + 4.4 of the lip"
+    },
+    {
+      "set": {
+        "across": 7
+      },
+      "refused": [
+        "above across"
+      ],
+      "from": "The datasheet: at most six units"
+    },
+    {
+      "set": {
+        "deep": 0
+      },
+      "refused": [
+        "below deep"
+      ],
+      "from": "The datasheet: at least one unit"
+    },
+    {
+      "set": {
+        "high": 1
+      },
+      "refused": [
+        "below high"
+      ],
+      "from": "The datasheet: one unit is the foot and the floor alone"
+    },
+    {
+      "set": {
+        "high": 13
+      },
+      "refused": [
+        "above high"
+      ],
+      "from": "The datasheet: at most twelve units"
+    },
+    {
+      "set": {
+        "across": 1.5
+      },
+      "refused": [
+        "offStep across"
+      ],
+      "from": "The datasheet: the units are counted"
+    },
+    {
+      "set": {
+        "lip": false
+      },
+      "typed": {
+        "lip": true
+      },
+      "refused": [
+        "notFree lip"
+      ],
+      "from": "The datasheet: a switch is chosen, not typed"
+    }
+  ]
+}

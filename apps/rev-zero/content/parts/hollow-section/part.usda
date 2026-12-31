@@ -1,0 +1,153 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string section = "30x30x2"
+        string material = "S235"
+    }
+    prepend variantSets = ["section", "material"]
+)
+{
+    custom string tau:part:name = "Steel hollow section"
+    custom string tau:part:summary = "Cold-formed welded square or rectangular tube cut to length. It runs up from Z = 0, centred on Z, with the longer side along X."
+    custom token tau:part:category = "structure/stock"
+    custom string[] tau:part:words = ["box section", "square tube", "rectangular tube", "RHS", "SHS", "steel box tube"]
+    custom string[] tau:part:standard = ["EN 10219-2"]
+    custom string tau:part:designation = "Hollow section EN 10219-2 - {section} x {length} - {material}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the weld seam"]
+    custom string[] tau:part:dimensions = ["EN 10219-2: the sides, the wall, and the corners, which are drawn at the nominal radii of the standard for walls up to 6 mm: twice the wall outside and once the wall inside"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:section (
+        doc = "Sides and wall"
+    )
+    custom string tau:part:params:material (
+        doc = "Steel"
+    )
+    custom double tau:part:params:length = 1000 (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 10
+                double most = 6000
+            }
+        }
+    )
+    custom double tau:part:params:a (
+        doc = "Longer side"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:b (
+        doc = "Shorter side"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:t (
+        doc = "Wall"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "section" = {
+        "20x20x2" {
+            custom string tau:part:params:section = "20x20x2"
+            custom double tau:part:params:a = 20
+            custom double tau:part:params:b = 20
+            custom double tau:part:params:t = 2
+        }
+        "25x25x2" {
+            custom string tau:part:params:section = "25x25x2"
+            custom double tau:part:params:a = 25
+            custom double tau:part:params:b = 25
+            custom double tau:part:params:t = 2
+        }
+        "30x30x2" {
+            custom string tau:part:params:section = "30x30x2"
+            custom double tau:part:params:a = 30
+            custom double tau:part:params:b = 30
+            custom double tau:part:params:t = 2
+        }
+        "40x40x3" {
+            custom string tau:part:params:section = "40x40x3"
+            custom double tau:part:params:a = 40
+            custom double tau:part:params:b = 40
+            custom double tau:part:params:t = 3
+        }
+        "50x50x3" {
+            custom string tau:part:params:section = "50x50x3"
+            custom double tau:part:params:a = 50
+            custom double tau:part:params:b = 50
+            custom double tau:part:params:t = 3
+        }
+        "40x20x2" {
+            custom string tau:part:params:section = "40x20x2"
+            custom double tau:part:params:a = 40
+            custom double tau:part:params:b = 20
+            custom double tau:part:params:t = 2
+        }
+        "50x30x3" {
+            custom string tau:part:params:section = "50x30x3"
+            custom double tau:part:params:a = 50
+            custom double tau:part:params:b = 30
+            custom double tau:part:params:t = 3
+        }
+        "60x40x3" {
+            custom string tau:part:params:section = "60x40x3"
+            custom double tau:part:params:a = 60
+            custom double tau:part:params:b = 40
+            custom double tau:part:params:t = 3
+        }
+    }
+
+    variantSet "material" = {
+        "S235" {
+            custom string tau:part:params:material = "S235"
+            rel material:binding = </Part/Steel_S235>
+        }
+        "S355" {
+            custom string tau:part:params:material = "S355"
+            rel material:binding = </Part/Steel_S355>
+        }
+    }
+
+    def Material "Steel_S235"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Material "Steel_S355"
+    {
+        custom string tau:material:id = "steel-s355"
+    }
+
+    def Xform "End"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

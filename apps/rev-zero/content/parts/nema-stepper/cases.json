@@ -1,0 +1,500 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The thickness of the two caps, the cut corners and the hollow of the stack are generic. The hollow gives the motor about its weight: worked out 54, 117, 160, 357 and 440 g for the five drawn motors, where they weigh 60, 120, 125, 365 and 450 g.",
+  "sources": [
+    {
+      "name": "NEMA ICS 16 (the standard that names the frames; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "SOYO, drawing of a NEMA 8 motor",
+      "kind": "maker's datasheet",
+      "address": "https://www.pololu.com/file/0J635/SY20STH30-0604A.pdf",
+      "read": "2026-12-31",
+      "note": "20.2, 16, M2, pilot 15 x 1.5, shaft 4 with a flat to 3.5"
+    },
+    {
+      "name": "SOYO, drawing of a NEMA 11 motor",
+      "kind": "maker's datasheet",
+      "address": "https://www.pololu.com/file/0J686/SY28STH32-0674A.pdf",
+      "read": "2026-12-31",
+      "note": "28.2, 23, M2.5, pilot 22 x 2, shaft 5 with a flat to 4.5"
+    },
+    {
+      "name": "SOYO, drawing of a NEMA 14 motor",
+      "kind": "maker's datasheet",
+      "address": "https://www.pololu.com/file/0J688/SY35ST28-0504A.pdf",
+      "read": "2026-12-31",
+      "note": "35.2, 26, M3, 22 x 2, 5"
+    },
+    {
+      "name": "SOYO, drawing of a NEMA 17 motor",
+      "kind": "maker's datasheet",
+      "address": "https://www.pololu.com/file/0J685/SY42STH47-1206A.pdf",
+      "read": "2026-12-31",
+      "note": "42.3, 31, M3, 22 x 2, 5, flat to 4.5 along 15"
+    },
+    {
+      "name": "SOYO, drawing of a NEMA 23 motor",
+      "kind": "maker's datasheet",
+      "address": "https://www.pololu.com/file/0J627/SY57STH41-1006A.pdf",
+      "read": "2026-12-31",
+      "note": "56.4, 47.14, holes of 5 through a flange of 5, pilot 38.1 x 1.6, shaft printed as 6.3"
+    },
+    {
+      "name": "Leadshine, CM series",
+      "kind": "maker's datasheet",
+      "address": "https://cdn.shopify.com/s/files/1/0250/8347/8109/files/Leadshine_Hybrid_Stepper_Motor_CM_Series_Data_Sheet.pdf",
+      "read": "2026-12-31",
+      "note": "The frames 8 to 23 again. NEMA 23: 47.14, 6.35, 1.6 and 5, all equal. It disagrees on NEMA 8 (holes 15.4 apart, pilot 16) and on the height of the NEMA 17 pilot (1.8); the drawings of the first maker are followed"
+    },
+    {
+      "name": "Table of NEMA motor sizes",
+      "kind": "table",
+      "address": "http://pic.hallikainen.org/techref/io/stepper/nemasizes.htm",
+      "read": "2026-12-31",
+      "note": "Hole spacing, pilot and shaft of each frame"
+    },
+    {
+      "name": "JLCMC, NEMA stepper motor sizes",
+      "kind": "shop",
+      "address": "https://jlcmc.com/blog/nema-stepper-motor-sizes",
+      "read": "2026-12-31",
+      "note": "Frames, shafts and the lengths of body that are sold"
+    },
+    {
+      "name": "Joy-IT, NEMA23-05",
+      "kind": "maker's datasheet",
+      "address": "https://joy-it.net/files/files/Produkte/NEMA23-05/NEMA23-05_Datasheet_2021-07-23.pdf",
+      "read": "2026-12-31",
+      "note": "The flat of the NEMA 23 shaft, 5.85 on 6.35. Read as the search engine showed it"
+    },
+    {
+      "name": "Robot Gear, stepper motor 57 x 56",
+      "kind": "shop",
+      "address": "https://www.robotgear.com.au/Product.aspx/Details/3718-Stepper-Motor-Bipolar-200-Steps-Rev-57-56mm-2-5V-2-8-A-Phase",
+      "read": "2026-12-31",
+      "note": "The same flat: 5.85, and not the 6 of the maker's diagram. Read as the search engine showed it"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "frame": "NEMA 8",
+        "length": 30,
+        "shaft": 24,
+        "flat": false
+      },
+      "designation": "Stepper motor NEMA 8, 30 long, shaft 24",
+      "size": [
+        20.2,
+        20.2,
+        54.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 6740.1544,
+        "to": 6982.1086,
+        "why": "Front (20.2^2 - 2 x 1^2) x 5 with the pilot and less four holes; stack 19.8 square, hollow 17.37, 20 long; rear 5 with a floor of 2; shaft 4 x 22.5; together 6912.98 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 8",
+        "length": 20,
+        "shaft": 8,
+        "flat": true
+      },
+      "designation": "Stepper motor NEMA 8, 20 long, shaft 8",
+      "size": [
+        20.2,
+        20.2,
+        28.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 5047.3363,
+        "to": 5228.5228,
+        "why": "Front (20.2^2 - 2 x 1^2) x 5 with the pilot and less four holes; stack 19.8 square, hollow 17.37, 10 long; rear 5 with a floor of 2; shaft 4 x 6.5 with a flat of 5.5; together 5176.76 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 8",
+        "length": 45,
+        "shaft": 40,
+        "flat": true
+      },
+      "designation": "Stepper motor NEMA 8, 45 long, shaft 40",
+      "size": [
+        20.2,
+        20.2,
+        85.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 9163.4636,
+        "to": 9492.4085,
+        "why": "Front (20.2^2 - 2 x 1^2) x 5 with the pilot and less four holes; stack 19.8 square, hollow 17.37, 35 long; rear 5 with a floor of 2; shaft 4 x 38.5 with a flat of 12; together 9398.42 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 11",
+        "length": 32,
+        "shaft": 24,
+        "flat": false
+      },
+      "designation": "Stepper motor NEMA 11, 32 long, shaft 24",
+      "size": [
+        28.2,
+        28.2,
+        56.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 14500.5247,
+        "to": 15021.0564,
+        "why": "Front (28.2^2 - 2 x 1.5^2) x 6 with the pilot and less four holes; stack 27.8 square, hollow 24.25, 20 long; rear 6 with a floor of 2; shaft 5 x 22; together 14872.33 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 11",
+        "length": 28,
+        "shaft": 8,
+        "flat": true
+      },
+      "designation": "Stepper motor NEMA 11, 28 long, shaft 8",
+      "size": [
+        28.2,
+        28.2,
+        36.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 12994.2754,
+        "to": 13460.7366,
+        "why": "Front (28.2^2 - 2 x 1.5^2) x 6 with the pilot and less four holes; stack 27.8 square, hollow 24.25, 16 long; rear 6 with a floor of 2; shaft 5 x 6 with a flat of 5; together 13327.46 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 11",
+        "length": 51,
+        "shaft": 40,
+        "flat": true
+      },
+      "designation": "Stepper motor NEMA 11, 51 long, shaft 40",
+      "size": [
+        28.2,
+        28.2,
+        91.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 20467.9562,
+        "to": 21202.7034,
+        "why": "Front (28.2^2 - 2 x 1.5^2) x 6 with the pilot and less four holes; stack 27.8 square, hollow 24.25, 39 long; rear 6 with a floor of 2; shaft 5 x 38 with a flat of 15; together 20992.78 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 14",
+        "length": 28,
+        "shaft": 24,
+        "flat": false
+      },
+      "designation": "Stepper motor NEMA 14, 28 long, shaft 24",
+      "size": [
+        35.2,
+        35.2,
+        52.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 19924.0272,
+        "to": 20639.2487,
+        "why": "Front (35.2^2 - 2 x 4^2) x 6.5 with the pilot and less four holes; stack 34.8 square, hollow 30.27, 15 long; rear 6.5 with a floor of 2; shaft 5 x 22; together 20434.90 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 14",
+        "length": 20,
+        "shaft": 8,
+        "flat": true
+      },
+      "designation": "Stepper motor NEMA 14, 20 long, shaft 8",
+      "size": [
+        35.2,
+        35.2,
+        28.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 14895.6434,
+        "to": 15430.3588,
+        "why": "Front (35.2^2 - 2 x 4^2) x 5 with the pilot and less four holes; stack 34.8 square, hollow 30.27, 10 long; rear 5 with a floor of 2; shaft 5 x 6 with a flat of 5; together 15277.58 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 14",
+        "length": 48,
+        "shaft": 40,
+        "flat": true
+      },
+      "designation": "Stepper motor NEMA 14, 48 long, shaft 40",
+      "size": [
+        35.2,
+        35.2,
+        88.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 29171.8515,
+        "to": 30219.0462,
+        "why": "Front (35.2^2 - 2 x 4^2) x 6.5 with the pilot and less four holes; stack 34.8 square, hollow 30.27, 35 long; rear 6.5 with a floor of 2; shaft 5 x 38 with a flat of 15; together 29919.85 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 17",
+        "length": 40,
+        "shaft": 24,
+        "flat": false
+      },
+      "designation": "Stepper motor NEMA 17, 40 long, shaft 24",
+      "size": [
+        42.3,
+        42.3,
+        64.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 39838.636,
+        "to": 41268.7409,
+        "why": "Front (42.3^2 - 2 x 5^2) x 10 with the pilot and less four holes; stack 41.9 square, hollow 36.38, 20 long; rear 10 with a floor of 2; shaft 5 x 22; together 40860.14 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 17",
+        "length": 20,
+        "shaft": 8,
+        "flat": true
+      },
+      "designation": "Stepper motor NEMA 17, 20 long, shaft 8",
+      "size": [
+        42.3,
+        42.3,
+        28.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 21140.2672,
+        "to": 21899.1486,
+        "why": "Front (42.3^2 - 2 x 5^2) x 5 with the pilot and less four holes; stack 41.9 square, hollow 36.38, 10 long; rear 5 with a floor of 2; shaft 5 x 6 with a flat of 5; together 21682.33 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 17",
+        "length": 60,
+        "shaft": 40,
+        "flat": true
+      },
+      "designation": "Stepper motor NEMA 17, 60 long, shaft 40",
+      "size": [
+        42.3,
+        42.3,
+        100.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 53121.8003,
+        "to": 55028.7368,
+        "why": "Front (42.3^2 - 2 x 5^2) x 10 with the pilot and less four holes; stack 41.9 square, hollow 36.38, 40 long; rear 10 with a floor of 2; shaft 5 x 38 with a flat of 15; together 54483.90 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 23",
+        "length": 56,
+        "shaft": 24,
+        "flat": false
+      },
+      "designation": "Stepper motor NEMA 23, 56 long, shaft 24",
+      "size": [
+        56.4,
+        56.4,
+        80.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 68510.7614,
+        "to": 70970.1221,
+        "why": "Front (56.4^2 - 2 x 4^2) x 5 with the pilot and less four holes; stack 56 square, hollow 48.5, 46 long; rear 5 with a floor of 2; shaft 6.35 x 22.4; together 70267.45 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 23",
+        "length": 41,
+        "shaft": 8,
+        "flat": true
+      },
+      "designation": "Stepper motor NEMA 23, 41 long, shaft 8",
+      "size": [
+        56.4,
+        56.4,
+        49.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 54113.3218,
+        "to": 56055.8513,
+        "why": "Front (56.4^2 - 2 x 4^2) x 5 with the pilot and less four holes; stack 56 square, hollow 48.5, 31 long; rear 5 with a floor of 2; shaft 6.35 x 6.4 with a flat of 5.4; together 55500.84 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 23",
+        "length": 112,
+        "shaft": 40,
+        "flat": true
+      },
+      "designation": "Stepper motor NEMA 23, 112 long, shaft 40",
+      "size": [
+        56.4,
+        56.4,
+        152.0
+      ],
+      "solids": 4,
+      "volume": {
+        "from": 120871.0808,
+        "to": 125210.0427,
+        "why": "Front (56.4^2 - 2 x 4^2) x 5 with the pilot and less four holes; stack 56 square, hollow 48.5, 102 long; rear 5 with a floor of 2; shaft 6.35 x 38.4 with a flat of 15; together 123970.34 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange by flange, and body and shaft as set"
+    },
+    {
+      "set": {
+        "frame": "NEMA 34"
+      },
+      "refused": [
+        "notAmong frame"
+      ],
+      "from": "The datasheet: there is no NEMA 34"
+    },
+    {
+      "set": {
+        "frame": "NEMA 17",
+        "length": 61
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: up to 60"
+    },
+    {
+      "set": {
+        "frame": "NEMA 23",
+        "length": 40
+      },
+      "refused": [
+        "below length"
+      ],
+      "from": "The datasheet: from 41"
+    },
+    {
+      "set": {
+        "frame": "NEMA 17",
+        "shaft": 7
+      },
+      "refused": [
+        "below shaft"
+      ],
+      "from": "The datasheet: from 8"
+    },
+    {
+      "set": {
+        "frame": "NEMA 17",
+        "shaft": 41
+      },
+      "refused": [
+        "above shaft"
+      ],
+      "from": "The datasheet: up to 40"
+    }
+  ]
+}

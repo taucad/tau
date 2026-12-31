@@ -1,0 +1,254 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "DIN 562:2013 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "fasten.it, DIN 562",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_562",
+      "read": "2026-12-31",
+      "note": "Pitch, s and m, each at its nominal"
+    },
+    {
+      "name": "CDE Fasteners, DIN 562",
+      "kind": "public table",
+      "address": "https://cdefasteners.com/sites/default/files/product-specs/metdin562.pdf",
+      "read": "2026-12-31",
+      "note": "The same: all equal. Top and bottom are flat, without a chamfer. In A2"
+    },
+    {
+      "name": "JC Fasteners, DIN 562 in A2",
+      "kind": "public table",
+      "address": "https://www.jcfasteners.com/wp-content/uploads/DIN-562-Square-Thin-Nut-B4C57-SS304.pdf",
+      "read": "2026-12-31",
+      "note": "The same: all equal. The least width across corners is below that of a sharp square, so the corners may be rounded; how far is not said"
+    },
+    {
+      "name": "DIN Media, DIN 562:2013",
+      "kind": "publisher's page",
+      "address": "https://www.dinmedia.de/en/standard/din-562/178392223",
+      "read": "2026-12-31",
+      "note": "The changes of 2013: property classes of steel are left out, so the steel has no class here"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M1.6",
+        "material": "steel"
+      },
+      "designation": "DIN 562 - M1.6 - steel",
+      "size": [
+        3.2,
+        3.2,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 8.8015,
+        "to": 9.071,
+        "why": "Square 3.2^2 x 1 = 10.24; less the hole pi/4 x 1.221^2 x 1 = 1.17; less two cones from 1.221 to 1.6, 120 degrees, 0.09; together 8.98 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 3.2, m 1, pitch 0.35; the core of the thread is d - 1.0825 x pitch"
+    },
+    {
+      "set": {
+        "thread": "M2",
+        "material": "A2"
+      },
+      "designation": "DIN 562 - M2 - A2",
+      "size": [
+        4,
+        4,
+        1.2
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 16.4055,
+        "to": 16.9077,
+        "why": "Square 4^2 x 1.2 = 19.20; less the hole pi/4 x 1.567^2 x 1.2 = 2.31; less two cones from 1.567 to 2, 120 degrees, 0.15; together 16.74 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 4, m 1.2, pitch 0.4; the core of the thread is d - 1.0825 x pitch"
+    },
+    {
+      "set": {
+        "thread": "M2.5",
+        "material": "steel"
+      },
+      "designation": "DIN 562 - M2.5 - steel",
+      "size": [
+        5,
+        5,
+        1.6
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 33.981,
+        "to": 35.0212,
+        "why": "Square 5^2 x 1.6 = 40.00; less the hole pi/4 x 2.013^2 x 1.6 = 5.09; less two cones from 2.013 to 2.5, 120 degrees, 0.23; together 34.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 5, m 1.6, pitch 0.45; the core of the thread is d - 1.0825 x pitch"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "material": "A2"
+      },
+      "designation": "DIN 562 - M3 - A2",
+      "size": [
+        5.5,
+        5.5,
+        1.8
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 44.6418,
+        "to": 46.0084,
+        "why": "Square 5.5^2 x 1.8 = 54.45; less the hole pi/4 x 2.459^2 x 1.8 = 8.55; less two cones from 2.459 to 3, 120 degrees, 0.35; together 45.55 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 5.5, m 1.8, pitch 0.5; the core of the thread is d - 1.0825 x pitch"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "material": "steel"
+      },
+      "designation": "DIN 562 - M4 - steel",
+      "size": [
+        7,
+        7,
+        2.2
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 86.9518,
+        "to": 89.6136,
+        "why": "Square 7^2 x 2.2 = 107.80; less the hole pi/4 x 3.242^2 x 2.2 = 18.16; less two cones from 3.242 to 4, 120 degrees, 0.91; together 88.73 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 7, m 2.2, pitch 0.7; the core of the thread is d - 1.0825 x pitch"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "material": "A2"
+      },
+      "designation": "DIN 562 - M5 - A2",
+      "size": [
+        8,
+        8,
+        2.7
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 132.3544,
+        "to": 136.406,
+        "why": "Square 8^2 x 2.7 = 172.80; less the hole pi/4 x 4.134^2 x 2.7 = 36.24; less two cones from 4.134 to 5, 120 degrees, 1.50; together 135.06 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 8, m 2.7, pitch 0.8; the core of the thread is d - 1.0825 x pitch"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "material": "steel"
+      },
+      "designation": "DIN 562 - M6 - steel",
+      "size": [
+        10,
+        10,
+        3.2
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 251.2914,
+        "to": 258.984,
+        "why": "Square 10^2 x 3.2 = 320.00; less the hole pi/4 x 4.918^2 x 3.2 = 60.78; less two cones from 4.918 to 6, 120 degrees, 2.80; together 256.42 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 10, m 3.2, pitch 1; the core of the thread is d - 1.0825 x pitch"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "material": "A2"
+      },
+      "designation": "DIN 562 - M8 - A2",
+      "size": [
+        13,
+        13,
+        4
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 520.6823,
+        "to": 536.6216,
+        "why": "Square 13^2 x 4 = 676.00; less the hole pi/4 x 6.647^2 x 4 = 138.80; less two cones from 6.647 to 8, 120 degrees, 5.89; together 531.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 13, m 4, pitch 1.25; the core of the thread is d - 1.0825 x pitch"
+    },
+    {
+      "set": {
+        "thread": "M12"
+      },
+      "refused": [
+        "notAmong thread"
+      ],
+      "from": "The datasheet: DIN 562 ends at M10, and M8 is the largest here"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "m": 2.4
+      },
+      "refused": [
+        "notFree m"
+      ],
+      "from": "The datasheet: the height is fixed by the thread"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "material": "8"
+      },
+      "refused": [
+        "notAmong material"
+      ],
+      "from": "The datasheet: DIN 562 names no property class of steel"
+    }
+  ]
+}

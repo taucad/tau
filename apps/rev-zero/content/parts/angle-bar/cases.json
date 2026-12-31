@@ -1,0 +1,248 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "EN 10056-1 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "TU Dortmund, tables of semi-finished products",
+      "kind": "public table",
+      "address": "https://lkp.mb.tu-dortmund.de/storages/me-mb/r/dokumente/Leseproben/b-tabelle-halbzeuge.pdf",
+      "read": "2026-12-31",
+      "note": "Legs, thickness, both radii and the area of all seven sections"
+    },
+    {
+      "name": "Bieber Marburg, list of the steel it keeps in stock",
+      "kind": "distributor",
+      "address": "https://www.bieber-marburg.de/wp-content/uploads/2025/12/lagervorratsliste.pdf",
+      "read": "2026-12-31",
+      "note": "Mass of a metre of all seven sections: 0.88, 1.12, 1.36, 2.42, 3.77, 1.77 and 2.96 kg, which is the area of the first table times 7.85, so it confirms the legs, the thickness and the radii together"
+    },
+    {
+      "name": "Wermac, dimensions of equal angles",
+      "kind": "public table",
+      "address": "https://www.wermac.org/steel/dim_angle_eq.html",
+      "read": "2026-12-31",
+      "note": "The equal sections again, with masses that differ a little"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "section": "20x20x3",
+        "length": 10,
+        "material": "S235"
+      },
+      "designation": "L EN 10056-1 - 20x20x3 x 10 - S235",
+      "size": [
+        20,
+        20,
+        10
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1097.6,
+        "to": 1131.2,
+        "why": "The table gives an area of 1.12 cm2; times the length of 10 mm it is 112 x 10 = 1120 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Legs 20 and 20, thickness 3, root radius 3.5: the section is centred on Z, so the box is the legs and the length"
+    },
+    {
+      "set": {
+        "section": "25x25x3",
+        "length": 6000,
+        "material": "S355"
+      },
+      "designation": "L EN 10056-1 - 25x25x3 x 6000 - S355",
+      "size": [
+        25,
+        25,
+        6000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 834960.0,
+        "to": 860520.0,
+        "why": "The table gives an area of 1.42 cm2; times the length of 6000 mm it is 142 x 6000 = 852000 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Legs 25 and 25, thickness 3, root radius 3.5: the section is centred on Z, so the box is the legs and the length"
+    },
+    {
+      "set": {
+        "section": "30x30x3",
+        "length": 1000,
+        "material": "S235"
+      },
+      "designation": "L EN 10056-1 - 30x30x3 x 1000 - S235",
+      "size": [
+        30,
+        30,
+        1000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 170520.0,
+        "to": 175740.0,
+        "why": "The table gives an area of 1.74 cm2; times the length of 1000 mm it is 174 x 1000 = 174000 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Legs 30 and 30, thickness 3, root radius 5: the section is centred on Z, so the box is the legs and the length"
+    },
+    {
+      "set": {
+        "section": "40x40x4",
+        "length": 250,
+        "material": "S355"
+      },
+      "designation": "L EN 10056-1 - 40x40x4 x 250 - S355",
+      "size": [
+        40,
+        40,
+        250
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 75460.0,
+        "to": 77770.0,
+        "why": "The table gives an area of 3.08 cm2; times the length of 250 mm it is 308 x 250 = 77000 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Legs 40 and 40, thickness 4, root radius 6: the section is centred on Z, so the box is the legs and the length"
+    },
+    {
+      "set": {
+        "section": "50x50x5",
+        "length": 2000,
+        "material": "S235"
+      },
+      "designation": "L EN 10056-1 - 50x50x5 x 2000 - S235",
+      "size": [
+        50,
+        50,
+        2000
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 940800.0,
+        "to": 969600.0,
+        "why": "The table gives an area of 4.80 cm2; times the length of 2000 mm it is 480 x 2000 = 960000 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Legs 50 and 50, thickness 5, root radius 7: the section is centred on Z, so the box is the legs and the length"
+    },
+    {
+      "set": {
+        "section": "40x20x4",
+        "length": 500,
+        "material": "S355"
+      },
+      "designation": "L EN 10056-1 - 40x20x4 x 500 - S355",
+      "size": [
+        40,
+        20,
+        500
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 110740.0,
+        "to": 114130.0,
+        "why": "The table gives an area of 2.26 cm2; times the length of 500 mm it is 226 x 500 = 113000 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Legs 40 and 20, thickness 4, root radius 4: the section is centred on Z, so the box is the legs and the length"
+    },
+    {
+      "set": {
+        "section": "50x30x5",
+        "length": 750,
+        "material": "S235"
+      },
+      "designation": "L EN 10056-1 - 50x30x5 x 750 - S235",
+      "size": [
+        50,
+        30,
+        750
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 277830.0,
+        "to": 286335.0,
+        "why": "The table gives an area of 3.78 cm2; times the length of 750 mm it is 378 x 750 = 283500 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Legs 50 and 30, thickness 5, root radius 5: the section is centred on Z, so the box is the legs and the length"
+    },
+    {
+      "set": {
+        "section": "30x30x4"
+      },
+      "refused": [
+        "notAmong section"
+      ],
+      "from": "The datasheet: 30x30x4 is in the standard and is not one of the sections kept here"
+    },
+    {
+      "set": {
+        "length": 9
+      },
+      "refused": [
+        "below length"
+      ],
+      "from": "The datasheet: a piece is at least 10 mm long"
+    },
+    {
+      "set": {
+        "length": 6001
+      },
+      "refused": [
+        "above length"
+      ],
+      "from": "The datasheet: a bar is at most 6 m long"
+    },
+    {
+      "set": {
+        "t": 4
+      },
+      "refused": [
+        "notFree t"
+      ],
+      "from": "The datasheet: the thickness is fixed by the section"
+    },
+    {
+      "set": {
+        "material": "S275"
+      },
+      "refused": [
+        "notAmong material"
+      ],
+      "from": "The datasheet: the steels are S235 and S355"
+    }
+  ]
+}

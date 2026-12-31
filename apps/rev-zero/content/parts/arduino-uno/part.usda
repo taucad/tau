@@ -1,0 +1,307 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string revision = "R3"
+    }
+    prepend variantSets = "revision"
+)
+{
+    custom string tau:part:summary = "Microcontroller board, 68.58 by 53.34 mm. The board lies on Z = 0, centred, with its USB and power sockets at -X."
+    custom token tau:part:category = "electronics/boards"
+    custom string[] tau:part:words = ["Arduino", "Uno", "ATmega328 board", "microcontroller board"]
+    custom string tau:part:maker = "Arduino"
+    custom string tau:part:designation = "{mpn}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["small components", "the holes of the sockets and headers", "the spare rows of holes"]
+    custom string[] tau:part:dimensions = ["Arduino, datasheets A000066, ABX00080 and ABX00087: outline, holes, sockets, USB socket and board thickness of the R4", "Chips, the reset button and the power socket are measured in the maker's drawings; the heights of the parts are the model's own", "The board of the R3 is taken as 1.6 mm thick, which no source gives", "The weight of the R3: as shops give it. The weights of the R4 are worked out from their parts"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    custom string tau:supply:maker:name = "Arduino Store"
+    custom string tau:supply:maker:url = "https://store.arduino.cc/"
+
+    custom string tau:part:params:revision (
+        doc = "Revision"
+    )
+    custom double tau:part:params:thick (
+        doc = "Thickness of the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "revision" = {
+        "R3" {
+            custom string tau:part:params:revision = "R3"
+            custom double tau:part:params:thick = 1.6
+            custom string tau:part:name = "Arduino Uno R3"
+            custom string tau:part:mpn = "A000066"
+            float physics:mass = 0.025
+
+            def Xform "Digital_high" (
+                references = @../pin-socket/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 10
+                double3 xformOp:translate = (-15.494, 24.13, 1.6)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Digital_low" (
+                references = @../pin-socket/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 8
+                double3 xformOp:translate = (11.43, 24.13, 1.6)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Power" (
+                references = @../pin-socket/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 8
+                double3 xformOp:translate = (-6.35, -24.13, 1.6)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Analog" (
+                references = @../pin-socket/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 6
+                double3 xformOp:translate = (16.51, -24.13, 1.6)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "ICSP" (
+                references = @../pin-header/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 3
+                custom int tau:part:params:rows = 2
+                double3 xformOp:translate = (31.75, -1.27, 1.6)
+                float xformOp:rotateZ = 90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+            }
+
+            def Xform "ICSP_2" (
+                references = @../pin-header/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 3
+                custom int tau:part:params:rows = 2
+                double3 xformOp:translate = (-18.53, 18.26, 1.6)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Power_socket" (
+                references = @../barrel-jack/part.usda@
+            )
+            {
+                double3 xformOp:translate = (-35.79, -19.27, 1.6)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "R4_Minima" {
+            custom string tau:part:params:revision = "R4 Minima"
+            custom double tau:part:params:thick = 1
+            custom string tau:part:name = "Arduino Uno R4 Minima"
+            custom string tau:part:mpn = "ABX00080"
+            float physics:mass = 0.015
+
+            def Xform "Digital_high" (
+                references = @../pin-socket/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 10
+                double3 xformOp:translate = (-15.494, 24.13, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Digital_low" (
+                references = @../pin-socket/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 8
+                double3 xformOp:translate = (11.43, 24.13, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Power" (
+                references = @../pin-socket/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 8
+                double3 xformOp:translate = (-6.35, -24.13, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Analog" (
+                references = @../pin-socket/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 6
+                double3 xformOp:translate = (16.51, -24.13, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "ICSP" (
+                references = @../pin-header/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 3
+                custom int tau:part:params:rows = 2
+                double3 xformOp:translate = (31.75, -1.27, 1)
+                float xformOp:rotateZ = 90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+            }
+
+            def Xform "Power_socket" (
+                references = @../barrel-jack/part.usda@
+            )
+            {
+                double3 xformOp:translate = (-36.19, -18.07, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "USB" (
+                references = @../usb-c-receptacle/part.usda@
+            )
+            {
+                double3 xformOp:translate = (-34.79, 11.13, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "R4_WiFi" {
+            custom string tau:part:params:revision = "R4 WiFi"
+            custom double tau:part:params:thick = 1
+            custom string tau:part:name = "Arduino Uno R4 WiFi"
+            custom string tau:part:mpn = "ABX00087"
+            float physics:mass = 0.018
+
+            def Xform "Digital_high" (
+                references = @../pin-socket/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 10
+                double3 xformOp:translate = (-15.494, 24.13, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Digital_low" (
+                references = @../pin-socket/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 8
+                double3 xformOp:translate = (11.43, 24.13, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Power" (
+                references = @../pin-socket/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 8
+                double3 xformOp:translate = (-6.35, -24.13, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Analog" (
+                references = @../pin-socket/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 6
+                double3 xformOp:translate = (16.51, -24.13, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "ICSP" (
+                references = @../pin-header/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 3
+                custom int tau:part:params:rows = 2
+                double3 xformOp:translate = (31.75, -1.27, 1)
+                float xformOp:rotateZ = 90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+            }
+
+            def Xform "ICSP_2" (
+                references = @../pin-header/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 3
+                custom int tau:part:params:rows = 2
+                double3 xformOp:translate = (-17.93, 14.26, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Power_socket" (
+                references = @../barrel-jack/part.usda@
+            )
+            {
+                double3 xformOp:translate = (-36.19, -18.07, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "USB" (
+                references = @../usb-c-receptacle/part.usda@
+            )
+            {
+                double3 xformOp:translate = (-34.79, 11.13, 1)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    def Xform "Board" (
+        payload = @./model.ts@
+    )
+    {
+    }
+
+    def Xform "Hole_1"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "3.2"
+        double3 xformOp:translate = (-19.05, 24.13, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_2"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "3.2"
+        double3 xformOp:translate = (-20.32, -24.13, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_3"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "3.2"
+        double3 xformOp:translate = (31.75, 8.89, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_4"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "3.2"
+        double3 xformOp:translate = (31.75, -19.05, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

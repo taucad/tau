@@ -551,7 +551,7 @@ export const replicadKernel = defineKernel({
   // programs made before age out together, so an old program never meets a new table.
   // 1.12.0: replicad measures volumes and areas accurately, so a script that builds on one gives another shape.
   // 1.13.0: operations no longer raise tolerances on the shapes they are given, so results saved from a session that
-  // kept shapes can differ.
+  // kept shapes can differ. The cleanup after a boolean no longer loses rings, or holes in rings and balls.
   version: replicadKernelVersion,
   optionsSchema: replicadOptionsSchema,
   views: {

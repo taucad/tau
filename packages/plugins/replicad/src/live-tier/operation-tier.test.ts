@@ -116,8 +116,9 @@ describe('live operation tier', () => {
       tier.dispose();
     });
 
-    // Until Replicad 1.2.1-taulabs.5 a boolean on a hit (an alias of a retained operand) wrote to the operand's
-    // shared edges in place, so a later, different boolean on it held more curves than with reuse off (N7).
+    // Replicad's booleans store curves on the edges they share with an operand, also on a hit (an alias of a retained
+    // operand). Since 1.2.1-taulabs.5 they are curves that a later boolean on that operand stores as well, so here it
+    // holds as many as with reuse off (N7). Before, it held eight more.
     it('should build from a retained operand what reuse off builds after a boolean used it (N7)', async () => {
       const tier = tierWith();
       const fused = () =>

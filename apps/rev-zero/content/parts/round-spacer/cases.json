@@ -1,0 +1,1160 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "ART Components, round metal spacers TL 10 R, TL 30 R, TL 50 R and TL 80 R",
+      "kind": "maker's table",
+      "address": "https://artcomponents.com/media/static/pdf/Metall-Distanzhuelsen(DH10-13).pdf",
+      "read": "2026-12-31",
+      "note": "Bore, outside and lengths for brass, zinc plated steel, stainless A2 and aluminium. Each material has bores and outsides of its own"
+    },
+    {
+      "name": "Harwin, unthreaded spacers",
+      "kind": "maker's table",
+      "address": "https://www.farnell.com/datasheets/1694706.pdf",
+      "read": "2026-12-31",
+      "note": "A second maker, whose sizes are others: 4.75 outside for M3 in brass and 5 in aluminium, 6.35 for M4 in brass"
+    },
+    {
+      "name": "What this means",
+      "kind": "note",
+      "note": "No standard gives spacers, and makers differ. Bore and outside have the first source alone, and the spacers are that maker's. Lengths beyond 40, which only steel has, are left out"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M2",
+        "length": 1
+      },
+      "designation": "Spacer M2 2.2x4x1 brass",
+      "size": [
+        4,
+        4,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 8.3989,
+        "to": 8.656,
+        "why": "Tube pi/4 x (4^2 - 2.2^2) x 1 = 8.77; less four edges of 0.1 = 0.19; together 8.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, brass, M2: bore 2.2, outside 4"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M2",
+        "length": 40
+      },
+      "designation": "Spacer M2 2.2x4x40 brass",
+      "size": [
+        4,
+        4,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 343.3988,
+        "to": 353.911,
+        "why": "Tube pi/4 x (4^2 - 2.2^2) x 40 = 350.60; less four edges of 0.1 = 0.19; together 350.41 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, brass, M2: bore 2.2, outside 4"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M2.5",
+        "length": 1
+      },
+      "designation": "Spacer M2.5 2.6x4.5x1 brass",
+      "size": [
+        4.5,
+        4.5,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 10.1645,
+        "to": 10.4757,
+        "why": "Tube pi/4 x (4.5^2 - 2.6^2) x 1 = 10.60; less four edges of 0.1 = 0.22; together 10.37 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, brass, M2.5: bore 2.6, outside 4.5"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M2.5",
+        "length": 40
+      },
+      "designation": "Spacer M2.5 2.6x4.5x40 brass",
+      "size": [
+        4.5,
+        4.5,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 415.1062,
+        "to": 427.8136,
+        "why": "Tube pi/4 x (4.5^2 - 2.6^2) x 40 = 423.80; less four edges of 0.1 = 0.22; together 423.58 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, brass, M2.5: bore 2.6, outside 4.5"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M3",
+        "length": 1
+      },
+      "designation": "Spacer M3 3.2x6x1 brass",
+      "size": [
+        6,
+        6,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 19.544,
+        "to": 20.1423,
+        "why": "Tube pi/4 x (6^2 - 3.2^2) x 1 = 20.23; less four edges of 0.1 = 0.29; together 19.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, brass, M3: bore 3.2, outside 6"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M3",
+        "length": 40
+      },
+      "designation": "Spacer M3 3.2x6x40 brass",
+      "size": [
+        6,
+        6,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 792.8055,
+        "to": 817.0751,
+        "why": "Tube pi/4 x (6^2 - 3.2^2) x 40 = 809.27; less four edges of 0.1 = 0.29; together 808.99 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, brass, M3: bore 3.2, outside 6"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M4",
+        "length": 1
+      },
+      "designation": "Spacer M4 4.3x8x1 brass",
+      "size": [
+        8,
+        8,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 34.6499,
+        "to": 35.7106,
+        "why": "Tube pi/4 x (8^2 - 4.3^2) x 1 = 35.74; less four edges of 0.1 = 0.39; together 35.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, brass, M4: bore 4.3, outside 8"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M4",
+        "length": 40
+      },
+      "designation": "Spacer M4 4.3x8x40 brass",
+      "size": [
+        8,
+        8,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1400.7654,
+        "to": 1443.6459,
+        "why": "Tube pi/4 x (8^2 - 4.3^2) x 40 = 1429.74; less four edges of 0.1 = 0.39; together 1429.35 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, brass, M4: bore 4.3, outside 8"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M5",
+        "length": 1
+      },
+      "designation": "Spacer M5 5.4x10x1 brass",
+      "size": [
+        10,
+        10,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 54.0507,
+        "to": 55.7053,
+        "why": "Tube pi/4 x (10^2 - 5.4^2) x 1 = 55.64; less four edges of 0.1 = 0.48; together 55.15 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, brass, M5: bore 5.4, outside 10"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M5",
+        "length": 40
+      },
+      "designation": "Spacer M5 5.4x10x40 brass",
+      "size": [
+        10,
+        10,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2180.52,
+        "to": 2247.2706,
+        "why": "Tube pi/4 x (10^2 - 5.4^2) x 40 = 2225.50; less four edges of 0.1 = 0.48; together 2225.02 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, brass, M5: bore 5.4, outside 10"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M6",
+        "length": 1
+      },
+      "designation": "Spacer M6 6.3x11x1 brass",
+      "size": [
+        11,
+        11,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 62.0509,
+        "to": 63.9504,
+        "why": "Tube pi/4 x (11^2 - 6.3^2) x 1 = 63.86; less four edges of 0.1 = 0.54; together 63.32 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, brass, M6: bore 6.3, outside 11"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M6",
+        "length": 40
+      },
+      "designation": "Spacer M6 6.3x11x40 brass",
+      "size": [
+        11,
+        11,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2502.8078,
+        "to": 2579.4243,
+        "why": "Tube pi/4 x (11^2 - 6.3^2) x 40 = 2554.43; less four edges of 0.1 = 0.54; together 2553.89 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, brass, M6: bore 6.3, outside 11"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M2.5",
+        "length": 1
+      },
+      "designation": "Spacer M2.5 2.6x4.5x1 steel",
+      "size": [
+        4.5,
+        4.5,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 10.1645,
+        "to": 10.4757,
+        "why": "Tube pi/4 x (4.5^2 - 2.6^2) x 1 = 10.60; less four edges of 0.1 = 0.22; together 10.37 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, steel, M2.5: bore 2.6, outside 4.5"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M2.5",
+        "length": 40
+      },
+      "designation": "Spacer M2.5 2.6x4.5x40 steel",
+      "size": [
+        4.5,
+        4.5,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 415.1062,
+        "to": 427.8136,
+        "why": "Tube pi/4 x (4.5^2 - 2.6^2) x 40 = 423.80; less four edges of 0.1 = 0.22; together 423.58 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, steel, M2.5: bore 2.6, outside 4.5"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M3",
+        "length": 1
+      },
+      "designation": "Spacer M3 3.4x5x1 steel",
+      "size": [
+        5,
+        5,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 10.086,
+        "to": 10.3948,
+        "why": "Tube pi/4 x (5^2 - 3.4^2) x 1 = 10.56; less four edges of 0.1 = 0.26; together 10.29 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, steel, M3: bore 3.4, outside 5"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M3",
+        "length": 40
+      },
+      "designation": "Spacer M3 3.4x5x40 steel",
+      "size": [
+        5,
+        5,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 413.5268,
+        "to": 426.1858,
+        "why": "Tube pi/4 x (5^2 - 3.4^2) x 40 = 422.23; less four edges of 0.1 = 0.26; together 421.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, steel, M3: bore 3.4, outside 5"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M4",
+        "length": 1
+      },
+      "designation": "Spacer M4 4.4x6x1 steel",
+      "size": [
+        6,
+        6,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 12.4875,
+        "to": 12.8697,
+        "why": "Tube pi/4 x (6^2 - 4.4^2) x 1 = 13.07; less four edges of 0.1 = 0.33; together 12.74 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, steel, M4: bore 4.4, outside 6"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M4",
+        "length": 40
+      },
+      "designation": "Spacer M4 4.4x6x40 steel",
+      "size": [
+        6,
+        6,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 511.9856,
+        "to": 527.6586,
+        "why": "Tube pi/4 x (6^2 - 4.4^2) x 40 = 522.76; less four edges of 0.1 = 0.33; together 522.43 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, steel, M4: bore 4.4, outside 6"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M5",
+        "length": 1
+      },
+      "designation": "Spacer M5 5.6x8x1 steel",
+      "size": [
+        8,
+        8,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 24.704,
+        "to": 25.4602,
+        "why": "Tube pi/4 x (8^2 - 5.6^2) x 1 = 25.64; less four edges of 0.1 = 0.43; together 25.21 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, steel, M5: bore 5.6, outside 8"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M5",
+        "length": 40
+      },
+      "designation": "Spacer M5 5.6x8x40 steel",
+      "size": [
+        8,
+        8,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1004.4888,
+        "to": 1035.2385,
+        "why": "Tube pi/4 x (8^2 - 5.6^2) x 40 = 1025.42; less four edges of 0.1 = 0.43; together 1024.99 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, steel, M5: bore 5.6, outside 8"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M6",
+        "length": 1
+      },
+      "designation": "Spacer M6 6.4x10x1 steel",
+      "size": [
+        10,
+        10,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 44.9376,
+        "to": 46.3132,
+        "why": "Tube pi/4 x (10^2 - 6.4^2) x 1 = 46.37; less four edges of 0.1 = 0.52; together 45.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, steel, M6: bore 6.4, outside 10"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M6",
+        "length": 40
+      },
+      "designation": "Spacer M6 6.4x10x40 steel",
+      "size": [
+        10,
+        10,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1817.1955,
+        "to": 1872.8239,
+        "why": "Tube pi/4 x (10^2 - 6.4^2) x 40 = 1854.80; less four edges of 0.1 = 0.52; together 1854.28 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, steel, M6: bore 6.4, outside 10"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M8",
+        "length": 1
+      },
+      "designation": "Spacer M8 8.4x12x1 steel",
+      "size": [
+        12,
+        12,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 55.898,
+        "to": 57.6091,
+        "why": "Tube pi/4 x (12^2 - 8.4^2) x 1 = 57.68; less four edges of 0.1 = 0.64; together 57.04 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, steel, M8: bore 8.4, outside 12"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M8",
+        "length": 40
+      },
+      "designation": "Spacer M8 8.4x12x40 steel",
+      "size": [
+        12,
+        12,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 2260.4139,
+        "to": 2329.6102,
+        "why": "Tube pi/4 x (12^2 - 8.4^2) x 40 = 2307.19; less four edges of 0.1 = 0.64; together 2306.54 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, steel, M8: bore 8.4, outside 12"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "screw": "M2",
+        "length": 1
+      },
+      "designation": "Spacer M2 2.4x4x1 aluminium",
+      "size": [
+        4,
+        4,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 7.6846,
+        "to": 7.9198,
+        "why": "Tube pi/4 x (4^2 - 2.4^2) x 1 = 8.04; less four edges of 0.1 = 0.20; together 7.84 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, aluminium, M2: bore 2.4, outside 4"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "screw": "M2",
+        "length": 40
+      },
+      "designation": "Spacer M2 2.4x4x40 aluminium",
+      "size": [
+        4,
+        4,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 315.0681,
+        "to": 324.713,
+        "why": "Tube pi/4 x (4^2 - 2.4^2) x 40 = 321.70; less four edges of 0.1 = 0.20; together 321.50 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, aluminium, M2: bore 2.4, outside 4"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "screw": "M2.5",
+        "length": 1
+      },
+      "designation": "Spacer M2.5 2.7x4.5x1 aluminium",
+      "size": [
+        4.5,
+        4.5,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 9.7535,
+        "to": 10.0521,
+        "why": "Tube pi/4 x (4.5^2 - 2.7^2) x 1 = 10.18; less four edges of 0.1 = 0.23; together 9.95 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, aluminium, M2.5: bore 2.7, outside 4.5"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "screw": "M2.5",
+        "length": 40
+      },
+      "designation": "Spacer M2.5 2.7x4.5x40 aluminium",
+      "size": [
+        4.5,
+        4.5,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 398.7857,
+        "to": 410.9935,
+        "why": "Tube pi/4 x (4.5^2 - 2.7^2) x 40 = 407.15; less four edges of 0.1 = 0.23; together 406.92 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, aluminium, M2.5: bore 2.7, outside 4.5"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "screw": "M3",
+        "length": 1
+      },
+      "designation": "Spacer M3 3.3x5.5x1 aluminium",
+      "size": [
+        5.5,
+        5.5,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 14.6303,
+        "to": 15.0781,
+        "why": "Tube pi/4 x (5.5^2 - 3.3^2) x 1 = 15.21; less four edges of 0.1 = 0.28; together 14.93 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, aluminium, M3: bore 3.3, outside 5.5"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "screw": "M3",
+        "length": 40
+      },
+      "designation": "Spacer M3 3.3x5.5x40 aluminium",
+      "size": [
+        5.5,
+        5.5,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 595.7772,
+        "to": 614.0152,
+        "why": "Tube pi/4 x (5.5^2 - 3.3^2) x 40 = 608.21; less four edges of 0.1 = 0.28; together 607.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, aluminium, M3: bore 3.3, outside 5.5"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "screw": "M4",
+        "length": 1
+      },
+      "designation": "Spacer M4 4.2x7x1 aluminium",
+      "size": [
+        7,
+        7,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 23.7927,
+        "to": 24.521,
+        "why": "Tube pi/4 x (7^2 - 4.2^2) x 1 = 24.63; less four edges of 0.1 = 0.35; together 24.28 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, aluminium, M4: bore 4.2, outside 7"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "screw": "M4",
+        "length": 40
+      },
+      "designation": "Spacer M4 4.2x7x40 aluminium",
+      "size": [
+        7,
+        7,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 965.1546,
+        "to": 994.7001,
+        "why": "Tube pi/4 x (7^2 - 4.2^2) x 40 = 985.20; less four edges of 0.1 = 0.35; together 984.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, aluminium, M4: bore 4.2, outside 7"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "screw": "M5",
+        "length": 1
+      },
+      "designation": "Spacer M5 5.2x8x1 aluminium",
+      "size": [
+        8,
+        8,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 28.0414,
+        "to": 28.8998,
+        "why": "Tube pi/4 x (8^2 - 5.2^2) x 1 = 29.03; less four edges of 0.1 = 0.41; together 28.61 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, aluminium, M5: bore 5.2, outside 8"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "screw": "M5",
+        "length": 40
+      },
+      "designation": "Spacer M5 5.2x8x40 aluminium",
+      "size": [
+        8,
+        8,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1137.5036,
+        "to": 1172.3251,
+        "why": "Tube pi/4 x (8^2 - 5.2^2) x 40 = 1161.13; less four edges of 0.1 = 0.41; together 1160.72 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, aluminium, M5: bore 5.2, outside 8"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "screw": "M6",
+        "length": 1
+      },
+      "designation": "Spacer M6 6.4x10x1 aluminium",
+      "size": [
+        10,
+        10,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 44.9376,
+        "to": 46.3132,
+        "why": "Tube pi/4 x (10^2 - 6.4^2) x 1 = 46.37; less four edges of 0.1 = 0.52; together 45.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, aluminium, M6: bore 6.4, outside 10"
+    },
+    {
+      "set": {
+        "material": "aluminium",
+        "screw": "M6",
+        "length": 40
+      },
+      "designation": "Spacer M6 6.4x10x40 aluminium",
+      "size": [
+        10,
+        10,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1817.1955,
+        "to": 1872.8239,
+        "why": "Tube pi/4 x (10^2 - 6.4^2) x 40 = 1854.80; less four edges of 0.1 = 0.52; together 1854.28 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, aluminium, M6: bore 6.4, outside 10"
+    },
+    {
+      "set": {
+        "material": "stainless",
+        "screw": "M2.5",
+        "length": 1
+      },
+      "designation": "Spacer M2.5 3x4.5x1 stainless",
+      "size": [
+        4.5,
+        4.5,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 8.4281,
+        "to": 8.6861,
+        "why": "Tube pi/4 x (4.5^2 - 3^2) x 1 = 8.84; less four edges of 0.1 = 0.24; together 8.60 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, stainless, M2.5: bore 3, outside 4.5"
+    },
+    {
+      "set": {
+        "material": "stainless",
+        "screw": "M2.5",
+        "length": 40
+      },
+      "designation": "Spacer M2.5 3x4.5x40 stainless",
+      "size": [
+        4.5,
+        4.5,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 346.1297,
+        "to": 356.7255,
+        "why": "Tube pi/4 x (4.5^2 - 3^2) x 40 = 353.43; less four edges of 0.1 = 0.24; together 353.19 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, stainless, M2.5: bore 3, outside 4.5"
+    },
+    {
+      "set": {
+        "material": "stainless",
+        "screw": "M3",
+        "length": 1
+      },
+      "designation": "Spacer M3 3.4x5x1 stainless",
+      "size": [
+        5,
+        5,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 10.086,
+        "to": 10.3948,
+        "why": "Tube pi/4 x (5^2 - 3.4^2) x 1 = 10.56; less four edges of 0.1 = 0.26; together 10.29 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, stainless, M3: bore 3.4, outside 5"
+    },
+    {
+      "set": {
+        "material": "stainless",
+        "screw": "M3",
+        "length": 40
+      },
+      "designation": "Spacer M3 3.4x5x40 stainless",
+      "size": [
+        5,
+        5,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 413.5268,
+        "to": 426.1858,
+        "why": "Tube pi/4 x (5^2 - 3.4^2) x 40 = 422.23; less four edges of 0.1 = 0.26; together 421.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, stainless, M3: bore 3.4, outside 5"
+    },
+    {
+      "set": {
+        "material": "stainless",
+        "screw": "M4",
+        "length": 1
+      },
+      "designation": "Spacer M4 4.4x6x1 stainless",
+      "size": [
+        6,
+        6,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 12.4875,
+        "to": 12.8697,
+        "why": "Tube pi/4 x (6^2 - 4.4^2) x 1 = 13.07; less four edges of 0.1 = 0.33; together 12.74 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, stainless, M4: bore 4.4, outside 6"
+    },
+    {
+      "set": {
+        "material": "stainless",
+        "screw": "M4",
+        "length": 40
+      },
+      "designation": "Spacer M4 4.4x6x40 stainless",
+      "size": [
+        6,
+        6,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 511.9856,
+        "to": 527.6586,
+        "why": "Tube pi/4 x (6^2 - 4.4^2) x 40 = 522.76; less four edges of 0.1 = 0.33; together 522.43 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, stainless, M4: bore 4.4, outside 6"
+    },
+    {
+      "set": {
+        "material": "stainless",
+        "screw": "M5",
+        "length": 1
+      },
+      "designation": "Spacer M5 6x8x1 stainless",
+      "size": [
+        8,
+        8,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 21.1203,
+        "to": 21.7668,
+        "why": "Tube pi/4 x (8^2 - 6^2) x 1 = 21.99; less four edges of 0.1 = 0.44; together 21.55 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, stainless, M5: bore 6, outside 8"
+    },
+    {
+      "set": {
+        "material": "stainless",
+        "screw": "M5",
+        "length": 40
+      },
+      "designation": "Spacer M5 6x8x40 stainless",
+      "size": [
+        8,
+        8,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 861.622,
+        "to": 887.9982,
+        "why": "Tube pi/4 x (8^2 - 6^2) x 40 = 879.65; less four edges of 0.1 = 0.44; together 879.21 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, stainless, M5: bore 6, outside 8"
+    },
+    {
+      "set": {
+        "material": "stainless",
+        "screw": "M6",
+        "length": 1
+      },
+      "designation": "Spacer M6 7x10x1 stainless",
+      "size": [
+        10,
+        10,
+        1
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 38.7308,
+        "to": 39.9164,
+        "why": "Tube pi/4 x (10^2 - 7^2) x 1 = 40.06; less four edges of 0.1 = 0.53; together 39.52 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, stainless, M6: bore 7, outside 10"
+    },
+    {
+      "set": {
+        "material": "stainless",
+        "screw": "M6",
+        "length": 40
+      },
+      "designation": "Spacer M6 7x10x40 stainless",
+      "size": [
+        10,
+        10,
+        40
+      ],
+      "solids": 1,
+      "volume": {
+        "from": 1569.6446,
+        "to": 1617.695,
+        "why": "Tube pi/4 x (10^2 - 7^2) x 40 = 1602.21; less four edges of 0.1 = 0.53; together 1601.68 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ART, stainless, M6: bore 7, outside 10"
+    },
+    {
+      "set": {
+        "material": "stainless",
+        "screw": "M2"
+      },
+      "refused": [
+        "notAmong screw"
+      ],
+      "from": "The maker has no stainless spacer for M2"
+    },
+    {
+      "set": {
+        "material": "brass",
+        "screw": "M8"
+      },
+      "refused": [
+        "notAmong screw"
+      ],
+      "from": "The maker has no brass spacer for M8"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M3",
+        "length": 45
+      },
+      "refused": [
+        "above length",
+        "notAmong length"
+      ],
+      "from": "The datasheet: at most 40 long, and 45 is not in its list"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M3",
+        "length": 0.5
+      },
+      "refused": [
+        "below length",
+        "notAmong length"
+      ],
+      "from": "The datasheet: at least 1 long, and 0.5 is not in its list"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M3",
+        "length": 7
+      },
+      "refused": [
+        "notAmong length"
+      ],
+      "from": "The datasheet lists the lengths that all four materials have, and 7 is not in steel and stainless alike"
+    },
+    {
+      "set": {
+        "material": "steel",
+        "screw": "M3",
+        "outside": 6
+      },
+      "refused": [
+        "notFree outside"
+      ],
+      "from": "The datasheet: the outside is fixed by screw and material"
+    }
+  ]
+}

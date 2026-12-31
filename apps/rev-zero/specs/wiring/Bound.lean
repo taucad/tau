@@ -285,6 +285,218 @@ theorem least_kept {n : Nat} {v : Nat → Rat} {elements : List Element} {taken 
   have := most_kept (turned_state there takes_up taken_nonneg balanced) none kept
   grind
 
+/-! ## A source whose minus is not held
+
+A servo with a supply of its own: the supply's minus is joined to the ground by a wire, which has ohms. Such a source gives
+power, so it is none of the elements above. But when nothing else than the source and given currents leads from one side of
+it to the other, the volts of each side may be counted from a level of its own. -/
+
+/-- `o` is the level that each point counts from. Every element has both ends on one level and only takes up power, or it is
+such a source: its volts are the difference of the levels, and its current may be any. -/
+def Sides (v o : Nat → Rat) (elements : List Element) : Prop :=
+  ∀ e ∈ elements,
+    (o e.one = o e.other ∧ (v e.other < v e.one → 0 ≤ e.amps) ∧ (v e.one < v e.other → e.amps ≤ 0))
+      ∨ v e.one - v e.other = o e.one - o e.other
+
+/-- Counted so, the circuit is a state as those above are, in which the source is a join. -/
+theorem sides_state {n : Nat} {v o : Nat → Rat} {elements : List Element} {put : Nat → Rat} {c : Rat}
+    (there : ∀ e ∈ elements, e.one < n ∧ e.other < n) (sides : Sides v o elements) (put_nonneg : ∀ p, 0 ≤ put p)
+    (balanced : ∀ p, p < n → c < v p - o p → total elements (fun e => leaves e p) ≤ put p) :
+    State n (fun p => v p - o p) elements put c := by
+  refine { there := there, takes_up := ?_, put_nonneg := put_nonneg, balanced := balanced }
+  intro e he
+  rcases sides e he with ⟨level, more, less⟩ | source
+  · constructor <;> intro h <;> grind
+  · constructor <;> intro h <;> grind
+
+/-- Such a source is on a way as a join is, with no ohms, in either direction. -/
+theorem source_is_a_join {v o : Nat → Rat} {elements : List Element} {c ohms : Rat} {e : Element} (he : e ∈ elements)
+    (source : v e.one - v e.other = o e.one - o e.other) :
+    (Way (fun p => v p - o p) elements c e.other ohms → Way (fun p => v p - o p) elements c e.one ohms)
+      ∧ (Way (fun p => v p - o p) elements c e.one ohms → Way (fun p => v p - o p) elements c e.other ohms) := by
+  constructor <;> intro rest
+  · have way := Way.on e he 0 ohms (by grind) (by grind) rest
+    have same : ohms + 0 = ohms := by grind
+    rwa [same] at way
+  · have way := Way.back e he 0 ohms (by grind) (by grind) rest
+    have same : ohms + 0 = ohms := by grind
+    rwa [same] at way
+
+/-- **The bound with a source of its own.** `m` is at or above every held metal as it is seen from the side of `p`: its volts
+and by how much that side stands over its own. Then `p` is at most `m + put in x ohms`. The way in the hypothesis says that
+much of the held metal that it ends at, and `balanced` of every other. -/
+theorem most_own {n : Nat} {v o : Nat → Rat} {elements : List Element} {put : Nat → Rat} {m : Rat} {p : Nat} {ohms : Rat}
+    (there : ∀ e ∈ elements, e.one < n ∧ e.other < n) (sides : Sides v o elements) (put_nonneg : ∀ p, 0 ≤ put p)
+    (balanced : ∀ q, q < n → m < v q + (o p - o q) → total elements (fun e => leaves e q) ≤ put q)
+    (way : Way (fun q => v q - o q) elements (m - o p) p ohms) : v p ≤ m + ohms * sumTo n put := by
+  have s : State n (fun q => v q - o q) elements put (m - o p) :=
+    sides_state there sides put_nonneg (fun q hq h => balanced q hq (by grind))
+  have := (most s way).1
+  grind
+
+/-- The same where nothing is put in and something keeps the metal. -/
+theorem most_own_kept {n : Nat} {v o : Nat → Rat} {elements : List Element} {put : Nat → Rat} {m : Rat} {p : Nat}
+    (there : ∀ e ∈ elements, e.one < n ∧ e.other < n) (sides : Sides v o elements) (put_nonneg : ∀ p, 0 ≤ put p)
+    (balanced : ∀ q, q < n → m < v q + (o p - o q) → total elements (fun e => leaves e q) ≤ put q)
+    (none : sumTo n put = 0) (kept : Kept (fun q => v q - o q) elements (m - o p) p) : v p ≤ m := by
+  have s : State n (fun q => v q - o q) elements put (m - o p) :=
+    sides_state there sides put_nonneg (fun q hq h => balanced q hq (by grind))
+  have := most_kept s none kept
+  grind
+
+/-- With every volt, level and current turned round the sides are sides again, so the two theorems are also those of the
+least. -/
+theorem sides_turned {v o : Nat → Rat} {elements : List Element} (sides : Sides v o elements) :
+    Sides (fun p => -v p) (fun p => -o p) (elements.map turned) := by
+  intro e he
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp he
+  rcases sides x hx with ⟨level, more, less⟩ | source
+  · left; simp only [turned]; exact ⟨by grind, fun h => by grind, fun h => by grind⟩
+  · right; simp only [turned]; grind
+
+end Bound
+
+/-!
+# The ways of a supply
+
+The code is `reach` in `core/src/protocol/wiring_rules.rs`: it marks the set that it begins at, and goes round all ways as many
+times as there are sets, and at each way from a marked set it marks the set that the way leads to.
+-/
+namespace Bound
+
+/-- What a chain of ways leads to. -/
+inductive Leads (ways : List (Nat × Nat)) (start : Nat) : Nat → Prop where
+  | here : Leads ways start start
+  | on {a b : Nat} (way : (a, b) ∈ ways) (rest : Leads ways start a) : Leads ways start b
+
+def follow (marked : Nat → Bool) (way : Nat × Nat) : Nat → Bool := fun set => marked set || (marked way.1 && set == way.2)
+
+/-- Once round all ways. -/
+def round (ways : List (Nat × Nat)) (marked : Nat → Bool) : Nat → Bool := ways.foldl follow marked
+
+def rounds (ways : List (Nat × Nat)) : Nat → (Nat → Bool) → Nat → Bool
+  | 0, marked => marked
+  | n + 1, marked => round ways (rounds ways n marked)
+
+theorem round_keeps (ways : List (Nat × Nat)) (marked : Nat → Bool) (set : Nat) (h : marked set = true) :
+    round ways marked set = true := by
+  induction ways generalizing marked with
+  | nil => exact h
+  | cons way rest ih => exact ih (follow marked way) (by simp [follow, h])
+
+theorem round_follows (ways : List (Nat × Nat)) (marked : Nat → Bool) {a b : Nat} (way : (a, b) ∈ ways) (h : marked a = true) :
+    round ways marked b = true := by
+  induction ways generalizing marked with
+  | nil => cases way
+  | cons one rest ih =>
+    rcases List.mem_cons.mp way with same | more
+    · subst same; exact round_keeps rest _ b (by simp [follow, h])
+    · exact ih (follow marked one) more (by simp [follow, h])
+
+theorem round_leads (ways all : List (Nat × Nat)) (part : ∀ way ∈ ways, way ∈ all) (start : Nat) (marked : Nat → Bool)
+    (sound : ∀ set, marked set = true → Leads all start set) : ∀ set, round ways marked set = true → Leads all start set := by
+  induction ways generalizing marked with
+  | nil => exact sound
+  | cons one rest ih =>
+    apply ih (fun way h => part way (List.mem_cons_of_mem _ h)) (follow marked one)
+    intro set h
+    simp only [follow, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+    rcases h with old | ⟨from_one, same⟩
+    · exact sound set old
+    · subst same; exact Leads.on (part one (List.mem_cons_self ..)) (sound _ from_one)
+
+def count : Nat → (Nat → Bool) → Nat
+  | 0, _ => 0
+  | n + 1, marked => count n marked + (if marked n then 1 else 0)
+
+theorem count_le (n : Nat) (marked : Nat → Bool) : count n marked ≤ n := by
+  induction n with
+  | zero => simp [count]
+  | succ n ih => simp only [count]; split <;> omega
+
+theorem count_grows (n : Nat) (one other : Nat → Bool) (more : ∀ set, one set = true → other set = true) :
+    count n one ≤ count n other ∧ ((∃ set, set < n ∧ one set = false ∧ other set = true) → count n one < count n other) := by
+  induction n with
+  | zero => exact ⟨Nat.le_refl _, fun ⟨_, h, _⟩ => absurd h (by omega)⟩
+  | succ n ih =>
+    have last : (if one n then 1 else 0) ≤ (if other n then 1 else 0) := by
+      by_cases h : one n = true
+      · simp [h, more n h]
+      · simp [h]
+    refine ⟨by simp only [count]; omega, ?_⟩
+    rintro ⟨set, hs, off, now⟩
+    simp only [count]
+    by_cases h : set = n
+    · subst h; have := ih.1; simp [off, now]; omega
+    · have := ih.2 ⟨set, by omega, off, now⟩; omega
+
+/-- After so many rounds, either one more changes nothing, or one set more than that is marked. -/
+theorem grows_or_closed (n : Nat) (ways : List (Nat × Nat)) (there : ∀ way ∈ ways, way.2 < n) (marked : Nat → Bool) (start : Nat)
+    (hs : start < n) (h : marked start = true) (k : Nat) :
+    (∀ way ∈ ways, rounds ways k marked way.1 = true → rounds ways k marked way.2 = true) ∨ k < count n (rounds ways k marked) := by
+  induction k with
+  | zero =>
+    right
+    have none : count n (fun _ => false) = 0 := by
+      clear hs there h
+      induction n with
+      | zero => rfl
+      | succ n ih => simp [count, ih]
+    have := (count_grows n (fun _ => false) marked (by simp)).2 ⟨start, hs, rfl, h⟩
+    simp only [rounds]; omega
+  | succ k ih =>
+    by_cases closed : ∀ way ∈ ways, rounds ways k marked way.1 = true → rounds ways k marked way.2 = true
+    · left
+      have same : ∀ (rest : List (Nat × Nat)) (now : Nat → Bool), (∀ way ∈ rest, now way.1 = true → now way.2 = true) →
+          round rest now = now := by
+        intro rest
+        induction rest with
+        | nil => intros; rfl
+        | cons one rest ih2 =>
+          intro now all
+          have still : follow now one = now := by
+            funext set
+            simp only [follow]
+            by_cases at_one : now one.1 = true
+            · by_cases same : set = one.2
+              · subst same; simp [all one (List.mem_cons_self ..) at_one]
+              · simp [same]
+            · simp [at_one]
+          show round rest (follow now one) = now
+          rw [still]; exact ih2 now (fun way hw => all way (List.mem_cons_of_mem _ hw))
+      simp only [rounds]; rw [same ways _ closed]; exact closed
+    · right
+      have grew := ih.resolve_left closed
+      have ⟨way, hw, on, off⟩ : ∃ way ∈ ways, rounds ways k marked way.1 = true ∧ rounds ways k marked way.2 = false := by
+        simp only [Classical.not_forall] at closed
+        obtain ⟨way, hw, on, off⟩ := closed
+        exact ⟨way, hw, on, by simpa using off⟩
+      have := (count_grows n _ (round ways (rounds ways k marked)) (round_keeps ways _)).2
+        ⟨way.2, there way hw, off, round_follows ways _ hw on⟩
+      simp only [rounds]; omega
+
+/-- **`reach` marks exactly what a chain of ways leads to**, for any number of sets and of ways: `n` sets, and `n` rounds. -/
+theorem reached (n : Nat) (ways : List (Nat × Nat)) (there : ∀ way ∈ ways, way.2 < n) (start : Nat) (hs : start < n) (set : Nat) :
+    rounds ways n (fun set => set == start) set = true ↔ Leads ways start set := by
+  constructor
+  · have sound : ∀ k set, rounds ways k (fun set => set == start) set = true → Leads ways start set := by
+      intro k
+      induction k with
+      | zero => intro set h; simp only [rounds, beq_iff_eq] at h; subst h; exact Leads.here
+      | succ k ih => exact round_leads ways ways (fun _ h => h) start _ ih
+    exact sound n set
+  · intro leads
+    have closed := (grows_or_closed n ways there (fun set => set == start) start hs (by simp) n).resolve_right
+      (by have := count_le n (rounds ways n (fun set => set == start)); omega)
+    have first : ∀ k, rounds ways k (fun set => set == start) start = true := by
+      intro k
+      induction k with
+      | zero => simp [rounds]
+      | succ k ih => exact round_keeps ways _ start ih
+    induction leads with
+    | here => exact first n
+    | on way _ ih => exact closed _ way ih
+
 end Bound
 
 #print axioms Bound.crossing
@@ -306,3 +518,15 @@ end Bound
 #print axioms Bound.put_all_nonneg
 #print axioms Bound.total_turned
 #print axioms Bound.turned_state
+#print axioms Bound.sides_state
+#print axioms Bound.source_is_a_join
+#print axioms Bound.most_own
+#print axioms Bound.most_own_kept
+#print axioms Bound.sides_turned
+#print axioms Bound.round_keeps
+#print axioms Bound.round_follows
+#print axioms Bound.round_leads
+#print axioms Bound.count_le
+#print axioms Bound.count_grows
+#print axioms Bound.grows_or_closed
+#print axioms Bound.reached

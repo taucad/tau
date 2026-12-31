@@ -155,15 +155,45 @@ Not proved: the same for every product and every quotient, which Kani does not f
 
 ### D915: How many volts a metal can have is worked out once, without a solve
 
-A board may be armed only when no pin can get more than it survives. `bounds` in `core/src/protocol/wiring_rules.rs` says how many volts each metal can have in every declared state at once, from the list of `laws` alone, and `survives` reads it. What it cannot say is "not known", which does not arm.
+A board may be armed only when no pin can get more than it survives. `bounds` in `core/src/protocol/wiring_rules.rs` says how many volts each metal can have in every declared state at once, from the list of `laws` alone, and `survives` and `low-voltage` read it. What it cannot say is "not known", which does not arm.
 
 It rests on one statement: everything but a source and a regulator only takes up power, so no single law carries more across a level, downward, than all that is put in above it. Along resistors the volts therefore rise by at most what is put in times the ohms. It is worked out by islands, with what parts use up as given currents, and by groups, with it as one more law that takes up power, and the nearer answer counts. A switch is never a way. A diode and a part that always takes some current keep a metal on one side only. A metal that a regulator holds can be lifted by what stands beside it. Nothing stands on such a metal: a source or a regulator whose minus or return is there makes its island "not known".
 
-Proved in Lean, for any size (`specs/wiring/Bound.lean`): `crossing`, `most`, `most_kept`, `least`, `least_kept`.
+Proved in Lean, for any size (`specs/wiring/Bound.lean`): `crossing`, `most`, `most_kept`, `least`, `least_kept`, and `most_own`, `most_own_kept` and `sides_turned` for D916.
+
+Proved with Kani: `bounds` has an answer. Each of its loops is over a list or a count fixed before it, so it ends by its form, and the harnesses show that no step reaches outside a list and that no side it gives is without end. They take the steps one at a time, on three nodes with one of each kind of law: the prover cannot follow the whole at once. That a longer list is more of the same steps was read.
 
 Assumed, and not proved: what always hangs on a regulator's rail, which the model has as the least draw of the regulator's module, takes up what leaks into the rail. A capacitor to the ground or to a source starts at that metal. A diode, and a part whose least draw is above nought, carry some current whenever their first end is higher.
 
-Not proved: that `bounds` is the Lean statement. It was read, and attacked with random small circuits that were solved exactly in their declared states (the charter has the counts). That `bounds` has an answer for every circuit is ELC-W4's Kani proof, still to write. The theorem is over fractions, and the code rounds.
+Not proved: that `bounds` is the Lean statement. It was read. The example `wiring_rules` compares it in CI with exact solutions of small random circuits in their declared states: 12,000 circuits, 520,000 states and 3.1 million sides, none outside. The attack cannot see a metal that nothing holds, nor what happens between two states. The theorem is over fractions, and the code rounds.
+
+### D916: A servo with a supply of its own is bounded from its supply's side
+
+The first bound stopped at a source whose minus is not held. That is the usual bench: a servo on a battery whose minus a jumper joins to the board's ground, and the jumper has ohms. Now what hangs on the plus and what hangs on the minus are two sides, and the volts of one are counted from the source's volts up. Seen so, the source is a join and lifts nothing, and the bound holds as before (`source_is_a_join`, `most_own`).
+
+It needs that nothing else leads from one side to the other. A resistor or a lamp across the supply makes both sides "not known", and so does a jumper that is missing. This errs to the careful side and refuses some good benches.
+
+A capacitor right across the source may start empty, so the source then counts as anything from nought up. That this covers the way there was argued and not proved.
+
+### D917: `logic-supply` follows whatever could carry a supply, and stops at the ground
+
+A servo on the 3.3 V of a chip takes the board down. The rule goes from the servo's red wire through every resistor, lamp, diode either way, fuse, coil, knob, switch open or closed, and source, and fails at a pin that is a chip's supply. It does not go through a module or a chip: the Pico joins its own 5 V to its 3.3 V, and a servo on the 5 V is as it should be.
+
+- **The way ends at the ground.** Otherwise a lamp on the 5 V and one on the 3.3 V join the two for this rule, and a good bench could not be armed.
+- **A transistor may or may not carry it**, so what lies behind one is "not known".
+- **A red wire on a pin that gives a signal fails too**, when nothing else feeds it. The charter did not have this.
+
+Proved: a way is followed exactly (three parts, four sets with Kani, any size by `reached` in Lean), and the rule passes only when none leads to such a pin, for a servo and a board with anything between them.
+
+### D918: What is only meant is not judged
+
+A circuit of which only the meaning is written has nothing that could touch. The rules of safety then say "not known", not "failed" and not "passed". So they do for a servo that does not say which pin is which.
+
+### D919: A signal is what comes through resistors
+
+`driven`, `unarmed-held` and `one-ground` look through resistors, fuses, coils and knobs, as far as the next supply or ground. A servo's signal often has a resistor in line, and a pull is a resistor to a rail. `one-ground` asks for the ground of every board that signals to the actuator, or the circuit's where none does, and it asks what touches: a return through a resistor is no return.
+
+`pin-current` needs the amperes of a solve and always answers "not known" here. It is no rule of safety.
 
 ## The words of a circuit (ELC-W6)
 

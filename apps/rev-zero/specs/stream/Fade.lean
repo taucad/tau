@@ -81,3 +81,8 @@ theorem evenly {more i d long : Nat} (hl : 4 * more ≤ long) (h0 : 0 < long) :
   omega
 
 end Fade
+
+#print axioms Fade.div_le
+#print axioms Fade.stronger
+#print axioms Fade.at_most_whole
+#print axioms Fade.evenly

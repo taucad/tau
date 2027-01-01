@@ -57,7 +57,12 @@ enum DemoBefore {
             .filter { $0.contains(".") && !$0.hasPrefix(ProjectStore.scene) && !$0.hasPrefix(".git") && !$0.hasSuffix(".plist") && !$0.hasSuffix(".png") && ![ProjectParts.own, ".tau", ".tau/parameters"].contains($0) }
         say("files: \(files.sorted().joined(separator: " "))")
         let written = try String(contentsOf: folder.appending(path: ProjectParts.record), encoding: .utf8)
-        say("read again: \(try ProjectParts.read(folder) == before), the record names nothing: \(!written.contains(name) && !written.contains("wider"))")
+        // Since D812 the person's messages are numbered, and nothing else of it changed.
+        var again = try ProjectParts.read(folder)
+        let isCounted = again.said == 1 && again.chat.map(\.number) == [1, nil]
+        again.said = nil
+        for place in again.chat.indices { again.chat[place].number = nil }
+        say("read again: \(isCounted && again == before), the record names nothing: \(!written.contains(name) && !written.contains("wider"))")
 
         // The same folder as a version after this one might write it.
         let newer = URL.temporaryDirectory.appending(path: "Newer")

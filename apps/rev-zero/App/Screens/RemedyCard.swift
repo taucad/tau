@@ -200,7 +200,7 @@ struct RemedyCard: View {
         case .signIn: "Sign in"
         case .addCredit: "Add credit"
         case .checkCredit: "Check again"
-        case .otherModel: "Choose another model" + whom
+        case .otherModel: "Change model" + whom
         case .mend: "Fix it"
         case .resume: matter.trouble.cause == .paused ? "Go on" : "Resume"
         }

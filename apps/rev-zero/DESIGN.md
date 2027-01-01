@@ -371,7 +371,7 @@ The app's own lines between messages have a form that depends on whose conversat
 
 Work that was left open when the app was closed has one card for all of it, in the main conversation: “Rev0 closed while 3 were at work.”, with “Go on” (D816). Over the model the bar says the same in a line.
 
-What went wrong stands on a card over the bar and never as a message (D808). It goes when the work goes on. What can still go on always has Resume on it, and “Choose another model” beside it where that may help, which goes on by itself once one is picked. Put away, the card stands at the end of its conversation, and the session stays Failed. A thread shows its own. No message covers the screen for it (D545).
+What went wrong stands on a card over the bar and never as a message (D808). It goes when the work goes on. What can still go on always has Resume on it, and “Change model” beside it where that may help, which goes on by itself once one is picked. Put away, the card stands at the end of its conversation, and the session stays Failed. A thread shows its own. No message covers the screen for it (D545).
 
 Names on one arc belong together, so 4 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 24 points high, which is the least that WCAG 2.2 asks for.
 

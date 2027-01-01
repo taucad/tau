@@ -43,6 +43,7 @@ import {
 import type { CadContext } from '#machines/cad.machine.js';
 import { parametricTableLimit } from '#machines/parameter-lane.js';
 import type { ParameterLane, ShownTable } from '#machines/parameter-lane.js';
+import { watchReleaseChecks } from '#telemetry/release-check-watch.js';
 import type { AppRuntimeClient, KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 import { workbenchViewIdSchema } from '@taucad/workbench';
 
@@ -537,6 +538,60 @@ describe('the program lane of a table view', () => {
       expect(unit.update).toHaveBeenCalledTimes(2);
     });
     unit.actor.stop();
+  });
+
+  it.each([
+    { by: 'a drag the program drew', source: 'drag', before: [{ w: 41 }], isCancelled: false, isCommitted: true },
+    { by: 'a drag the kernel drew', source: 'drag', before: [{ t: 45 }], isCancelled: false, isCommitted: true },
+    { by: 'a typed value', source: 'typed', before: [], isCancelled: false, isCommitted: true },
+    {
+      by: 'a value after a cancelled drag',
+      source: 'typed',
+      before: [{ w: 41 }],
+      isCancelled: true,
+      isCommitted: true,
+    },
+    {
+      by: 'a value after a cancelled drag of the kernel',
+      source: 'typed',
+      before: [{ t: 45 }],
+      isCancelled: true,
+      isCommitted: true,
+    },
+    { by: 'an edit of the record elsewhere', source: 'typed', before: [], isCancelled: false, isCommitted: false },
+  ])('should count a check of $by as $source', async ({ source, before, isCancelled, isCommitted }) => {
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => {
+      callback();
+    });
+    const unit = await tableUnit();
+    await unit.settle();
+    const capture = vi.fn<(event: string, properties?: unknown) => void>();
+    // Two panes watch the unit.
+    const stops = [1, 2].map(() => watchReleaseChecks(unit.actor, { analytics: { capture }, isWanted: () => true }));
+    for (const parameters of before) {
+      unit.actor.send({ type: 'scrubParameters', parameters });
+    }
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    if (isCancelled) {
+      unit.actor.send({ type: 'restoreParameters' });
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    }
+    if (isCommitted) {
+      unit.actor.send({ type: 'commitParameters', stage });
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    }
+    unit.evaluate('wide');
+    unit.show('wide', { table: wideTable(), record: wide });
+    await unit.compared();
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      'parameter_release_check',
+      expect.objectContaining({ outcome: 'agrees', source }),
+    );
+    for (const stop of stops) {
+      stop();
+    }
+    unit.actor.stop();
+    Reflect.deleteProperty(globalThis, 'requestIdleCallback');
   });
 
   it('should draw each step in the send that made it, once, and bring the committed words back at the end', async () => {

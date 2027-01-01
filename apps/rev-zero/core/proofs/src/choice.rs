@@ -76,29 +76,41 @@ fn auto_always_has_somewhere() {
     assert!(answer != Route::Nowhere && (answer == Route::Device) == (named && ready));
 }
 
-fn any_choice() -> MadeChoice {
-    match kani::any::<u8>() {
-        0 => MadeChoice::Nothing,
-        1 => MadeChoice::Auto,
-        _ => MadeChoice::Model { is_on_device: kani::any() },
+/// A setting as it is read. Each of the five is read this way: the model, its effort, the design, the team and the variants.
+fn read(project: Option<Option<u32>>, before: u32, default: u32) -> u32 {
+    match setting_from(project.is_some(), project.flatten().is_some()) {
+        SettingFrom::Project => project.flatten().unwrap(),
+        SettingFrom::Before => before,
+        SettingFrom::Default => default,
     }
 }
 
-/// A model that was chosen is never replaced behind the person's back, on the device or not, and whether or not it can
-/// answer now: the project's own choice goes before the one in the settings, and Auto takes over only where it was chosen
-/// or where nothing was.
+/// The app's defaults reach a project once: when it is made with them. Whatever anybody makes of them afterwards, every
+/// setting of every project reads as it did, also in a project from an older app that lacks some. What the person chose in
+/// a project holds over both, and a choice of one setting changes no other. Only where there is no project are they read.
 #[kani::proof]
-fn a_chosen_model_holds() {
-    let (project, settings) = (any_choice(), any_choice());
-    let whose = whose_choice(project, settings);
-    let is_model = |choice| matches!(choice, MadeChoice::Model { .. });
-    assert!(!is_model(project) || whose == WhoseChoice::Project);
-    assert!(!(project == MadeChoice::Nothing && is_model(settings)) || whose == WhoseChoice::Settings);
-    match whose {
-        WhoseChoice::Project => assert!(is_model(project)),
-        WhoseChoice::Settings => assert!(is_model(settings) && project == MadeChoice::Nothing),
-        WhoseChoice::Auto => assert!(project == MadeChoice::Auto || (project == MadeChoice::Nothing && !is_model(settings))),
-    }
+fn the_apps_defaults_reach_no_project_that_there_is() {
+    const SETTINGS: usize = 5;
+    let (before, now, later): ([u32; SETTINGS], [u32; SETTINGS], [u32; SETTINGS]) = kani::any();
+    let kept: [Option<u32>; SETTINGS] = kani::any();
+    let (one, chosen): (usize, u32) = (kani::any(), kani::any());
+    kani::assume(one < SETTINGS);
+    let setting: usize = kani::any();
+    kani::assume(setting < SETTINGS);
+    // A project that is made now begins with every default, and keeps them.
+    let made = now.map(Some);
+    assert!(read(Some(made[setting]), before[setting], now[setting]) == now[setting]);
+    assert!(read(Some(made[setting]), before[setting], later[setting]) == now[setting]);
+    // Any project, with or without a choice of its own.
+    let was = read(Some(kept[setting]), before[setting], now[setting]);
+    assert!(was == read(Some(kept[setting]), before[setting], later[setting]));
+    assert!(was == kept[setting].unwrap_or(before[setting]));
+    // The person chooses one of them in the project.
+    let mut next = kept;
+    next[one] = Some(chosen);
+    let is = read(Some(next[setting]), before[setting], later[setting]);
+    assert!(is == if setting == one { chosen } else { was });
+    assert!(read(None, before[setting], now[setting]) == now[setting]);
 }
 
 /// No agent takes the work of another off the device, or to a company that was not allowed.
@@ -110,14 +122,13 @@ fn a_named_model_goes_nowhere_new() {
     assert!(may || is_private || is_on_device || !is_allowed || !can_answer);
 }
 
-/// What the person said for the project is what is wanted, and the settings count only where the project says nothing.
+/// What the person said is what is wanted, and the kind of work counts only where they leave it to that.
 #[kani::proof]
 fn the_persons_effort_comes_first() {
-    let (settings, route, usual): (Option<u8>, Option<u8>, u8) = kani::any();
+    let (route, usual): (Option<u8>, u8) = kani::any();
     let step: u8 = kani::any();
-    assert!(wanted_effort(SaidEffort::Level { step }, settings, route, usual) == step);
-    assert!(wanted_effort(SaidEffort::Usual, settings, route, usual) == route.unwrap_or(usual));
-    assert!(wanted_effort(SaidEffort::Nothing, settings, route, usual) == settings.or(route).unwrap_or(usual));
+    assert!(wanted_effort(SaidEffort::Level { step }, route, usual) == step);
+    assert!(wanted_effort(SaidEffort::Usual, route, usual) == route.unwrap_or(usual));
 }
 
 /// A model is asked only for what it takes, never for more than is wanted while it takes that little, and for as much as it

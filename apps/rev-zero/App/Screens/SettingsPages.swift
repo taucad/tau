@@ -35,7 +35,7 @@ struct AccountPage: View {
     ])
 }
 
-/// How the assistant works in every project.
+/// What new projects begin with, and what the assistant keeps in mind in all of them.
 struct AssistantPage: View {
     @Environment(AppModel.self) private var app
     @State private var isChoosing = false
@@ -56,6 +56,12 @@ struct AssistantPage: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+            } header: {
+                Text("New projects begin with")
+            } footer: {
+                Text("This and the design, the team and the variants below are for new projects. Those you have keep their own, in their settings.").footnote()
+            }
+            Section {
                 Picker("Kernel for new models", selection: $app.kernel) { ForEach(Kernel.allCases) { Text($0.title).tag($0) } }
             } footer: {
                 Text("\(app.kernel.detail). A project keeps the kernel it is made with.").footnote()
@@ -68,7 +74,7 @@ struct AssistantPage: View {
             Section {
                 Picker("Design for", selection: $app.usualDesign) { ForEach(DesignGoal.allCases) { Text($0.title).tag($0) } }
             } footer: {
-                Text("\(app.usualDesign.detail). A project can have its own.").footnote()
+                Text("\(app.usualDesign.detail).").footnote()
             }
             Section {
                 NavigationLink {

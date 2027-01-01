@@ -107,7 +107,7 @@ extension AppModel {
                 let texts = Dictionary(model.files.compactMap { file in file.bytes.flatMap { String(data: $0, encoding: .utf8) }.map { (file.path, $0) } }) { first, _ in first }
                 guard let copies = await thing.copies(for: texts), let device = renderer?.device else { return .failure("“\(thing.name)” could not be read.") }
                 model.files += copies.files
-                let project = Project(name: thing.name, entry: copies.path)
+                let project = Project(name: thing.name, entry: copies.path, with: nil)
                 guard let drawn = await EngineHost.model(of: project, files: model.files, on: device) else { return .failure("“\(thing.name)” could not be made.") }
                 let turned = wanted["turned"]?.array?.compactMap(\.number) ?? [0, 0, 0]
                 let guest = try await asker.guest(model.files, model: copies.path, instances: drawn.build.instances, turned: turned, at: at)

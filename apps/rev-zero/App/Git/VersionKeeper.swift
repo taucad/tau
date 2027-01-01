@@ -649,7 +649,7 @@ extension ProjectStore {
         // The core writes the files before it says anything about them.
         var record: Project
         switch try versions.arrive() {
-        case .opens(let name, let start): record = Project(name: name, entry: start)
+        case .opens(let name, let start): record = Project(name: name, entry: start, with: .now)
         case .refused(let file, let fault): throw DownloadError.refused(file, fault)
         }
         record.id = project.here

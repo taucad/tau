@@ -272,6 +272,10 @@ private struct GitHubSection: View {
 }
 
 /// How work goes here: what the assistant gets with every request, and whether anything may start at all.
+/// How a setting of a project reads. “Default” says only that it is the same as the app's default now. The project keeps its own
+/// when that changes, and the word goes (D818).
+func settingWords(_ title: String, isDefault: Bool) -> String { isDefault ? "Default (\(title))" : title }
+
 private struct ProjectSetup: View {
     let project: Project
     @Environment(AppModel.self) private var app
@@ -279,8 +283,14 @@ private struct ProjectSetup: View {
     @State private var picksPhotos = false
     @State private var picksFiles = false
     @State private var isAdding = false
-    @State private var picksModel = false
+    @State private var picks: Picks?
     @State private var problem: String?
+
+    /// Whose model is being chosen.
+    private enum Picks: Identifiable {
+        case coordinator, new
+        var id: Self { self }
+    }
 
     var body: some View {
         let context = project.context ?? []
@@ -292,39 +302,37 @@ private struct ProjectSetup: View {
             Text("Instructions")
         }
         Section {
-            Button { picksModel = true } label: {
-                LabeledContent("Model") { Text(only.map { "Only \(app.models.title(of: $0))" } ?? (project.model == nil ? "As in the settings (\(model))" : model)) }.contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .sheet(isPresented: $picksModel) { ModelChooser(project: project.id, isInSettings: true) { picksModel = false }.environment(app) } // NATIVE
+            modelRow(hasTwo ? "Coordinator" : "Model", models.usual, .coordinator)
+            if hasTwo { modelRow(words.many.capitalized, models.started ?? models.usual, .new) }
             if only != nil { Button("Any model again") { _ = app.switchModel(nil, .all, in: project.id) } }
+        } header: {
+            if hasTwo { Text("Models") }
         } footer: {
             Text(answers).footnote()
         }
-        Section {
-            Picker("Design for", selection: Binding(get: { project.design }, set: { app.choose($0, for: project.id) })) {
-                Text("As in the settings (\(app.usualDesign.title))").tag(DesignGoal?.none)
-                ForEach(DesignGoal.allCases) { Text($0.title).tag(DesignGoal?.some($0)) }
-            }
-        } footer: {
-            Text("\((project.design ?? app.usualDesign).detail). It counts from your next request on.").footnote()
+        .sheet(item: $picks) { whose in // NATIVE
+            ModelChooser(project: project.id, scope: whose == .new ? .started : .project, isInSettings: true) { picks = nil }.environment(app)
         }
         Section {
-            Picker("Team", selection: Binding(get: { project.team }, set: { team in Task { await app.note(project.id) { $0.team = team } } })) {
-                Text("As in the settings (\(app.usualTeam.title))").tag(TeamChoice?.none)
-                ForEach(TeamChoice.allCases) { Text($0.title).tag(TeamChoice?.some($0)) }
+            Picker("Design for", selection: Binding(get: { app.design(of: project) }, set: { app.choose($0, for: project.id) })) {
+                ForEach(DesignGoal.allCases) { Text(settingWords($0.title, isDefault: $0 == app.usualDesign)).tag($0) }
             }
         } footer: {
-            Text("\((project.team ?? app.usualTeam).detail).").footnote()
+            Text("\(app.design(of: project).detail). It counts from your next request on.").footnote()
         }
         Section {
-            Picker("Variants", selection: Binding(get: { project.variants }, set: { on in Task { await app.note(project.id) { $0.variants = on } } })) {
-                Text("As in the settings (\(app.usualVariants ? "On" : "Off"))").tag(Bool?.none)
-                Text("On").tag(Bool?.some(true))
-                Text("Off").tag(Bool?.some(false))
+            Picker("Team", selection: Binding(get: { app.team(of: project) }, set: { team in Task { await app.note(project.id) { $0.team = team } } })) {
+                ForEach(TeamChoice.allCases) { Text(settingWords($0.title, isDefault: $0 == app.usualTeam)).tag($0) }
             }
         } footer: {
-            Text(variantsDetail(project.variants ?? app.usualVariants)).footnote()
+            Text("\(app.team(of: project).detail).").footnote()
+        }
+        Section {
+            Picker("Variants", selection: Binding(get: { app.makesVariants(in: project) }, set: { on in Task { await app.note(project.id) { $0.variants = on } } })) {
+                ForEach([true, false], id: \.self) { Text(settingWords($0 ? "On" : "Off", isDefault: $0 == app.usualVariants)).tag($0) }
+            }
+        } footer: {
+            Text(variantsDetail(app.makesVariants(in: project))).footnote()
         }
         Section {
             ForEach(context) { item in
@@ -374,17 +382,34 @@ private struct ProjectSetup: View {
 
     /// What the choice above is for.
     private var answers: String {
-        let team = project.team ?? app.usualTeam
-        let word = TeamWords(for: team).one
-        if only != nil { return "You asked for this model alone. Choosing another here lifts that, and every \(word) goes back to its own choice." }
-        guard team.topology?.isLed == true else { return "Answers here, and in every \(word) started here." }
-        return "The usual model and effort of every \(word) here. The assistant can take others for one of them. It leads with this model too, always at low effort."
+        if only != nil { return "You asked for this model alone. Choosing another here lifts that, and every \(words.one) goes back to its own." }
+        guard hasTwo else { return "Answers in this project. The model for new projects, in the app’s settings, changes nothing here." }
+        let leads = app.team(of: project) == .auto ? "The coordinator answers you, and leads \(words.many) when a design is big." : "The coordinator leads, always at low effort."
+        return "\(leads) A new \(words.one) starts with the model and effort chosen for \(words.many) and keeps them, so a change counts for the next one."
+    }
+
+    private var hasTwo: Bool { app.hasStartedModel(project) }
+    private var words: TeamWords { TeamWords(for: app.team(of: project)) }
+
+    private func modelRow(_ whose: String, _ model: String, _ pick: Picks) -> some View {
+        Button { picks = pick } label: {
+            LabeledContent(whose) {
+                HStack(spacing: Theme.gap) {
+                    Text(only.map { "Only \(app.models.title(of: $0))" } ?? settingWords(app.models.title(of: model), isDefault: model == usual))
+                    Image(systemName: "chevron.right").mark(beside: .words).accessibilityHidden(true)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     /// The one model that everything here has to take, if the person said so.
     private var only: String? { project.onlyModel.flatMap { $0.isEmpty ? nil : $0 } }
 
-    private var model: String { app.models.choice(app.content.pack, in: project).map(app.models.name(of:)) ?? "Auto" }
+    /// What the project has, and what new projects begin with. An empty name is Auto.
+    private var models: ProjectChoice { app.models.choices(app.content.pack, in: project) }
+    private var usual: String { app.models.choices(app.content.pack, in: nil).usual }
 
     private func add(_ picked: Result<[URL], any Error>) {
         switch picked {

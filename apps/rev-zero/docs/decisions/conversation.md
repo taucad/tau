@@ -196,7 +196,7 @@ The owner sent a project's composer beside that of a thread, and asked for the m
 
 A thread is now a recipient of the one view, `AgentBar`. The draft, Stop, the hint and problems are those of the thread.
 
-- **The model in a thread is that thread's.** It starts as what the one that started it named, or the project's (D237). What the person picks comes before both, from the thread's next turn on. "As in the project" takes it back. Models on this device and companies that were not allowed are not offered, because a thread cannot use them.
+- **The model in a thread is that thread's.** It starts as what the one that started it named, or what the project gives to new threads, and the thread keeps it (D819). What the person picks comes before both, from the thread's next turn on. "As in the project" takes it back. Models on this device and companies that were not allowed are not offered, because a thread cannot use them.
 - **The kernel is the same choice as everywhere**, for new models.
 - **The microphone** writes for one card at a time. When the page is left, what was said waits in that thread's draft.
 - **On a phone on its side** the title of the thread makes way while the keyboard is up. There is room for it or for the open card, and not for both (`TITLED`).

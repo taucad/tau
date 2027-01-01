@@ -87,9 +87,9 @@ NoFlight == [model |-> None, ticket |-> 0]
 VARIABLES clock,      \* how many instructions the person has given
           said,       \* what each one says (kept to compare with)
           calls,      \* tool calls of the coordinator that are on their way
-          chosen,     \* the own choice of each thread, or None: as in the project
+          chosen,     \* the model of each thread, which it has since it started
           since,      \* the number of the instruction that it stands on
-          usual,      \* the project's model
+          usual,      \* the coordinator's model, and what a new thread would start with (specs/models has those)
           usualSince,
           only,       \* "use only this", for every thread whose own choice is older. None: no such word holds
           onlySince,
@@ -137,15 +137,15 @@ vars == <<models, runs, shelf, room, lead, app, counts>>
 Max(S) == IF S = {} THEN 0 ELSE CHOOSE n \in S : \A o \in S : o <= n
 
 \* The model that the thread's next request goes to, as model_in_force says: "only this" where the person said so
-\* after the thread's own choice, otherwise its own choice, otherwise the project's model.
+\* after the thread's own choice, otherwise its own.
 Limited(t) == only # None /\ onlySince > since[t]
-Force(t) == IF Limited(t) THEN only ELSE IF chosen[t] # None THEN chosen[t] ELSE usual
+Force(t) == IF Limited(t) THEN only ELSE chosen[t]
 
 Init ==
   /\ clock = 0
   /\ said = [n \in 1..MaxSaid |-> [k |-> "none", model |-> First, for |-> None]]
   /\ calls = {}
-  /\ chosen = [t \in Threads |-> None]
+  /\ chosen = [t \in Threads |-> First]
   /\ since = [t \in Threads |-> 0]
   /\ usual = First /\ usualSince = 0
   /\ only = None /\ onlySince = 0
@@ -187,7 +187,7 @@ Takes(n, k, t) ==
 
 \* The switch itself, as switch_step does it.
 \*   "one":  the thread's own choice.
-\*   "new":  the project's model. It lifts "only this" from before.
+\*   "new":  the coordinator's model, which is no thread's. It lifts "only this" from before.
 \*   "all":  "use only this", which is the project's model too. After the word that lifted it, it is only that.
 \*   "lift": "any model again". Every thread has its own choice back.
 Switched(n, k, t, m) ==
@@ -548,16 +548,14 @@ FairSpec == Spec /\ Fair
 
 \* What the person's instructions say, by their numbers alone, of those that are written down.
 Level == {n \in reached : said[n].k \in {"new", "all", "lift"}}
-Named == {n \in reached : said[n].k \in {"new", "all"}}
 Own(t) == {n \in reached : said[n].k = "one" /\ said[n].for = t}
 Meant(t) ==
   IF Max(Level) > Max(Own(t)) /\ said[Max(Level)].k = "all" THEN said[Max(Level)].model
   ELSE IF Own(t) # {} THEN said[Max(Own(t))].model
-  ELSE IF Named # {} THEN said[Max(Named)].model
   ELSE First
 
 \* The person's newest instruction for a thread is the one in force, in whatever order things arrived: "only this"
-\* while it is their newest word for all, otherwise the thread's own choice, otherwise the project's model.
+\* while it is their newest word for all, otherwise the thread's own, which a word for the coordinator does not change.
 NewestWins == \A t \in Threads : Force(t) = Meant(t)
 
 \* No model is sent what another model thought as its own thinking.
@@ -626,7 +624,7 @@ SeatComes == \A t \in Threads : queued[t] ~> (~queued[t] \/ (suspended /\ offere
 
 TypeOK ==
   /\ clock \in 0..MaxSaid
-  /\ \A t \in Threads : chosen[t] \in Models \cup {None} /\ kept[t] \in {"open", "resolved"} /\ work[t] \in BOOLEAN
+  /\ \A t \in Threads : chosen[t] \in Models /\ kept[t] \in {"open", "resolved"} /\ work[t] \in BOOLEAN
   /\ only \in Models \cup {None} /\ usual \in Models
   /\ usualSince <= onlySince \/ Order = "last"
   /\ Cardinality(seated) <= Seats

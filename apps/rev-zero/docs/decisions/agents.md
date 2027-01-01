@@ -232,7 +232,7 @@ Who may choose is decided in the core with every other tool: one that starts thr
 
 ## D267: Variants are a setting, for the app and for each project
 
-The assistant may make versions beside the model, or not. The app's settings have the switch **Variants**, which is on from the start, because nothing is made before the person asks (D266). A project goes by it until it has its own choice: as in the settings, on or off, in the same words and at the same place as its team and its model.
+The assistant may make versions beside the model, or not. The app's settings have the switch **Variants**, which is on from the start, because nothing is made before the person asks (D266). A new project begins with it and keeps it (D818). It is on or off at the same place as the project's team and its model.
 
 While it is off, nothing new is started: `start_agent` has no `own_variant`, `history` has no `start_idea`, and both say where to turn it on, so that the assistant can tell a person who asks. A request that was sent before the switch was turned is refused when it arrives, and a thread that has not started its variant yet does not. What there is already stays: a variant that was started goes on, and ideas can be compared, kept and put away. The person's own ideas from the history are theirs and do not depend on it.
 
@@ -300,7 +300,7 @@ A model changes only on the person's ask. Every message and every choice of the 
 
 ## D804: “Use only this model” holds until the person lifts it
 
-"Use only this model" holds for every thread over its own choice, and is the project's model too, until the person lifts it or names another model for the project. Lifting it gives each thread its own choice back. Another model picked in the main conversation meanwhile is the new limit. A choice in one thread's menu afterwards counts for that thread.
+"Use only this model" holds for every thread over its own choice, and is the project's model too, until the person lifts it or names another model for the project. Lifting it gives each thread its own model back. Another model picked in the main conversation meanwhile is the new limit. A choice in one thread's menu afterwards counts for that thread.
 
 ## D805: A change of model counts from the next request
 
@@ -334,11 +334,11 @@ Sessions in the Workers setup use the same table. A worker's session that finish
 
 ## D812: A project has one record of models
 
-The project has one record of models. `Project.model` is what every thread asks that has no choice of its own. The coordinator always asks it, or the limit, and has no choice of its own. A thread's own choice is optional. A change by hand in the project's settings is the person's instruction and lifts "only this". Workers and helpers ask what their starter asks. How hard a model thinks stays as it was.
+The project has one record of models. `Project.model` is the coordinator's, which always asks it, or the limit. A change by hand in the project's settings is the person's instruction and lifts "only this". Helpers ask what their starter asks. D819 and D820 say what threads and workers ask.
 
 ## D813: Whose wish counts for the model of a new thread
 
-At a start the person's quoted word for that thread counts first, then "only this", then the project's model. The starter's own wish counts only while the person has said nothing for the project, and never for a model that they cannot use.
+At a start the person's quoted word for that thread counts first, then "only this", then what the project gives to new threads (D820). The starter's own wish counts only while all of that leaves the choice to the app, and never for a model that they cannot use.
 
 This narrows D237, by which `start_agent` may name a model.
 
@@ -357,3 +357,30 @@ Work that the app left in the middle has one offer to go on, in the project's ow
 ## D817: What arrives for a stopped coordinator waits for the person
 
 A coordinator that the person stopped, or whose model failed, is not woken by a report, by a message of a thread or by a copy of what the person writes in one. All of it waits, also what its last request had carried, until the person writes to it.
+
+## D818: The app's defaults reach a project once, when it is made
+
+The owner picked Opus, began a project, picked Sonnet in the app, and the project went on with Sonnet. A project now gets the app's defaults for model, effort, design, team and variants when it is made, and has them as its own from then on. "As in the settings" is gone from a project's settings, because following is what went wrong. Where a project's setting is the same as the app's default, its settings read "Default (Opus 5.6)". That is a comparison made when it is shown: when the default changes, the project keeps its own and the word goes. A request that begins without a project keeps the defaults of its start, and the project that it makes gets those.
+
+A project from an older app may lack some of the five, because it followed them. It keeps the defaults as they were when this version was first opened, which are written down once and never changed (`ProjectSeed.before`). A pick for a project that was deleted meanwhile does nothing. Before, it changed the app's default.
+
+The rule is `setting_from` in `core/src/protocol/choice.rs`. The kernel for new models and the instructions for every project stay settings of the app, as their names say.
+
+## D819: A thread keeps the model it started with
+
+A thread has its model, and how hard that thinks, from its start. A change for the coordinator or for new threads changes none that there is. Three things do: the person's word for that thread, "use only this", and lifting that, which gives each its own back. In the Workers setup the workers that the coordinator starts do what threads do in the other, so they keep theirs too (`keeps_own_model`). This replaces "As in the project". When a model is out, the card of a thread changes that thread alone.
+
+## D820: The coordinator and new threads each have a model
+
+A project has the coordinator's model and that of new threads, which is the coordinator's until the person picks another. Both stand in the project's settings and in the list that the composer opens. The second is shown only where the coordinator starts agents with a model of their own (`starts_with_own_model`):
+
+| Team    | Choices               |
+| ------- | --------------------- |
+| Solo    | Model                 |
+| Workers | Coordinator, Sessions |
+| Threads | Coordinator, Threads  |
+| Auto    | Coordinator, Threads  |
+
+With a model on this device the assistant works alone and nothing leaves it, so there is one choice in every team. Where the coordinator only leads, effort stands with the second choice, because it always thinks as little as it can itself.
+
+These three are proved with Kani for every record and every setup, and `specs/models` checks them in every order of up to nine steps, over two projects.

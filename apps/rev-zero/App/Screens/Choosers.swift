@@ -4,10 +4,10 @@ import SwiftUI
 /// Something the composer can open a list of.
 enum Chooser { case model, design, kernel, team }
 
-/// Whom a model is chosen for: every project, one project, all its threads, or one thread in it.
+/// Whom a model is chosen for: new projects, a project's coordinator, its new threads, all its threads, or one of them.
 struct ModelScope {
     let app: AppModel
-    /// `nil` for every project without a choice of its own.
+    /// `nil` for new projects.
     let project: UUID?
     var recipient: AgentBar.Recipient?
     /// Given where the list is about more or less than what it usually is in this place.
@@ -20,33 +20,44 @@ struct ModelScope {
     /// The one model that everything here has to take, if the person said so.
     var only: String? { own == nil || says.only.isEmpty ? nil : says.only }
     /// Whether the list is about that one.
-    var isAboutOnly: Bool { recipient == nil && !isInSettings && only != nil && scope != .project }
+    var isAboutOnly: Bool { recipient == nil && !isInSettings && only != nil && scope != .project && scope != .started }
+    /// Whether it is about the threads, or the workers, that are started from now on.
+    var isAboutNew: Bool { recipient == nil && own != nil && scope == .started }
+    /// Whether the project has two: the coordinator's model and that of new threads.
+    var hasTwo: Bool { own.map(app.hasStartedModel) ?? false }
+    /// Whether the assistant does nothing but lead here, and so always thinks as little as it can.
+    var onlyLeads: Bool { recipient == nil && !isAboutNew && own.map { app.team(of: $0).topology?.isLed == true } ?? false }
     private var now: ChoiceNow { choiceNow(project: says, thread: recipient?.session.ownChoice ?? threadChoiceInitial()) }
 
-    /// Whether what is chosen was chosen here, and not a step further up.
-    var isOwn: Bool { recipient.map { $0.session.ownChoice.chosen != nil } ?? (own == nil || own?.model != nil || isAboutOnly) }
+    /// Whether something was chosen here. New threads otherwise start with the coordinator's.
+    var isOwn: Bool { !isAboutNew || says.started != nil }
     /// What has the tick. `nil` is Auto.
     var choice: String? {
         if let recipient { return recipient.session.ownChoice.chosen.flatMap { $0.isEmpty ? nil : $0 } }
-        if own == nil { return app.models.choice(app.content.pack, in: nil) }
-        let model = isAboutOnly ? says.only : says.usual
+        let model = isAboutNew ? says.started ?? says.usual : isAboutOnly ? says.only : says.usual
         return model.isEmpty ? nil : model
     }
-    var inUse: String { now.model.isEmpty ? recipient.map { $0.team.pick(for: $0.session).model } ?? app.models.inUse(app.content.pack, in: own) : now.model }
+    var inUse: String {
+        if isAboutNew, let choice { return choice }
+        return now.model.isEmpty ? recipient.map { $0.team.pick(for: $0.session).model } ?? app.models.inUse(app.content.pack, in: own) : now.model
+    }
     var effort: Effort { recipient.map { $0.team.pick(for: $0.session).effort } ?? app.models.effort(in: app.content.pack, for: inUse, of: own) }
+    /// Whether a project's settings have the app's default here.
+    var hasDefaultEffort: Bool { isInSettings && own != nil && app.models.effortKept(in: own) == app.models.effortKept(in: nil) }
     /// What the composer calls it.
     var title: String {
         if let recipient { return recipient.team.modelTitle(of: recipient.session) }
         return only.map { "Only \(app.models.title(of: $0))" } ?? app.models.title(of: now.model)
     }
     /// A thread goes nowhere the person did not allow, and does not run on this device.
-    var models: [AssistantModel] { recipient == nil ? app.models.models : app.models.models.filter { app.models.mayReceive($0.id) } }
+    var models: [AssistantModel] { recipient == nil && !isAboutNew ? app.models.models : app.models.models.filter { app.models.mayReceive($0.id) } }
 
     /// The heading over the list.
     var heading: String {
         if let recipient { return "Model in this \(recipient.team.word.one)" }
         if isAboutOnly { return "Only model in every \(app.agent.team?.word.one ?? "thread")" }
-        return project == nil ? "Select model" : "Model in this project"
+        if isAboutNew { return "Model of new \(words.many)" }
+        return own == nil ? "Model for new projects" : hasTwo ? "Coordinator’s model" : "Model in this project"
     }
 
     /// `nil` is Auto.
@@ -54,7 +65,7 @@ struct ModelScope {
         if let recipient, let project {
             _ = app.switchModel(model ?? "", .one, in: project, of: recipient.session, askedIn: recipient.session.id)
         } else {
-            app.choose(model, for: project, scope: isInSettings ? .project : scope, isInConversation: !isInSettings)
+            app.choose(model, for: project, scope: scope ?? (isInSettings ? .project : nil), isInConversation: !isInSettings)
         }
     }
 
@@ -63,20 +74,20 @@ struct ModelScope {
         recipient.team.choose(effort.rawValue, for: recipient.session)
     }
 
-    /// No choice of its own any more.
-    func follow() {
-        if let recipient, let project {
-            _ = app.switchModel(nil, .one, in: project, of: recipient.session, askedIn: recipient.session.id)
-            recipient.team.choose(nil as String?, for: recipient.session)
-        } else if let own { app.followSettings(own.id) }
+    /// New threads start with the coordinator's model again.
+    func followCoordinator() {
+        if let project { _ = app.switchModel(nil, .started, in: project) }
     }
+
+    /// What the agents that do the work are called here.
+    var words: TeamWords { TeamWords(for: app.team(of: own)) }
 }
 
 /// The models that can answer, how hard they think, and the older models a page further.
 struct ModelChooser: View {
     private enum Page: Hashable { case effort, more, device(String) }
 
-    /// The project it chooses for. `nil` for every project without a choice of its own.
+    /// The project it chooses for. `nil` for new projects.
     let project: UUID?
     /// The thread it chooses for.
     var recipient: AgentBar.Recipient?
@@ -87,9 +98,12 @@ struct ModelChooser: View {
     var picked: (() -> Void)?
     let close: () -> Void
     @Environment(AppModel.self) private var app
+    /// In a conversation the list is about the coordinator first, and can be turned to new threads.
     #if DEBUG
+    @State private var isAboutNew = Demo.view == "threads-model-new"
     @State private var path: [Page] = Demo.view == "effort" ? [.effort] : Demo.view == "more-models" ? [.more] : []
     #else
+    @State private var isAboutNew = false
     @State private var path: [Page] = []
     #endif
 
@@ -103,37 +117,46 @@ struct ModelChooser: View {
                         Text("Every \(recipient?.team.word.one ?? "thread") asks this one. Change that in the project’s settings, or pick a model for this one alone.").footnote()
                     }
                 }
-                if what.own != nil, !what.isAboutOnly {
+                if recipient == nil, scope == nil, !isInSettings, what.only == nil, what.hasTwo {
                     Section {
-                        ChoiceRow(title: recipient == nil ? "As in the settings" : "As in the project", detail: usual, symbol: "gearshape", isOn: !what.isOwn) {
-                            what.follow()
-                            done()
+                        Picker("Whose model", selection: $isAboutNew) {
+                            Text("Coordinator").tag(false)
+                            Text("New \(what.words.many)").tag(true)
                         }
-                        .listRowInsets(EdgeInsets())
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
                     }
                 }
-                // The project says for its threads whether one is picked for them.
-                if recipient == nil || what.isOwn && what.choice == nil {
+                if what.isAboutNew {
                     Section {
-                        ChoiceRow(title: "Auto", detail: automatic, symbol: "sparkles", isOn: what.isOwn && what.choice == nil) {
-                            what.choose(nil as String?)
+                        ChoiceRow(title: "Same as the coordinator", detail: coordinators, symbol: "equal", isOn: !what.isOwn) {
+                            what.followCoordinator()
                             done()
                         }
                         .listRowInsets(EdgeInsets())
                     } footer: {
-                        // Offline since the app was installed.
-                        if app.models.models.isEmpty { Text("Tau’s models appear when you are online.").footnote() }
+                        Text("Each one keeps the model it starts with. Those you have stay as they are.").footnote()
                     }
                 }
+                Section {
+                    ChoiceRow(title: "Auto", detail: automatic, symbol: "sparkles", isOn: what.isOwn && what.choice == nil) {
+                        what.choose(nil as String?)
+                        done()
+                    }
+                    .listRowInsets(EdgeInsets())
+                } footer: {
+                    // Offline since the app was installed.
+                    if app.models.models.isEmpty { Text("Tau’s models appear when you are online.").footnote() }
+                }
                 ModelRows(scope: what, models: what.models.filter { $0.recommended == true || $0.id == inUse }, done: done)
-                if !app.models.levels(of: inUse).isEmpty {
+                if !what.onlyLeads, !app.models.levels(of: inUse).isEmpty {
                     Section {
                         NavigationLink(value: Page.effort) {
                             HStack {
                                 Text("Effort")
                                 Spacer()
-                                if what.effort == app.models.usualEffort(app.content.pack) { Badge("Recommended") }
-                                Text(what.effort.title).styled(.words, .back)
+                                if !what.hasDefaultEffort, what.effort == app.models.usualEffort(app.content.pack) { Badge("Recommended") }
+                                Text(settingWords(what.effort.title, isDefault: what.hasDefaultEffort)).styled(.words, .back)
                             }
                             .systemWords(on: .page)
                         }
@@ -142,7 +165,7 @@ struct ModelChooser: View {
                 if !others.isEmpty {
                     Section { NavigationLink("More models", value: Page.more).systemWords(on: .page) }
                 }
-                if recipient == nil { DeviceModelGroup(scope: what, done: done, open: showDevice) }
+                if recipient == nil, !what.isAboutNew { DeviceModelGroup(scope: what, done: done, open: showDevice) }
             }
             .choices(what.heading, isFirst: true)
             .modifier(LeavesSheet(done: close))
@@ -175,18 +198,14 @@ struct ModelChooser: View {
         #endif
     }
 
-    private var what: ModelScope { ModelScope(app: app, project: project, recipient: recipient, scope: scope, isInSettings: isInSettings) }
+    private var what: ModelScope { ModelScope(app: app, project: project, recipient: recipient, scope: isAboutNew ? .started : scope, isInSettings: isInSettings) }
 
     private func done() {
         close()
         picked?()
     }
 
-    /// What it has without a choice of its own.
-    private var usual: String {
-        guard recipient != nil else { return app.models.title(of: app.models.choice(app.content.pack, in: nil) ?? "") }
-        return app.models.title(of: app.models.choices(app.content.pack, in: what.own).usual)
-    }
+    private var coordinators: String { app.models.title(of: app.models.choices(app.content.pack, in: what.own).usual) }
     private var automatic: String {
         "Picks a model for each request" + (app.models.last.map { ". Last: \(app.models.name(of: $0))" } ?? "")
     }
@@ -315,7 +334,7 @@ struct DesignChooser: View {
 
     var body: some View {
         ChoiceList {
-            ChoiceHeader(app.document == nil ? "Design new models for" : "Design this project for")
+            ChoiceHeader(app.document == nil ? "Design new projects for" : "Design this project for")
             DesignRows(done: done)
             if let document = app.document, !document.isEmpty {
                 Text("The model stays as it is until your next request.")
@@ -381,7 +400,7 @@ struct TeamChooser: View {
 
     var body: some View {
         ChoiceList {
-            ChoiceHeader(app.document == nil ? "Team for new requests" : "Team in this project")
+            ChoiceHeader(app.document == nil ? "Team for new projects" : "Team in this project")
             TeamRows(choice: Binding(get: { app.team }, set: { app.team = $0 }), done: done)
             TeamNote().padding(.horizontal, Theme.pad).padding(.vertical, 8)
         }

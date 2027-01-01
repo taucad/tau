@@ -1096,7 +1096,7 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     /// The number of a message or a choice of the person's that is made now.
     func nextNumber() -> UInt64 {
-        let now = choiceSaid(project: ProjectChoice(usual: "", usualSince: 0, only: "", onlySince: 0, said: project.said ?? 0)).said
+        let now = choiceSaid(project: ProjectChoice(usual: "", usualSince: 0, started: nil, startedSince: 0, only: "", onlySince: 0, said: project.said ?? 0)).said
         note { $0.said = now }
         return now
     }
@@ -1104,9 +1104,10 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// What was read from an older app is put right: numbers of the person's messages by their place, and the choices.
     func mend(_ choices: ProjectChoice, numbers: [Int: UInt64]) {
         let (model, said) = (choices.only.isEmpty ? nil : choices.only, choices.said == 0 ? nil : choices.said)
-        let isSame = project.modelSince ?? 0 == choices.usualSince && project.onlyModel == model && project.onlySince ?? 0 == choices.onlySince && project.said == said
+        let isSame = project.modelSince ?? 0 == choices.usualSince && project.threadsSince ?? 0 == choices.startedSince && project.onlyModel == model && project.onlySince ?? 0 == choices.onlySince && project.said == said
         guard !isSame || !numbers.isEmpty else { return }
         for (place, number) in numbers { project.chat[place].number = number }
+        note { $0.threadsSince = choices.startedSince == 0 ? nil : choices.startedSince }
         note { ($0.modelSince, $0.onlyModel, $0.onlySince, $0.said) = (choices.usualSince == 0 ? nil : choices.usualSince, model, choices.onlySince == 0 ? nil : choices.onlySince, said) }
     }
 

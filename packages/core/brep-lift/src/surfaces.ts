@@ -46,8 +46,8 @@ export type RuleSurface = Readonly<{
   turn?: Term;
   /** Of a fillet between walls that turn about one axis: what it leaves of its circle, in radians. */
   rest?: () => Term;
-  /** Of the offset of such a fillet: above zero while the kernel can meet an opened face beside it but once. */
-  once?: Term;
+  /** Of the offset of such a fillet beside an opened face: above zero while the kernel can meet that face but once. */
+  once?: (() => Term | undefined) | undefined;
   /** Of an offset side: the wall it is made from. */
   of?: RuleSurface;
   /** The surface before it was moved: the one an earlier operation knows. */

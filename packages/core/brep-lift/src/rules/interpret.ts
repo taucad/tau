@@ -1043,30 +1043,37 @@ export function* interpret(
         );
       }
     }
-    /** A wall moved into or out of the solid. A blend that grows over an opened face beside it crosses it as an arc does. */
-    const offsetOf = (surface: RuleSurface, by: Term, sign: string): RuleSurface => {
-      const moved = offsetSurface(math, surface, by, `${surface.label} offset ${sign}t`);
-      const { shape, rest } = surface;
+    /**
+     * What the offset of a blend needs that grows over an opened face beside it: it crosses that one as an arc does. A
+     * fillet offers many blends, so it is asked of those that the table has.
+     */
+    const onceOf = ({ shape, rest }: RuleSurface, by: Term): (() => Term | undefined) | undefined => {
       if (shape.kind !== 'torus' || !rest || by.v <= 0) {
-        return moved;
+        return undefined;
       }
-      const [centre, axis] = [valuesOf(shape.c), valuesOf(shape.a)];
-      const isBeside = operand.surfaces.some(
-        ({ shape: wall }) =>
-          wall.kind === 'plane' &&
-          isIn(wall.p) &&
-          Math.abs(dot3(valuesOf(wall.n), axis)) > 1 - 1e-9 &&
-          Math.abs(Math.abs(dot3(sub3(valuesOf(wall.p), centre), axis)) - shape.minor.v) < 1e-6,
-      );
-      const { minor } = moved.shape as Readonly<{ minor: Term }>;
-      return isBeside ? { ...moved, once: onceRoom(math, otherOf(shape.minor, minor, thickness), rest()) } : moved;
+      return () => {
+        const [centre, axis] = [valuesOf(shape.c), valuesOf(shape.a)];
+        const isBeside = operand.surfaces.some(
+          ({ shape: wall }) =>
+            wall.kind === 'plane' &&
+            isIn(wall.p) &&
+            Math.abs(dot3(valuesOf(wall.n), axis)) > 1 - 1e-9 &&
+            Math.abs(Math.abs(dot3(sub3(valuesOf(wall.p), centre), axis)) - shape.minor.v) < 1e-6,
+        );
+        const moved = add(shape.minor, by);
+        return isBeside ? onceRoom(math, otherOf(shape.minor, moved, thickness), rest()) : undefined;
+      };
     };
     const surfaces: RuleSurface[] = [...operand.surfaces];
     for (const surface of operand.surfaces) {
       // The rim round an opening lies on the plane of the face that was there, past where that one ended.
       (surface as { bounds?: undefined }).bounds = undefined;
-      surfaces.push(offsetOf(surface, thickness, '+'));
-      surfaces.push(offsetOf(surface, neg(thickness), '-'));
+      const offsetBy = (by: Term, sign: string): RuleSurface => ({
+        ...offsetSurface(math, surface, by, `${surface.label} offset ${sign}t`),
+        once: onceOf(surface, by),
+      });
+      surfaces.push(offsetBy(thickness, '+'));
+      surfaces.push(offsetBy(neg(thickness), '-'));
     }
     // A clause with no plane may leave a wall closed.
     const isKnown = planes.length > 0 && planes.every(Boolean);

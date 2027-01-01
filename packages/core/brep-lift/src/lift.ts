@@ -555,10 +555,11 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       if (turn) {
         guard(`${label}: the corner of a fillet keeps its turn`, turn, 'topology');
       }
-      if (once) {
+      const room = once?.();
+      if (room) {
         const name = `${label}: blend meets the opened face once`;
-        guard(name, once, 'topology');
-        if (once.v < 1e-6) {
+        guard(name, room, 'topology');
+        if (room.v < 1e-6) {
           // The next rounding, of any number, may have the kernel take the other crossing.
           marks.push({ values: best.surface.offer ?? [], pointers: [], reason: 'no-guard', detail: name });
         }

@@ -55,4 +55,4 @@ Growth is a defect.
 
 ## Updates
 
-- The assistant's instructions, model and starters are in `content/pack.json`. Installed apps read it from trunk, so **merging a change there releases it**. Raise `version` with every change, `schema` only with an app that understands it.
+- The assistant's instructions and model are in `content/pack.json`. Installed apps read it from trunk, so **merging a change there releases it**. Raise `version` with every change, `schema` only with an app that understands it.

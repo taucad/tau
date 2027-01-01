@@ -114,7 +114,7 @@ struct AgentBar: View {
             }
             .onChange(of: app.document?.failure) { if $1 == nil { seenFailure = nil } }
             .onChange(of: app.asked, initial: true) { if let act = app.asked, answer(act) { app.asked = nil } }
-            // A request that began with a tap elsewhere, such as on a starter: the keyboard would hide what is being done.
+            // A request that began with a tap elsewhere, such as on a card: the keyboard would hide what is being done.
             .onChange(of: app.agent.isWorking) { if $1, isMain, !isReady { stopTyping() } }
             // Something that was sent came back, to be changed or sent again.
             .onChange(of: app.agent.returns) { if isMain, !app.agent.needsPermission { isTyping = true } }

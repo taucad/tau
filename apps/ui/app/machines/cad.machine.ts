@@ -1723,6 +1723,15 @@ const resultSignals = {
             ),
           }
         : {}),
+      // No sample is sent while a build runs, so one that ends after a program's step was made was asked for after it.
+      ...(event.evaluation.transient && isTablePreview(context.preview) && !isEstimate(context.preview)
+        ? {
+            preview: {
+              ...context.preview,
+              laterBuilds: [...(context.preview.laterBuilds ?? []), event.evaluation.id],
+            },
+          }
+        : {}),
       ...(event.evaluation.success && event.evaluation.views.length === 0
         ? {
             rendering: undefined,
@@ -2527,8 +2536,9 @@ export const selectIsTableOwed = ({ context }: CadSnapshot): boolean => {
 };
 /**
  * Whether a rendering that has come for a pane is late: a sample's table, after the unit's next answer, in a pane that
- * draws a program's step. It is of the drag before, and would take the step's place until a newer table comes. Without a
- * step it is the best picture there is.
+ * draws a program's step made after that sample was sent. It would take the step's place until a newer table comes. One
+ * that is newer than the step is not late, or a drag past a guard would stand still where tables load slower than the
+ * kernel builds. Without a step any table is the best picture there is.
  */
 export const selectCadIsTableLate =
   (viewer: string, { transient, evaluationId }: Pick<Rendering, 'transient' | 'evaluationId'>) =>
@@ -2537,7 +2547,9 @@ export const selectCadIsTableLate =
     return (
       transient &&
       evaluationId !== evaluation?.id &&
+      isTablePreview(preview) &&
       !isEstimate(preview) &&
+      preview.laterBuilds?.includes(evaluationId) !== true &&
       selectCadPanePreview(snapshot, viewer) !== undefined
     );
   };

@@ -21,6 +21,7 @@ A parameter is `first` (`first-order`: only the kernel follows it, so it may be 
 | Property                                                     | Kind      | Statement                                                                                                                                                                                |
 | ------------------------------------------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ProgramNotOverrun`                                          | action    | A pane that draws the program's step of the drag in hand does not get an older sample's table, of that drag or an earlier one                                                            |
+| `NewerTableIsNotLate`                                        | invariant | No table newer than the program's step is held back                                                                                                                                      |
 | `RefusedStepEnds`                                            | action    | A refused step whose table is on its way (of a cancel or a commit) goes, and asks the kernel for nothing                                                                                 |
 | `ReadyProgramDraws`, `ProgramKeepsDrag`                      | action    | A program that is there and can draw the value draws it, and keeps the drag until a value it cannot draw or a refusal                                                                    |
 | `KernelKeepsDrag`, `WaitsAreBounded`, `KernelOnlyAfterWaits` | both      | What the kernel has it keeps to the end of the drag, and it gets a drag the program could draw only after three waits in vain                                                            |
@@ -32,6 +33,7 @@ A parameter is `first` (`first-order`: only the kernel follows it, so it may be 
 | `CancelledEstimateIsRecord`                                  | invariant | After a cancel an estimate is of the committed values                                                                                                                                    |
 | `EstimatesAskNothing`, `NoEstimateCaptured`                  | both      | No estimate, first or later, asks the kernel for anything, counts as a wait or writes a record. A capture refuses it, also once its value is committed                                   |
 | `EstimateEnds`                                               | liveness  | Once the drag is over, the estimate ends                                                                                                                                                 |
+| `ProgramStepEnds`                                            | liveness  | Once the drag is over, the program's step ends, whatever tables were held back for it, unless the next drag begins                                                                       |
 | `FlagOffHasNoEstimate`                                       | invariant | With `parameterAnchors` off there is no answer kept, no wanted value and no estimate                                                                                                     |
 
 An estimate can outlive the commit itself: it stays, marked and refused by captures, until the pane has the committed table. That is the design, so the property is about the table and not about the release.
@@ -42,7 +44,7 @@ The bounds of each configuration are in its `.cfg` and in `expected.json`: at mo
 
 A table of the drag before can still be on its way when the next drag is drawn by the program. `selectCadIsTableLate` keeps it off the screen: `useTableLane` stays with the table under the step, and its program, until a newer table comes or the step ends. This model found the defect; `late-table-shown` takes the rule out.
 
-The rule asks only whether the unit has a newer answer. So a sample's table that is newer than the step is also passed over once the next answer is in, and that answer's own table takes the step's place. Where no step is drawn, no table is late: the last sample's is the best picture until the committed one.
+A table is late only if its sample was sent before the step was made and the unit has a newer answer. The step keeps the builds that were asked for after it (`laterBuilds`), and their tables replace it as they come (`NewerTableIsNotLate`). Otherwise a drag past a guard would stand still where tables load slower than the kernel builds, as each table would be passed over when the next answer comes; `newer-table-late` takes this part of the rule out. Where no step is drawn, no table is late: the last sample's is the best picture until the committed one.
 
 ## Faults
 
@@ -50,7 +52,7 @@ Each configuration named after a rule takes that rule out through `Fault` and mu
 
 ## Tie to the code
 
-- `parameter-lane.conformance.test.ts` replays the three exported graphs on the real machine, with the real arithmetic on a real traced table. It reads the values a preview stands for from the words it draws. `PARAMETER_LANE_ALL=1` replays every state of the graphs instead of the suites and a spread of paths.
+- `parameter-lane.conformance.test.ts` replays the four exported graphs on the real machine, with the real arithmetic on a real traced table. It reads the values a preview stands for from the words it draws. `PARAMETER_LANE_ALL=1` replays every state of the graphs instead of the suites and a spread of paths.
 - The graphs have one drag, the flag on and no failed comparison. What needs two drags or the flag off is checked in the model and by `cad.machine.parameter-lane.test.ts`.
 - In every state replayed, the builds `selectCadIsTableLate` holds back are those `IsLate` does. That the pane then keeps its table is held by `use-table-lane.test.tsx`.
 - `parameter-lane.drift.test.ts` ties the events, the `meta.tla` actions and the version of the machine to the model, and asks for a review when the lane or the pump changes.

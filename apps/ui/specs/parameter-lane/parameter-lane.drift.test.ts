@@ -68,7 +68,12 @@ describe('ParameterLane.tla implementation correspondence', () => {
           'apps/ui/app/routes/w.$workspace.$project/use-table-lane.ts',
           'apps/ui/app/utils/estimate-rules.ts',
         ]),
-        specs: hashFiles(specs, ['ParameterLane.tla', 'ParameterLaneProgramGraph.tla', 'ParameterLaneWaitsGraph.tla']),
+        specs: hashFiles(specs, [
+          'ParameterLane.tla',
+          'ParameterLaneProgramGraph.tla',
+          'ParameterLaneWaitsGraph.tla',
+          'ParameterLaneGuardGraph.tla',
+        ]),
       }),
     ).toEqual([]);
   });

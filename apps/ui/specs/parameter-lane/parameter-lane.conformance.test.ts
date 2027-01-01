@@ -61,7 +61,14 @@ type SpecState = Readonly<{
   ev: number;
   sup: number;
   st: string;
-  preview: Readonly<{ k: string; c: Content; value: ModelValues; released: boolean; free: boolean }>;
+  preview: Readonly<{
+    k: string;
+    c: Content;
+    value: ModelValues;
+    released: boolean;
+    free: boolean;
+    asked: number;
+  }>;
   shown: Readonly<Record<string, Readonly<{ b: number; c: Content }>>>;
   prog: Readonly<{ b: number; c: Content }>;
   ans: Readonly<{ b: number }>;
@@ -633,7 +640,9 @@ const project = (spec: SpecView): SpecView => {
     shown: Object.fromEntries(Object.entries(shown).map(([pane, { c }]) => [pane, c])),
     late: Object.keys(shown).map((pane) =>
       preview.k === 'program' && drawnIn.includes(pane)
-        ? state.evals.flatMap(({ ok, tr }, index) => (ok && tr && index + 1 !== state.ev ? [index + 1] : []))
+        ? state.evals.flatMap(({ ok, tr }, index) =>
+            ok && tr && index + 1 !== state.ev && index + 1 <= preview.asked ? [index + 1] : [],
+          )
         : [],
     ),
     prog: state.prog.c,
@@ -722,7 +731,7 @@ const replay = async (behaviours: readonly SpecView[][]): Promise<Divergence[]> 
 };
 
 describe('the parameter lane of the CAD machine conforms to ParameterLane.tla', () => {
-  it.each(['ParameterLane', 'ParameterLaneProgramGraph', 'ParameterLaneWaitsGraph'])(
+  it.each(['ParameterLane', 'ParameterLaneProgramGraph', 'ParameterLaneWaitsGraph', 'ParameterLaneGuardGraph'])(
     'should replay %s without divergence',
     async (module) => {
       const { graph, suite } = load(module);

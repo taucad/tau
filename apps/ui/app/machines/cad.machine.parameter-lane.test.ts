@@ -1306,6 +1306,34 @@ describe('the program lane of a table view', () => {
     unit.actor.stop();
   });
 
+  it('should call no table late that is newer than the step, so a drag past a guard follows the kernel', async () => {
+    const unit = await releasedWide();
+    await unit.compared();
+    await unit.answerByKernel('first', { h: 30 });
+    unit.showProgram('first');
+    unit.actor.send({ type: 'scrubParameters', parameters: { h: 33 }, record: wide });
+    const isLate = (evaluationId: string): boolean =>
+      selectCadIsTableLate('pane', { evaluationId: runtimeEvaluationIdSchema.parse(evaluationId), transient: true })(
+        unit.actor.getSnapshot(),
+      );
+    // Past the guard each build is answered before the table of the one before it has loaded.
+    for (const [index, t] of [45, 46, 47].entries()) {
+      unit.actor.send({ type: 'scrubParameters', parameters: { t }, record: wide });
+      // oxlint-disable-next-line no-await-in-loop -- the samples of one drag.
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+      unit.evaluate(`past ${index}`, true);
+      expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeDefined();
+      expect([0, 1, 2].slice(0, index + 1).map((build) => isLate(`past ${build}`))).not.toContain(true);
+      expect(isLate('sample before')).toBe(true);
+    }
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('committed');
+    expect(isLate('past 0')).toBe(false);
+    expect(isLate('first')).toBe(true);
+    unit.actor.stop();
+  });
+
   it('should not pause a kernel drag for a slow check, and take it over once the check has answered', async () => {
     const held = Promise.withResolvers<void>();
     comparison.before.mockReturnValueOnce(held.promise);

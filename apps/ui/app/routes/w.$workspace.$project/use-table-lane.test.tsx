@@ -91,10 +91,19 @@ function createUnit() {
       parameterLane: { ...context.parameterLane, shown: { pane: { ...mock<ShownTable>(), content } } },
     });
   };
+  /** The kernel answers a sample it was sent after that step. */
+  const evaluateLater = (evaluationId: string): void => {
+    const id = runtimeEvaluationIdSchema.parse(evaluationId);
+    const { preview } = context;
+    set({
+      evaluation: { id },
+      preview: preview && { ...preview, laterBuilds: [...(preview.laterBuilds ?? []), id] },
+    });
+  };
   const endStep = (): void => {
     set({ preview: undefined });
   };
-  return { unit, answer, send, drawStep, endStep };
+  return { unit, answer, send, drawStep, evaluateLater, endStep };
 }
 
 type PaneProperties = Readonly<{
@@ -301,6 +310,25 @@ describe('useTableLane', () => {
         result.current.onPresented?.({ content: contentOf(late), table });
       });
       expect(send).not.toHaveBeenCalled();
+    });
+
+    it('should follow the kernel past a guard where each table loads slower than the next build', () => {
+      const { result, rerender, evaluateLater } = drawing();
+      rerender({ rendering: late });
+      expect(result.current.rendering).toBe(withProgram);
+      for (const sample of [1, 2, 3, 4]) {
+        act(() => {
+          evaluateLater(`past ${sample}`);
+        });
+        const next = { ...renderingOf(`past ${sample}`, new Uint8Array([10 + sample])), transient: true };
+        rerender({ rendering: next });
+        expect(result.current.rendering).toBe(next);
+        // The next answer comes while that table is still loading.
+        act(() => {
+          evaluateLater(`past ${sample + 1}`);
+        });
+        expect(result.current.rendering).toBe(next);
+      }
     });
 
     it('should show the committed table, and the late one once no step is drawn', () => {

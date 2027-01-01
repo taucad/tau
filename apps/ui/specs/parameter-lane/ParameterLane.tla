@@ -432,9 +432,11 @@ ProgramAnswers(has) ==
   /\ UNCHANGED <<rec, rend, run, evals, ev, sup, st, preview, shown, prog, known, step, vain, checks, unchecked,
                  anchors, drag>>
 
-\* `selectCadIsTableLate`: a sample's table that comes after the next answer does not take the place of the program's step.
+\* `selectCadIsTableLate`: a sample's table that comes after the next answer does not take the place of the program's step,
+\* unless it was asked for after that step was made.
 IsLate(p, b) ==
   /\ evals[b].tr /\ b # ev
+  /\ b <= preview.asked \/ Fault = "newer-table-late"
   /\ preview.k = "program" /\ DrawnBy(preview, shown, p)
   /\ Fault # "late-table-shown"
 
@@ -613,6 +615,10 @@ RefusalEndsEstimates == anchors.refused => ~IsEstimate
 \* A capture is refused wherever an estimate is drawn, also once it is released.
 NoEstimateCaptured == \A p \in Panes : IsEstimate /\ Draws(p) => Uncommitted(preview)
 
+\* A table newer than the program's step is never held back: where tables load slower than the kernel builds, a drag past a
+\* guard goes on with those that come.
+NewerTableIsNotLate == \A p \in Panes : \A b \in 1..Len(evals) : b > preview.asked => ~IsLate(p, b)
+
 \* With the flag off nothing of an estimate is reachable.
 FlagOffHasNoEstimate == ~Flag => ~IsEstimate /\ anchors = NoAnchors
 
@@ -684,6 +690,8 @@ Quiescent == ~drag.on /\ ~run.on /\ ~IsEstimate
 DragSettles == [](drag.on => <>(Settled \/ ~drag.on))
 \* An estimate ends once the drag is over.
 EstimateEnds == [](IsEstimate /\ ~drag.on => <>~IsEstimate)
+\* A program's step ends once the drag is over, whatever tables were held back for it, unless the next drag begins.
+ProgramStepEnds == [](preview.k = "program" /\ ~drag.on => <>(preview.k # "program" \/ drag.on))
 
 ---------------------------------------------------------------------------
 (* Witnesses: states that must be reachable, or the properties above say nothing. *)

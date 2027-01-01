@@ -70,6 +70,11 @@
       "expect": "pass",
       "ref": "LiveSpec: an estimate ends once the drag is over, in two panes, with a failed build; one move after the first."
     },
+    "ParameterLane.liveness-earlier-drag.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LiveSpec: a program's step ends once the drag is over, at the bounds of target-earlier-drag but one build fewer, with a failed build and a refusal."
+    },
     "ParameterLane.cancel-keeps-wanted.cfg": {
       "tier": "pr",
       "expect": {
@@ -182,6 +187,14 @@
       "kind": "witness",
       "ref": "useTableLane does not ask selectCadIsTableLate, as before this rule: a table of the drag before comes over the program's step until the committed table is on screen."
     },
+    "ParameterLane.newer-table-late.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NewerTableIsNotLate"
+      },
+      "kind": "witness",
+      "ref": "selectCadIsTableLate does not ask when the step was made: past a guard, a sample's table newer than the step is held back once the next answer is in."
+    },
     "ParameterLane.refused-cancel-stays.cfg": {
       "tier": "pr",
       "expect": {
@@ -293,6 +306,11 @@
       "expect": "pass",
       "ref": "The labelled export of a drag of an exact parameter whose program never comes (graphs.ParameterLaneWaitsGraph): one pane, four moves after the first, so the third wait in vain is reached."
     },
+    "ParameterLaneGuardGraph.export.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The labelled export of a drag of an exact parameter that begins on its program and passes the guard (graphs.ParameterLaneGuardGraph): one pane, one move after the first, so a sample's table is newer than the step when the next answer is in."
+    },
     "ParameterLane.wide-estimate.cfg": {
       "tier": "nightly",
       "expect": "pass",
@@ -326,6 +344,10 @@
     "ParameterLaneWaitsGraph": {
       "config": "ParameterLaneWaitsGraph.export.cfg",
       "phase": "vain"
+    },
+    "ParameterLaneGuardGraph": {
+      "config": "ParameterLaneGuardGraph.export.cfg",
+      "phase": "preview.k"
     }
   }
 }

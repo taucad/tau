@@ -26,6 +26,7 @@ FailureEndsEstimate == L!FailureEndsEstimate
 CancelledEstimateIsRecord == L!CancelledEstimateIsRecord
 RefusalEndsEstimates == L!RefusalEndsEstimates
 NoEstimateCaptured == L!NoEstimateCaptured
+NewerTableIsNotLate == L!NewerTableIsNotLate
 FlagOffHasNoEstimate == L!FlagOffHasNoEstimate
 WaitsAreBounded == L!WaitsAreBounded
 EstimatesAskNothing == L!EstimatesAskNothing

@@ -449,6 +449,11 @@ said() {
       grep '^room-worked: ' "$log" || true
       grep -Fxq 'room-worked: the elbow moved: true, it is held: true, and the arm stands where it stood: true' "$log"
       ;;
+    # A tap names the part, and another one lets go of it.
+    room-tapped)
+      grep '^room-tapped: ' "$log" || true
+      grep -Fxq 'room-tapped: selected Link, named Link · Forearm; selected nothing, named nothing; selected Link, named Link · Forearm' "$log"
+      ;;
     # A phone falls onto its stand on the table, and a finger lifts it off.
     room-tried*)
       grep '^room-tried: ' "$log" || true
@@ -591,6 +596,14 @@ said() {
     arm-passed)
       grep '^hand: ' "$log" || true
       grep -Fxq 'hand: a finger that passes turns the view: true, changes nothing: true, and is told to hold: true' "$log"
+      ;;
+    # A tap names the part beside the place, and another one lets go of it. The open parts list has the name already.
+    arm-tapped*)
+      grep '^tap: ' "$log" || true
+      grep -Fxq 'tap: selected Link, named Link · Forearm' "$log" && grep -Fxq 'tap: the name is at the place: true' "$log" \
+        && grep -Fxq 'tap: another tap lets go: true, and the name is gone: true' "$log" \
+        && grep -Fxq 'tap: two quick taps leave what was: true' "$log" || return 1
+      [[ "$1" == arm-tapped ]] || grep -Fxq 'tap: with the list open it is selected: true, and named: false' "$log"
       ;;
     trial-still) grep -Fxq 'trial: it says that nothing falls: true' "$log" ;;
     trial-tendon-pulled) grep -Fxq 'trial: a finger pulls a tendon' "$log" ;;
@@ -870,7 +883,7 @@ if wants work; then
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
-  views light trial-still trial-tendons trial-tendon-pulled trial-soft trial-touched arm-passed
+  views light trial-still trial-tendons trial-tendon-pulled trial-soft trial-touched arm-passed arm-tapped arm-tapped-list
 fi
 if wants dark; then
   views dark welcome welcome-more projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup project-setup-threads threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
@@ -1147,7 +1160,7 @@ if wants room; then
   stands 'pinched with the size locked' "$((east + 10)) $((up - 20)) $south" 100
   stands 'hardly pinched' "$((east + 10)) $((up - 20)) $south" 100
   stands pinched "$((east + 10)) $((up - 20)) $south" 200
-  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-tried-tendons room-worked room-gliding room-glided
+  views light room room-bright room-entering room-left room-parameters room-parts room-house room-beside room-tried room-tried-pulled room-tried-tendons room-worked room-tapped room-gliding room-glided
   # Stopped first: a simulator that shuts down takes the graphics away while RealityKit draws, then kills the app for
   # not answering and writes that down as a crash.
   xcrun simctl terminate "$device" "$bundle" || true

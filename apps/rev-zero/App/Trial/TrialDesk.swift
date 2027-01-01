@@ -24,6 +24,10 @@ final class TrialDesk {
     private(set) var isSlowed = false
     /// What is in a hand, beside the finger. It stays for a moment after a joint was let go somewhere new.
     private(set) var grip: Grip?
+    /// The part that somebody tapped, until something else is selected.
+    @ObservationIgnored var tapped: PartTap?
+    /// Its name, beside the place.
+    private(set) var name: PartName?
     /// Somebody's finger went over a part that a rest would have taken, and nobody has held one yet.
     private(set) var teaches = false
     private var hasMoved = false
@@ -131,6 +135,11 @@ final class TrialDesk {
         let last = self.grip
         if grip != last { self.grip = grip }
         speak(grip, hasGone: last?.finger != grip.finger)
+    }
+
+    /// The name of the part that was tapped, and where that is now.
+    func show(_ name: PartName?) {
+        if name != self.name { self.name = name }
     }
 
     /// Where the finger pulls to.

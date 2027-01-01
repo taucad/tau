@@ -87,6 +87,12 @@ final class ModelHand: NSObject {
     private var taken: Double?
     /// The part is pulled because somebody asked for it in words, and no finger is on it.
     private var asked: TrialPress?
+    /// The parts list is open.
+    var listsParts = false
+    /// Where the part that was tapped is in this scene, and the corner next to the place where it bends.
+    private var found: (tap: UUID, scene: UUID, part: Int?, corner: Int?)?
+    /// Whether another part is in front of that place, and when somebody last looked.
+    private var covered: (tap: UUID, at: CFTimeInterval, isSo: Bool)?
 
     /// What a finger is on, and where it has it.
     private struct Landing {
@@ -186,6 +192,69 @@ final class ModelHand: NSObject {
         guard isTurning else { return }
         isTurning = false
         holder?.turnEnded(at: time)
+    }
+
+    // MARK: - A tap
+
+    /// A tap selects the part that it met, and another one lets go of it (`pick_act`). What comes back takes that back.
+    func pick(_ hit: (instance: Instance, index: Int, distance: Float)?, at point: CGPoint) -> () -> Void {
+        guard let desk, let document = desk.document else { return {} }
+        let before = desk.tapped, isSelected = hit.map { document.selects($0.instance) } == true
+        let act = pickAct(facts: PickFacts(
+            isOn: hit != nil, isSelected: isSelected, isColoured: document.marked.selection != nil || !document.marked.parts.isEmpty,
+            isNamed: isSelected && tappedPart() != nil, listsParts: listsParts
+        ))
+        let undo = document.selectForNow(act == .select ? hit?.instance : nil)
+        desk.tapped = act == .select ? hit.flatMap { tap(on: $0, at: point, words: document.selectedLabel) } : nil
+        if hit != nil {
+            if act == .clear { Host.say("Nothing selected") } else if let title = document.selectedLabel { Host.say("\(title) selected") }
+        }
+        holder?.redraw()
+        return { [weak desk] in
+            undo()
+            desk?.tapped = before
+        }
+    }
+
+    private func tap(on hit: (instance: Instance, index: Int, distance: Float), at point: CGPoint, words: String?) -> PartTap? {
+        guard let words, let scene = holder?.scene, let outlook = holder?.outlook,
+              let landing = land(on: hit.index, spot: outlook.eye + outlook.way(point) * hit.distance, at: point) else { return nil }
+        let piece = scene.pieces(named: hit.instance.name, beside: hit.instance.beside).firstIndex(of: hit.index) ?? 0
+        return PartTap(name: hit.instance.name, beside: hit.instance.beside, piece: piece, own: landing.own, words: words)
+    }
+
+    /// Where the part that was tapped is in the scene's list, for as long as it is what is selected.
+    private func tappedPart() -> Int? {
+        guard let tap = desk?.tapped, let scene = holder?.scene else { return nil }
+        if found?.tap != tap.id || found?.scene != scene.id {
+            let pieces = scene.pieces(named: tap.name, beside: tap.beside)
+            found = (tap.id, scene.id, pieces.indices.contains(tap.piece) ? pieces[tap.piece] : pieces.first, nil)
+        }
+        guard let part = found?.part, desk?.document?.selects(scene.build.instances[part]) == true else { return nil }
+        return part
+    }
+
+    /// Puts the name of the part that was tapped beside the place, wherever that is in this picture. `isResting` is the last
+    /// picture for a while.
+    func name(isResting: Bool) {
+        // The viewer sleeps behind the room.
+        guard let desk, desk.seenHand === self else { return }
+        // Once something else is selected the tap is over, also when the part is selected again in the list.
+        if let part = found?.part, found?.tap == desk.tapped?.id, found?.scene == holder?.scene?.id, desk.tapped != nil, tappedPart() != part { desk.tapped = nil }
+        guard let tap = desk.tapped, let holder, let scene = holder.scene, let outlook = holder.outlook, let part = tappedPart(),
+              let place = placeInScene(of: part), let drawn = holder.drawnPlace(of: part) else { return desk.show(nil) }
+        let shape = holder.tried?.shapes[part]
+        if let shape, found?.corner == nil { found?.corner = shape.corner(nextTo: tap.own) }
+        let own = SIMD4(found?.corner.flatMap { shape?.point($0) } ?? tap.own, 1)
+        guard let at = outlook.place(of: (drawn * own).direction) else { return desk.show(nil) }
+        // Many triangles are looked at, so while the model turns this is done a few times a second.
+        let now = CACurrentMediaTime()
+        if isResting || covered?.tap != tap.id || now - (covered?.at ?? 0) > 0.15 {
+            let way = (place * own).direction - outlook.eye, far = length(way)
+            let hit = far > 0 ? scene.nearest(origin: outlook.eye, direction: way / far, tried: holder.tried) : nil
+            covered = (tap.id, now, hit.map { $0.distance < far * 0.999 && !alike(part).contains($0.index) } ?? false)
+        }
+        desk.show(PartName(tap: tap.id, words: tap.words, place: at, top: holder.top, isCovered: covered?.isSo == true))
     }
 
     // MARK: - A pointer above the model

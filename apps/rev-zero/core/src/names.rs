@@ -67,6 +67,16 @@ pub fn part_place(name: &str) -> PartPlace {
     PartPlace { title: names.pop(), place: names.join(", ") }
 }
 
+/// What tells a part from all others where nothing else is said about it: "Link · Forearm" when the upper arm has a link
+/// too, and only "Turret" when there is one. `None` for the whole assembly.
+#[uniffi::export]
+pub fn part_label(name: &str, all: Vec<String>) -> Option<String> {
+    let own = part_place(name);
+    let title = own.title?;
+    let is_shared = all.iter().any(|other| other != name && part_place(other).title.as_ref() == Some(&title));
+    Some(if is_shared && !own.place.is_empty() { format!("{title} · {}", own.place) } else { title })
+}
+
 /// Where the copies of a part sit. Many places are only counted.
 #[uniffi::export]
 pub fn part_places(names: Vec<String>) -> String {

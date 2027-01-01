@@ -1,10 +1,11 @@
 import TableWait
 import Estimate
+import ReleaseCheck
 
 /-!
-Oracle for `TableWait` and `Estimate`: replays gestures and prints what the model decides, one line per event.
-`table-wait.differential.test.ts` and `estimate-rules.differential.test.ts` write the traces and compare the TypeScript
-with these goldens.
+Oracle for `TableWait`, `Estimate` and `ReleaseCheck`: replays gestures and prints what the model decides, one line per event.
+`table-wait.differential.test.ts`, `estimate-rules.differential.test.ts` and `release-check-rules.differential.test.ts`
+write the traces and compare the TypeScript with these goldens.
 
 Commands:
 - `T <name>` starts a gesture and prints `T <name>`.
@@ -14,6 +15,8 @@ Commands:
   parameters in which each earlier answer differs from the newest. Prints `E <parameter>`, or `E -` for no estimate.
 - `S <parameter> <value> <changed> <value>:<structure> …` is a sample, and the drag's answers, newest first. Prints
   `S <answers that go together> <0|1>` (`1` = it may be estimated).
+- `B <value> <edges>` is a value to put in a bucket, `-` for one that is no number. Prints `B <bucket>`.
+- `A <now> …` are the times of events that draw on one allowance. Prints `A <0|1> …` (`1` = it is sent).
 
 A list is `1,2`, or `-` for none. A wait is `idle`, `over` or the time it began.
 -/
@@ -34,6 +37,16 @@ def answerOf (s : String) : Answer :=
   | [value, shape] => ⟨value.toInt!, shape.toNat!⟩
   | _ => default
 
+/-- `allowanceWindow` and `allowanceLimit` in the TypeScript. -/
+def allowanceWindow : Nat := 60000
+def allowanceLimit : Nat := 20
+
+def sends (a : Option Allowance) : List Nat → List Bool
+  | [] => []
+  | t :: ts =>
+    let (next, isSent) := spend allowanceWindow allowanceLimit a t
+    isSent :: sends (some next) ts
+
 def runLine (w : Wait) (line : String) : Wait × List String :=
   match (line.splitOn " ").filter (· ≠ "") with
   | [] => (w, [])
@@ -52,6 +65,10 @@ def runLine (w : Wait) (line : String) : Wait × List String :=
     let answers := answers.map answerOf
     let allowed := isEstimable pointer.toNat! value.toInt! (listOf changed) answers
     (w, [s!"S {answersTogether answers} {if allowed then 1 else 0}"])
+  | ["B", value, edges] =>
+    (w, [s!"B {bucketOf (listOf edges) (if value = "-" then none else some value.toNat!)}"])
+  | "A" :: times =>
+    (w, [String.intercalate " " ("A" :: (sends none (times.map String.toNat!)).map (fun b => if b then "1" else "0"))])
   | _ => (w, [s!"ERROR {line}"])
 
 def main (args : List String) : IO Unit := do

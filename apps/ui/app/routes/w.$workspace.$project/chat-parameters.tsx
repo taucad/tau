@@ -20,6 +20,7 @@ import type {
   ParametersSource,
 } from '@taucad/workbench-panes/parameters/parameters-source';
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
+import { timeProgramStep } from '#hooks/use-release-check-count.js';
 import { nextTableWait, tableWaitAfterLoad } from '#utils/table-wait.js';
 import type { TableWait } from '#utils/table-wait.js';
 import type { ParameterCommit, ParameterLevel } from '@taucad/viewer/parameters/rjsf-context';
@@ -355,7 +356,9 @@ function useScrubDispatch(
       // A step the panes refuse ends its preview within the send, which is no new table to send it for.
       stopWatching();
       activeGeneration.current ??= ++latestGeneration.current;
-      unit.send({ type: 'scrubParameters', ...sample });
+      timeProgramStep(unit, () => {
+        unit.send({ type: 'scrubParameters', ...sample });
+      });
       if (selectIsTablePreviewed(unit)) {
         holdSample(next);
       }

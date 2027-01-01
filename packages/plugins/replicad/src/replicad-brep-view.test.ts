@@ -21,8 +21,13 @@ import { fromMemoryFs } from '@taucad/runtime/filesystem';
 import { inProcessTransport } from '@taucad/runtime/transport/in-process';
 import { esbuildBundler } from '@taucad/esbuild';
 import { defineRuntime } from '@taucad/runtime/worker';
-import { asKnownArtifact } from '@taucad/runtime/types';
-import { readFaceTable } from '@taucad/brep-table-core';
+import { asKnownArtifact, tauCadTopologyExtension } from '@taucad/runtime/types';
+import { NodeIO } from '@gltf-transform/core';
+import { readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
+import { registerTauGltfExtensions } from '@taucad/geometry-core';
+import type { TauCadTopologyPayload, TauCadTopologyRoot } from '@taucad/geometry-core';
+import { admitMechanism, transformMechanism } from '@taucad/kinematics';
+import type { Mechanism } from '@taucad/kinematics';
 import { replicadKernel } from '#replicad.kernel.js';
 
 /** Counts extractor calls and, when `patch` is set, rewrites the extractor's `TFN2` buffer. */
@@ -103,6 +108,29 @@ const sources = {
     ];
     export default () =>
       materials.map((material, index) => ({ shape: makeBaseBox(1, 1, 1).translateX(index * 2), material }));
+  `,
+  // A slide that turns a wheel, authored in metres; the last shape is no part of it.
+  'mechanism.ts': `
+    import { makeBaseBox } from 'replicad';
+    export const defaultParams = { travel: 0.04, wheel: 'Wheel' };
+    export default () => ['Rail', 'Slide', 'Wheel', 'Loose'].map((name, index) => ({
+      name,
+      shape: makeBaseBox(10, 10, 10).translateX(index * 30),
+    }));
+    export const mechanism = (params: typeof defaultParams) => ({
+      schemaVersion: 1,
+      units: { length: 'm', angle: 'deg' },
+      root: 'rail',
+      links: { rail: { shapes: ['Rail'] }, slide: { shapes: ['Slide'] }, wheel: { shapes: [params.wheel] } },
+      joints: {
+        slide: {
+          type: 'prismatic', parent: 'rail', child: 'slide', origin: [0.03, 0, 0], axis: [0, 0, 1],
+          limits: { lower: 0, upper: params.travel },
+        },
+        wheel: { type: 'revolute', parent: 'slide', child: 'wheel', origin: [0.06, 0.002, 0.005], axis: [0, 1, 0] },
+      },
+      couplings: [{ driver: 'slide', follower: 'wheel', ratio: 9000 }],
+    });
   `,
   'drawing.ts': `
     import { draw } from 'replicad';
@@ -214,6 +242,81 @@ const meshComponents = (glb: Uint8Array<ArrayBuffer>): Array<{ id: string; selec
     selector: extras?.tauComponentSelector ?? '',
   }));
 };
+
+/** The mechanism of a GLB's `TAU_cad_topology`. */
+const meshMechanism = async (glb: Uint8Array<ArrayBuffer>): Promise<Mechanism | undefined> => {
+  const read = await registerTauGltfExtensions(new NodeIO()).readBinary(glb);
+  const payload = read.getRoot().getExtension<TauCadTopologyRoot>(tauCadTopologyExtension)!.getPayload();
+  return (payload as TauCadTopologyPayload).mechanism;
+};
+
+/** Numbers to a millionth of a unit, as the two views round on their own ways to one frame. */
+const roundedNumbers = (value: unknown): unknown =>
+  JSON.parse(
+    JSON.stringify(value, (_, entry: unknown) =>
+      typeof entry === 'number' ? Math.round(entry * 1e6) / 1e6 + 0 : entry,
+    ),
+  );
+
+describe('Replicad brep view mechanism (W42)', () => {
+  it.each([false, true])('carries the mesh view mechanism in the table frame, parametric %s', async (parametric) => {
+    await withDocument('mechanism.ts', async (document) => {
+      const bytes = new Uint8Array(await tableOf(document, { parametric }));
+      const artifact = readParametricArtifact(bytes);
+      const read = artifact.ok ? { ok: true as const, value: artifact.value.table } : readFaceTable(bytes);
+      if (!read.ok) {
+        expect.fail(read.issues[0].message);
+      }
+      expect(artifact.ok).toBe(parametric);
+      const { mechanism } = read.value.header;
+      const admitted = admitMechanism(mechanism?.value);
+      if (admitted.status !== 'admitted') {
+        expect.fail(JSON.stringify(admitted.issues));
+      }
+      expect(admitted.mechanism.units.length).toBe('mm');
+      expect(admitted.mechanism.joints['wheel']?.origin).toEqual([60, 2, 5]);
+      const inGlb = transformMechanism({
+        mechanism: admitted.mechanism,
+        units: { length: 'm', angle: 'deg' },
+        matrix: [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1],
+      });
+      expect(roundedNumbers(inGlb)).toEqual(
+        roundedNumbers({ status: 'transformed', mechanism: await meshMechanism(await glbOf(document)) }),
+      );
+    });
+  });
+
+  it('gives a changed mechanism another ref, and the same one the same', async () => {
+    const refOf = async (travel: number): Promise<string | undefined> =>
+      withDocument(
+        'mechanism.ts',
+        async (document) => {
+          const read = readFaceTable(new Uint8Array(await tableOf(document)));
+          return read.ok ? read.value.header.mechanism?.ref : undefined;
+        },
+        { travel },
+      );
+    const first = await refOf(0.05);
+    expect(first).toMatch(/^sha256:/v);
+    expect(await refOf(0.05)).toBe(first);
+    expect(await refOf(0.06)).not.toBe(first);
+  });
+
+  it('leaves out a mechanism that names no shape, and reports what the mesh view reports', async () => {
+    await withDocument(
+      'mechanism.ts',
+      async (document) => {
+        const [table, mesh] = [await renderView(document, 'brep'), await renderView(document, 'model')];
+        expect(table.success).toBe(true);
+        expect(table.issues).toHaveLength(1);
+        expect(table.issues).toEqual(mesh.issues);
+        const read = readFaceTable(new Uint8Array(await tableOf(document)));
+        expect(read.ok && read.value.header.mechanism).toBeUndefined();
+      },
+      { wheel: 'Missing' },
+    );
+  });
+});
 
 describe('Replicad brep view offers (D24)', () => {
   it('lists brep after model for a 3D model, and never first', async () => {

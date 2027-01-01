@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2027-01-01T06:06:50.010Z",
+  "updatedAt": "2027-01-01T06:33:15.649Z",
   "ingested": [
-    {
-      "run": 50234711398,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "097a71b4dfa25782b13de28f0ee0e01c5a8a94cd",
-      "at": "2026-12-18T06:22:03Z",
-      "conclusion": "failure",
-      "artifacts": 31,
-      "counted": 9354,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 50239386124,
       "attempt": 1,
@@ -16302,6 +16289,19 @@
       "counted": 1895,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 53099407327,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4511",
+      "sha": "c2b93a07a8f6fb84fec8c0343235983bce814d3c",
+      "at": "2027-01-01T06:33:01Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -25805,19 +25805,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 50234711398,
-          "attempt": 1,
-          "at": "2026-12-18T06:22:03Z",
-          "hash": "629098392557075041",
-          "variant": "linux-x64",
-          "sha": "097a71b4dfa25782b13de28f0ee0e01c5a8a94cd",
-          "lineage": "push:main",
-          "execution": 119,
-          "variantExecution": 119,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 50245653680,
           "attempt": 1,
           "at": "2026-12-18T07:39:25Z",
@@ -28494,19 +28481,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 50234711398,
-          "attempt": 1,
-          "at": "2026-12-18T06:22:03Z",
-          "hash": "629098392557075041",
-          "variant": "linux-x64",
-          "sha": "097a71b4dfa25782b13de28f0ee0e01c5a8a94cd",
-          "lineage": "push:main",
-          "execution": 119,
-          "variantExecution": 119,
-          "error": "TimeoutError: locator.textContent: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 50245653680,
           "attempt": 1,
           "at": "2026-12-18T07:39:25Z",
@@ -31182,19 +31156,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 50234711398,
-          "attempt": 1,
-          "at": "2026-12-18T06:22:03Z",
-          "hash": "629098392557075041",
-          "variant": "linux-x64",
-          "sha": "097a71b4dfa25782b13de28f0ee0e01c5a8a94cd",
-          "lineage": "push:main",
-          "execution": 119,
-          "variantExecution": 119,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 50245653680,
           "attempt": 1,
@@ -112399,19 +112360,6 @@
       ],
       "openFailures": [
         {
-          "run": 50234711398,
-          "attempt": 1,
-          "at": "2026-12-18T06:22:03Z",
-          "hash": "5973672637798659462",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "097a71b4dfa25782b13de28f0ee0e01c5a8a94cd",
-          "lineage": "push:main",
-          "execution": 730,
-          "variantExecution": 729,
-          "error": "AssertionError: expected [ 'tau-versions-v3' ] to deeply equal []",
-          "shadow": true
-        },
-        {
           "run": 50245653680,
           "attempt": 1,
           "at": "2026-12-18T07:39:25Z",
@@ -152311,7 +152259,6 @@
     }
   },
   "shadowTimedRuns": [
-    52208197898,
     52208682058,
     52209033650,
     52209566674,
@@ -152710,7 +152657,8 @@
     53091723900,
     53091726369,
     53093780067,
-    53096455351
+    53096455351,
+    53099407327
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

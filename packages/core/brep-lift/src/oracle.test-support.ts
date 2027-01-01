@@ -41,3 +41,21 @@ export const fractionOf = (value: number): string => {
   }
   return `${String(value * denominator + 0)}/${String(denominator)}`;
 };
+
+/* eslint-disable no-bitwise -- mulberry32 is bit mixing */
+/**
+ * Random numbers that are the same in every run: mulberry32; a new generator rewrites the corpora.
+ * @param seed - The seed.
+ * @returns A function that gives the next number, from 0 up to 1.
+ */
+export const randomOf = (seed: number): (() => number) => {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d_2b_79_f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+};
+/* eslint-enable no-bitwise -- end of mulberry32 */

@@ -468,6 +468,17 @@ const moved: Record<string, string> = {
 };
 const sources: Record<string, string> = {
   ...Object.fromEntries(examples.map((name) => [`${name}.ts`, exampleFiles(name)['project/main.ts'] as string])),
+  // At `b` = 0.5595617 the solves of two corners of the hollow end a little off: with less asked of them it was drawn.
+  'nearly-tangent.ts': `
+    import { draw } from 'replicad';
+    export const defaultParams = { a: 0.35, b: 0.65 };
+    export default (p: typeof defaultParams) =>
+      draw([0.6, 0.25])
+        .threePointsArcTo([-0.7 + p.b, 0.4], [-0.104766 + p.a, 0.195354])
+        .threePointsArcTo([-0.8, -0.25 + p.a], [0.134766 - p.b, 0.124815 + p.a])
+        .lineTo([-0.3, -0.4]).lineTo([0.55, -0.875 + p.b / 2]).close()
+        .sketchOnPlane('XY').extrude(0.6).shell(0.15, (f) => f.parallelTo('XY'));
+  `,
   // The post stands on the plate while `w` is above 1.
   'pieces.ts': `
     import { drawRectangle } from 'replicad';
@@ -634,6 +645,20 @@ describe('boolean guards', () => {
     expect(planPreview(artifact, { '/z': 7 }).lane).toBe('program');
     const fresh = readFaceTable(await contentOf('round-end-fuse.ts', { z: 7 }, false));
     expect(fresh.ok && checkArrivedTable(artifact, { '/z': 7 }, fresh.value)).toMatchObject({ outcome: 'agrees' });
+  });
+
+  it('should leave a drag to the kernel where the solve of a corner is not done, and draw it just before', async () => {
+    const artifact = (await artifactOf('nearly-tangent.ts')) as TracedArtifact;
+    expect(planPreview(artifact, { '/b': 0.5595616904896389 })).toMatchObject({
+      lane: 'kernel',
+      causes: [11, 16].map((vertex) => ({
+        source: 'solve',
+        name: `part 0 vertex ${String(vertex)}: Gauss-Newton residual < 5e-11 mm`,
+      })),
+    });
+    expect(planPreview(artifact, { '/b': 0.5596 }).lane).toBe('program');
+    const fresh = readFaceTable(await contentOf('nearly-tangent.ts', { b: 0.5596 }, false));
+    expect(fresh.ok && checkArrivedTable(artifact, { '/b': 0.5596 }, fresh.value)).toMatchObject({ outcome: 'agrees' });
   });
 
   it.each([

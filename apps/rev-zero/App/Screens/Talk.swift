@@ -184,6 +184,11 @@ struct Talk<Now: View>: View {
             ends.corrections += 1
             position.scrollTo(y: stand.place + stand.top + stand.below - before.below)
         }
+        // The system goes along with the end by itself, but not as the list first becomes higher than its room, nor by less than
+        // a point. Put right in the same layout that is never seen. The list only ever grows here, so this comes to an end.
+        if isRiding, ends.isRiding, stand.height > before.height, stand.room == before.room, stand.below >= 1, stand.below < stand.room {
+            position.scrollTo(y: stand.place + stand.top + stand.below)
+        }
         let isFar = hasLeftEnd(hadLeft: ends.isBehind, behind: UInt32(max(below, 0)))
         // For a moment nothing may be drawn that has a place. That says nothing about what is above.
         let above = ends.starts.isEmpty ? ends.previous : ends.moved < 0 || ends.previous != nil ? start(above: ends.top) : nil

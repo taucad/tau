@@ -1,0 +1,106 @@
+#usda 1.0
+(
+    defaultPrim = "All"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A table on an arm, with a load on it that is not said to move. The plate is, but no joint moves it, so that it is what stands still.
+#
+# moves: Lifts.position
+# moves: Carries.position
+# still: /All/Plate
+def Xform "All"
+{
+    def Xform "Load"
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 40
+            custom double tau:part:params:y = 40
+            custom double tau:part:params:z = 40
+            double3 xformOp:translate = (30, -30, 60)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+    }
+
+    def Xform "Table" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 100
+            custom double tau:part:params:y = 60
+            custom double tau:part:params:z = 10
+            double3 xformOp:translate = (0, -60, 50)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+    }
+
+    def Xform "Arm" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 60
+            custom double tau:part:params:y = 20
+            custom double tau:part:params:z = 10
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+    }
+
+    def Xform "Plate" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 200
+            custom double tau:part:params:y = 200
+            custom double tau:part:params:z = 10
+            double3 xformOp:translate = (-50, -100, -40)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+    }
+
+    def PhysicsFixedJoint "Load_on_table"
+    {
+        rel physics:body0 = </All/Table>
+        rel physics:body1 = </All/Load>
+    }
+
+    def PhysicsRevoluteJoint "Lifts"
+    {
+        rel physics:body0 = </All/Plate>
+        rel physics:body1 = </All/Arm>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (0, 0, 0)
+        float physics:lowerLimit = -30
+        float physics:upperLimit = 30
+    }
+
+    def PhysicsRevoluteJoint "Carries"
+    {
+        rel physics:body0 = </All/Arm>
+        rel physics:body1 = </All/Table>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (60, 0, 0)
+        float physics:lowerLimit = -30
+        float physics:upperLimit = 30
+    }
+}

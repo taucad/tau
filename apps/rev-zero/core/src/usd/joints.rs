@@ -25,7 +25,7 @@ use crate::protocol::units::ModelUnit;
 pub(super) use crate::world::names::POSITION;
 use crate::protocol::linkage::joint_rank;
 use crate::mechanism::{self, Follows, Going, Mechanism, Move, Stop};
-use crate::world::names::{BALL, BY_LOOP, CLOSES_LOOP, COLLISION, DISTANCE, FOLLOWS, HOLDS, OTHER_JOINT, RATIO, RIGID_BODY, SLIDES, TURNS};
+use crate::world::names::{BALL, BY_LOOP, CLOSES_LOOP, COLLISION, DISTANCE, FOLLOWS, HOLDS, KINEMATIC, OTHER_JOINT, RATIO, RIGID_BODY, SLIDES, TURNS};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -274,7 +274,7 @@ impl Joints {
         let mut ranks = Vec::new();
         for body in bodies.iter().flatten() {
             let schemas = stage.prim(body.clone()).map_err(failed)?.authored_api_schemas().map_err(failed)?;
-            ranks.push((schemas.iter().any(|name| name == RIGID_BODY), all.iter().any(|joint| joint.body == *body), ranks.len()));
+            ranks.push((all.iter().any(|joint| joint.body == *body), schemas.iter().any(|name| name == RIGID_BODY), ranks.len()));
         }
         let first: Vec<Option<Path>> = bodies.drain(1..).collect();
         ranks.sort_unstable();
@@ -285,10 +285,12 @@ impl Joints {
         let mut held = Vec::new();
         for (index, body) in bodies.iter().enumerate() {
             let Some(body) = body else { continue };
-            // What USD calls static, unless a joint says that it moves this.
+            // What USD calls static, and what moves only when a program says so, unless a joint says that it moves this.
             let schemas = stage.prim(body.clone()).map_err(failed)?.authored_api_schemas().map_err(failed)?;
-            let is_static = schemas.iter().any(|name| name == COLLISION) && !schemas.iter().any(|name| name == RIGID_BODY);
-            if is_static && within[index] == 0 && !all.iter().any(|joint| joint.body == *body) {
+            let is_rigid = schemas.iter().any(|name| name == RIGID_BODY);
+            let is_static = schemas.iter().any(|name| name == COLLISION) && !is_rigid;
+            let is_kinematic = is_rigid && matches!(stage.prim(body.clone()).map_err(failed)?.attribute(KINEMATIC).get::<Value>().map_err(failed)?, Some(Value::Bool(true)));
+            if (is_static || is_kinematic) && within[index] == 0 && !all.iter().any(|joint| joint.body == *body) {
                 held.push(index);
             }
         }

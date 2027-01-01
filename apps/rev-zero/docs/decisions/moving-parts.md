@@ -40,7 +40,7 @@ Two hinges of one door are such a circle. If their pins are in one line it has o
 
 A joint that a motor or a servo brings is the one that is set. After that come the assembly's own joints, and then those of other parts. So a door gets its slider from its hinge, unless somebody wrote a joint beside the hinges that stops it earlier.
 
-What stands still, where the file leaves it open, is a body that is not said to move and that no joint moves.
+What stands still is a body with `physics:kinematicEnabled`. Where the file leaves it open, it is one that no joint moves, and of several rather one that is not said to move.
 
 `tau:joint:follows` beside `tau:joint:byLoop` was needed for circles. The circle is worked out now, and the ratio only says which way one opens that is drawn flat.
 

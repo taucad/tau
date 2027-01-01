@@ -19,6 +19,8 @@ type ParametersNumberFieldProperties = {
   /** False when `rangeMax` only ends a scrub window rather than being the value's maximum. */
   readonly hasMaximum?: boolean;
   readonly step: number;
+  /** The default, marked on the track of a field with both limits. */
+  readonly marker?: number;
   readonly id?: string;
   readonly shouldAutoFocus?: boolean;
   readonly isReadOnly?: boolean;
@@ -107,6 +109,7 @@ export const ParametersNumberField = ({
   hasMinimum,
   hasMaximum,
   step,
+  marker,
   id,
   shouldAutoFocus,
   isReadOnly,
@@ -143,6 +146,7 @@ export const ParametersNumberField = ({
         hasMaximum={hasMaximum}
         step={step}
         stepBase={0}
+        marker={marker}
         inputId={id}
         shouldAutoFocus={shouldAutoFocus}
         isReadOnly={isReadOnly}

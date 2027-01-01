@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef } fr
 import type { RJSFSchema, WidgetProps } from '@rjsf/utils';
 import { getSchemaType } from '@rjsf/utils';
 import { projectParameterField, resolveParameterBinding } from '@taucad/parameters';
+import type { ParameterFieldProjection } from '@taucad/parameters';
 import { admitUnit } from '@taucad/units/unit';
 import { ParametersBoolean } from '#parameters/parameters-boolean.jsx';
 import { ParametersNumber, toDisplayValue, toNativeValue } from '#parameters/parameters-number.jsx';
@@ -50,6 +51,37 @@ export const FieldLabelContext = createContext<string | undefined>(undefined);
  */
 export const useFieldLabel = (name: string): string => useContext(FieldLabelContext) ?? formatDisplayLabel(name);
 
+/**
+ * One field's projection as its row shows it: a length in the viewer's display unit, in the browser's locale.
+ *
+ * @param input - The manifest, the field's pointer, the viewer's length symbol and the stored group.
+ * @returns The projection the row's control and its Details line share.
+ * @public
+ */
+export const projectRowField = ({
+  parameterManifest,
+  instancePointer,
+  lengthSymbol,
+  parameterGroup,
+}: Readonly<{
+  parameterManifest: RJSFContext['parameterManifest'];
+  instancePointer: string;
+  lengthSymbol: RJSFContext['units']['length']['displaySymbol'];
+  parameterGroup: RJSFContext['parameterGroup'];
+}>): ParameterFieldProjection => {
+  const nativeBinding = resolveParameterBinding(parameterManifest, instancePointer);
+  const requestedUnit =
+    nativeBinding?.representation !== 'safe-integer' && isLengthUnit(nativeBinding?.unit)
+      ? toUcumLengthCode(lengthSymbol)
+      : undefined;
+  return projectParameterField(
+    parameterManifest,
+    instancePointer,
+    { unit: requestedUnit, locale: globalThis.navigator.language },
+    parameterGroup,
+  );
+};
+
 export function ParametersWidget(
   props: WidgetProps<Record<string, unknown>, RJSFSchema, RJSFContext>,
 ): React.JSX.Element {
@@ -89,22 +121,18 @@ export function ParametersWidget(
   const isNumeric = type === 'number' || type === 'integer';
   const { parameterManifest, parameterGroup } = formContext;
   const lengthSymbol = formContext.units.length.displaySymbol;
-  const fieldProjection = useMemo(() => {
-    if (!isNumeric || instancePointer === undefined) {
-      return undefined;
-    }
-    const nativeBinding = resolveParameterBinding(parameterManifest, instancePointer);
-    const requestedUnit =
-      nativeBinding?.representation !== 'safe-integer' && isLengthUnit(nativeBinding?.unit)
-        ? toUcumLengthCode(lengthSymbol)
-        : undefined;
-    return projectParameterField(
-      parameterManifest,
-      instancePointer,
-      { unit: requestedUnit, locale: globalThis.navigator.language },
-      parameterGroup,
-    );
-  }, [instancePointer, isNumeric, lengthSymbol, parameterGroup, parameterManifest]);
+  const fieldProjection = useMemo(
+    () =>
+      !isNumeric || instancePointer === undefined
+        ? undefined
+        : projectRowField({
+            parameterManifest,
+            instancePointer,
+            lengthSymbol,
+            parameterGroup,
+          }),
+    [instancePointer, isNumeric, lengthSymbol, parameterGroup, parameterManifest],
+  );
   const constraints = fieldProjection?.schema === undefined ? schema : fieldProjection.constraints;
   const multipleOf = numericConstraint(constraints, 'multipleOf');
   const step = multipleOf ?? fieldProjection?.authoring?.step;
@@ -269,6 +297,7 @@ export function ParametersWidget(
           disabled={disabled}
           readOnly={readonly}
           autoFocus={autofocus}
+          name={prettyLabel}
           aria-label={`Input for ${prettyLabel}`}
           onFocus={handleFocus}
           onBlur={handleBlur}

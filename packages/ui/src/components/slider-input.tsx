@@ -35,6 +35,11 @@ export type SliderInputProperties = Omit<
   readonly hasMaximum?: boolean;
   readonly step: number;
   readonly stepBase?: number;
+  /**
+   * A reference value marked on the track, such as the default. Drawn only when both ends are real limits, as the fill
+   * is: a position in a scrub window says nothing.
+   */
+  readonly marker?: number;
   readonly leadingContent?: React.ReactNode;
   readonly trailingAdornment?: React.ReactNode;
   readonly dataSlot?: string;
@@ -133,6 +138,7 @@ export const SliderInput = ({
   hasMaximum = true,
   step,
   stepBase = min,
+  marker,
   leadingContent,
   trailingAdornment,
   dataSlot = 'slider-input',
@@ -173,7 +179,12 @@ export const SliderInput = ({
   const inputValue = isEditing ? (editingValue ?? (hasUserEdit ? text : displayValue)) : visibleValue;
 
   const range = max - min;
-  const fillPercent = range > 0 ? clamp(((value - min) / range) * 100, 0, 100) : 0;
+  /* The fill and the marker place a value in the range the field admits. A scrub window is not such a range: its
+     ends follow the default, so every untouched value would sit at the same place in it. */
+  const hasRange = hasMinimum && hasMaximum && range > 0;
+  const fillPercent = hasRange ? clamp(((value - min) / range) * 100, 0, 100) : 0;
+  const markerPercent =
+    hasRange && marker !== undefined && marker >= min && marker <= max ? ((marker - min) / range) * 100 : undefined;
   const lowerLimit = hasMinimum ? min : undefined;
   const upperLimit = hasMaximum ? max : undefined;
 
@@ -405,15 +416,28 @@ export const SliderInput = ({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
     >
-      <div
-        data-slot='slider-input-fill'
-        className={cn(
-          /* At phone width the filled range is a darker neutral, never the accent: the value, not a selection. */
-          'pointer-events-none absolute inset-y-0 left-0 bg-primary transition-opacity max-md:bg-foreground',
-          isEditing ? 'opacity-0' : isScrubbing ? 'opacity-60' : 'opacity-15 group-hover/slider-input:opacity-40',
-        )}
-        style={{ width: `${fillPercent}%` }}
-      />
+      {hasRange ? (
+        <div
+          data-slot='slider-input-fill'
+          className={cn(
+            /* At phone width the filled range is a darker neutral, never the accent: the value, not a selection. */
+            'pointer-events-none absolute inset-y-0 left-0 bg-primary transition-opacity max-md:bg-foreground',
+            isEditing ? 'opacity-0' : isScrubbing ? 'opacity-60' : 'opacity-15 group-hover/slider-input:opacity-40',
+          )}
+          style={{ width: `${fillPercent}%` }}
+        />
+      ) : null}
+      {markerPercent === undefined ? null : (
+        <div
+          aria-hidden
+          data-slot='slider-input-marker'
+          className={cn(
+            'pointer-events-none absolute inset-y-1 w-px -translate-x-1/2 bg-foreground/30 transition-opacity',
+            isEditing && 'opacity-0',
+          )}
+          style={{ left: `${markerPercent}%` }}
+        />
+      )}
 
       {leadingContent ? (
         <span

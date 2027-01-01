@@ -22,6 +22,8 @@ export type FieldBase<Value extends JSONValue = JSONValue> = ParameterSetRequest
 export type ParameterDraft = Readonly<{
   /** Exactly what the person typed. */
   text: string;
+  /** The unit a submitted text with none of its own was read in, which the row's display unit may since have left. */
+  unit?: string;
   /** Whether that text parses and admits; an invalid draft cannot be entered. */
   valid: boolean;
   /** The service owns final settlement; rejected text remains separate from the authority value. */
@@ -37,7 +39,11 @@ export type ParameterDraft = Readonly<{
  */
 export type ParameterValueEdit = Readonly<{ pointer: string; value: JSONValue }> &
   (
-    | Readonly<{ pressure?: 'final'; base: ParameterSetRequestBase; draft: Pick<ParameterDraft, 'text' | 'valid'> }>
+    | Readonly<{
+        pressure?: 'final';
+        base: ParameterSetRequestBase;
+        draft: Pick<ParameterDraft, 'text' | 'unit' | 'valid'>;
+      }>
     | Readonly<{ pressure?: 'final'; base?: ParameterSetRequestBase; draft?: never }>
     | Readonly<{ pressure: 'transient'; base?: ParameterSetRequestBase; draft?: never }>
   );

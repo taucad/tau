@@ -2433,14 +2433,14 @@ describe('Parameters - Reset Single Parameter Bug', () => {
   });
 });
 
-describe('Parameters - Required Field Indicator', () => {
+describe('Parameters - no required mark (Parameter Presentation Policy, rule 5)', () => {
   let mockOnParametersChange: Mock<(parameters: Record<string, unknown>) => void>;
 
   beforeEach(() => {
     mockOnParametersChange = vi.fn<(parameters: Record<string, unknown>) => void>();
   });
 
-  it('should show asterisk for required fields', () => {
+  it('should mark neither required nor optional fields', () => {
     const defaultParameters = {
       name: 'test',
       optional: 'value',
@@ -2467,18 +2467,17 @@ describe('Parameters - Required Field Indicator', () => {
       </TestWrapper>,
     );
 
-    // Required field should have asterisk
+    // Every parameter has a default, so "required" says nothing a person can act on.
     const nameField = screen.getByLabelText('Parameter: Name');
     expect(nameField).toBeTruthy();
-    expect(nameField).toHaveTextContent('*');
+    expect(nameField).not.toHaveTextContent('*');
 
-    // Optional field should not have asterisk
     const optionalField = screen.getByLabelText('Parameter: Optional');
     expect(optionalField).toBeTruthy();
     expect(optionalField).not.toHaveTextContent('*');
   });
 
-  it('should show asterisk for required nested fields', () => {
+  it('should mark neither required nor optional nested fields', () => {
     const defaultParameters = {
       config: {
         host: 'localhost',
@@ -2512,12 +2511,10 @@ describe('Parameters - Required Field Indicator', () => {
       </TestWrapper>,
     );
 
-    // Required nested field should have asterisk
     const hostField = screen.getByLabelText('Parameter: Host');
     expect(hostField).toBeTruthy();
-    expect(hostField).toHaveTextContent('*');
+    expect(hostField).not.toHaveTextContent('*');
 
-    // Optional nested field should not have asterisk
     const portField = screen.getByLabelText('Parameter: Port');
     expect(portField).toBeTruthy();
     expect(portField).not.toHaveTextContent('*');

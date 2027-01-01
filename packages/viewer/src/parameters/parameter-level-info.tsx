@@ -1,9 +1,25 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { Hammer, Zap } from 'lucide-react';
 import { cn } from '@taucad/ui/utils/cn';
-import { ParameterInfo } from '#parameters/parameter-group-card.jsx';
+import { ParameterInfo, ParameterNote } from '#parameters/parameter-group-card.jsx';
 import { describeParameterLevel } from '#parameters/parameter-level-text.js';
-import type { ParameterLevelSource } from '#parameters/rjsf-context.js';
+import type { ParameterLevel, ParameterLevelSource } from '#parameters/rjsf-context.js';
+
+/**
+ * One parameter's level, followed as it changes.
+ *
+ * @param source - The levels.
+ * @param pointer - The parameter's JSON pointer.
+ * @returns The level, or `undefined` while the parameter has none.
+ */
+const useParameterLevel = (source: ParameterLevelSource, pointer: string): ParameterLevel | undefined => {
+  const subscribe = useCallback((listener: () => void) => source.subscribe(listener), [source]);
+  return useSyncExternalStore(
+    subscribe,
+    () => source.level(pointer),
+    () => undefined,
+  );
+};
 
 /**
  * A parameter's level as a glyph at the end of its name column: whether the view follows a drag at once or the model is
@@ -23,12 +39,7 @@ export function ParameterLevelInfo({
   readonly pointer: string;
   readonly name: string;
 }): React.ReactNode {
-  const subscribe = useCallback((listener: () => void) => source.subscribe(listener), [source]);
-  const level = useSyncExternalStore(
-    subscribe,
-    () => source.level(pointer),
-    () => undefined,
-  );
+  const level = useParameterLevel(source, pointer);
   if (level === undefined) {
     return null;
   }
@@ -52,5 +63,32 @@ export function ParameterLevelInfo({
         {why}
       </ParameterInfo>
     </span>
+  );
+}
+
+/**
+ * A parameter's level in words, for the parameter's own page on a phone: the row there has one glyph, which opens the
+ * page, so the level has none of its own (Parameter Presentation Policy, rule 9).
+ *
+ * @param props - The levels and the parameter's JSON pointer.
+ * @returns The note, or nothing while the parameter has no level.
+ */
+export function ParameterLevelNote({
+  source,
+  pointer,
+}: {
+  readonly source: ParameterLevelSource;
+  readonly pointer: string;
+}): React.ReactNode {
+  const level = useParameterLevel(source, pointer);
+  if (level === undefined) {
+    return null;
+  }
+  const { title, why } = describeParameterLevel(level);
+  return (
+    <ParameterNote of='page'>
+      <p className='font-medium text-foreground'>{title}</p>
+      <p>{why}</p>
+    </ParameterNote>
   );
 }

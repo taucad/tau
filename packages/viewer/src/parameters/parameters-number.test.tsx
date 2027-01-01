@@ -460,14 +460,34 @@ describe('ParametersNumber', () => {
       expect((fillBar as HTMLElement).style.width).toBe('50%');
     });
 
-    it('should place an unbounded positive default at the middle of its automatic range', () => {
+    it('should draw no fill for an unbounded value: its automatic range is a scrub window, not a limit', () => {
       const { container } = render(
         <TestWrapper>
           <ParametersNumber value={14} defaultValue={14} descriptor='length' units={defaultUnits} onChange={vi.fn()} />
         </TestWrapper>,
       );
 
-      expect(container.querySelector<HTMLElement>('[data-slot="slider-input-fill"]')?.style.width).toBe('50%');
+      expect(container.querySelector('[data-slot="slider-input-fill"]')).not.toBeInTheDocument();
+      expect(container.querySelector('[data-slot="slider-input-marker"]')).not.toBeInTheDocument();
+    });
+
+    it('should mark the default on the track of a field with both limits', () => {
+      const { container } = render(
+        <TestWrapper>
+          <ParametersNumber
+            value={75}
+            defaultValue={25}
+            descriptor='count'
+            min={0}
+            max={100}
+            units={defaultUnits}
+            onChange={vi.fn()}
+          />
+        </TestWrapper>,
+      );
+
+      expect(container.querySelector<HTMLElement>('[data-slot="slider-input-fill"]')?.style.width).toBe('75%');
+      expect(container.querySelector<HTMLElement>('[data-slot="slider-input-marker"]')?.style.left).toBe('25%');
     });
 
     it('should clamp fill bar to 0-100%', () => {
@@ -646,6 +666,71 @@ describe('ParametersNumber', () => {
       expect(parameterCommit.draft('/width')).toEqual({ text: '12', valid: true });
       expect(parameterCommit.draft('/height')).toBeUndefined();
       expect(screen.getByRole('spinbutton', { name: 'Height' })).toHaveValue('10');
+    });
+
+    it('shows an edit still being written when the control mounts, and the authority once it settles', () => {
+      let pending: ParameterDraft | undefined = {
+        text: '1 in',
+        valid: true,
+        final: {
+          status: 'pending',
+          requestId: parameterRequestIdSchema.parse('test:pending'),
+          base: { pointer: '/value', value: 10 },
+        },
+      };
+      const parameterCommit = { ...createParameterCommit(), draft: () => pending };
+      render(
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            parameterCommit={parameterCommit}
+            onChange={vi.fn()}
+            aria-label='Pending width'
+          />
+        </TestWrapper>,
+      );
+      const field = screen.getByRole('spinbutton', { name: 'Pending width' });
+      expect(field).toHaveValue('25.4');
+
+      // The shown edit is not a draft of this control: entering and leaving the field sends nothing.
+      fireEvent.focus(field);
+      fireEvent.blur(field);
+      expect(parameterCommit.calls).toEqual([]);
+
+      act(() => {
+        pending = undefined;
+        parameterCommit.setDraft('/value', undefined);
+      });
+      expect(field).toHaveValue('10');
+    });
+
+    it('converts an edit still being written when the display unit has changed since', () => {
+      const pending: ParameterDraft = {
+        text: '20',
+        unit: 'mm',
+        valid: true,
+        final: {
+          status: 'pending',
+          requestId: parameterRequestIdSchema.parse('test:pending'),
+          base: { pointer: '/value', value: 10 },
+        },
+      };
+      render(
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            fieldProjection={{ ...testProjection('length', defaultUnits), displayUnit: '[in_i]', adornment: 'in' }}
+            parameterCommit={{ ...createParameterCommit(), draft: () => pending }}
+            onChange={vi.fn()}
+            aria-label='Pending width'
+          />
+        </TestWrapper>,
+      );
+      expect(screen.getByRole('spinbutton', { name: 'Pending width' })).toHaveValue('0.7874');
     });
 
     it('keeps a dirty draft when an equal authority value is echoed back', async () => {
@@ -1187,7 +1272,7 @@ describe('ParametersNumber', () => {
           pointer: '/width',
           value: 21,
           pressure: 'final',
-          draft: { text: '2.1 cm', valid: true },
+          draft: { text: '2.1 cm', unit: 'mm', valid: true },
           base: {
             pointer: '/width',
             value: 10,
@@ -1228,6 +1313,136 @@ describe('ParametersNumber', () => {
 
       expect(scrub).toHaveBeenCalledTimes(3);
       expect(scrub).toHaveBeenLastCalledWith({ pointer: '/width', value: 16 });
+    });
+
+    it('should announce the dragged value in the row’s own words and end it on release', () => {
+      const announce = vi.fn();
+      const parameterCommit = { ...createParameterCommit(), scrub: vi.fn(), announce };
+      const { container } = render(
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            name='Width'
+            fieldProjection={{ ...testProjection('length', defaultUnits), instancePointer: '/width' }}
+            parameterCommit={parameterCommit}
+            onChange={vi.fn()}
+          />
+        </TestWrapper>,
+      );
+      const sliderInput = container.querySelector<HTMLElement>('[data-slot="slider-input"]')!;
+      Object.defineProperty(sliderInput, 'offsetWidth', { configurable: true, value: 100 });
+
+      fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
+      fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 30 });
+      expect(announce).toHaveBeenLastCalledWith(
+        {
+          pointer: '/width',
+          label: 'Width',
+          valueText: '16 mm',
+          isLive: true,
+        },
+        '/width',
+      );
+
+      fireSliderPointerEvent(sliderInput, 'pointerup', { clientX: 30 });
+      expect(announce).toHaveBeenLastCalledWith(undefined, '/width');
+    });
+
+    it('should take the value off the viewer when the drag reaches one that cannot be entered', () => {
+      const announce = vi.fn();
+      const { container } = render(
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            min={0}
+            max={12}
+            fieldProjection={{ ...testProjection('length', defaultUnits), constraints: { exclusiveMaximum: 12 } }}
+            parameterCommit={{ ...createParameterCommit(), scrub: vi.fn(), announce }}
+            onChange={vi.fn()}
+          />
+        </TestWrapper>,
+      );
+      const sliderInput = container.querySelector<HTMLElement>('[data-slot="slider-input"]')!;
+      Object.defineProperty(sliderInput, 'offsetWidth', { configurable: true, value: 100 });
+
+      fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
+      fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 10 });
+      expect(announce).toHaveBeenLastCalledWith(expect.objectContaining({ pointer: '/value' }), '/value');
+      fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 100 });
+      expect(announce).toHaveBeenLastCalledWith(undefined, '/value');
+    });
+
+    it('should say the model is not following a sample its lane drops, or a drag with no lane', () => {
+      const announce = vi.fn();
+      const dropped = { ...createParameterCommit(), scrub: vi.fn(), followsScrub: () => false, announce };
+      const { container, rerender } = render(
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            parameterCommit={dropped}
+            onChange={vi.fn()}
+          />
+        </TestWrapper>,
+      );
+      const sliderInput = container.querySelector<HTMLElement>('[data-slot="slider-input"]')!;
+      Object.defineProperty(sliderInput, 'offsetWidth', { configurable: true, value: 100 });
+
+      fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
+      fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 30 });
+      expect(announce).toHaveBeenLastCalledWith(expect.objectContaining({ isLive: false }), '/value');
+      fireSliderPointerEvent(sliderInput, 'pointerup', { clientX: 30 });
+
+      rerender(
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            parameterCommit={{ ...createParameterCommit(), announce }}
+            onChange={vi.fn()}
+          />
+        </TestWrapper>,
+      );
+      fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
+      fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 30 });
+      expect(announce).toHaveBeenLastCalledWith(expect.objectContaining({ isLive: false }), '/value');
+    });
+
+    it('should end its own drag when the row leaves mid-gesture, and do nothing when it leaves at rest', () => {
+      const announce = vi.fn();
+      const endScrub = vi.fn(async () => undefined);
+      const parameterCommit = { ...createParameterCommit(), scrub: vi.fn(), endScrub, announce };
+      const row = (
+        <TestWrapper>
+          <ParametersNumber
+            value={10}
+            defaultValue={10}
+            descriptor='length'
+            parameterCommit={parameterCommit}
+            onChange={vi.fn()}
+          />
+        </TestWrapper>
+      );
+
+      render(row).unmount();
+      expect(endScrub).not.toHaveBeenCalled();
+      expect(announce).not.toHaveBeenCalled();
+
+      const { container, unmount } = render(row);
+      const sliderInput = container.querySelector<HTMLElement>('[data-slot="slider-input"]')!;
+      Object.defineProperty(sliderInput, 'offsetWidth', { configurable: true, value: 100 });
+      fireSliderPointerEvent(sliderInput, 'pointerdown', { clientX: 0 });
+      fireSliderPointerEvent(sliderInput, 'pointermove', { clientX: 30 });
+      unmount();
+
+      expect(announce).toHaveBeenLastCalledWith(undefined, '/value');
+      expect(endScrub).toHaveBeenCalledExactlyOnceWith();
     });
 
     it('sends source-unit scrub text for only the dragged field', () => {

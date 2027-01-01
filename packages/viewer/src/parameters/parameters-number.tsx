@@ -8,7 +8,7 @@ import { ParametersNumberField } from '#parameters/parameters-number-field.jsx';
 import { validateParameterInputValue } from '#parameters/parameter-field.js';
 import type { ParameterFieldBinding } from '#parameters/parameter-field.js';
 import type { ParameterCommit } from '#parameters/rjsf-context.js';
-import type { FieldBase } from '#parameters/parameter-edit.js';
+import type { FieldBase, ParameterDraft } from '#parameters/parameter-edit.js';
 
 const defaultRangeForZero = 100;
 
@@ -64,6 +64,33 @@ const formatDisplayValue = (value: number, binding: ParameterFieldBinding, displ
   return formatted.status === 'success' ? formatted.value.parts.map(({ value: part }) => part).join('') : String(value);
 };
 
+/**
+ * The number a submitted text stands for, in the display unit. A control that mounts while another control's
+ * edit is still being written (a field's phone page) shows this instead of the value the edit replaces.
+ */
+const displayedInput = (
+  { text, unit }: ParameterDraft,
+  binding: ParameterFieldBinding,
+  displayUnit?: string,
+): number | undefined => {
+  const parsed = parseInput({
+    text,
+    locale: globalThis.navigator.language,
+    inputUnit: unit ?? displayUnit ?? '1',
+    expectedUnit: binding.nativeUnit ?? '1',
+    ...(binding.quantityKind === undefined ? {} : { kind: binding.quantityKind }),
+    space: binding.space ?? 'linear',
+    ...(binding.reference === undefined ? {} : { reference: binding.reference }),
+  });
+  const native =
+    parsed.status === 'success'
+      ? convert({ quantity: parsed.value.quantity, to: binding.nativeUnit ?? '1' })
+      : undefined;
+  return native?.status === 'success' && typeof native.value.value === 'number'
+    ? displayValue(native.value.value, binding, displayUnit)
+    : undefined;
+};
+
 type ParametersNumberProps = {
   readonly value: number;
   readonly defaultValue: number;
@@ -85,6 +112,8 @@ type ParametersNumberProps = {
   readonly disabled?: boolean;
   readonly enableContinualOnChange?: boolean;
   readonly className?: string;
+  /** The field's shown name, which the viewer prints beside a dragged value. */
+  readonly name?: string;
   readonly 'aria-label'?: string;
   readonly onFocus?: () => void;
   readonly onBlur?: () => void;
@@ -132,6 +161,19 @@ export const toDisplayValue = (fieldProjection: ParameterFieldProjection, value:
   return binding.representation === 'safe-integer' ? value : displayValue(value, binding, fieldProjection.displayUnit);
 };
 
+/**
+ * A native step in a field's display unit. A step is a difference, so a temperature's offset stays out of it.
+ *
+ * @param fieldProjection - The field that shows the step.
+ * @param value - The step in the field's native unit.
+ * @returns The step in the field's display unit.
+ * @public
+ */
+export const toDisplayStep = (fieldProjection: ParameterFieldProjection, value: number): number => {
+  const binding = fieldBinding(fieldProjection);
+  return binding.representation === 'safe-integer' ? value : displayStep(value, binding, fieldProjection.displayUnit);
+};
+
 /** The value an edit starts from, which a commit proves the field still holds. */
 type EditBase = FieldBase<number>;
 
@@ -170,6 +212,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
   disabled,
   enableContinualOnChange = false,
   className,
+  name,
   'aria-label': ariaLabel,
   onFocus,
   onBlur,
@@ -211,7 +254,10 @@ export const ParametersNumber = React.memo(function ParametersNumber({
   const draftValue =
     localValue !== undefined && (isLeading || Object.is(localValue.authorityValue, authorityValue))
       ? localValue.value
-      : displayValue(currentBase.value, binding, displayUnit);
+      : ((isLeading || retainedDraft?.final?.status !== 'pending'
+          ? undefined
+          : displayedInput(retainedDraft, binding, displayUnit)) ??
+        displayValue(currentBase.value, binding, displayUnit));
   /* Another writer's value that arrived while this row was being edited: the draft is kept, and the
    * row says the field moved underneath it rather than silently overwriting either side. */
   const hasConflict = isDirty && !isLeading && !Object.is(authorityValue, base.value);
@@ -268,11 +314,20 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       send();
     }),
   );
+  /* A row can leave mid-drag (the pane turns to another model): no release or cancel will come, so the row ends
+   * its own gesture, taking its value off the viewer and its preview off the model. */
+  const gesture = React.useRef<ParameterCommit | undefined>(undefined);
   React.useEffect(
     () => () => {
       continualChange.cancel();
+      const interrupted = gesture.current;
+      gesture.current = undefined;
+      if (interrupted !== undefined) {
+        interrupted.announce?.(undefined, instancePointer);
+        void interrupted.endScrub?.();
+      }
     },
-    [continualChange],
+    [continualChange, instancePointer],
   );
 
   const toNative = (next: number): number => toNativeValue(fieldProjection, next);
@@ -280,9 +335,9 @@ export const ParametersNumber = React.memo(function ParametersNumber({
   const send = (
     native: number,
     pressure: 'transient' | 'final',
-    options: Readonly<{ base: EditBase; retainedText?: string }>,
+    options: Readonly<{ base: EditBase; retainedText?: string; inputUnit?: string }>,
   ): Promise<boolean> | undefined => {
-    const { base: submittedBase, retainedText } = options;
+    const { base: submittedBase, retainedText, inputUnit = displayUnit } = options;
     if (commit === undefined) {
       // The parent applies the value at once; it leads until the parent renders it back.
       edits.send({ type: 'submitted', from: submittedBase.value, value: native });
@@ -314,6 +369,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
                 pressure: 'final',
                 draft: {
                   text: submittedText,
+                  ...(inputUnit === undefined ? {} : { unit: inputUnit }),
                   valid: true,
                 },
               }
@@ -372,10 +428,11 @@ export const ParametersNumber = React.memo(function ParametersNumber({
     const recovery = commit?.draft(instancePointer);
     const retry = draftRef.current === '' && recovery?.final?.status === 'refused';
     const text = retry ? recovery.text : draftRef.current;
+    const inputUnit = (retry ? recovery.unit : undefined) ?? displayUnit;
     const parsed = parseInput({
       text,
       locale: globalThis.navigator.language,
-      inputUnit: displayUnit ?? '1',
+      inputUnit: inputUnit ?? '1',
       expectedUnit: binding.nativeUnit ?? '1',
       ...(binding.quantityKind === undefined ? {} : { kind: binding.quantityKind }),
       space: binding.space ?? 'linear',
@@ -404,7 +461,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       Math.abs(native.value.value - submittedBase.value) >
         Number.EPSILON * Math.max(1, Math.abs(native.value.value), Math.abs(submittedBase.value)) * 8
     ) {
-      void send(native.value.value, 'final', { base: submittedBase, retainedText });
+      void send(native.value.value, 'final', { base: submittedBase, retainedText, inputUnit });
     }
   };
 
@@ -435,17 +492,21 @@ export const ParametersNumber = React.memo(function ParametersNumber({
 
   const committedDisplayValue = displayValue(authorityValue, binding, displayUnit);
   // Rounding follows what the row shows, so a drag reports its own value rather than the last commit.
-  const roundedDisplayValue = Number(draftValue.toPrecision(4));
-  const isApproximation =
-    binding.nativeUnit !== undefined &&
-    displayUnit !== undefined &&
-    binding.nativeUnit !== displayUnit &&
-    Math.abs(roundedDisplayValue - draftValue) > Number.EPSILON * Math.max(1, Math.abs(draftValue)) * 8;
-  const formattedValue = formatDisplayValue(
-    isApproximation ? roundedDisplayValue : Number(draftValue.toPrecision(12)),
-    binding,
-    displayUnit,
-  );
+  const isConverted =
+    binding.nativeUnit !== undefined && displayUnit !== undefined && binding.nativeUnit !== displayUnit;
+  /** A shown number as the row writes it: four significant digits for an inexact conversion, twelve otherwise. */
+  const shownNumber = (value: number): Readonly<{ text: string; isApproximation: boolean }> => {
+    if (Number.isInteger(value)) {
+      return { text: formatDisplayValue(value, binding, displayUnit), isApproximation: false };
+    }
+    const rounded = Number(value.toPrecision(4));
+    const isInexact = isConverted && Math.abs(rounded - value) > Number.EPSILON * Math.max(1, Math.abs(value)) * 8;
+    return {
+      text: formatDisplayValue(isInexact ? rounded : Number(value.toPrecision(12)), binding, displayUnit),
+      isApproximation: isInexact,
+    };
+  };
+  const { text: formattedValue, isApproximation } = shownNumber(draftValue);
 
   return (
     <ParametersNumberField
@@ -468,6 +529,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       hasMinimum={min !== undefined}
       hasMaximum={max !== undefined}
       step={currentStep}
+      marker={displayDefault}
       details={details}
       id={id}
       shouldAutoFocus={autoFocus}
@@ -477,17 +539,36 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       aria-label={ariaLabel}
       onSliderChange={(next) => {
         const native = toNative(next);
-        setLocalValue({ value: displayValue(native, binding, displayUnit), authorityValue });
+        const shownValue = displayValue(native, binding, displayUnit);
+        setLocalValue({ value: shownValue, authorityValue });
         if (validateParameterInputValue(binding, native) !== undefined) {
+          // The row shows a value that cannot be entered, and the viewer must not go on showing the one before it.
+          commit?.announce?.(undefined, instancePointer);
           return;
         }
         /* The scrub lane owns coalescing. A source-unit claim travels as the row's unit-bearing
          * display text; every other drag value remains a native number. */
+        const sample = {
+          pointer: instancePointer,
+          value: sourceUnit === undefined ? native : `${String(Number(next.toPrecision(12)))} ${sourceUnit}`,
+        };
+        if (commit !== undefined) {
+          gesture.current = commit;
+          /* The viewer shows the dragged value over the model, in the row's own words. */
+          const shownText = shownNumber(shownValue).text;
+          commit.announce?.(
+            {
+              pointer: instancePointer,
+              label: name ?? ariaLabel ?? instancePointer,
+              valueText:
+                fieldProjection.adornment === undefined ? shownText : `${shownText} ${fieldProjection.adornment}`,
+              isLive: commit.scrub !== undefined && commit.followsScrub?.(sample) !== false,
+            },
+            instancePointer,
+          );
+        }
         if (commit?.scrub !== undefined) {
-          commit.scrub({
-            pointer: instancePointer,
-            value: sourceUnit === undefined ? native : `${String(Number(next.toPrecision(12)))} ${sourceUnit}`,
-          });
+          commit.scrub(sample);
         } else if (commit === undefined && enableContinualOnChange) {
           continualChange.schedule(() => {
             onChange(native);
@@ -495,6 +576,8 @@ export const ParametersNumber = React.memo(function ParametersNumber({
         }
       }}
       onSliderRelease={(next) => {
+        gesture.current = undefined;
+        commit?.announce?.(undefined, instancePointer);
         continualChange.flush();
         const final = commitValue(next);
         if (final === undefined) {
@@ -504,6 +587,8 @@ export const ParametersNumber = React.memo(function ParametersNumber({
         }
       }}
       onSliderCancel={() => {
+        gesture.current = undefined;
+        commit?.announce?.(undefined, instancePointer);
         continualChange.cancel();
         void commit?.endScrub?.();
         revert();

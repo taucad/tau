@@ -1,11 +1,11 @@
 import { Fragment, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Info } from 'lucide-react';
+import { ChevronDown, ChevronRight, Info, RotateCcw } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
 import { ButtonBase } from '@taucad/ui/components/button-base';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@taucad/ui/components/tooltip';
-import { DrawerPushPage, drawerGroupCardClass } from '@taucad/ui/components/drawer';
+import { DrawerAction, DrawerPushPage, drawerGroupCardClass } from '@taucad/ui/components/drawer';
 import { usePushPageHost } from '@taucad/ui/components/view-stack';
 import { useIsMobile } from '@taucad/ui/hooks/use-mobile';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@taucad/ui/components/collapsible';
@@ -144,8 +144,9 @@ export function useCanPushParameterPages(): boolean {
  *
  * @param props - What the note describes, a card or a whole page, and its text.
  * @returns The description as a muted line under the card or the page.
+ * @public
  */
-function ParameterNote({
+export function ParameterNote({
   of,
   children,
 }: {
@@ -517,6 +518,142 @@ export function ParameterInfo({
                 {children}
               </p>
             </div>
+          </div>
+        </DrawerPushPage>
+      ) : null}
+    </>
+  );
+}
+
+/** One fact on a parameter's page: what it is about, and what the manifest says. */
+type ParameterPageFact = Readonly<{ topic: string; value: string; ownRow?: string; isCode?: boolean }>;
+
+/**
+ * A row of a parameter page's card: at least the 44px touch row, its text 16px from the card's edge and a hairline
+ * above it from the text to the trailing content edge, which the card clips on its first row (Mobile UI Policy,
+ * Rule 5).
+ */
+const parameterPageRowClass =
+  "relative flex min-h-touch-row items-center gap-4 px-4 py-2 text-sm before:pointer-events-none before:absolute before:inset-x-4 before:-top-px before:border-t before:border-border before:content-['']";
+
+/**
+ * A phone's page for one parameter (Parameter Presentation Policy, rule 9): the glyph at the end of the row's name
+ * pushes a page titled with the name. The page holds the control at the drawer's full width, the description in full
+ * under it, the manifest's facts as rows, and Reset in the header's end slot, always drawn and disabled at the
+ * default (OP17). The glyph is
+ * the phone info glyph: 14px in a 16px circle inside the name's text line, with a 44px target.
+ *
+ * @param props - The parameter's name, whether its page is open, and what the page holds.
+ * @returns The glyph and, while open, the page.
+ * @public
+ */
+export function ParameterPage({
+  name,
+  isOpen,
+  onOpenChange,
+  control,
+  description,
+  level,
+  facts,
+  note,
+  onReset,
+  isChanged,
+}: {
+  readonly name: string;
+  readonly isOpen: boolean;
+  readonly onOpenChange: (isOpen: boolean) => void;
+  /** The parameter's control, drawn at the page's full width; absent for a control that stays in its row. */
+  readonly control?: ReactNode;
+  readonly description?: ReactNode;
+  /** How the model follows the parameter, under its control and description; it may render nothing. */
+  readonly level?: ReactNode;
+  readonly facts: readonly ParameterPageFact[];
+  /** What Tau guessed about the parameter, as the note under its facts. */
+  readonly note?: string;
+  /** Returns the parameter to its default; absent where it has none to return to. */
+  readonly onReset?: () => void;
+  /** Whether the value differs from the default. */
+  readonly isChanged: boolean;
+}): React.JSX.Element {
+  const triggerReference = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Button
+        ref={triggerReference}
+        type='button'
+        variant='ghost'
+        size='icon-2xs'
+        glyph='sm'
+        surface='none'
+        shape='round'
+        data-slot='parameter-info'
+        aria-label={`About ${name}`}
+        aria-haspopup='dialog'
+        aria-expanded={isOpen}
+        className='relative z-10 -my-0.5 text-muted-foreground touch-reach-2.5 hover:bg-transparent hover:text-foreground pointer-coarse:mr-1'
+        onClick={() => {
+          onOpenChange(true);
+        }}
+      >
+        <Info aria-hidden='true' />
+      </Button>
+      {isOpen ? (
+        <DrawerPushPage
+          data-slot='parameter-about-page'
+          title={name}
+          /* Back takes focus, not the control: a focused number field is a field being typed in, which a drag cannot
+           * scrub. */
+          initialFocus={(page) => page.querySelector<HTMLElement>('button[aria-label="Back"]') ?? undefined}
+          /* The page's one reset, in its header's end slot, always drawn and disabled at the default (OP17). */
+          end={
+            onReset === undefined ? undefined : (
+              <DrawerAction aria-label={`Reset ${name}`} disabled={!isChanged} onClick={onReset}>
+                <RotateCcw aria-hidden='true' />
+              </DrawerAction>
+            )
+          }
+          returnFocus={() => triggerReference.current ?? undefined}
+          onBack={() => {
+            onOpenChange(false);
+          }}
+        >
+          <div className={parameterPushPageBodyClass}>
+            {control === undefined && !description ? null : (
+              <div className='flex min-w-0 flex-col'>
+                {control === undefined ? null : (
+                  <div data-slot='parameter-about-control' className={drawerGroupCardClass}>
+                    <div className='flex min-h-touch-row items-center px-4 py-1'>{control}</div>
+                  </div>
+                )}
+                {description ? (
+                  control === undefined ? (
+                    <ParameterNote of='page'>{description}</ParameterNote>
+                  ) : (
+                    <ParameterNote of='card'>{description}</ParameterNote>
+                  )
+                ) : null}
+              </div>
+            )}
+            {level}
+            {facts.length === 0 ? null : (
+              <div className='flex min-w-0 flex-col'>
+                <dl data-slot='parameter-about-facts' className={drawerGroupCardClass}>
+                  {facts.map((fact) => (
+                    <div key={`${fact.topic}:${fact.value}`} className={parameterPageRowClass}>
+                      <dt className='shrink-0 text-foreground'>{fact.topic}</dt>
+                      <dd className='min-w-0 flex-1 text-right break-words text-muted-foreground tabular-nums'>
+                        {fact.isCode === true ? (
+                          <code className='font-mono'>{fact.value}</code>
+                        ) : (
+                          (fact.ownRow ?? fact.value)
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                {note === undefined ? null : <ParameterNote of='card'>{note}</ParameterNote>}
+              </div>
+            )}
           </div>
         </DrawerPushPage>
       ) : null}

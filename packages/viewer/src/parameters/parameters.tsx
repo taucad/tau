@@ -42,6 +42,13 @@ type ParametersProperties = {
   readonly units: Units;
   readonly isInitialExpanded?: boolean;
   readonly isAllExpanded?: boolean;
+  /** Print each field's manifest facts under it: default, admitted range, step, kind, unit origin and key. */
+  readonly shouldShowDetails?: boolean;
+  /**
+   * The fields are a model's parameters: on a phone inside a drawer each has a page of its own, with its control at
+   * full width, its facts and Reset, and the rows print no facts (Parameter Presentation Policy, rule 9).
+   */
+  readonly hasFieldPages?: boolean;
   readonly parameterManifest: ParameterManifest;
   readonly parameterGroup?: ParameterGroup;
   readonly parameterEdit: ParameterEdit;
@@ -71,6 +78,8 @@ export function Parameters({
   units,
   isInitialExpanded = true,
   isAllExpanded,
+  shouldShowDetails = false,
+  hasFieldPages = false,
   parameterManifest,
   parameterGroup,
   parameterEdit,
@@ -156,6 +165,8 @@ export function Parameters({
       searchTerm: deferredFilterTerm,
       resetSingleParameter,
       defaultParameters,
+      isShowingDetails: shouldShowDetails,
+      hasFieldPages,
       shouldShowField(text) {
         if (!deferredFilterTerm) {
           return true;
@@ -175,6 +186,8 @@ export function Parameters({
       deferredFilterTerm,
       resetSingleParameter,
       defaultParameters,
+      shouldShowDetails,
+      hasFieldPages,
       units,
       parameterManifest,
       parameterGroup,

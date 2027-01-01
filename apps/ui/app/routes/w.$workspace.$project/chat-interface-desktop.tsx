@@ -9,6 +9,7 @@ import { useSelector } from '@xstate/react';
 import { ChatHistory } from '#routes/w.$workspace.$project/chat-history.js';
 import { ChatHistoryGate, ChatInterfaceSessionGate } from '#routes/w.$workspace.$project/focused-chat-gate.js';
 import { ViewerDockview } from '#routes/w.$workspace.$project/chat-viewer-dockview.js';
+import { StageEntryProvider } from '#routes/w.$workspace.$project/stage-entry.js';
 import { getWorkbenchTabIcon, WorkbenchDockview } from '#routes/w.$workspace.$project/chat-workbench-dockview.js';
 import { WorkbenchToggle } from '#routes/w.$workspace.$project/workbench-toggle.js';
 import { ProjectUnavailableOverlay } from '#routes/w.$workspace.$project/project-unavailable-overlay.js';
@@ -115,6 +116,7 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
   const [isTight, setIsTight] = useState(false);
   const isClient = isCompact !== undefined;
   const [workbenchApi, setWorkbenchApi] = useState<DockviewApi>();
+  const [viewerApi, setViewerApi] = useState<DockviewApi>();
   const isEditorReady = useSelector(editorRef, (state) => state.matches('ready'));
   const desktopLayout = useSelector(editorRef, (state) => state.context.panelState.desktopLayout);
   const compactAuxiliary = isCompact ? resolveCompactAuxiliary(desktopLayout) : undefined;
@@ -366,7 +368,7 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
                               !sidebarOpen && !chatVisible && topLeftTabBarInset,
                             )}
                           >
-                            <ViewerDockview />
+                            <ViewerDockview onApiChange={setViewerApi} />
                             <ProjectManifestIssueBanner />
                             <ProjectHeldCopyBanner />
                             <ProjectUnavailableOverlay />
@@ -380,11 +382,14 @@ export const ChatInterfaceDesktop = memo(function (): React.JSX.Element {
                           priority={LayoutPriority.Low}
                           visible={workbenchVisible}
                         >
-                          {workbenchLane({
-                            admission: workbenchAdmission,
-                            commitRef: workbenchCommitRef,
-                            onApiChange: setWorkbenchApi,
-                          })}
+                          {/* The model-scoped panes follow the active viewer (Parameter Presentation Policy, rule 1). */}
+                          <StageEntryProvider viewerApi={viewerApi}>
+                            {workbenchLane({
+                              admission: workbenchAdmission,
+                              commitRef: workbenchCommitRef,
+                              onApiChange: setWorkbenchApi,
+                            })}
+                          </StageEntryProvider>
                         </Allotment.Pane>
                       </Allotment>
                       {/* The part gallery opens here, inside the chat session and the composer scope, so its side panel

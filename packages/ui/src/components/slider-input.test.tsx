@@ -184,7 +184,31 @@ describe('SliderInput', () => {
     expect(fill).toHaveStyle({ width: '100%' });
 
     rerender(<SliderInput {...defaultProperties} value={50} min={50} max={50} />);
-    expect(fill).toHaveStyle({ width: '0%' });
+    expect(container.querySelector('[data-slot="slider-input-fill"]')).not.toBeInTheDocument();
+  });
+
+  it('draws no fill and no marker without both limits: a scrub window is not a range', () => {
+    const { container, rerender } = renderSlider({
+      value: 14,
+      max: 28,
+      marker: 14,
+      hasMinimum: false,
+      hasMaximum: false,
+    });
+    expect(container.querySelector('[data-slot="slider-input-fill"]')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-slot="slider-input-marker"]')).not.toBeInTheDocument();
+
+    rerender(<SliderInput {...defaultProperties} value={14} max={28} marker={14} hasMaximum={false} />);
+    expect(container.querySelector('[data-slot="slider-input-fill"]')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-slot="slider-input-marker"]')).not.toBeInTheDocument();
+  });
+
+  it('marks a reference value inside the range, and none outside it', () => {
+    const { container, rerender } = renderSlider({ value: 50, marker: 25 });
+    expect(container.querySelector<HTMLElement>('[data-slot="slider-input-marker"]')).toHaveStyle({ left: '25%' });
+
+    rerender(<SliderInput {...defaultProperties} value={50} marker={140} />);
+    expect(container.querySelector('[data-slot="slider-input-marker"]')).not.toBeInTheDocument();
   });
 
   it('focuses and selects the text after a click below the drag threshold', () => {

@@ -5,6 +5,7 @@ import type { ParameterManifest } from '@taucad/parameters';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import { PushPageHostProvider, pushPageHostClass, usePushPageHostState } from '@taucad/ui/components/view-stack';
 import { ResponsiveSurfaceProvider } from '@taucad/ui/hooks/use-mobile';
+import type { ParameterCommit, ParameterLevel } from '#parameters/rjsf-context.js';
 import { Parameters } from '#parameters/parameters.jsx';
 
 /*
@@ -44,11 +45,15 @@ const emptyManifest = {
 function PhoneDrawer({
   schema,
   defaults = {},
+  parameters = {},
   manifest = emptyManifest,
+  commit,
 }: {
   readonly schema: RJSFSchema;
   readonly defaults?: Record<string, unknown>;
+  readonly parameters?: Record<string, unknown>;
   readonly manifest?: ParameterManifest;
+  readonly commit?: ParameterCommit;
 }): React.JSX.Element {
   const pages = usePushPageHostState();
   return (
@@ -57,12 +62,13 @@ function PhoneDrawer({
         <div data-pushed={pages.isPushed ? '' : undefined} className={pushPageHostClass}>
           <TooltipProvider>
             <Parameters
-              parameters={{}}
+              parameters={parameters}
               defaultParameters={defaults}
               jsonSchema={schema}
               units={{ length: { displaySymbol: 'mm' } }}
               parameterManifest={manifest}
-              parameterEdit={{ kind: 'transient' }}
+              parameterEdit={commit === undefined ? { kind: 'transient' } : { kind: 'authoritative', commit }}
+              hasFieldPages
               enableSearch={false}
               onParametersChange={vi.fn()}
             />
@@ -553,30 +559,211 @@ const inferredWidthManifest = {
 } as unknown as ParameterManifest;
 
 describe('Parameters on a phone: info glyphs and page keys', () => {
-  it('should push a page holding the explanation when an info glyph is tapped, and return on Back', () => {
+  it("should push the parameter's own page from its glyph, holding its control, its facts and Reset", () => {
     render(
       <PhoneDrawer
-        schema={{ type: 'object', properties: { width: { type: 'number', default: 100 } } }}
+        schema={{
+          type: 'object',
+          properties: { width: { type: 'number', default: 100, description: 'Across the jaws, outside to outside.' } },
+        }}
         defaults={{ width: 100 }}
         manifest={inferredWidthManifest}
       />,
     );
-    const glyph = screen.getByRole('button', { name: 'Inferred unit for Width' });
+    const glyph = screen.getByRole('button', { name: 'About Width' });
     expect(glyph).toHaveAttribute('data-slot', 'parameter-info');
     expect(glyph).toHaveAttribute('aria-haspopup', 'dialog');
     expect(glyph).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(glyph);
 
-    const page = pushedPage('Inferred unit');
+    const page = pushedPage('Width');
+    /* The control moves to the page, at the drawer's full width, and leaves its row while the page is open. */
+    expect(page.querySelector('[data-slot=parameter-about-control] [data-slot=slider-input]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-slot=slider-input]')).toHaveLength(1);
+    expect(page).toHaveTextContent('Across the jaws, outside to outside.');
+    const facts = [...page.querySelectorAll('[data-slot=parameter-about-facts] > div')].map((row) => [
+      row.querySelector('dt')?.textContent,
+      row.querySelector('dd')?.textContent,
+    ]);
+    expect(facts).toContainEqual(['Default', '100 mm']);
+    expect(facts).toContainEqual(['Unit', 'mm, inferred']);
+    expect(facts).toContainEqual(['Key', 'width']);
     expect(page).toHaveTextContent('Tau guessed the unit of Width because the model does not declare one.');
+    /* Reset is always drawn in the page's header, and disabled at the default (OP17). */
+    expect(within(page).getByRole('button', { name: 'Reset Width' })).toBeDisabled();
     expect(glyph).toHaveAttribute('aria-expanded', 'true');
     expect(screen.queryByRole('tooltip')).toBeNull();
 
     fireEvent.click(within(page).getByRole('button', { name: 'Back' }));
 
-    expect(screen.queryByRole('region', { name: 'Inferred unit' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Width' })).toBeNull();
     expect(glyph).toHaveAttribute('aria-expanded', 'false');
+    expect(document.querySelectorAll('[data-slot=slider-input]')).toHaveLength(1);
+  });
+
+  it('should give a parameter with nothing guessed a page too, and keep a switch in its row', () => {
+    render(
+      <PhoneDrawer
+        schema={{ type: 'object', properties: { rounded: { type: 'boolean', default: true } } }}
+        defaults={{ rounded: true }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'About Rounded' }));
+
+    const page = pushedPage('Rounded');
+    expect(page.querySelector('[data-slot=parameter-about-control]')).toBeNull();
+    expect(page).toHaveTextContent('DefaultOn');
+    expect(page).toHaveTextContent('Keyrounded');
+  });
+
+  it('should tell how the model follows a parameter on its page, with no second glyph in the row', () => {
+    const holesLevel: ParameterLevel = { level: 'structural', reason: 'count' };
+    const commit: ParameterCommit = {
+      target: { authority: 'test', root: '/', entry: 'main.ts' },
+      group: 'default',
+      draft: () => undefined,
+      setDraft: vi.fn(),
+      subscribeDrafts: () => () => undefined,
+      commit: vi.fn(),
+      setValue: vi.fn(),
+      levels: {
+        level: (pointer) => (pointer === '/holes' ? holesLevel : undefined),
+        subscribe: () => () => undefined,
+      },
+    };
+    render(
+      <PhoneDrawer
+        schema={{
+          type: 'object',
+          properties: { holes: { type: 'number', default: 4 }, width: { type: 'number', default: 20 } },
+        }}
+        defaults={{ holes: 4, width: 20 }}
+        commit={commit}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /rebuilds the model/u })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'About Holes' }));
+    expect(pushedPage('Holes')).toHaveTextContent('Rebuilds the modelIt sets how many of something there are');
+  });
+
+  it('should discard a refused text when the page resets the parameter', () => {
+    const setDraft = vi.fn();
+    render(
+      <PhoneDrawer
+        schema={{ type: 'object', properties: { width: { type: 'number', default: 20 } } }}
+        defaults={{ width: 20 }}
+        parameters={{ width: 30 }}
+        commit={{
+          target: { authority: 'test', root: '/', entry: 'main.ts' },
+          group: 'default',
+          draft: () => undefined,
+          setDraft,
+          subscribeDrafts: () => () => undefined,
+          commit: vi.fn(),
+          setValue: vi.fn(),
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'About Width' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Width' }));
+    expect(setDraft).toHaveBeenCalledWith('/width', undefined);
+  });
+
+  it.each([
+    [
+      'inline',
+      { title: 'Geometry', type: 'object', properties: { gap: { type: 'number', description: 'Radial gap.' } } },
+    ],
+    ['referenced', { $ref: '#/definitions/geometry' }],
+  ] as const)('should keep a description that only an %s group key, not its shown title, repeats', (_, radial) => {
+    render(
+      <PhoneDrawer
+        schema={
+          {
+            type: 'object',
+            definitions: {
+              geometry: {
+                title: 'Geometry',
+                type: 'object',
+                properties: { gap: { type: 'number', description: 'Radial gap.' } },
+              },
+            },
+            properties: { radial },
+          } satisfies RJSFSchema
+        }
+      />,
+    );
+    expect(screen.getByText('Radial gap.')).toBeInTheDocument();
+  });
+
+  it('should hide a description that repeats the shown group title and name', () => {
+    render(
+      <PhoneDrawer
+        schema={{
+          type: 'object',
+          properties: {
+            r: {
+              title: 'Radial',
+              type: 'object',
+              properties: { gap: { type: 'number', description: 'Radial gap.' } },
+            },
+          },
+        }}
+      />,
+    );
+    expect(screen.queryByText('Radial gap.')).toBeNull();
+  });
+
+  it('should count the heading a model gives a parameter among its names', () => {
+    render(
+      <PhoneDrawer
+        schema={{
+          type: 'object',
+          properties: {
+            thickness: { type: 'number', default: 3, description: 'Blade thickness.' },
+            width: { type: 'number', default: 20, description: 'Blade width at the tip.' },
+          },
+        }}
+        defaults={{ thickness: 3, width: 20 }}
+        manifest={
+          {
+            ...emptyManifest,
+            authoring: { fields: { '/thickness': { group: 'Blade' }, '/width': { group: 'Blade' } } },
+          } satisfies ParameterManifest
+        }
+      />,
+    );
+    expect(field(section(document.body, 'Blade'), 'Thickness')).toBeInTheDocument();
+    expect(screen.queryByText('Blade thickness.')).toBeNull();
+    expect(screen.getByText('Blade width at the tip.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'About Width' }));
+    expect(pushedPage('Width')).toBeInTheDocument();
+  });
+
+  it('should keep a description that repeats a heading the model gives a nested field, which no heading shows', () => {
+    render(
+      <PhoneDrawer
+        schema={{
+          type: 'object',
+          properties: {
+            geometry: {
+              type: 'object',
+              properties: { thickness: { type: 'number', default: 3, description: 'Blade thickness.' } },
+            },
+          },
+        }}
+        defaults={{ geometry: { thickness: 3 } }}
+        manifest={
+          {
+            ...emptyManifest,
+            authoring: { fields: { '/geometry/thickness': { group: 'Blade' } } },
+          } satisfies ParameterManifest
+        }
+      />,
+    );
+    expect(screen.getByText('Blade thickness.')).toBeInTheDocument();
   });
 
   it('should render a page of plain fields and groups without a missing-key warning', () => {

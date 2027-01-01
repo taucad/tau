@@ -1,6 +1,7 @@
 /**
- * The model on screen: the entry of the view the phone stage shows. A pane that shows one model at a time follows it
- * (Mobile UI Policy, Rule 14), through the shared panes' host (`useStageEntryPath`).
+ * The model on screen: the entry of the view the stage shows, the phone's one view or the desktop viewer's active tab.
+ * A pane that shows one model at a time follows it (Mobile UI Policy, Rule 14; Parameter Presentation Policy, rule 1),
+ * through the shared panes' host (`useStageEntryPath`).
  */
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
@@ -49,7 +50,7 @@ export function StageEntryProvider({
 }
 
 /**
- * The entry of the view the stage shows, or `undefined` outside a phone stage or while it shows no model.
+ * The entry of the view the stage shows, or `undefined` outside a stage or while it shows no model.
  *
  * @returns The entry path.
  */

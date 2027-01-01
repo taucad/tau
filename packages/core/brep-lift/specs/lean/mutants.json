@@ -142,5 +142,37 @@
     "find": "faces.filter(({ says }) => says)",
     "replace": "faces",
     "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "hollow-that-runs-backwards",
+    "drift": "a side of a hollow counts by its length, whichever way it runs (fault 9)",
+    "file": "src/room.ts",
+    "find": "return div(dot2(sub2(moved.b, moved.a), way), hypot(...way));",
+    "replace": "return hypot(...sub2(moved.b, moved.a));",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "owner-by-one-face",
+    "drift": "a solid that has a surface on one face of a piece is taken for its owner (fault 9)",
+    "file": "src/credit.ts",
+    "find": "faces.every((surfaces)",
+    "replace": "faces.some((surfaces)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "said-by-one-of-several",
+    "drift": "a face says what is true of one of the solids it may be of",
+    "file": "src/credit.ts",
+    "find": "owners.every((solid)",
+    "replace": "owners.some((solid)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "said-of-nobody",
+    "drift": "a face of no known solid says all the same",
+    "file": "src/credit.ts",
+    "find": "owners.length > 0 &&",
+    "replace": "true &&",
+    "test": "src/room.differential.test.ts"
   }
 ]

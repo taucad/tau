@@ -16,7 +16,7 @@ import type { ScalarGuard, ScalarGuardSource, ScalarReason, ScalarSlot } from '@
 import { evaluateRecord as evaluateRecordPoint, implicitOf, readBase } from '#base.js';
 import type { BaseCurve, BaseFace, BasePart, BaseRecord } from '#base.js';
 import { faceKind } from '@taucad/brep-table-core';
-import { creditShells } from '#credit.js';
+import { creditShells, ownersOf, saidBy } from '#credit.js';
 import type { ShelledFace } from '#credit.js';
 import { createLowering, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
@@ -240,7 +240,11 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     ...solid.surfaces.filter((surface) => !surface.offer && surface.shape.kind === 'plane'),
   ]);
 
-  const surfacesOf = interpretation.solids.map(({ surfaces }) => new Set(surfaces));
+  /** Each solid of the build: all its surfaces, and those of each solid it is a group of. */
+  const known = interpretation.solids.map(({ surfaces, members = [surfaces] }) => ({
+    all: new Set(surfaces),
+    members: members.map((member) => new Set(member)),
+  }));
 
   /** Where the profiles turn: vertices on them need no choice between roots. */
   const corners = interpretation.solids.flatMap((solid) => solid.corners);
@@ -364,6 +368,10 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
   const doubled = new Set<RuleSurface['offer']>();
   const notLiftedFaces: Array<{ part: number; face: number }> = [];
 
+  /** Whether two surfaces are one, or the same side that the same shell or fillet made of two solids that are the same. */
+  const isSame = (a: RuleSurface, b: RuleSurface): boolean =>
+    a === b || (a.offer !== undefined && a.offer === b.offer && a.label === b.label);
+
   /** Whether one of some shells is of a solid that another of them had hollowed. */
   const isShelledTwice = (shells: ReadonlySet<RuleSurface['offer']>): boolean =>
     shells.size > 1 &&
@@ -443,7 +451,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     /** The rule surfaces on each matched face, by face. */
     const on = new Map<number, readonly RuleSurface[]>();
     /** What each matched face may say of the shells and the fillets. */
-    const made: Array<Readonly<{ surfaces: readonly RuleSurface[]; isMade: boolean; isShown: boolean }>> = [];
+    const made: Array<Readonly<{ face: number; isMade: boolean; isShown: boolean }>> = [];
     const mapped = input.parameterMaps?.[part.index];
     for (const face of part.faces) {
       yield;
@@ -534,12 +542,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
             hits.flatMap(({ surface }) => (surface.offer ? [] : [surface.bounds])),
             frame,
           ));
-      for (const { surface } of hits) {
-        for (let own: RuleSurface | undefined = surface; own; own = own.source) {
-          matched.add(own);
-        }
-      }
-      made.push({ surfaces: hits.map(({ surface }) => surface), isMade, isShown });
+      made.push({ face: face.index, isMade, isShown });
       const label = nameOf(face);
       const { record } = recordOf(best.surface, { guard, label });
       const { turn, way, of } = best.surface;
@@ -587,25 +590,36 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     }
 
     // ---- 5. vertex solves
-    // A face may lie on a surface of another part too: this part is a solid with a surface on each of its faces.
-    const whole = surfacesOf.filter((surfaces) =>
-      [...on.values()].every((hits) => hits.some((hit) => surfaces.has(hit))),
+    // A face may lie on a surface of another solid too. This part is a solid with a surface on each of its faces, and a
+    // piece of it is, where that is a group, a member with one on each face of the piece.
+    const groups = known.filter(({ all }) => ownersOf([...on.values()], [all]).length > 0);
+    const ownersIn = new Map(
+      [...Map.groupBy(on, ([face]) => topology.pieces[face]!)].map(([piece, held]) => {
+        const surfaces = held.map(([, hits]) => hits);
+        return [piece, groups.flatMap(({ members }) => ownersOf(surfaces, members))] as const;
+      }),
     );
-    const makers = part.faces.map(
-      ({ index }) =>
-        new Set(
-          (on.get(index) ?? []).flatMap((surface) =>
-            whole.length === 0 || whole.some((surfaces) => surfaces.has(surface)) ? [surface.maker] : [],
-          ),
-        ),
-    );
-    // A face answers for the shells and the fillets of its own part alone, not for those of a part it touches.
-    for (const { surfaces, isMade, isShown } of made) {
-      const own = surfaces.filter((surface) => whole.some((solid) => solid.has(surface)));
-      for (const { offer } of isMade ? own : []) {
+    const ownersAt = (face: number): ReadonlyArray<ReadonlySet<RuleSurface>> =>
+      ownersIn.get(topology.pieces[face]!) ?? [];
+    /** The surfaces on a face that one of its solids may have there; all of them where none is known. */
+    const possible = part.faces.map(({ index }) => {
+      const owners = ownersAt(index);
+      const hits = on.get(index) ?? [];
+      return owners.length === 0 ? hits : hits.filter((surface) => owners.some((solid) => solid.has(surface)));
+    });
+    const makers = possible.map((hits) => new Set(hits.map(({ maker }) => maker)));
+    // A face answers for the shells and the fillets of its own solid alone, not for those of one it touches.
+    for (const { face, isMade, isShown } of made) {
+      for (const surface of possible[face]!) {
+        for (let own: RuleSurface | undefined = surface; own; own = own.source) {
+          matched.add(own);
+        }
+      }
+      const said = saidBy(on.get(face)!, ownersAt(face), isSame);
+      for (const { offer } of isMade ? said : []) {
         working.add(offer);
       }
-      const sides = own.flatMap((surface) => (surface.of ? [{ shell: surface.offer, wall: surface.of }] : []));
+      const sides = said.flatMap((surface) => (surface.of ? [{ shell: surface.offer, wall: surface.of }] : []));
       if (sides.length > 0) {
         // A side that either of two shells of one solid may have made says of neither that it did.
         shelled.push({ says: isShown && !isShelledTwice(new Set(sides.map(({ shell }) => shell))), sides });

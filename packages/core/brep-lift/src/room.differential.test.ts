@@ -8,13 +8,13 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { creditShells } from '#credit.js';
+import { creditShells, ownersOf, saidBy } from '#credit.js';
 import type { ShelledFace } from '#credit.js';
 import type { SlotResolver } from '#expression.js';
 import { loadModel } from '#fixtures.test-support.js';
 import { finish } from '#lift.js';
 import { committedTrace, fractionOf, goldensOf, isUpdating } from '#oracle.test-support.js';
-import { betweenRoom, boxRoom, rimRoom, trimOf, wallRoom } from '#room.js';
+import { aheadOf, betweenRoom, boxRoom, rimRoom, trimOf, wallRoom } from '#room.js';
 import { guardBooleans } from '#rules/booleans.js';
 import { interpret } from '#rules/interpret.js';
 import { liftInterpreter } from '#rules/interpreter.js';
@@ -160,6 +160,53 @@ const facesOf = (seed: number, count: number): ReadonlyArray<ReadonlyArray<Shell
   );
 };
 
+/** A side of an outline and one of its hollow, from corners on a grid. */
+const sidesOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const between = (low: number, high: number): number => Math.round((low + random() * (high - low)) * 64) / 64;
+  return Array.from({ length: count }, () => {
+    const [a, b, c, d] = Array.from({ length: 4 }, () => [between(-40, 40), between(-40, 40)] as const) as [
+      readonly [number, number],
+      readonly [number, number],
+      readonly [number, number],
+      readonly [number, number],
+    ];
+    const [side, moved] = [
+      [b[0] - a[0], b[1] - a[1]],
+      [d[0] - c[0], d[1] - c[1]],
+    ] as const;
+    const at = ([x, y]: readonly [number, number]) => [term(x), term(y)] as const;
+    return {
+      line: `AHEAD ${side.map((x) => fractionOf(x)).join(',')} ${moved.map((x) => fractionOf(x)).join(',')}`,
+      size: 25_600,
+      answer: () => aheadOf(math, { a: at(a), b: at(b) }, { a: at(c), b: at(d) }).v * Math.hypot(...side),
+    };
+  });
+};
+
+/** The faces of a piece and the solids it may be of, by numbers for their surfaces; two are the same by the last digit. */
+const piecesOf = (seed: number, count: number) => {
+  const random = randomOf(seed);
+  const below = (n: number): number => Math.floor(random() * n);
+  return Array.from({ length: count }, () => {
+    const solids = Array.from({ length: 1 + below(3) }, (_, at) =>
+      Array.from({ length: 2 + below(4) }, () => (random() < 0.2 ? 0 : 10 * at) + below(5)),
+    );
+    // Its faces are on one of them, most of the time, and by chance on the others.
+    const own = random() < 0.9 ? solids[below(solids.length)]! : [99];
+    const others = solids.flat();
+    const faces = Array.from({ length: 1 + below(3) }, () => [
+      own[below(own.length)]!,
+      ...Array.from({ length: below(4) }, () => others[below(others.length)]!),
+    ]);
+    return { faces, solids };
+  });
+};
+
+const sides = sidesOf(20_261_233, 120);
+const pieces = piecesOf(20_261_234, 240);
+const listsText = (lists: ReadonlyArray<readonly number[]>): string =>
+  lists.map((list) => (list.length > 0 ? list.join(',') : '-')).join(';');
 const questions = generate(20_261_231, 120);
 const builds = facesOf(20_261_232, 120);
 const shells = [0, 1, 2];
@@ -178,12 +225,30 @@ describe('room for what the kernel makes (Lean goldens)', () => {
       ...shells.map((shell) => `CREDIT ${String(shell)}`),
     ]);
     expect(committedTrace('credit', credits)).toEqual(credits);
+    const solids = [
+      ...sides.map(({ line }) => line),
+      ...pieces.map(({ faces, solids: known }) => `OWN ${listsText(faces)} ${listsText(known)}`),
+    ];
+    expect(committedTrace('solids', solids)).toEqual(solids);
   });
 
-  it.skipIf(isUpdating)('should give the values of the model', () => {
-    const goldens = goldensOf('room');
-    expect(goldens).toHaveLength(questions.length);
-    const wrong = questions.flatMap(({ line, size, answer }, index) => {
+  it.skipIf(isUpdating)('should say of each face what the model says, and of whom', () => {
+    const answers = pieces.map(({ faces, solids }) => {
+      const known = solids.map((solid) => new Set(solid));
+      const owners = ownersOf(faces, known);
+      const says = faces.map((face) => saidBy(face, owners, (a, b) => a % 10 === b % 10));
+      return `O ${listsText([known.flatMap((solid, at) => (owners.includes(solid) ? [at] : []))])} ${listsText(says)}`;
+    });
+    expect(answers).toEqual(goldensOf('solids').filter((line) => line.startsWith('O ')));
+  });
+
+  it.skipIf(isUpdating).each([
+    ['room', questions],
+    ['solids', sides],
+  ] as const)('should give the values of the model: %s', (corpus, asked) => {
+    const goldens = goldensOf(corpus).filter((line) => line.startsWith('R '));
+    expect(goldens).toHaveLength(asked.length);
+    const wrong = asked.flatMap(({ line, size, answer }, index) => {
       const [numerator, denominator] = goldens[index]!.slice(2).split('/').map(Number) as [number, number];
       const model = numerator / denominator;
       const value = answer();

@@ -1,11 +1,11 @@
 [
   {
-    "name": "brep-lift-core, the root and `/check` — measured 19.87 kB brotli on 2026-12-31, up from 17.92 kB on 2026-12-29 with the guards for what a table can hold, bases that are not closed, refusals that name the value, and the rule for what may place a vertex; raised from 18.5 kB, as approved by the operator on 2026-12-26 and again for the merge that brings both sides together",
+    "name": "brep-lift-core, the root and `/check` — measured 20.33 kB brotli on 2026-12-31, up from 17.92 kB on 2026-12-29 with the guards for what a table can hold, bases that are not closed, refusals that name the value, the rule for what may place a vertex, and shells that answer for their own solid of a compound; raised from 18.5 kB, as approved by the operator on 2026-12-26 and again for the merge that brings both sides together",
     "path": ["dist/**/*.mjs", "!dist/rules/**"],
     "limit": "20.8 kB"
   },
   {
-    "name": "rule families (`/rules`): the interpreter, finder guards and boolean guards — measured 21.7 kB brotli on 2026-12-31, up from 16.94 kB on 2026-12-29 with the guards that let outlines cut in 2D, arcs, and booleans of turned, shelled and filleted solids drive a drag, and with room for the fillets of a turned solid; raised from 17 kB, as approved by the operator on 2026-12-26 and again for the merge that brings both sides together",
+    "name": "rule families (`/rules`): the interpreter, finder guards and boolean guards — measured 21.85 kB brotli on 2026-12-31, up from 16.94 kB on 2026-12-29 with the guards that let outlines cut in 2D, arcs, and booleans of turned, shelled and filleted solids drive a drag, with room for the fillets of a turned solid, and with room for the hollow of a shell; raised from 17 kB, as approved by the operator on 2026-12-26 and again for the merge that brings both sides together",
     "path": "dist/rules/**/*.mjs",
     "limit": "22.7 kB"
   }

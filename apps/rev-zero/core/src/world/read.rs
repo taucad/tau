@@ -37,7 +37,7 @@ use crate::materials;
 use crate::matrix::Matrix;
 use crate::protocol::linkage::{self, GROUND, Link};
 use crate::protocol::{mass_given, weight_given};
-use crate::usd;
+use crate::usd::{self, fasten};
 use crate::inspect::MAXIMUM_TRIANGLES;
 use crate::weigh::share;
 
@@ -311,10 +311,22 @@ impl Reader<'_> {
     /// Finds every body and every joint between them.
     fn bodies(&mut self) -> Result<Vec<Written>, EngineError> {
         let (mut rigid, mut joints) = (BTreeSet::new(), Vec::new());
+        // A part that is fastened nowhere moves as one with what it is in, so nothing in it is a body or a joint (`usd/fasten.rs`).
+        let moving = fasten::moving(self.stage)?;
         for prim in &self.prims {
+            let is_whole = moving.is_whole(prim.path());
+            if is_whole && fasten::is_joint(prim)? {
+                self.file.leave(prim.path());
+                continue;
+            }
             if applies(prim, names::SOFT)? {
                 self.softs.insert(prim.path().clone(), Vec::new());
             } else if applies(prim, names::RIGID_BODY)? {
+                // Of a part with pieces, each piece is a body, and the part is none beside them.
+                if is_whole || moving.pieces.contains(prim.path()) {
+                    self.file.leave(prim.path());
+                    continue;
+                }
                 rigid.insert(prim.path().clone());
             }
             let kind = match prim.type_name().map_err(failed)?.as_ref().map(|name| name.as_str()) {
@@ -349,7 +361,7 @@ impl Reader<'_> {
                 if !self.stage.prim(path.clone()).map_err(failed)?.is_valid().map_err(failed)? {
                     is_whole = false;
                 } else if !path.ancestors().any(|path| rigid.contains(&path)) {
-                    found.insert(path.clone());
+                    found.insert(fasten::body(self.stage, path)?);
                 }
             }
             if is_whole {
@@ -405,6 +417,11 @@ impl Reader<'_> {
                 None => *self.to_ours,
             };
             let (at, turn) = (self.file.vector(&prim, names.at)?, self.file.quaternion(&prim, names.turn)?);
+            // A frame is a place by itself.
+            let is_frame = match body {
+                Some(body) => fasten::is_frame(&self.stage.prim(body.clone()).map_err(failed)?)?,
+                None => false,
+            };
             let origin = place.apply([0.0; 3]);
             let way = |v: Vector| -> Option<Vector> {
                 let v = turn.map_or(v, |turn| turn.transform(Vec3d::from(v)).into());
@@ -415,7 +432,7 @@ impl Reader<'_> {
                 return Ok(None);
             };
             let at_metres = times(place.apply(at.unwrap_or([0.0; 3])), MILLIMETRE);
-            sides.push(Side { at: at_metres, axis, across, has_place: at.is_some(), has_turn: turn.is_some() });
+            sides.push(Side { at: at_metres, axis, across, has_place: at.is_some() || is_frame, has_turn: turn.is_some() });
         }
         let Ok(sides) = <[Side; 2]>::try_from(sides) else { return Ok(None) };
         // The moving part's own side, unless only the other one is given, as where joints are posed.
@@ -924,7 +941,7 @@ impl Reader<'_> {
             WrittenKind::Slides => self.units.metre,
             _ => return Ok(0.0),
         };
-        let mut set = self.file.number(&joint.prim, names::POSITION)?.unwrap_or(0.0) * unit;
+        let mut set = self.file.number(&joint.prim, names::POSITION)?.or(self.file.number(&joint.prim, fasten::DRAWN)?).unwrap_or(0.0) * unit;
         if let Some(leader) = joint.follows.as_ref().and_then(|path| written.iter().position(|other| other.prim.path() == path))
             && depth < written.len()
         {

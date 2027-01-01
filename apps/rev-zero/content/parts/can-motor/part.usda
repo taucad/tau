@@ -7,7 +7,6 @@
 
 def Xform "Part" (
     kind = "component"
-    payload = @./model.ts@
     prepend apiSchemas = ["PhysicsMassAPI"]
     variants = {
         string size = "540"
@@ -243,20 +242,23 @@ def Xform "Part" (
             custom string tau:part:params:thread = "M3"
             float physics:mass = 0.051
 
-            def Xform "Hole_1"
+            over "Body"
             {
-                custom token tau:mate:kind = "thread-internal"
-                custom string tau:mate:size = "{thread}"
-                double3 xformOp:translate = (-3.5923, 7.7036, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
-            }
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "thread-internal"
+                    custom string tau:mate:size = "{thread}"
+                    double3 xformOp:translate = (-3.5923, 7.7036, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
 
-            def Xform "Hole_2"
-            {
-                custom token tau:mate:kind = "thread-internal"
-                custom string tau:mate:size = "{thread}"
-                double3 xformOp:translate = (3.5923, -7.7036, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "thread-internal"
+                    custom string tau:mate:size = "{thread}"
+                    double3 xformOp:translate = (3.5923, -7.7036, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
             }
         }
         "380" {
@@ -282,20 +284,23 @@ def Xform "Part" (
             custom string tau:part:params:thread = "M2.6"
             float physics:mass = 0.071
 
-            def Xform "Hole_1"
+            over "Body"
             {
-                custom token tau:mate:kind = "thread-internal"
-                custom string tau:mate:size = "{thread}"
-                double3 xformOp:translate = (-1.6633, 7.8252, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
-            }
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "thread-internal"
+                    custom string tau:mate:size = "{thread}"
+                    double3 xformOp:translate = (-1.6633, 7.8252, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
 
-            def Xform "Hole_2"
-            {
-                custom token tau:mate:kind = "thread-internal"
-                custom string tau:mate:size = "{thread}"
-                double3 xformOp:translate = (1.6633, -7.8252, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "thread-internal"
+                    custom string tau:mate:size = "{thread}"
+                    double3 xformOp:translate = (1.6633, -7.8252, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
             }
         }
         "540" {
@@ -321,20 +326,23 @@ def Xform "Part" (
             custom string tau:part:params:thread = "M3"
             float physics:mass = 0.16
 
-            def Xform "Hole_1"
+            over "Body"
             {
-                custom token tau:mate:kind = "thread-internal"
-                custom string tau:mate:size = "{thread}"
-                double3 xformOp:translate = (-0.6542, 12.4829, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
-            }
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "thread-internal"
+                    custom string tau:mate:size = "{thread}"
+                    double3 xformOp:translate = (-0.6542, 12.4829, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
 
-            def Xform "Hole_2"
-            {
-                custom token tau:mate:kind = "thread-internal"
-                custom string tau:mate:size = "{thread}"
-                double3 xformOp:translate = (0.6542, -12.4829, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "thread-internal"
+                    custom string tau:mate:size = "{thread}"
+                    double3 xformOp:translate = (0.6542, -12.4829, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
             }
         }
         "775" {
@@ -360,32 +368,64 @@ def Xform "Part" (
             custom string tau:part:params:thread = "M4"
             float physics:mass = 0.34
 
-            def Xform "Hole_1"
+            over "Body"
             {
-                custom token tau:mate:kind = "thread-internal"
-                custom string tau:mate:size = "{thread}"
-                double3 xformOp:translate = (0, 14.5, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
-            }
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "thread-internal"
+                    custom string tau:mate:size = "{thread}"
+                    double3 xformOp:translate = (0, 14.5, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
 
-            def Xform "Hole_2"
-            {
-                custom token tau:mate:kind = "thread-internal"
-                custom string tau:mate:size = "{thread}"
-                double3 xformOp:translate = (-0, -14.5, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "thread-internal"
+                    custom string tau:mate:size = "{thread}"
+                    double3 xformOp:translate = (-0, -14.5, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
             }
         }
     }
 
-    def Xform "Face"
+    def Xform "Body" (
+        doc = "The motor itself, which is screwed on"
+        payload = @./model.ts@
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
     {
-        custom token tau:mate:kind = "seat"
+        custom string tau:part:params:piece = "Body"
+
+        def Xform "Face"
+        {
+            custom token tau:mate:kind = "seat"
+        }
     }
 
-    def Xform "Shaft"
+    def Xform "Rotor" (
+        doc = "The shaft, which turns in it"
+        payload = @./model.ts@
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
     {
-        custom token tau:mate:kind = "shaft"
-        custom string tau:mate:size = "{d}"
+        custom string tau:part:params:piece = "Rotor"
+
+        def Xform "Shaft"
+        {
+            custom token tau:mate:kind = "shaft"
+            custom string tau:mate:size = "{d}"
+        }
+    }
+
+    def PhysicsRevoluteJoint "Turn" (
+        doc = "The shaft turns without an end"
+    )
+    {
+        rel physics:body0 = </Part/Body>
+        rel physics:body1 = </Part/Rotor>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos0 = (0, 0, 0)
+        point3f physics:localPos1 = (0, 0, 0)
     }
 }

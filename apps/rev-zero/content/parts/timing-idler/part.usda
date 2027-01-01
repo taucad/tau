@@ -7,7 +7,6 @@
 
 def Xform "Part" (
     kind = "component"
-    payload = @./model.ts@
     prepend apiSchemas = ["MaterialBindingAPI"]
     variants = {
         string size = "20-5-6"
@@ -176,9 +175,38 @@ def Xform "Part" (
         custom string tau:material:id = "aluminium-6061-t6"
     }
 
-    def Xform "Bore"
+    def Xform "Inner" (
+        doc = "Its two bearings, which stand still on the screw"
+        payload = @./model.ts@
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
     {
-        custom token tau:mate:kind = "bore"
-        custom string tau:mate:size = "{bore}"
+        custom string tau:part:params:piece = "Inner"
+
+        def Xform "Bore"
+        {
+            custom token tau:mate:kind = "bore"
+            custom string tau:mate:size = "{bore}"
+        }
+    }
+
+    def Xform "Rim" (
+        doc = "The rim that the belt runs on"
+        payload = @./model.ts@
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        custom string tau:part:params:piece = "Rim"
+    }
+
+    def PhysicsRevoluteJoint "Turn" (
+        doc = "The rim turns without an end"
+    )
+    {
+        rel physics:body0 = </Part/Inner>
+        rel physics:body1 = </Part/Rim>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos0 = (0, 0, 0)
+        point3f physics:localPos1 = (0, 0, 0)
     }
 }

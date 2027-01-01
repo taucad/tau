@@ -9,6 +9,7 @@ mod coil;
 mod controls;
 mod driven;
 pub(crate) mod export;
+pub(crate) mod fasten;
 mod joints;
 mod jumpers;
 mod look;
@@ -56,6 +57,7 @@ use crate::world::{self, TrialPart, World};
 
 pub(crate) use controls::part_controls;
 pub(crate) use export::{Placed, Stood, fused, measured, package, simulated, uses};
+pub(crate) use joints::told as joints_told;
 pub(crate) use look::COVERS as PICTURE_COVERS;
 pub(crate) use scene::{Exported, ItemPrims, Material, Pictured, live, package as package_scene, prims};
 pub(crate) use mapper::is_layer;
@@ -63,7 +65,7 @@ use mapper::{Mapper, PARAMETERS, SOURCE};
 pub(crate) use scripts::{Scripts, is_script};
 use used::Found;
 
-const IDENTITY: Identity = Identity { id: "usd", version: "4" };
+const IDENTITY: Identity = Identity { id: "usd", version: "5" };
 
 pub(crate) struct Usd;
 
@@ -148,6 +150,7 @@ fn open_checked(path: &str, files: &Recorder, kernels: &Kernels, overrides: &[Pa
     let came = driven::work_out(&stage, &found)?;
     problems.extend(came.problems(&|prim| found.iter().any(|part| part.prim.as_str() == prim)));
     let used = used::check(&stage, found, &came)?;
+    problems.extend(fasten::land(&stage)?);
     Ok(Checked { stage, problems, used })
 }
 
@@ -427,6 +430,7 @@ impl Kernel for Usd {
         // What a variant offers is offered while it is chosen.
         let Chosen { stage, written, thing, .. } =
             open_chosen(input.path, input.files, &input.planner.kernels, input.overrides, &Scripts::default())?;
+        fasten::land(&stage)?;
         let parts = used::find(&stage, input.files, thing, false)?;
         controls::list(&stage, input.files, &input.planner.kernels, &written, &parts)
     }
@@ -437,6 +441,7 @@ impl Kernel for Usd {
             return Ok(ModelFacts::default());
         }
         let Chosen { stage, written, given, thing, .. } = open_chosen(input.path, input.files, &input.planner.kernels, input.overrides, &Scripts::default())?;
+        fasten::land(&stage)?;
         let parts = used::find(&stage, input.files, thing, false)?;
         let offered = controls::list(&stage, input.files, &input.planner.kernels, &written, &parts)?;
         let taken = controls::taken(&stage, input.files, &input.planner.kernels, &parts)?;

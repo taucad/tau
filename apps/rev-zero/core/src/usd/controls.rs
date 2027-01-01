@@ -158,8 +158,9 @@ pub(super) fn list(
             });
         }
     }
-    for joint in joints::list(stage)?.0 {
-        let (Some(called), Some((min, max))) = (called(&joint.path, &top), joint.range()) else { continue };
+    let joints = joints::Joints::read(stage)?;
+    for (index, joint) in joints.all.iter().enumerate() {
+        let (Some(called), Some((min, max))) = (called(&joint.path, &top), joints.range(index)) else { continue };
         let prim = stage.prim(joint.path.clone()).map_err(failed)?;
         let position = joints::position(&prim)?;
         found.push(Parameter {
@@ -417,6 +418,14 @@ pub(super) fn apply(stage: &Stage, overrides: &[ParameterOverride]) -> Result<Ve
     Ok(problems)
 }
 
+/// Whether a control says how far a joint has gone.
+pub(super) fn is_position(stage: &Stage, top: &Path, name: &str) -> Result<bool, EngineError> {
+    Ok(match meant(stage, top, name)? {
+        Some((prim, JOINT)) => joints::can_be_set(&prim)?,
+        _ => false,
+    })
+}
+
 /// The formula of a control that follows others.
 fn follows(stage: &Stage, top: &Path, name: &str) -> Result<Option<String>, EngineError> {
     let Some((prim, name)) = meant(stage, top, name)? else { return Ok(None) };
@@ -427,7 +436,7 @@ fn set(stage: &Stage, top: &Path, entry: &ParameterOverride) -> Result<bool, Eng
     let Some(value) = customizer::parse_value(&entry.literal) else { return Ok(false) };
     let Some((prim, name)) = meant(stage, top, &entry.name)? else { return Ok(false) };
     if let (JOINT, ParamValue::Number(position)) = (name, &value)
-        && joints::list(stage)?.0.iter().any(|joint| joint.path == *prim.path() && joint.range().is_some())
+        && joints::can_be_set(&prim)?
     {
         let attribute = prim.create_attribute(joints::POSITION, "double").map_err(failed)?;
         // In whatever type the file gave it.

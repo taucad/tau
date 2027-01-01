@@ -23,6 +23,7 @@ type Failure = Box<dyn Error>;
 
 const SCREW: &str = "rev0/iso-4762";
 const WASHER: &str = "rev0/iso-7089";
+const HINGE: &str = "rev0/butt-hinge";
 const OWN: &str = "own/cable-clip";
 const HEAD: &str = "#usda 1.0\n(\n    defaultPrim = \"World\"\n    metersPerUnit = 0.001\n    upAxis = \"Z\"\n)\n\ndef Xform \"World\"\n{\n";
 const BODY: &str = "    custom double tau:part:params:plate = 8 (\n        doc = \"Height of the plate\"\n    )\n\n    def Xform \"Plate\" (\n        payload = @./plate.scad@\n    )\n    {\n    }\n";
@@ -45,7 +46,8 @@ fn library(root: &Path, number: u64) -> Result<(String, String), Failure> {
     }
     let screw = "d = 3; // mm\ndk = 5.5; // mm\nk = 3; // mm\nlength = 12; // mm\ncylinder(d = dk, h = k);\ntranslate([0, 0, -length]) cylinder(d = d, h = length + 1);\n";
     let washer = "d1 = 3.2; // mm\nd2 = 7; // mm\nh = 0.5; // mm\ndifference() { cylinder(d = d2, h = h); translate([0, 0, -1]) cylinder(d = d1, h = h + 2); }\n";
-    for (part, model) in [(SCREW, screw), (WASHER, washer)] {
+    let hinge = "height = 25; // mm\nopen = 25; // mm\nleaf = 1; // mm\nknuckle = 3; // mm\nhole = 3; // mm\nholes = 2;\nknuckles = 3;\npiece = \"\";\ntranslate([piece == \"Swing\" ? -open / 2 : 2, 0, 0]) cube([open / 2 - 2, leaf, height]);\n";
+    for (part, model) in [(SCREW, screw), (WASHER, washer), (HINGE, hinge)] {
         files.remove(&format!("{part}/model.ts")).ok_or("there is no model")?;
         files.insert(format!("{part}/model.scad"), format!("{model}// State {number}\n").into_bytes());
         let sheet = files.get_mut(&format!("{part}/part.usda")).ok_or("there is no datasheet")?;
@@ -299,14 +301,16 @@ fn blocks(guide: &str) -> Vec<(&str, &str)> {
 fn guide(project: &Project) -> Result<(), Failure> {
     let pack: Value = serde_json::from_str(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../content/pack.json"))?)?;
     let blocks = blocks(pack["guides"]["find_part"].as_str().ok_or("there is no guide")?);
-    let [("usda", screw), ("usda", sheet), ("scad", model)] = blocks[..] else { return Err(format!("the guide has {} texts", blocks.len()).into()) };
+    let [("usda", screw), ("usda", hinge), ("usda", sheet), ("scad", model)] = blocks[..] else { return Err(format!("the guide has {} texts", blocks.len()).into()) };
     let clip = "    def Xform \"Clip\" (\n        references = @./parts/own/cable-clip/part.usda@\n    )\n    {\n        custom double tau:part:params:cable = 8\n    }\n";
     let own = [("parts/own/cable-clip/part.usda", sheet), ("parts/own/cable-clip/model.scad", model)];
-    let answer = project.write(&[("main.usda", &assembly(&format!("{screw}{clip}"))), own[0], own[1]])?;
+    let answer = project.write(&[("main.usda", &assembly(&format!("{screw}{hinge}{clip}"))), own[0], own[1]])?;
     check(matches!(answer, SceneAnswer::Landed { .. }), &format!("what the guide shows lands: {answer:?}"))?;
-    check(project.held()? == [OWN, SCREW], "with the screw that both need")?;
+    check(project.held()? == [OWN, HINGE, SCREW], "with the hinge, and the screw that both need")?;
     let (wrong, _) = project.drawn()?;
     check(wrong.is_empty(), &format!("and all of it is built: {wrong:?}"))?;
+    let answer = project.told(json!({ "part": HINGE }))?;
+    check(answer["fasten"].as_str().is_some_and(|told| told.contains("Leaf/Seat, Swing/Seat")), &format!("a hinge tells how it is held: {}", answer["fasten"]))?;
     let told = project.told(json!({ "part": OWN, "set": { "cable": 13 } }))?;
     check(told["refused"].as_str().is_some_and(|told| told.contains("above cable: 13; 3 to 12")), &format!("an own part has its ends: {told}"))?;
     check(project.told(json!({ "query": "cable clip" }))?["parts"][0]["part"] == OWN, "and is found")?;

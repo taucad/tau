@@ -5,9 +5,11 @@ import { mm } from '@taucad/params';
 export const defaultParams = {
   gearbox: mm(9),
   encoder: false,
+  // One of its pieces alone, by the name that the datasheet has for it. With nothing said it is the whole part.
+  piece: '',
 };
 
-export default function main({ gearbox, encoder } = defaultParams) {
+export default function main({ gearbox, encoder, piece } = defaultParams) {
   const rod = (r, from, to, y = 0, z = 0) => makeCylinder(r, to - from, [from, y, z], [1, 0, 0]);
   const back = -gearbox - 15;
 
@@ -41,5 +43,5 @@ export default function main({ gearbox, encoder } = defaultParams) {
       .fuse(makeBaseBox(5.1, 9.6, 3).translate(back - 4, 0, 5));
     parts.push({ shape: cover, name: 'Encoder', color: '#1f2022' });
   }
-  return parts;
+  return parts.filter((one) => !piece || (piece === 'Rotor') === (one.name === 'Shaft'));
 }

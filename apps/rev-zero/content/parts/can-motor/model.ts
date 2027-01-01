@@ -21,10 +21,12 @@ export const defaultParams = {
   tab_wide: mm(3.8),
   tab_thick: mm(0.5),
   tab_long: mm(6),
+  // One of its pieces alone, by the name that the datasheet has for it. With nothing said it is the whole part.
+  piece: '',
 };
 
 export default function main(p = defaultParams) {
-  const { outside, over, length, rise, back, d, out, circle } = p;
+  const { outside, over, length, rise, back, d, out, circle, piece } = p;
   const [r, end] = [outside / 2, out - p.total];
   const pen = draw([0, rise])
     .lineTo([p.boss / 2, rise])
@@ -69,9 +71,10 @@ export default function main(p = defaultParams) {
     name: 'Terminal',
     color: '#c9a94f',
   });
-  return [
+  const all = [
     { shape: can, name: 'Can', color: '#bfc2c5' },
     { shape: shaft, name: 'Shaft', color: '#dcdee0' },
     ...(p.tabs ? [-p.tabs / 2, p.tabs / 2].map(terminal) : []),
   ];
+  return all.filter((one) => !piece || (piece === 'Rotor') === (one.name === 'Shaft'));
 }

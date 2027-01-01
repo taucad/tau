@@ -206,6 +206,13 @@ fn disagrees(shelf: &Shelf, part: &str, own: &Says, file: &str) -> Vec<String> {
         }
     }
     for model in all {
+        // Which piece it is to build is said where the piece is, and with nothing said it builds the whole part.
+        if own.pieces.iter().any(|piece| piece.given.iter().any(|(name, _)| *name == model.name)) {
+            if model.value != PartValue::Text(String::new()) {
+                told.push(format!("{file} builds {} where nothing is said of {}, and not the whole part", model.said, model.name));
+            }
+            continue;
+        }
         let at = own.declared.iter().position(|one| one.name == model.name);
         let Some((one, about)) = at.map(|at| (&own.declared[at], &own.about[at])) else {
             told.push(format!("{file} declares {}, which the datasheet does not", model.name));
@@ -476,9 +483,57 @@ impl Run<'_> {
                 let path = folder.join(format!("{}-{}.step", self.part, at + 1));
                 std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, step)).map_err(|error| vec![format!("{}: {error}", path.display())])?;
             }
+            faults.extend(self.pieces(says, file, &taken, &built)?);
             made.push((file.clone(), built));
         }
         if faults.is_empty() { Ok(Some((resolved, choice, made))) } else { Err(faults) }
+    }
+
+    /// Where the pieces of a part are not together what the model builds as a whole, or a place on one of them is not on it.
+    fn pieces(&self, says: &Says, file: &str, taken: &Map<String, Value>, whole: &Built) -> Result<Vec<String>, Vec<String>> {
+        let (mut faults, mut solids, mut volume) = (Vec::new(), 0, 0.0);
+        for piece in &says.pieces {
+            let mut taken = taken.clone();
+            for (name, value) in &piece.given {
+                let PartValue::Text(text) = value else { continue };
+                taken.insert(name.clone(), json!(text));
+            }
+            let corners = self.corners(file, &taken).map_err(|error| vec![format!("{} of {file} does not build: {error}", piece.name)])?;
+            solids += corners.0;
+            volume += measured(corners.1.iter().copied()).volume;
+            for frame in &piece.frames {
+                let far = |by: f64| {
+                    let at: [f64; 3] = std::array::from_fn(|i| frame.at[i] - by * frame.out[i]);
+                    corners.1.iter().map(|triangle| distance(at, triangle)).fold(f64::INFINITY, f64::min)
+                };
+                match frame.kind.as_str() {
+                    // Something flat of the piece lies in the plane that touches the other thing.
+                    "seat" if !corners.1.iter().any(|all| all.iter().all(|at| (0..3).map(|i| (at[i] - frame.at[i]) * frame.out[i]).sum::<f64>().abs() < 0.05)) => {
+                        faults.push(format!("nothing of its piece lies in the plane of {}", frame.name));
+                    }
+                    "hole" | "bore" if far(0.0) < 0.2 || far(0.3) < 0.2 => faults.push(format!("{} is in the material and not in a hole", frame.name)),
+                    _ => {}
+                }
+            }
+        }
+        if !says.pieces.is_empty() && (solids != whole.solids || (volume / whole.volume - 1.0).abs() > 0.002) {
+            faults.push(format!("its pieces are {solids} solids of {volume:.1} mm³ together, and the whole is {} of {:.1} mm³", whole.solids, whole.volume));
+        }
+        Ok(faults)
+    }
+
+    /// How many solids a model builds, and their triangles.
+    fn corners(&self, file: &str, taken: &Map<String, Value>) -> Result<(usize, Vec<[[f64; 3]; 3]>), String> {
+        let failed = |error: replicad::Error| format!("{error:?}");
+        let program = replicad::Program::load(file, &|name| self.shelf.text(self.part, name)).map_err(failed)?;
+        let model = self.exact.run(&program, &Value::Object(taken.clone()).to_string(), &|| false).map_err(failed)?;
+        let size = self.exact.size(&model.parts.iter().map(|part| &part.shape).collect::<Vec<_>>()).map_err(failed)?;
+        let mut all = Vec::new();
+        for part in &model.parts {
+            let mesh = self.exact.mesh(&[&part.shape], size / 8_000.0, 12_f64.to_radians(), &|| false).map_err(failed)?;
+            all.extend(mesh.triangles.iter().map(|triangle| triangle.map(|at| mesh.points[at as usize])));
+        }
+        Ok((model.parts.iter().map(|part| part.pieces.len().max(1)).sum(), all))
     }
 
     /// `, and there is 12 and 16`.
@@ -582,6 +637,9 @@ impl Run<'_> {
         let source = self.shelf.text(self.part, file).ok_or("the model is not there")?;
         let mut taken = Map::new();
         for model in declared(file, &source) {
+            if says.pieces.iter().any(|piece| piece.given.iter().any(|(name, _)| *name == model.name)) {
+                continue;
+            }
             let at = says.declared.iter().position(|one| one.name == model.name).ok_or("the model takes what the datasheet does not have")?;
             let value = values.iter().find(|(name, _)| *name == model.name).map(|(_, value)| value).ok_or("a value is missing")?;
             let unit = says.about[at].unit.as_ref().map(|(_, unit)| *unit);
@@ -700,6 +758,29 @@ fn measured(corners: impl Iterator<Item = [[f64; 3]; 3]>) -> Built {
     }
     let size = std::array::from_fn(|axis| high[axis] - low[axis]);
     Built { size, volume: volume / 6.0, triangles, solids: 0, first: 0.0, again: 0.0, meshed: 0.0, kept: 0, step: None }
+}
+
+/// How far a point is from a triangle.
+fn distance(from: [f64; 3], [a, b, c]: &[[f64; 3]; 3]) -> f64 {
+    let less = |a: [f64; 3], b: [f64; 3]| -> [f64; 3] { std::array::from_fn(|i| a[i] - b[i]) };
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let (u, v, w) = (less(*b, *a), less(*c, *a), less(from, *a));
+    let (uu, uv, vv, wu, wv) = (dot(u, u), dot(u, v), dot(v, v), dot(w, u), dot(w, v));
+    let flat = uu * vv - uv * uv;
+    let (s, t) = ((vv * wu - uv * wv) / flat, (uu * wv - uv * wu) / flat);
+    if s >= 0.0 && t >= 0.0 && s + t <= 1.0 {
+        return dot(w, w).sqrt().min({
+            let off: [f64; 3] = std::array::from_fn(|i| w[i] - s * u[i] - t * v[i]);
+            dot(off, off).sqrt()
+        });
+    }
+    let edge = |p: [f64; 3], q: [f64; 3]| {
+        let (along, to) = (less(q, p), less(from, p));
+        let at = (dot(to, along) / dot(along, along)).clamp(0.0, 1.0);
+        let off: [f64; 3] = std::array::from_fn(|i| to[i] - at * along[i]);
+        dot(off, off).sqrt()
+    };
+    edge(*a, *b).min(edge(*b, *c)).min(edge(*c, *a))
 }
 
 /// Where what was built is not what was worked out by hand.

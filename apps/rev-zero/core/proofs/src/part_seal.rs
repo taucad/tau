@@ -8,17 +8,28 @@ use crate::protocol::{
 };
 use PartField::{Active, Defines, Metadata, Moved, OtherArcs, Property, Reference, Schemas, Selection};
 
-/// Nothing that says what a part is, what it weighs, where it is bought, where it stands or what fits on it is open.
+/// Nothing that says what a part is, what it weighs, where it is bought, where it stands, what fits on it or what its joints hold
+/// is open.
 #[kani::proof]
 #[kani::unwind(28)]
 fn a_project_changes_nothing_inside_a_part() {
     let bytes: [u8; 26] = kani::any();
     let name = &bytes[..any_below(27)];
-    let closed: [&[u8]; 8] =
-        [b"tau:part:", b"tau:supply:", b"tau:mate:", b"tau:material:", b"physics:", b"xformOp", b"visibility", b"material:"];
+    let closed: [&[u8]; 9] =
+        [b"tau:part:", b"tau:supply:", b"tau:mate:", b"tau:material:", b"tau:joint:", b"physics:", b"xformOp", b"visibility", b"material:"];
     let which = any_below(closed.len());
     kani::assume(name.starts_with(closed[which]));
-    assert!(!part_inside_is_open(name));
+    assert!(part_inside_is_open(name) == (name == b"tau:joint:position"));
+}
+
+/// How far a joint has gone is said where the joint is, which is inside the part, and as a plain number.
+#[kani::proof]
+#[kani::unwind(28)]
+fn a_joint_of_a_part_can_be_moved() {
+    const POSITION: &[u8] = b"tau:joint:position";
+    let said = any_said();
+    assert!(part_opinion_ok(&theirs(true, Property(POSITION), said)) == (said == PartSaid::Value));
+    assert!(!part_root_is_open(POSITION, false));
 }
 
 /// The colour, how clear it is and a note with a name are open, and a note without one is not.
@@ -42,7 +53,7 @@ fn the_look_and_notes_are_open() {
 fn a_project_says_nothing_of_what_a_part_is() {
     let bytes: [u8; 26] = kani::any();
     let name = &bytes[..any_below(27)];
-    let closed: [&[u8]; 6] = [b"tau:part:", b"tau:mate:", b"tau:material:", b"physics:", b"material:", b"inputs:"];
+    let closed: [&[u8]; 7] = [b"tau:part:", b"tau:mate:", b"tau:material:", b"tau:joint:", b"physics:", b"material:", b"inputs:"];
     let which = any_below(closed.len());
     kani::assume(name.starts_with(closed[which]));
     let held = name == b"tau:part:made"

@@ -1,0 +1,130 @@
+#usda 1.0
+(
+    defaultPrim = "All"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A servo swings an arm, and a link swings the other arm with it.
+#
+# moves: Servo/Turn.position
+# still: /All/Base
+# meets: /All/Arm/Wood 3 33 0 = /All/Link/Wood 3 3 -3
+# meets: /All/Link/Wood 83 3 -3 = /All/Rocker/Wood 3 33 0
+# meets: /All/Rocker/Wood 3 3 0 = /All/Base/Wood 110 20 50
+def Xform "All"
+{
+    def Xform "Base"
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 120
+            custom double tau:part:params:y = 40
+            custom double tau:part:params:z = 10
+            double3 xformOp:translate = (-30, -20, -50)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+    }
+
+    def Xform "Servo" (
+        references = @./parts/rev0/rc-servo/part.usda@
+    )
+    {
+    }
+
+    def Xform "Arm" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 6
+            custom double tau:part:params:y = 36
+            custom double tau:part:params:z = 3
+            double3 xformOp:translate = (-3, -3, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Bore"
+        {
+            custom token tau:mate:kind = "bore"
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Link" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 86
+            custom double tau:part:params:y = 6
+            custom double tau:part:params:z = 3
+            double3 xformOp:translate = (-3, 27, 3)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+    }
+
+    def Xform "Rocker" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 6
+            custom double tau:part:params:y = 36
+            custom double tau:part:params:z = 3
+            double3 xformOp:translate = (77, -3, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+    }
+
+    def PhysicsFixedJoint "Servo_on_base"
+    {
+        rel physics:body0 = </All/Base>
+        rel physics:body1 = </All/Servo/Body>
+    }
+
+    def PhysicsFixedJoint "Arm_on_servo"
+    {
+        rel physics:body0 = </All/Servo/Rotor/Shaft>
+        rel physics:body1 = </All/Arm/Bore>
+    }
+
+    def PhysicsRevoluteJoint "Near"
+    {
+        rel physics:body0 = </All/Arm>
+        rel physics:body1 = </All/Link>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos1 = (0, 30, 0)
+    }
+
+    def PhysicsRevoluteJoint "Far"
+    {
+        rel physics:body0 = </All/Link>
+        rel physics:body1 = </All/Rocker>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos1 = (80, 30, 0)
+    }
+
+    def PhysicsRevoluteJoint "Foot"
+    {
+        rel physics:body0 = </All/Base>
+        rel physics:body1 = </All/Rocker>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos1 = (80, 0, 0)
+    }
+}

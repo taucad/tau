@@ -9,6 +9,8 @@ export const defaultParams = {
   pitch: mm(32),
   hole: mm(3.5),
   corner: mm(2),
+  // One of its pieces alone, by the name that the datasheet has for it. With nothing said it is the whole part.
+  piece: '',
 };
 
 /** The outline of a disc with straight arms round it, the first of them turned by `start`. */
@@ -31,7 +33,7 @@ function star(arms: number, disc: number, tip: number, half: number, start: numb
   return pen.close();
 }
 
-export default function main({ side, deep, pitch, hole, corner } = defaultParams) {
+export default function main({ side, deep, pitch, hole, corner, piece } = defaultParams) {
   // Only the frame and its holes are the makers' sizes. What is inside is generic and grows with the side.
   const duct = side * 0.475;
   const hub = 5 + side * 0.115;
@@ -59,8 +61,9 @@ export default function main({ side, deep, pitch, hole, corner } = defaultParams
     .sketchOnPlane('XY', 0.5)
     .extrude(deep - mount - 1, { twistAngle: 30 });
 
-  return [
+  const all = [
     { shape: frame, name: 'Frame', color: '#2b2d30' },
     { shape: rotor, name: 'Rotor', color: '#3c3f44' },
   ];
+  return all.filter((one) => !piece || (piece === 'Rotor') === (one.name === 'Rotor'));
 }

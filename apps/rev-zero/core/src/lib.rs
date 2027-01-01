@@ -73,6 +73,7 @@ pub mod laws;
 pub mod materials;
 mod matrix;
 mod measure;
+mod mechanism;
 mod memo;
 mod morph;
 mod mesh;

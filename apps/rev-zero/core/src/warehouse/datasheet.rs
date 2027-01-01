@@ -26,6 +26,7 @@ use crate::protocol::{
 };
 use crate::reads::{Digest, Files as _, Recorder, folder, resolve};
 use crate::source;
+use crate::warehouse::moves::{self, Moves, Piece};
 use crate::warehouse::seal::{self, Breach, Brought, IN_PROJECT, is_inside};
 
 /// The file of a package that is its datasheet.
@@ -74,6 +75,9 @@ pub struct Says {
     /// The ids of the materials bound to it.
     pub materials: Vec<String>,
     pub mates: Vec<Mate>,
+    /// What it is made of where its pieces move against each other, and the joints between these.
+    pub pieces: Vec<Piece>,
+    pub moves: Vec<Moves>,
     pub children: Vec<Child>,
     /// The files of the package that build it, in the part's order. A device takes the first that it reads.
     pub models: Vec<String>,
@@ -1007,6 +1011,8 @@ fn says(prim: &Prim, chosen: &[(&Variants, &usize)], faults: &mut Vec<String>) -
         beneath(prim, &below.map_err(failed)?, &mut says, faults)?;
     }
     models(prim, &mut says, faults)?;
+    let is_others = |name: &str| says.children.iter().any(|child| name == child.name || name.starts_with(&format!("{}/", child.name)));
+    (says.pieces, says.moves) = moves::read(prim, &is_others, faults)?;
     let known = |name: &str| says.declared.iter().any(|one| one.name == name) || name == "mpn" && says.mpn.is_some();
     let patterns = says.designation.iter().chain(says.mates.iter().filter_map(|mate| mate.size.as_ref()));
     for pattern in patterns {
@@ -1171,10 +1177,6 @@ fn beneath(part: &Prim, prim: &Prim, says: &mut Says, faults: &mut Vec<String>) 
     if says.children.iter().any(|child| name.starts_with(&format!("{}/", child.name))) {
         return Ok(());
     }
-    // Its position would be the project's to say, and that is not on the list of what a project may (D757).
-    if prim.type_name().map_err(failed)?.is_some_and(|kind| kind.as_str().starts_with("Physics") && kind.as_str().ends_with("Joint")) {
-        faults.push(format!("{name} is a joint, and a part of a library has none yet"));
-    }
     if let Some(kind) = get("tau:mate:kind")? {
         says.mates.push(Mate { name: name.clone(), kind, size: get("tau:mate:size")? });
     }
@@ -1263,7 +1265,7 @@ fn entries(of: &Dictionary) -> Vec<(String, Value)> {
     of.iter().map(|(key, value)| (key.clone(), value.clone())).collect()
 }
 
-fn part_value(value: &Value) -> PartValue<String> {
+pub(super) fn part_value(value: &Value) -> PartValue<String> {
     match value {
         Value::Bool(flag) => PartValue::Flag(*flag),
         Value::String(text) => PartValue::Text(text.clone()),
@@ -1271,7 +1273,7 @@ fn part_value(value: &Value) -> PartValue<String> {
     }
 }
 
-fn real(value: &Value) -> Option<f64> {
+pub(super) fn real(value: &Value) -> Option<f64> {
     match value {
         Value::Double(number) => Some(*number),
         // Through text, so 0.1 in single precision stays 0.1.

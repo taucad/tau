@@ -236,6 +236,8 @@ mod part_model;
 #[cfg(feature = "warehouse")]
 mod part_page;
 #[cfg(feature = "warehouse")]
+mod part_pieces;
+#[cfg(feature = "warehouse")]
 mod part_pin;
 #[cfg(feature = "warehouse")]
 mod part_plan;

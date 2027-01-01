@@ -11,11 +11,13 @@ export const defaultParams = {
   hole: mm(5.7),
   holes: 3,
   knuckles: 5,
+  // One of its pieces alone, by the name that the datasheet has for it. With nothing said it is the whole part.
+  piece: '',
 };
 
 const play = 0.2;
 
-export default function main({ height, open, leaf, knuckle, hole, holes, knuckles } = defaultParams) {
+export default function main({ height, open, leaf, knuckle, hole, holes, knuckles, piece } = defaultParams) {
   const pin = knuckle / 2 - leaf;
   const edge = knuckle / 2 + play;
   // A leaf seen along the pin: flat plate and rolled knuckle in one outline.
@@ -64,9 +66,10 @@ export default function main({ height, open, leaf, knuckle, hole, holes, knuckle
       .cut(makeCompound(tools) as Shape3D) as Shape3D;
   };
 
-  return [
+  const makeFixed = () => [
     { shape: makeLeaf(1), name: 'Leaf with the end knuckles', color: '#b8bcc2' },
-    { shape: makeLeaf(0).mirror('YZ'), name: 'Leaf between them', color: '#b8bcc2' },
     { shape: makeCylinder(pin, height), name: 'Pin', color: '#8e9399' },
   ];
+  const makeSwing = () => [{ shape: makeLeaf(0).mirror('YZ'), name: 'Leaf between them', color: '#b8bcc2' }];
+  return [...(piece === 'Swing' ? [] : makeFixed()), ...(piece === 'Leaf' ? [] : makeSwing())];
 }

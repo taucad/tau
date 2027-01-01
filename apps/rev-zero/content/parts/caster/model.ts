@@ -15,6 +15,8 @@ export const defaultParams = {
   holeY: mm(43),
   hole: mm(6.2),
   slot: mm(5),
+  // One of its pieces alone, by the name that the datasheet has for it. With nothing said it is the whole part.
+  piece: '',
 };
 
 export default function main({
@@ -30,6 +32,7 @@ export default function main({
   holeY,
   hole,
   slot,
+  piece,
 } = defaultParams) {
   const r = diameter / 2;
   const large = diameter >= 50;
@@ -86,11 +89,14 @@ export default function main({
           shape: makeCylinder(5, 30, [0, 0, height]).chamfer(1, (edge) => edge.inPlane('XY', height + 30)),
         };
 
-  return [
+  const all = [
     { ...fixing, color: '#c4c7c9' },
     { shape: race, name: 'Swivel head', color: '#b0b4b8' },
     { shape: fork, name: 'Fork', color: '#c4c7c9' },
     { shape: wheel, name: 'Wheel', color: '#5a5e62' },
     { shape: lying(axle, width + 12), name: 'Axle', color: '#8c9196' },
   ];
+  const pieceOf = (name: string): string =>
+    name === 'Wheel' ? 'Wheel' : name === 'Fork' || name === 'Axle' ? 'Fork' : 'Mount';
+  return all.filter((one) => !piece || piece === pieceOf(one.name));
 }

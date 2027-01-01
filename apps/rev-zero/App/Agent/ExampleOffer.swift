@@ -13,7 +13,7 @@ enum ExampleOffer {
     /// Nothing waits for it, and later than this it would come as a surprise.
     private static let patience = Duration.seconds(5)
     /// The decision model has not learned these yet, so it is not asked about them.
-    private static let unlearned: Set = ["drawer-box", "soft-lid", "ball-head", "cup-lift", "scissor-lift", "screw-jack", "breakaway-clip"]
+    private static let unlearned: Set = ["drawer-box", "soft-lid", "ball-head", "cup-lift", "scissor-lift", "screw-jack", "breakaway-clip", "chicken-coop"]
     /// Its name in the speed report.
     private static let model = "Example offer"
     private static let log = Logger(subsystem: "com.taucad.revzero", category: "example")

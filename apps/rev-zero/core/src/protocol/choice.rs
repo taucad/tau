@@ -25,6 +25,13 @@ pub fn demand(quick: u32, demanding: u32) -> Demand {
     }
 }
 
+/// Whether Auto works on this with a team. One ordinary object is made fastest by one assistant with all the tools: somebody
+/// else would have to be told of it first, and would report back.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn wants_team(demand: Demand) -> bool {
+    demand == Demand::Demanding
+}
+
 /// A model that could answer. Their order is the order of preference.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Record))]

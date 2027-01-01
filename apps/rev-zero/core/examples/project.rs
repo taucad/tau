@@ -1,6 +1,6 @@
 //! Builds a folder the way the app builds a project, and says what was reused.
 //!
-//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--full] [--weigh] [--trials] [--for <design>] [--make <part>=<way>]... [<name>=<value>...] [--export <file>]`
+//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--full] [--weigh] [--timber] [--trials] [--for <design>] [--make <part>=<way>]... [<name>=<value>...] [--export <file>]`
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -34,6 +34,7 @@ fn main() -> Result<(), Error> {
         "resin-printing" => Design::Resin,
         "sheet-metal" => Design::SheetMetal,
         "cnc-machining" => Design::Machining,
+        "woodworking" => Design::Woodworking,
         _ => Design::Realistic,
     });
     let mut picked = std::collections::HashMap::new();
@@ -113,6 +114,12 @@ fn main() -> Result<(), Error> {
                 }
                 println!("weight: {:?}, {:?}, in {:?}", found.whole, weight_claim(found.whole), started.elapsed());
                 println!("takes: {:?}", found.taken);
+            }
+            if arguments.iter().any(|a| a == "--timber") {
+                match engine.timber(text.clone(), set.clone(), ways.clone())? {
+                    Some(list) => println!("timber: {}", list.json),
+                    None => println!("no timber"),
+                }
             }
             if trials {
                 let controls = engine.controls(text.clone(), Vec::new()).unwrap_or_default();

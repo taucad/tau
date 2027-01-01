@@ -384,7 +384,7 @@ private struct ChoiceList<Content: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(width: 304, height: min(height, 420))
+        .frame(width: 304, height: min(height, 480))
         .presentationCompactAdaptation(.popover) // NATIVE: a popover on a phone too
         .presentationBackground(Theme.card)
     }

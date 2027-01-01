@@ -8,6 +8,7 @@ struct NeededPage: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var needed: NeededParts?
+    @State private var timber: TimberList?
 
     var body: some View {
         NavigationStack {
@@ -15,7 +16,9 @@ struct NeededPage: View {
                 List { // NATIVE
                     if let needed {
                         section("To buy", needed.parts.filter { $0.made == .bought })
-                        section("To make", needed.parts.filter { $0.made != .bought })
+                        if let timber { wood(timber) }
+                        // With a cut list, a piece of wood is in that and not told twice.
+                        section("To make", needed.parts.filter { $0.made != .bought && (timber == nil || $0.made != .woodworking) })
                         if !needed.leftOut.isEmpty {
                             Section {
                                 Label { Text("\(needed.leftOut.formatted(.list(type: .and))) \(needed.leftOut.count == 1 ? "is" : "are") not built, and so not in this list.").styled(.detail) } icon: {
@@ -31,7 +34,11 @@ struct NeededPage: View {
             .closes { dismiss() }
         }
         .frame(minWidth: ThisDevice.isMac ? 460 : nil, minHeight: ThisDevice.isMac ? 540 : nil)
-        .task(id: document.version) { needed = await document.needed(for: app.ways(in: document.about)) }
+        .task(id: document.version) {
+            let ways = app.ways(in: document.about)
+            timber = await document.timber(for: ways)
+            needed = await document.needed(for: ways)
+        }
     }
 
     private var fill: PageFill { pageFill(rows: UInt32(clamping: (needed?.parts.count ?? 0) + (needed?.leftOut.count ?? 0)), isLooking: needed == nil) }
@@ -40,6 +47,42 @@ struct NeededPage: View {
         if !parts.isEmpty {
             Section { ForEach(parts.indices, id: \.self) { row(parts[$0]) } } header: { Text(title).systemWords(on: .page, as: .detail) }
         }
+    }
+
+    /// The boards and sheets to ask for, and what is sawn from them.
+    @ViewBuilder private func wood(_ timber: TimberList) -> some View {
+        if !timber.bought.isEmpty {
+            Section {
+                ForEach(timber.bought.indices, id: \.self) { row(timber.bought[$0].what, [timber.bought[$0].size], count: timber.bought[$0].count) }
+            } header: { Text("Timber to buy").systemWords(on: .page, as: .detail) } footer: {
+                Text("In sizes sold in \(timber.market). Each cut takes 3 mm. Buy a little more, because boards have knots and split ends.").systemWords(on: .page, as: .detail)
+            }
+            Section {
+                ForEach(timber.pieces.indices, id: \.self) { row(timber.pieces[$0].title, [cut(timber.pieces[$0])], count: UInt32(timber.pieces[$0].names.count)) }
+            } header: { Text("Cut list").systemWords(on: .page, as: .detail) }
+        }
+        if !timber.odd.isEmpty {
+            Section { ForEach(timber.odd.indices, id: \.self) { row(timber.odd[$0].name, [timber.odd[$0].why], count: 1) } } header: { Text("Not sold in that size").systemWords(on: .page, as: .detail) }
+        }
+    }
+
+    /// `90 x 45, 1200 mm`, or `12 mm plywood, 900 x 600 mm`.
+    private func cut(_ piece: TimberPiece) -> String {
+        let long = "\(piece.from), \(Int(piece.long))"
+        return piece.wide.map { "\(long) x \(Int($0)) mm" } ?? "\(long) mm"
+    }
+
+    private func row(_ title: String, _ lines: [String], count: UInt32) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.gap) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).styled(.name)
+                ForEach(lines, id: \.self) { Text($0).styled(.detail) }
+            }
+            Spacer(minLength: 0)
+            Text("× \(count)").styled(.count).accessibilityLabel("\(count) of them")
+        }
+        .textSelection(.enabled)
+        .listRowBackground(Theme.card)
     }
 
     private func row(_ part: NeededPart) -> some View {

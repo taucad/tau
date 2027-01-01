@@ -309,6 +309,8 @@ pub(crate) struct Plan {
 pub(crate) struct Part {
     /// Where it is in an assembly, such as `/HeatExchanger/Core`.
     pub name: Option<Arc<str>>,
+    /// What its own file calls it, where an assembly takes all of that file as one part.
+    pub within: Option<Arc<str>>,
     pub recipe: Arc<dyn Recipe>,
     pub transform: Matrix,
     pub color: Option<[f32; 4]>,

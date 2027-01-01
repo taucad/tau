@@ -6,7 +6,19 @@
 
 use std::collections::HashSet;
 
-use crate::protocol::{NameLetter, counts_places, name_letters, read_letters, write_letters};
+use crate::protocol::{NameLetter, free_number, counts_places, name_letters, read_letters, write_letters};
+
+/// The name, with a number when others have it, whatever their capitals: “Lid”, then “Lid 2”.
+#[uniffi::export]
+pub fn free_name(name: &str, taken: Vec<String>) -> String {
+    let (wanted, taken): (String, HashSet<String>) = (name.to_lowercase(), taken.iter().map(|one| one.to_lowercase()).collect());
+    let has = |number: u32| taken.contains(&if number == 1 { wanted.clone() } else { format!("{wanted} {number}") });
+    let numbers: Vec<u32> = (1..=taken.len() as u32).filter(|number| has(*number)).collect();
+    match free_number(&numbers) {
+        1 => name.into(),
+        number => format!("{name} {number}"),
+    }
+}
 
 /// `hole_diameter` and `holeDiameter` both read “Hole diameter”.
 #[uniffi::export]

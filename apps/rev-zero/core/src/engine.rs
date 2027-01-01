@@ -32,6 +32,7 @@ use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
 use crate::second::SecondOpinion;
 use crate::weigh::{self, Weighing};
+use crate::wood::{self, TimberList};
 use crate::values::ModelFacts;
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
@@ -822,6 +823,20 @@ impl Engine {
             self.planner.end_build();
             self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
             weighing
+        })
+    }
+
+    /// What the pieces of wood in the model are cut from, and what to buy for them. `None` when nothing is made of wood here. It
+    /// measures every piece, so it is never part of a build.
+    pub fn timber(&self, source: String, overrides: Vec<ParameterOverride>, ways: Ways) -> Result<Option<TimberList>, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files: Arc<dyn Files> = Arc::new(project.files);
+            let planned = self.planner.plan(&project.entry, &overrides, &files, &self.stop)?;
+            let list = wood::list(&planned.plan, self.store.as_ref(), &ways, &self.stop);
+            self.planner.end_build();
+            self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
+            list
         })
     }
 

@@ -1,0 +1,174 @@
+#usda 1.0
+(
+    defaultPrim = "ChickenCoop"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# The coop is one exact model of timber. Its hinges, bolts, hangers and coach screws are parts of the library, so they are counted
+# among what there is to buy.
+
+def Xform "ChickenCoop" (
+    kind = "assembly"
+)
+{
+    def Xform "Coop" (
+        payload = @./coop.ts@
+    )
+    {
+    }
+
+    def Xform "Fittings"
+    {
+        def Xform "House_hinge_1" (
+            references = @./parts/rev0/tee-hinge/part.usda@
+            variants = {
+                string length_of_band = "250"
+            }
+        )
+        {
+            double3 xformOp:translate = (-311.5, -512, 640)
+            float xformOp:rotateZ = 180
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "House_hinge_2" (
+            references = @./parts/rev0/tee-hinge/part.usda@
+            variants = {
+                string length_of_band = "250"
+            }
+        )
+        {
+            double3 xformOp:translate = (-311.5, -512, 1060)
+            float xformOp:rotateZ = 180
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "House_bolt" (
+            references = @./parts/rev0/tower-bolt/part.usda@
+            variants = {
+                string size = "100"
+            }
+        )
+        {
+            double3 xformOp:translate = (-769, -512, 900)
+            float3 xformOp:rotateXYZ = (90, 180, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+
+        def Xform "Gate_hinge_1" (
+            references = @./parts/rev0/tee-hinge/part.usda@
+            variants = {
+                string length_of_band = "250"
+            }
+        )
+        {
+            double3 xformOp:translate = (1100, 453.5, 58)
+            float xformOp:rotateZ = -90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Gate_hinge_2" (
+            references = @./parts/rev0/tee-hinge/part.usda@
+            variants = {
+                string length_of_band = "250"
+            }
+        )
+        {
+            double3 xformOp:translate = (1100, 453.5, 1245)
+            float xformOp:rotateZ = -90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Gate_bolt" (
+            references = @./parts/rev0/tower-bolt/part.usda@
+            variants = {
+                string size = "100"
+            }
+        )
+        {
+            double3 xformOp:translate = (1100, -334, 709.5)
+            float3 xformOp:rotateXYZ = (90, 180, 90)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+        }
+
+        def Xform "Joist_hanger_1" (
+            references = @./parts/rev0/joist-hanger/part.usda@
+            variants = {
+                string size = "47_x_90"
+            }
+        )
+        {
+            double3 xformOp:translate = (-600, -410, 430)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Joist_hanger_2" (
+            references = @./parts/rev0/joist-hanger/part.usda@
+            variants = {
+                string size = "47_x_90"
+            }
+        )
+        {
+            double3 xformOp:translate = (-600, 410, 430)
+            float xformOp:rotateZ = 180
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Bearer_screw_1" (
+            references = @./parts/rev0/din-571/part.usda@
+            variants = {
+                string size = "8"
+                string material = "steel"
+            }
+        )
+        {
+            custom double tau:part:params:length = 70
+            double3 xformOp:translate = (-1043, -410, 475)
+            float xformOp:rotateX = -90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+        }
+
+        def Xform "Bearer_screw_2" (
+            references = @./parts/rev0/din-571/part.usda@
+            variants = {
+                string size = "8"
+                string material = "steel"
+            }
+        )
+        {
+            custom double tau:part:params:length = 70
+            double3 xformOp:translate = (-158, -410, 475)
+            float xformOp:rotateX = -90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+        }
+
+        def Xform "Bearer_screw_3" (
+            references = @./parts/rev0/din-571/part.usda@
+            variants = {
+                string size = "8"
+                string material = "steel"
+            }
+        )
+        {
+            custom double tau:part:params:length = 70
+            double3 xformOp:translate = (-1043, 410, 475)
+            float xformOp:rotateX = 90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+        }
+
+        def Xform "Bearer_screw_4" (
+            references = @./parts/rev0/din-571/part.usda@
+            variants = {
+                string size = "8"
+                string material = "steel"
+            }
+        )
+        {
+            custom double tau:part:params:length = 70
+            double3 xformOp:translate = (-158, 410, 475)
+            float xformOp:rotateX = 90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+        }
+    }
+}

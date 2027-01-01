@@ -1,0 +1,108 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string ends = "closed"
+    }
+    prepend variantSets = ["ends"]
+)
+{
+    custom string tau:part:name = "Compression spring"
+    custom string tau:part:summary = "The space that a spring takes: a tube of its outside and inside. It runs along +Z from Z = 0."
+    custom token tau:part:category = "springs/compression"
+    custom string[] tau:part:words = ["coil spring", "pressure spring", "helical spring"]
+    custom string tau:part:designation = "Compression spring {wire} x {outside} x {length}, {coils} coils, {ends}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "envelope"
+    custom string[] tau:part:omits = ["the coils: the part is a tube of the spring's outside and inside, and weighs more than the spring"]
+    custom string[] tau:part:dimensions = ["Every size is free: no standard fixes it", "EN 13906-1 is only where the names of the sizes come from"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Spring_steel>
+
+    custom double tau:part:params:wire = 1 (
+        doc = "Wire diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 0.2
+                double most = 5
+            }
+        }
+    )
+    custom double tau:part:params:outside = 10 (
+        doc = "Outside diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 2
+                double most = 60
+            }
+        }
+    )
+    custom double tau:part:params:length = 30 (
+        doc = "Free length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 3
+                double most = 200
+            }
+        }
+    )
+    custom double tau:part:params:coils = 8 (
+        doc = "Active coils"
+        customData = {
+            dictionary tau = {
+                double least = 2
+                double most = 40
+            }
+        }
+    )
+    custom string tau:part:params:ends (
+        doc = "Ends"
+    )
+    custom double tau:part:params:dead (
+        doc = "Coils that do not work"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "ends" = {
+        "closed" {
+            custom string tau:part:params:ends = "closed"
+            custom double tau:part:params:dead = 3
+        }
+        "closed-ground" {
+            custom string tau:part:params:ends = "closed-ground"
+            custom double tau:part:params:dead = 2
+        }
+    }
+
+    def Material "Spring_steel"
+    {
+        custom string tau:material:id = "steel-chrome-vanadium"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Axis"
+    {
+        custom token tau:mate:kind = "axis"
+    }
+}

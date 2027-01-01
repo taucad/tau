@@ -1,0 +1,287 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string model = "Nano"
+    }
+    prepend variantSets = "model"
+)
+{
+    custom string tau:part:summary = "Small microcontroller board, 43.18 by 17.78 mm. The board lies on Z = 0, centred, with its USB socket at -X. Pin headers stand down from it."
+    custom token tau:part:category = "electronics/boards"
+    custom string[] tau:part:words = ["Arduino", "Nano", "small Arduino", "microcontroller board"]
+    custom string tau:part:maker = "Arduino"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["small components", "the holes of the headers"]
+    custom string[] tau:part:dimensions = ["Arduino, datasheets A000005, ABX00028, ABX00027 and ABX00083: outline, holes and rows of pins", "Chips, radio modules and USB sockets are measured in the maker's drawings; the size of the reset button and the heights are the model's own", "The board is 1.6 mm thick by the drawing of the Nano, and the same is taken for the others", "The weights of the Nano ESP32, and of the boards without headers, are worked out"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    custom string tau:supply:maker:name = "Arduino Store"
+    custom string tau:supply:maker:url = "https://store.arduino.cc/"
+
+    custom string tau:part:params:model (
+        doc = "Model"
+    )
+    custom bool tau:part:params:headers (
+        doc = "With pin headers soldered on"
+    )
+    custom double tau:part:params:hole (
+        doc = "Diameter of the four holes"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "model" = {
+        "Nano" (
+            variants = {
+                string headers = "true"
+            }
+            prepend variantSets = "headers"
+        ) {
+            custom string tau:part:params:model = "Nano"
+            custom double tau:part:params:hole = 1.8
+            variantSet "headers" = {
+                "true" {
+                    custom bool tau:part:params:headers = true
+                    custom string tau:part:name = "Arduino Nano"
+                    custom string tau:part:mpn = "A000005"
+                    custom string tau:part:designation = "{mpn}"
+                    float physics:mass = 0.007
+
+                    def Xform "Header_1" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 15
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-17.78, 7.62, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+
+                    def Xform "Header_2" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 15
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-17.78, -7.62, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+                }
+            }
+
+            def Xform "ICSP" (
+                references = @../pin-header/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 3
+                custom int tau:part:params:rows = 2
+                double3 xformOp:translate = (20.27, -2.54, 1.6)
+                float xformOp:rotateZ = 90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+            }
+        }
+        "Nano_Every" (
+            variants = {
+                string headers = "false"
+            }
+            prepend variantSets = "headers"
+        ) {
+            custom string tau:part:params:model = "Nano Every"
+            custom double tau:part:params:hole = 1.65
+            variantSet "headers" = {
+                "false" {
+                    custom bool tau:part:params:headers = false
+                    custom string tau:part:name = "Arduino Nano Every"
+                    custom string tau:part:mpn = "ABX00028"
+                    custom string tau:part:designation = "{mpn}"
+                    float physics:mass = 0.0032
+                }
+                "true" {
+                    custom bool tau:part:params:headers = true
+                    custom string tau:part:name = "Arduino Nano Every"
+                    custom string tau:part:mpn = "ABX00033"
+                    custom string tau:part:designation = "{mpn}"
+                    float physics:mass = 0.005
+
+                    def Xform "Header_1" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 15
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-17.78, 7.62, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+
+                    def Xform "Header_2" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 15
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-17.78, -7.62, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+                }
+            }
+        }
+        "Nano_33_IoT" (
+            variants = {
+                string headers = "false"
+            }
+            prepend variantSets = "headers"
+        ) {
+            custom string tau:part:params:model = "Nano 33 IoT"
+            custom double tau:part:params:hole = 1.65
+            variantSet "headers" = {
+                "false" {
+                    custom bool tau:part:params:headers = false
+                    custom string tau:part:name = "Arduino Nano 33 IoT"
+                    custom string tau:part:mpn = "ABX00027"
+                    custom string tau:part:designation = "{mpn}"
+                    float physics:mass = 0.0032
+                }
+                "true" {
+                    custom bool tau:part:params:headers = true
+                    custom string tau:part:name = "Arduino Nano 33 IoT"
+                    custom string tau:part:mpn = "ABX00032"
+                    custom string tau:part:designation = "{mpn}"
+                    float physics:mass = 0.005
+
+                    def Xform "Header_1" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 15
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-17.78, 7.62, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+
+                    def Xform "Header_2" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 15
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-17.78, -7.62, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+                }
+            }
+        }
+        "Nano_ESP32" (
+            variants = {
+                string headers = "false"
+            }
+            prepend variantSets = "headers"
+        ) {
+            custom string tau:part:params:model = "Nano ESP32"
+            custom double tau:part:params:hole = 1.65
+            variantSet "headers" = {
+                "false" {
+                    custom bool tau:part:params:headers = false
+                    custom string tau:part:name = "Arduino Nano ESP32"
+                    custom string tau:part:mpn = "ABX00092"
+                    custom string tau:part:designation = "{mpn}"
+                    float physics:mass = 0.004
+                }
+                "true" {
+                    custom bool tau:part:params:headers = true
+                    custom string tau:part:name = "Arduino Nano ESP32"
+                    custom string tau:part:mpn = "ABX00083"
+                    custom string tau:part:designation = "{mpn}"
+                    float physics:mass = 0.0058
+
+                    def Xform "Header_1" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 15
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-17.78, 7.62, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+
+                    def Xform "Header_2" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 15
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-17.78, -7.62, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+                }
+            }
+
+            def Xform "USB" (
+                references = @../usb-c-receptacle/part.usda@
+            )
+            {
+                double3 xformOp:translate = (-22.59, 0, 1.6)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    def Xform "Board" (
+        payload = @./model.ts@
+    )
+    {
+    }
+
+    def Xform "Hole_1"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "{hole}"
+        double3 xformOp:translate = (-20.32, -7.62, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_2"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "{hole}"
+        double3 xformOp:translate = (-20.32, 7.62, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_3"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "{hole}"
+        double3 xformOp:translate = (20.32, -7.62, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_4"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "{hole}"
+        double3 xformOp:translate = (20.32, 7.62, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

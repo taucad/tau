@@ -1,0 +1,71 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "IEC 60086-2 (not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "Energizer, 522",
+      "kind": "maker's table",
+      "address": "https://data.energizer.com/pdfs/522.pdf",
+      "read": "2026-12-31",
+      "note": "26.5 x 17.5 x 48.5 over the snaps, 46.4 without; snaps 12.45 to 12.95 apart; 45 g"
+    },
+    {
+      "name": "Varta, 6LR61",
+      "kind": "maker's table",
+      "address": "https://www.farnell.com/datasheets/3170402.pdf",
+      "read": "2026-12-31",
+      "note": "26.5 x 17.5 x 48.5: equal; 47 g"
+    },
+    {
+      "name": "PKCELL, 6LR61",
+      "kind": "maker's table",
+      "address": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/2393/6LR61%209V%20(1).pdf",
+      "read": "2026-12-31",
+      "note": "26.5 x 17.5 x 48.5 and 46.4: equal"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {},
+      "designation": "6LR61",
+      "size": [26.5, 17.5, 48.5],
+      "solids": 5,
+      "volume": {
+        "from": 20836.134,
+        "to": 21473.9748,
+        "why": "jacket (26.5 x 17.5 - (4 - pi) x 2.5^2) x 44.8 = 20535.65; two end plates (24.9 x 15.9 - (4 - pi) x 1.7^2) x 0.8 = 629.49; plus stud: neck pi x 2.6^2 x 0.9, a cone of 0.4 to 2.9, 0.5 straight and an edge of 0.3 = 48.97; minus ring: hexagon of side 3.6 (33.67), six segments of rise 1 (15.25), less pi x 2.9^2, x 2.1 = 47.26; together 21261.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "26.5 x 17.5, and 48.5 high over the snaps: the largest that the three tables allow"
+    },
+    {
+      "set": {
+        "height": 50
+      },
+      "refused": ["notFree height"],
+      "from": "The datasheet: a 9 V battery has one size"
+    },
+    {
+      "set": {
+        "size": "9V"
+      },
+      "refused": ["unknown size"],
+      "from": "The datasheet: it has no sizes to choose from"
+    }
+  ]
+}

@@ -63,7 +63,10 @@ struct NameHash { size_t operator()(const Name& n) const { return n.a; } };
 // ---- objects
 struct Class; struct Step;
 // One native object at one moment. Changing the object gives the script's handle a new state.
-struct State { Name name; Class* type; Ref<void> value; Ref<Step> made; };
+struct State {
+  Name name; Class* type; Ref<void> value; Ref<Step> made;
+  std::weak_ptr<void> lent = {};  // the value that a call has read, so that its answer may share what is in it
+};
 struct In { enum Kind { Number, Bool, Text, Object, Other } kind = Other; double n = 0; std::string s; Ref<State> o; void* p = nullptr; };
 struct Field;
 struct Out {
@@ -84,6 +87,7 @@ struct Class {
   void* (*up)(void*) = nullptr;
   bool working = false;           // a builder: its result is kept, not the builder
   Ref<void> (*copy)(void*) = nullptr;  // shared by reference in C++, so copied before a change
+  bool grows = false;             // a change writes into a shape that others may have by now
   size_t id = 0;
   std::vector<Overload> ctors;
   std::map<std::string, std::vector<Overload>> methods, statics;
@@ -169,18 +173,30 @@ size_t bulk(const std::vector<Ref<State>>& made);
 inline void perform(Step& s);
 inline void* need(const Ref<State>& s) { if (!s->value) { perform(*s->made); } if (!s->value) throw std::runtime_error("lost " + s->type->name); return s->value.get(); }
 inline void give(Out& o) { if (auto s = o.state.lock()) if (!s->value) s->value = o.value; o.value.reset(); for (auto& f : o.fields) give(f.second); }
+// The value for a call that changes it. A changed object moves on to its next state. If the earlier one is asked for again it is
+// remade. But a shape that grows may already be inside another, or stand elsewhere as a moved one, and both would grow with it.
+// OpenCascade refuses the first and says nothing of the second. So they keep that shape, and the change is made to one that is
+// built again. A copy would be numbered otherwise, and a shape has to come out the same whatever was built before it.
+inline Ref<void> take(State& s) {
+  Ref<void> value = std::exchange(s.value, nullptr);
+  if (!s.type->grows || s.lent.lock() != value) return value;
+  perform(*s.made);
+  return std::exchange(s.value, value);
+}
 inline void perform(Step& s) {
   for (auto& a : s.in) if (a.kind == In::Object) need(a.o);
-  // A changed object moves on to its next state. If the earlier one is asked for again it is remade.
   std::vector<Ref<void>> held(s.in.size());
-  for (size_t i = 0; i < s.in.size(); i++) if (s.in[i].kind == In::Object) held[i] = s.in[i].o->value;
+  auto lend = [](State& o) { if (o.type->grows) o.lent = o.value; };
+  for (size_t i = 0; i < s.in.size(); i++) if (s.in[i].kind == In::Object) { held[i] = s.in[i].o->value; if (!s.call->changes[i]) lend(*s.in[i].o); }
+  for (size_t i = 0; i < s.in.size(); i++) if (s.in[i].kind == In::Object && s.call->changes[i]) held[i] = take(*s.in[i].o);
   Ref<void> self; void* p = nullptr;
   if (s.self) {
-    p = need(s.self); self = s.self->value;
-    if (s.call->changesSelf) { if (s.self->type->copy) { self = s.self->type->copy(p); p = self.get(); } else s.self->value.reset(); }
-    p = cast(p, s.self->type, s.owner);
+    p = need(s.self);
+    if (!s.call->changesSelf) { self = s.self->value; lend(*s.self); }
+    else self = s.self->type->copy ? s.self->type->copy(p) : take(*s.self);
+    p = cast(self.get(), s.self->type, s.owner);
   }
-  for (size_t i = 0; i < s.in.size(); i++) if (held[i]) { s.in[i].p = held[i].get(); if (s.call->changes[i]) s.in[i].o->value.reset(); }
+  for (size_t i = 0; i < s.in.size(); i++) if (held[i]) s.in[i].p = held[i].get();
   // OpenCascade visits shapes in the order of these numbers. Starting them from the call's name makes
   // the same call give the same shape whatever was built before it, and on however many threads.
   Standard_Transient::NextOrder() = Standard_Transient::NextShapeOrder() = static_cast<uint32_t>(s.name.a);
@@ -265,6 +281,7 @@ template <class T> struct Def {
   Def() = default;  // to add to a class that is already declared
   explicit Def(const char* name) { c.name = name; c.id = registry().size(); registry().push_back(&c); if constexpr (std::is_base_of_v<Standard_Transient, T>) transients()[name] = &c; }
   template <class B> Def& base() { Class& b = classOf<B>(); c.base = &b; c.working = b.working; c.copy = b.copy; c.up = [](void* p) -> void* { return static_cast<B*>(static_cast<T*>(p)); }; return *this; }
+  Def& grows() { c.grows = true; return *this; }
   Def& working() { c.working = true; return *this; }
   template <class... A> Def& ctor() { c.ctors.push_back(make<A...>(std::index_sequence_for<A...>{})); return *this; }
   template <class F> Def& m(const char* n, F f) { c.methods[n].push_back(call<1>(f)); return *this; }

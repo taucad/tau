@@ -1,0 +1,497 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "ISO 2338:1997 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "fasten.it, DIN EN ISO 2338",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_en_iso_2338",
+      "read": "2026-12-31",
+      "note": "d, c and the lengths of each diameter"
+    },
+    {
+      "name": "ISO 2338:1997, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/20001/5b26cece48c448b782c0de1eccb5b16c/ISO-2338-1997.pdf",
+      "read": "2026-12-31",
+      "note": "Table 1: d, c and the range of lengths of each diameter: all equal. Table 2: steel, and stainless steel A1. The designation, with the tolerance class m6 or h8"
+    },
+    {
+      "name": "ISO 2338:1986, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/7172/aa529425cdeb454aacf94b3fea6f9bc8/ISO-2338-1986.pdf",
+      "read": "2026-12-31",
+      "note": "The edition before: c and the lengths of 1 to 10 mm equal; the chamfer is drawn at about 15 degrees"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "diameter": "1",
+        "length": 4,
+        "fit": "m6",
+        "material": "steel"
+      },
+      "designation": "ISO 2338 - 1 m6 x 4 - steel",
+      "size": [1.0, 1.0, 4],
+      "solids": 1,
+      "volume": {
+        "from": 3.0469,
+        "to": 3.1402,
+        "why": "Middle pi x 0.5^2 x 3.6 = 2.83; two ends of 0.2 that narrow to 0.893, 0.28; together 3.11 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 1, c 0.2, and 4 is the shortest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "1",
+        "length": 10,
+        "fit": "h8",
+        "material": "A1"
+      },
+      "designation": "ISO 2338 - 1 h8 x 10 - A1",
+      "size": [1.0, 1.0, 10],
+      "solids": 1,
+      "volume": {
+        "from": 7.6651,
+        "to": 7.8997,
+        "why": "Middle pi x 0.5^2 x 9.6 = 7.54; two ends of 0.2 that narrow to 0.893, 0.28; together 7.82 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 1, c 0.2, and 10 is the longest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "1.5",
+        "length": 4,
+        "fit": "h8",
+        "material": "steel"
+      },
+      "designation": "ISO 2338 - 1.5 h8 x 4 - steel",
+      "size": [1.5, 1.5, 4],
+      "solids": 1,
+      "volume": {
+        "from": 6.8198,
+        "to": 7.0286,
+        "why": "Middle pi x 0.75^2 x 3.4 = 6.01; two ends of 0.3 that narrow to 1.339, 0.95; together 6.96 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 1.5, c 0.3, and 4 is the shortest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "1.5",
+        "length": 16,
+        "fit": "m6",
+        "material": "A1"
+      },
+      "designation": "ISO 2338 - 1.5 m6 x 16 - A1",
+      "size": [1.5, 1.5, 16],
+      "solids": 1,
+      "volume": {
+        "from": 27.6015,
+        "to": 28.4464,
+        "why": "Middle pi x 0.75^2 x 15.4 = 27.21; two ends of 0.3 that narrow to 1.339, 0.95; together 28.16 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 1.5, c 0.3, and 16 is the longest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "2",
+        "length": 6,
+        "fit": "m6",
+        "material": "steel"
+      },
+      "designation": "ISO 2338 - 2 m6 x 6 - steel",
+      "size": [2.0, 2.0, 6],
+      "solids": 1,
+      "volume": {
+        "from": 18.2768,
+        "to": 18.8363,
+        "why": "Middle pi x 1^2 x 5.3 = 16.65; two ends of 0.35 that narrow to 1.812, 2.00; together 18.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 2, c 0.35, and 6 is the shortest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "2",
+        "length": 20,
+        "fit": "h8",
+        "material": "A1"
+      },
+      "designation": "ISO 2338 - 2 h8 x 20 - A1",
+      "size": [2.0, 2.0, 20],
+      "solids": 1,
+      "volume": {
+        "from": 61.3794,
+        "to": 63.2584,
+        "why": "Middle pi x 1^2 x 19.3 = 60.63; two ends of 0.35 that narrow to 1.812, 2.00; together 62.63 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 2, c 0.35, and 20 is the longest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "2.5",
+        "length": 6,
+        "fit": "h8",
+        "material": "steel"
+      },
+      "designation": "ISO 2338 - 2.5 h8 x 6 - steel",
+      "size": [2.5, 2.5, 6],
+      "solids": 1,
+      "volume": {
+        "from": 28.5428,
+        "to": 29.4166,
+        "why": "Middle pi x 1.25^2 x 5.2 = 25.53; two ends of 0.4 that narrow to 2.286, 3.60; together 29.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 2.5, c 0.4, and 6 is the shortest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "2.5",
+        "length": 24,
+        "fit": "m6",
+        "material": "A1"
+      },
+      "designation": "ISO 2338 - 2.5 m6 x 24 - A1",
+      "size": [2.5, 2.5, 24],
+      "solids": 1,
+      "volume": {
+        "from": 115.133,
+        "to": 118.6575,
+        "why": "Middle pi x 1.25^2 x 23.2 = 113.88; two ends of 0.4 that narrow to 2.286, 3.60; together 117.48 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 2.5, c 0.4, and 24 is the longest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "length": 8,
+        "fit": "m6",
+        "material": "steel"
+      },
+      "designation": "ISO 2338 - 3 m6 x 8 - steel",
+      "size": [3.0, 3.0, 8],
+      "solids": 1,
+      "volume": {
+        "from": 54.8174,
+        "to": 56.4955,
+        "why": "Middle pi x 1.5^2 x 7 = 49.48; two ends of 0.5 that narrow to 2.732, 6.46; together 55.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 3, c 0.5, and 8 is the shortest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "length": 30,
+        "fit": "h8",
+        "material": "A1"
+      },
+      "designation": "ISO 2338 - 3 h8 x 30 - A1",
+      "size": [3.0, 3.0, 30],
+      "solids": 1,
+      "volume": {
+        "from": 207.2161,
+        "to": 213.5594,
+        "why": "Middle pi x 1.5^2 x 29 = 204.99; two ends of 0.5 that narrow to 2.732, 6.46; together 211.44 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 3, c 0.5, and 30 is the longest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "4",
+        "length": 8,
+        "fit": "h8",
+        "material": "steel"
+      },
+      "designation": "ISO 2338 - 4 h8 x 8 - steel",
+      "size": [4.0, 4.0, 8],
+      "solids": 1,
+      "volume": {
+        "from": 97.2475,
+        "to": 100.2245,
+        "why": "Middle pi x 2^2 x 6.74 = 84.70; two ends of 0.63 that narrow to 3.662, 14.53; together 99.23 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 4, c 0.63, and 8 is the shortest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "4",
+        "length": 40,
+        "fit": "m6",
+        "material": "A1"
+      },
+      "designation": "ISO 2338 - 4 m6 x 40 - A1",
+      "size": [4.0, 4.0, 40],
+      "solids": 1,
+      "volume": {
+        "from": 491.3289,
+        "to": 506.3696,
+        "why": "Middle pi x 2^2 x 38.74 = 486.82; two ends of 0.63 that narrow to 3.662, 14.53; together 501.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 4, c 0.63, and 40 is the longest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "5",
+        "length": 10,
+        "fit": "m6",
+        "material": "steel"
+      },
+      "designation": "ISO 2338 - 5 m6 x 10 - steel",
+      "size": [5.0, 5.0, 10],
+      "solids": 1,
+      "volume": {
+        "from": 189.8582,
+        "to": 195.6701,
+        "why": "Middle pi x 2.5^2 x 8.4 = 164.93; two ends of 0.8 that narrow to 4.571, 28.80; together 193.73 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 5, c 0.8, and 10 is the shortest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "5",
+        "length": 50,
+        "fit": "h8",
+        "material": "A1"
+      },
+      "designation": "ISO 2338 - 5 h8 x 50 - A1",
+      "size": [5.0, 5.0, 50],
+      "solids": 1,
+      "volume": {
+        "from": 959.5484,
+        "to": 988.9223,
+        "why": "Middle pi x 2.5^2 x 48.4 = 950.33; two ends of 0.8 that narrow to 4.571, 28.80; together 979.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 5, c 0.8, and 50 is the longest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "6",
+        "length": 12,
+        "fit": "h8",
+        "material": "steel"
+      },
+      "designation": "ISO 2338 - 6 h8 x 12 - steel",
+      "size": [6.0, 6.0, 12],
+      "solids": 1,
+      "volume": {
+        "from": 325.6332,
+        "to": 335.6016,
+        "why": "Middle pi x 3^2 x 9.6 = 271.43; two ends of 1.2 that narrow to 5.357, 60.85; together 332.28 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 6, c 1.2, and 12 is the shortest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "6",
+        "length": 60,
+        "fit": "m6",
+        "material": "A1"
+      },
+      "designation": "ISO 2338 - 6 m6 x 60 - A1",
+      "size": [6.0, 6.0, 60],
+      "solids": 1,
+      "volume": {
+        "from": 1655.6579,
+        "to": 1706.3413,
+        "why": "Middle pi x 3^2 x 57.6 = 1628.60; two ends of 1.2 that narrow to 5.357, 60.85; together 1689.45 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 6, c 1.2, and 60 is the longest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "8",
+        "length": 14,
+        "fit": "m6",
+        "material": "steel"
+      },
+      "designation": "ISO 2338 - 8 m6 x 14 - steel",
+      "size": [8.0, 8.0, 14],
+      "solids": 1,
+      "volume": {
+        "from": 673.351,
+        "to": 693.9638,
+        "why": "Middle pi x 4^2 x 10.8 = 542.87; two ends of 1.6 that narrow to 7.143, 144.23; together 687.09 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, c 1.6, and 14 is the shortest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "8",
+        "length": 80,
+        "fit": "h8",
+        "material": "A1"
+      },
+      "designation": "ISO 2338 - 8 h8 x 80 - A1",
+      "size": [8.0, 8.0, 80],
+      "solids": 1,
+      "volume": {
+        "from": 3924.5224,
+        "to": 4044.6609,
+        "why": "Middle pi x 4^2 x 76.8 = 3860.39; two ends of 1.6 that narrow to 7.143, 144.23; together 4004.61 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, c 1.6, and 80 is the longest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "10",
+        "length": 18,
+        "fit": "h8",
+        "material": "steel"
+      },
+      "designation": "ISO 2338 - 10 h8 x 18 - steel",
+      "size": [10.0, 10.0, 18],
+      "solids": 1,
+      "volume": {
+        "from": 1353.6232,
+        "to": 1395.0607,
+        "why": "Middle pi x 5^2 x 14 = 1099.56; two ends of 2 that narrow to 8.928, 281.69; together 1381.25 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, c 2, and 18 is the shortest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "10",
+        "length": 95,
+        "fit": "m6",
+        "material": "A1"
+      },
+      "designation": "ISO 2338 - 10 m6 x 95 - A1",
+      "size": [10.0, 10.0, 95],
+      "solids": 1,
+      "volume": {
+        "from": 7280.2377,
+        "to": 7503.1022,
+        "why": "Middle pi x 5^2 x 91 = 7147.12; two ends of 2 that narrow to 8.928, 281.69; together 7428.81 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, c 2, and 95 is the longest of its lengths"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "length": 32
+      },
+      "refused": ["above length"],
+      "from": "The datasheet: with diameter 3 the length goes from 8 to 30"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "length": 6
+      },
+      "refused": ["below length"],
+      "from": "The datasheet: with diameter 3 the length goes from 8 to 30"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "length": 25
+      },
+      "refused": ["notAmong length"],
+      "from": "The datasheet: 25 is none of the lengths of the standard, which has 24 and 26"
+    },
+    {
+      "set": {
+        "diameter": "7"
+      },
+      "refused": ["notAmong diameter"],
+      "from": "The datasheet: there is no pin of 7"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "c": 1
+      },
+      "refused": ["notFree c"],
+      "from": "The datasheet: the chamfer is fixed by the diameter"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "material": "A4"
+      },
+      "refused": ["notAmong material"],
+      "from": "The datasheet: the stainless steel of the standard is A1"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "fit": "h6"
+      },
+      "refused": ["notAmong fit"],
+      "from": "The datasheet: the tolerance classes are m6 and h8"
+    }
+  ]
+}

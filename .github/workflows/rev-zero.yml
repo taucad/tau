@@ -221,6 +221,19 @@ jobs:
       - name: Measure the real things
         working-directory: apps/rev-zero/core
         run: cargo run --release --example things -- ../content/things
+      # Takes, updates, drops and puts back parts in a project, and brings two devices' parts together.
+      - name: Try the parts of the warehouse in a project
+        working-directory: apps/rev-zero/core
+        run: |
+          cargo run --release --example warehouse_store -- "$RUNNER_TEMP/warehouse-store"
+          cargo run --release --example warehouse_door -- "$RUNNER_TEMP/warehouse-door"
+          cargo run --release --example warehouse_page -- "$RUNNER_TEMP/warehouse-page"
+          cargo run --release --example warehouse_list -- ../content/parts
+          cargo run --release --example given_weights
+      # From another project, from a link to GitHub and from one to Tau, with a stock Git in place of both servers.
+      - name: Add parts of another project
+        working-directory: apps/rev-zero/core
+        run: cargo run --release --example warehouse_remote -- "$RUNNER_TEMP/warehouse-remote"
       # Counts the solves that each change to a study takes, and compares what was put together with what is solved afresh.
       - name: Spare the solves that nothing asks for
         working-directory: apps/rev-zero/core

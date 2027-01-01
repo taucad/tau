@@ -1,0 +1,313 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string size = "standard"
+    }
+    prepend variantSets = ["size"]
+)
+{
+    custom string tau:part:name = "Hobby servo"
+    custom string tau:part:summary = "The underside of the tabs lies on Z = 0 and the output shaft goes up along +Z at the origin. The body goes to -X from it."
+    custom token tau:part:category = "actuators/servos"
+    custom string[] tau:part:words = ["servo", "rc servo", "standard servo", "micro servo", "9g servo", "servo motor"]
+    custom string tau:part:designation = "Servo, {size}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["gears and motor", "cable", "the teeth of the shaft and the hole for its screw", "the horn"]
+    custom string[] tau:part:dimensions = ["Micro: the datasheets of the SG90 and the FS90; the makers of this size differ by half a millimetre", "Standard: the datasheet of the Hitec HS-422, held against the HS-311 and the Futaba S3003", "The outline of the round top is generic"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:size (
+        doc = "Size"
+    )
+    custom double tau:part:params:long (
+        doc = "Length of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:wide (
+        doc = "Width of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:middle (
+        doc = "Middle of the body from the shaft"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:bottom (
+        doc = "Bottom of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:deck (
+        doc = "Top of the case"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:dome (
+        doc = "Top of the round part over the gears"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:dome_d (
+        doc = "Its diameter about the shaft"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:small_d (
+        doc = "Its small end"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:small_at (
+        doc = "Middle of the small end from the shaft"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:boss (
+        doc = "Top of the bearing"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:boss_d (
+        doc = "Diameter of the bearing"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:top (
+        doc = "End of the shaft"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:spline (
+        doc = "Diameter of the shaft"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:tabs (
+        doc = "Length over the tabs"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:tab (
+        doc = "Thickness of the tabs"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hole (
+        doc = "Holes in the tabs"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:across (
+        doc = "Distance of the holes across; 0 for one hole in each tab"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:near (
+        doc = "Holes from the shaft at +X"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:far (
+        doc = "Holes from the shaft at -X"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "micro_9_g" {
+            custom string tau:part:params:size = "micro 9 g"
+            custom double tau:part:params:long = 22.7
+            custom double tau:part:params:wide = 12.2
+            custom double tau:part:params:middle = -5.4
+            custom double tau:part:params:bottom = -16
+            custom double tau:part:params:deck = 6
+            custom double tau:part:params:dome = 11
+            custom double tau:part:params:dome_d = 11.8
+            custom double tau:part:params:small_d = 5.5
+            custom double tau:part:params:small_at = -6.2
+            custom double tau:part:params:boss = 11
+            custom double tau:part:params:boss_d = 4.8
+            custom double tau:part:params:top = 14.3
+            custom double tau:part:params:spline = 4.8
+            custom double tau:part:params:tabs = 32.3
+            custom double tau:part:params:tab = 2.5
+            custom double tau:part:params:hole = 2
+            custom double tau:part:params:across = 0
+            custom double tau:part:params:near = 8.8
+            custom double tau:part:params:far = -19.6
+            float physics:mass = 0.009
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (8.8, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (-19.6, 0, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "standard" {
+            custom string tau:part:params:size = "standard"
+            custom double tau:part:params:long = 40.6
+            custom double tau:part:params:wide = 19.8
+            custom double tau:part:params:middle = -10
+            custom double tau:part:params:bottom = -26.8
+            custom double tau:part:params:deck = 7.2
+            custom double tau:part:params:dome = 9.8
+            custom double tau:part:params:dome_d = 18
+            custom double tau:part:params:small_d = 12
+            custom double tau:part:params:small_at = -12
+            custom double tau:part:params:boss = 11.2
+            custom double tau:part:params:boss_d = 13
+            custom double tau:part:params:top = 14.3
+            custom double tau:part:params:spline = 6
+            custom double tau:part:params:tabs = 53.4
+            custom double tau:part:params:tab = 2.5
+            custom double tau:part:params:hole = 4.5
+            custom double tau:part:params:across = 10
+            custom double tau:part:params:near = 14.2
+            custom double tau:part:params:far = -34.2
+            float physics:mass = 0.0455
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (14.2, 5, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (14.2, -5, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_3"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (-34.2, 5, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Hole_4"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (-34.2, -5, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Shaft"
+    {
+        custom token tau:mate:kind = "shaft"
+        custom string tau:mate:size = "{spline}"
+    }
+}

@@ -1,0 +1,258 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string material = "aluminium"
+    }
+    prepend variantSets = ["material"]
+)
+{
+    custom string tau:part:name = "Round spacer"
+    custom string tau:part:summary = "Smooth tube that a screw passes through, to hold two things apart. It stands on Z = 0, centred on Z."
+    custom token tau:part:category = "spacers/spacers"
+    custom string[] tau:part:words = ["spacer sleeve", "distance sleeve", "unthreaded spacer", "standoff spacer", "spacer tube", "bush"]
+    custom string tau:part:designation = "Spacer {screw} {bore}x{outside}x{length} {material}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:dimensions = ["ART Components, round metal spacers TL: bore, outside and lengths for each screw and material", "The edge of 0.1 is ours: the maker breaks the edges and gives no size"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:material (
+        doc = "Material"
+    )
+    custom string tau:part:params:screw (
+        doc = "The screw that passes through"
+    )
+    custom double tau:part:params:length = 10 (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 1
+                double most = 40
+                double[] choices = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 18, 20, 25, 30, 35, 40]
+            }
+        }
+    )
+    custom double tau:part:params:bore (
+        doc = "Bore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:outside (
+        doc = "Outside diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "material" = {
+        "brass" (
+            variants = {
+                string screw = "M3"
+            }
+            prepend variantSets = ["screw"]
+        ) {
+            custom string tau:part:params:material = "brass"
+            rel material:binding = </Part/Brass>
+            variantSet "screw" = {
+                "M2" {
+                    custom string tau:part:params:screw = "M2"
+                    custom double tau:part:params:bore = 2.2
+                    custom double tau:part:params:outside = 4
+                }
+                "M2_5" {
+                    custom string tau:part:params:screw = "M2.5"
+                    custom double tau:part:params:bore = 2.6
+                    custom double tau:part:params:outside = 4.5
+                }
+                "M3" {
+                    custom string tau:part:params:screw = "M3"
+                    custom double tau:part:params:bore = 3.2
+                    custom double tau:part:params:outside = 6
+                }
+                "M4" {
+                    custom string tau:part:params:screw = "M4"
+                    custom double tau:part:params:bore = 4.3
+                    custom double tau:part:params:outside = 8
+                }
+                "M5" {
+                    custom string tau:part:params:screw = "M5"
+                    custom double tau:part:params:bore = 5.4
+                    custom double tau:part:params:outside = 10
+                }
+                "M6" {
+                    custom string tau:part:params:screw = "M6"
+                    custom double tau:part:params:bore = 6.3
+                    custom double tau:part:params:outside = 11
+                }
+            }
+        }
+        "steel" (
+            variants = {
+                string screw = "M3"
+            }
+            prepend variantSets = ["screw"]
+        ) {
+            custom string tau:part:params:material = "steel"
+            rel material:binding = </Part/Steel>
+            variantSet "screw" = {
+                "M2_5" {
+                    custom string tau:part:params:screw = "M2.5"
+                    custom double tau:part:params:bore = 2.6
+                    custom double tau:part:params:outside = 4.5
+                }
+                "M3" {
+                    custom string tau:part:params:screw = "M3"
+                    custom double tau:part:params:bore = 3.4
+                    custom double tau:part:params:outside = 5
+                }
+                "M4" {
+                    custom string tau:part:params:screw = "M4"
+                    custom double tau:part:params:bore = 4.4
+                    custom double tau:part:params:outside = 6
+                }
+                "M5" {
+                    custom string tau:part:params:screw = "M5"
+                    custom double tau:part:params:bore = 5.6
+                    custom double tau:part:params:outside = 8
+                }
+                "M6" {
+                    custom string tau:part:params:screw = "M6"
+                    custom double tau:part:params:bore = 6.4
+                    custom double tau:part:params:outside = 10
+                }
+                "M8" {
+                    custom string tau:part:params:screw = "M8"
+                    custom double tau:part:params:bore = 8.4
+                    custom double tau:part:params:outside = 12
+                }
+            }
+        }
+        "aluminium" (
+            variants = {
+                string screw = "M3"
+            }
+            prepend variantSets = ["screw"]
+        ) {
+            custom string tau:part:params:material = "aluminium"
+            rel material:binding = </Part/Aluminium>
+            variantSet "screw" = {
+                "M2" {
+                    custom string tau:part:params:screw = "M2"
+                    custom double tau:part:params:bore = 2.4
+                    custom double tau:part:params:outside = 4
+                }
+                "M2_5" {
+                    custom string tau:part:params:screw = "M2.5"
+                    custom double tau:part:params:bore = 2.7
+                    custom double tau:part:params:outside = 4.5
+                }
+                "M3" {
+                    custom string tau:part:params:screw = "M3"
+                    custom double tau:part:params:bore = 3.3
+                    custom double tau:part:params:outside = 5.5
+                }
+                "M4" {
+                    custom string tau:part:params:screw = "M4"
+                    custom double tau:part:params:bore = 4.2
+                    custom double tau:part:params:outside = 7
+                }
+                "M5" {
+                    custom string tau:part:params:screw = "M5"
+                    custom double tau:part:params:bore = 5.2
+                    custom double tau:part:params:outside = 8
+                }
+                "M6" {
+                    custom string tau:part:params:screw = "M6"
+                    custom double tau:part:params:bore = 6.4
+                    custom double tau:part:params:outside = 10
+                }
+            }
+        }
+        "stainless" (
+            variants = {
+                string screw = "M3"
+            }
+            prepend variantSets = ["screw"]
+        ) {
+            custom string tau:part:params:material = "stainless"
+            rel material:binding = </Part/Stainless>
+            variantSet "screw" = {
+                "M2_5" {
+                    custom string tau:part:params:screw = "M2.5"
+                    custom double tau:part:params:bore = 3
+                    custom double tau:part:params:outside = 4.5
+                }
+                "M3" {
+                    custom string tau:part:params:screw = "M3"
+                    custom double tau:part:params:bore = 3.4
+                    custom double tau:part:params:outside = 5
+                }
+                "M4" {
+                    custom string tau:part:params:screw = "M4"
+                    custom double tau:part:params:bore = 4.4
+                    custom double tau:part:params:outside = 6
+                }
+                "M5" {
+                    custom string tau:part:params:screw = "M5"
+                    custom double tau:part:params:bore = 6
+                    custom double tau:part:params:outside = 8
+                }
+                "M6" {
+                    custom string tau:part:params:screw = "M6"
+                    custom double tau:part:params:bore = 7
+                    custom double tau:part:params:outside = 10
+                }
+            }
+        }
+    }
+
+    def Material "Brass"
+    {
+        custom string tau:material:id = "brass-c360"
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Material "Aluminium"
+    {
+        custom string tau:material:id = "aluminium-6061-t6"
+    }
+
+    def Material "Stainless"
+    {
+        custom string tau:material:id = "stainless-304"
+    }
+
+    def Xform "Under"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Bore"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "{screw}"
+    }
+}

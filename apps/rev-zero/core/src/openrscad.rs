@@ -183,6 +183,7 @@ impl Kernel for OpenRscad {
                 mode: piece.mode,
                 made_of: row.map(MadeOf::from),
                 made,
+                given: None,
                 span: piece.span,
             })
             .collect();

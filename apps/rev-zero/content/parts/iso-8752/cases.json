@@ -1,0 +1,390 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "ISO 8752 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "ISO 8752:1997, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/20020/057d27ce843048558c95be87d305492a/ISO-8752-1997.pdf",
+      "read": "2026-12-31",
+      "note": "Table 1: d1 max and min before mounting, s, a max and min, the list of lengths and the range of each diameter; section 4: the hole is the nominal diameter at H12, and the slot does not close in it; section 6: how a pin is designated, St and A"
+    },
+    {
+      "name": "fasten.it, DIN EN ISO 8752",
+      "kind": "public table",
+      "address": "https://fasten.it/en/norms/norm/din_en_iso_8752",
+      "read": "2026-12-31",
+      "note": "d1, s, a min and the lengths of each diameter: all equal. There is no length of 25 and none of 110"
+    },
+    {
+      "name": "Westfield Fasteners, ISO 8752",
+      "kind": "public table",
+      "address": "https://westfieldfasteners.co.uk/Standards/Pin-RollSlot.pdf",
+      "read": "2026-12-31",
+      "note": "d1, s and a: all equal"
+    },
+    {
+      "name": "What no source gives",
+      "kind": "note",
+      "note": "The width of the slot in the hole (drawn as a tenth of the diameter) and how deep the lead-in goes (drawn as half the wall): the standard leaves both to the maker"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "diameter": "1.5",
+        "length": 4,
+        "material": "spring steel"
+      },
+      "designation": "ISO 8752 - 1.5 x 4 - St",
+      "size": [1.496, 1.5, 4],
+      "solids": 1,
+      "volume": {
+        "from": 4.1004,
+        "to": 4.2259,
+        "why": "Tube pi x (0.75^2 - 0.45^2) x 4 = 4.52; less two lead-ins 0.25 long and 0.15 deep = 0.16; less the slot 0.15 wide through the wall = 0.17; together 4.18 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 1.5, s 0.3, a min 0.25. Along X the slot takes the last 0.004 mm"
+    },
+    {
+      "set": {
+        "diameter": "1.5",
+        "length": 20,
+        "material": "stainless"
+      },
+      "designation": "ISO 8752 - 1.5 x 20 - A",
+      "size": [1.496, 1.5, 20],
+      "solids": 1,
+      "volume": {
+        "from": 21.1265,
+        "to": 21.7732,
+        "why": "Tube pi x (0.75^2 - 0.45^2) x 20 = 22.62; less two lead-ins 0.25 long and 0.15 deep = 0.16; less the slot 0.15 wide through the wall = 0.90; together 21.56 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 1.5, s 0.3, a min 0.25. Along X the slot takes the last 0.004 mm"
+    },
+    {
+      "set": {
+        "diameter": "2",
+        "length": 4,
+        "material": "stainless"
+      },
+      "designation": "ISO 8752 - 2 x 4 - A",
+      "size": [1.995, 2.0, 4],
+      "solids": 1,
+      "volume": {
+        "from": 7.1786,
+        "to": 7.3984,
+        "why": "Tube pi x (1^2 - 0.6^2) x 4 = 8.04; less two lead-ins 0.35 long and 0.2 deep = 0.41; less the slot 0.2 wide through the wall = 0.31; together 7.33 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 2, s 0.4, a min 0.35. Along X the slot takes the last 0.005 mm"
+    },
+    {
+      "set": {
+        "diameter": "2",
+        "length": 30,
+        "material": "spring steel"
+      },
+      "designation": "ISO 8752 - 2 x 30 - St",
+      "size": [1.995, 2.0, 30],
+      "solids": 1,
+      "volume": {
+        "from": 56.3651,
+        "to": 58.0905,
+        "why": "Tube pi x (1^2 - 0.6^2) x 30 = 60.32; less two lead-ins 0.35 long and 0.2 deep = 0.41; less the slot 0.2 wide through the wall = 2.39; together 57.52 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 2, s 0.4, a min 0.35. Along X the slot takes the last 0.005 mm"
+    },
+    {
+      "set": {
+        "diameter": "2.5",
+        "length": 4,
+        "material": "spring steel"
+      },
+      "designation": "ISO 8752 - 2.5 x 4 - St",
+      "size": [2.494, 2.5, 4],
+      "solids": 1,
+      "volume": {
+        "from": 11.1298,
+        "to": 11.4705,
+        "why": "Tube pi x (1.25^2 - 0.75^2) x 4 = 12.57; less two lead-ins 0.4 long and 0.25 deep = 0.73; less the slot 0.25 wide through the wall = 0.48; together 11.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 2.5, s 0.5, a min 0.4. Along X the slot takes the last 0.006 mm"
+    },
+    {
+      "set": {
+        "diameter": "2.5",
+        "length": 30,
+        "material": "stainless"
+      },
+      "designation": "ISO 8752 - 2.5 x 30 - A",
+      "size": [2.494, 2.5, 30],
+      "solids": 1,
+      "volume": {
+        "from": 87.9837,
+        "to": 90.6771,
+        "why": "Tube pi x (1.25^2 - 0.75^2) x 30 = 94.25; less two lead-ins 0.4 long and 0.25 deep = 0.73; less the slot 0.25 wide through the wall = 3.74; together 89.78 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 2.5, s 0.5, a min 0.4. Along X the slot takes the last 0.006 mm"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "length": 4,
+        "material": "stainless"
+      },
+      "designation": "ISO 8752 - 3 x 4 - A",
+      "size": [2.992, 3.0, 4],
+      "solids": 1,
+      "volume": {
+        "from": 15.7772,
+        "to": 16.2602,
+        "why": "Tube pi x (1.5^2 - 0.9^2) x 4 = 18.10; less two lead-ins 0.5 long and 0.3 deep = 1.32; less the slot 0.3 wide through the wall = 0.68; together 16.10 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 3, s 0.6, a min 0.5. Along X the slot takes the last 0.008 mm"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "length": 40,
+        "material": "spring steel"
+      },
+      "designation": "ISO 8752 - 3 x 40 - St",
+      "size": [2.992, 3.0, 40],
+      "solids": 1,
+      "volume": {
+        "from": 169.012,
+        "to": 174.1858,
+        "why": "Tube pi x (1.5^2 - 0.9^2) x 40 = 180.96; less two lead-ins 0.5 long and 0.3 deep = 1.32; less the slot 0.3 wide through the wall = 7.18; together 172.46 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 3, s 0.6, a min 0.5. Along X the slot takes the last 0.008 mm"
+    },
+    {
+      "set": {
+        "diameter": "4",
+        "length": 4,
+        "material": "spring steel"
+      },
+      "designation": "ISO 8752 - 4 x 4 - St",
+      "size": [3.99, 4.0, 4],
+      "solids": 1,
+      "volume": {
+        "from": 27.3823,
+        "to": 28.2205,
+        "why": "Tube pi x (2^2 - 1.2^2) x 4 = 32.17; less two lead-ins 0.65 long and 0.4 deep = 3.05; less the slot 0.4 wide through the wall = 1.18; together 27.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 4, s 0.8, a min 0.65. Along X the slot takes the last 0.010 mm"
+    },
+    {
+      "set": {
+        "diameter": "4",
+        "length": 50,
+        "material": "stainless"
+      },
+      "designation": "ISO 8752 - 4 x 50 - A",
+      "size": [3.99, 4.0, 50],
+      "solids": 1,
+      "volume": {
+        "from": 375.4711,
+        "to": 386.9651,
+        "why": "Tube pi x (2^2 - 1.2^2) x 50 = 402.12; less two lead-ins 0.65 long and 0.4 deep = 3.05; less the slot 0.4 wide through the wall = 15.94; together 383.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 4, s 0.8, a min 0.65. Along X the slot takes the last 0.010 mm"
+    },
+    {
+      "set": {
+        "diameter": "5",
+        "length": 5,
+        "material": "stainless"
+      },
+      "designation": "ISO 8752 - 5 x 5 - A",
+      "size": [4.987, 5.0, 5],
+      "solids": 1,
+      "volume": {
+        "from": 52.8739,
+        "to": 54.4925,
+        "why": "Tube pi x (2.5^2 - 1.5^2) x 5 = 62.83; less two lead-ins 0.9 long and 0.5 deep = 6.60; less the slot 0.5 wide through the wall = 2.28; together 53.95 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 5, s 1, a min 0.9. Along X the slot takes the last 0.013 mm"
+    },
+    {
+      "set": {
+        "diameter": "5",
+        "length": 80,
+        "material": "spring steel"
+      },
+      "designation": "ISO 8752 - 5 x 80 - St",
+      "size": [4.987, 5.0, 80],
+      "solids": 1,
+      "volume": {
+        "from": 939.6492,
+        "to": 968.414,
+        "why": "Tube pi x (2.5^2 - 1.5^2) x 80 = 1005.31; less two lead-ins 0.9 long and 0.5 deep = 6.60; less the slot 0.5 wide through the wall = 39.89; together 958.83 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 5, s 1, a min 0.9. Along X the slot takes the last 0.013 mm"
+    },
+    {
+      "set": {
+        "diameter": "6",
+        "length": 10,
+        "material": "spring steel"
+      },
+      "designation": "ISO 8752 - 6 x 10 - St",
+      "size": [5.985, 6.0, 10],
+      "solids": 1,
+      "volume": {
+        "from": 158.2714,
+        "to": 163.1165,
+        "why": "Tube pi x (3^2 - 1.8^2) x 10 = 180.96; less two lead-ins 1.2 long and 0.6 deep = 12.67; less the slot 0.6 wide through the wall = 6.79; together 161.50 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 6, s 1.2, a min 1.2. Along X the slot takes the last 0.015 mm"
+    },
+    {
+      "set": {
+        "diameter": "6",
+        "length": 100,
+        "material": "stainless"
+      },
+      "designation": "ISO 8752 - 6 x 100 - A",
+      "size": [5.985, 6.0, 100],
+      "solids": 1,
+      "volume": {
+        "from": 1690.6192,
+        "to": 1742.3728,
+        "why": "Tube pi x (3^2 - 1.8^2) x 100 = 1809.56; less two lead-ins 1.2 long and 0.6 deep = 12.67; less the slot 0.6 wide through the wall = 71.77; together 1725.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 6, s 1.2, a min 1.2. Along X the slot takes the last 0.015 mm"
+    },
+    {
+      "set": {
+        "diameter": "8",
+        "length": 10,
+        "material": "stainless"
+      },
+      "designation": "ISO 8752 - 8 x 10 - A",
+      "size": [7.98, 8.0, 10],
+      "solids": 1,
+      "volume": {
+        "from": 261.6213,
+        "to": 269.6301,
+        "why": "Tube pi x (4^2 - 2.5^2) x 10 = 306.31; less two lead-ins 1.6 long and 0.75 deep = 28.27; less the slot 0.8 wide through the wall = 11.07; together 266.96 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 8, s 1.5, a min 1.6. Along X the slot takes the last 0.020 mm"
+    },
+    {
+      "set": {
+        "diameter": "8",
+        "length": 120,
+        "material": "spring steel"
+      },
+      "designation": "ISO 8752 - 8 x 120 - St",
+      "size": [7.98, 8.0, 120],
+      "solids": 1,
+      "volume": {
+        "from": 3433.8846,
+        "to": 3539.0035,
+        "why": "Tube pi x (4^2 - 2.5^2) x 120 = 3675.66; less two lead-ins 1.6 long and 0.75 deep = 28.27; less the slot 0.8 wide through the wall = 143.43; together 3503.96 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Nominal diameter 8, s 1.5, a min 1.6. Along X the slot takes the last 0.020 mm"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "length": 45
+      },
+      "refused": ["above length"],
+      "from": "The datasheet: with diameter 3 the length goes from 4 to 40"
+    },
+    {
+      "set": {
+        "diameter": "6",
+        "length": 8
+      },
+      "refused": ["below length"],
+      "from": "The datasheet: with diameter 6 the length goes from 10 to 100"
+    },
+    {
+      "set": {
+        "diameter": "4",
+        "length": 25
+      },
+      "refused": ["notAmong length"],
+      "from": "ISO 8752 lists 24 and 26, and no 25"
+    },
+    {
+      "set": {
+        "diameter": "7"
+      },
+      "refused": ["notAmong diameter"],
+      "from": "The datasheet: there is no pin of 7"
+    },
+    {
+      "set": {
+        "diameter": "3",
+        "s": 1
+      },
+      "refused": ["notFree s"],
+      "from": "The datasheet: the wall is fixed by the diameter"
+    }
+  ]
+}

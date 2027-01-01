@@ -3,7 +3,7 @@
 //! That the right part scores highest is not a rule: `core/examples/warehouse_find.rs` measures it.
 
 use crate::protocol::{
-    PART_FIND_MOST, PartWordPlace, part_find, part_find_step, part_next_word, part_of_category, part_word_counts, part_word_score, part_words,
+    PART_FIND_MOST, PartWordPlace, part_find, part_find_step, part_name_asked, part_next_word, part_of_category, part_ranked, part_word_counts, part_word_score, part_words,
 };
 
 const PLACES: [PartWordPlace; 3] = [PartWordPlace::Name, PartWordPlace::Label, PartWordPlace::About];
@@ -95,6 +95,37 @@ fn a_word_counts_by_its_best_place() {
     };
     assert!((0..3).all(|at| counts(at) <= score));
     assert!(score == 0 || (0..3).any(|at| counts(at) == score));
+}
+
+/// The words decide, the name only among equals, and whether a part is the usual one only among equals in both: a better score is
+/// never overtaken, and what scores nothing stays at nothing. For every score that a question of a million words can reach.
+#[kani::proof]
+fn a_name_decides_only_among_equals() {
+    let (score, other): (u32, u32) = (kani::any(), kani::any());
+    let (name, longer): (usize, usize) = (kani::any(), kani::any());
+    let (usual, others): (bool, bool) = (kani::any(), kani::any());
+    kani::assume(score <= 6_000_000 && other <= 6_000_000);
+    assert!(score <= other || part_ranked(score, name, usual) > part_ranked(other, longer, others));
+    assert!(score == 0 || name >= longer || longer > 15 || part_ranked(score, name, usual) < part_ranked(score, longer, others));
+    assert!(score == 0 || part_ranked(score, name, true) > part_ranked(score, name, false));
+    assert!((part_ranked(score, name, usual) == 0) == (score == 0));
+}
+
+/// A name counts with all its words or not at all, for names of up to four words against up to five.
+#[kani::proof]
+#[kani::unwind(7)]
+fn a_name_is_asked_for_with_all_its_words() {
+    let (words, others): ([u8; 4], [u8; 5]) = (kani::any(), kani::any());
+    let (name, asked) = (&words[..crate::any_below(5)], &others[..crate::any_below(6)]);
+    let found = part_name_asked(name, asked);
+    assert!(found == 0 || found == name.len());
+    let at = crate::any_below(4);
+    assert!(found == 0 || at >= name.len() || asked.contains(&name[at]));
+    let mut whole = name.len() > 1;
+    for word in name {
+        whole &= asked.contains(word);
+    }
+    assert!(whole == (found != 0));
 }
 
 type Best = [Option<(u8, u32)>; PART_FIND_MOST];

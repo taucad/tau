@@ -19,7 +19,7 @@ use tau_git_engine::{Error, Kind, Limits, ObjectId, ObjectId256, Sha1};
 use crate::engine::ProjectFile;
 use crate::shared::{read_manifest, read_values, values_path};
 use crate::protocol::{
-    FramedKind, LinkEntry, LinkHost, LinkRefusal, LinkStep, LinkWalk, StartKind, folder_bytes, folder_letters, framed, link_parts, link_step, start_kind, stays_inside,
+    FramedKind, LinkEntry, LinkHost, LinkRefusal, LinkStep, LinkWalk, StartKind, folder_bytes, folder_letters, framed, link_parts, link_source, link_step, start_kind, stays_inside,
     version_digits,
 };
 
@@ -61,6 +61,16 @@ pub fn read_version_link(path: String) -> Option<VersionLink> {
     }
     let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).ok();
     Some(VersionLink { host, repository: text(parts.repository)?, version: text(parts.version)?, folder: text(&folder)? })
+}
+
+/// What the lock file of a project says of the project that a link names, as a library of parts: the link without its version. `None`
+/// when no link can name it.
+pub(crate) fn link_from(link: &VersionLink) -> Option<String> {
+    let path = version_link_path(link.clone())?;
+    let (_, rule, host) = HOSTS.iter().find(|(host, ..)| *host == link.host)?;
+    let (project, folder) = link_source(path.strip_prefix(LINK)?.strip_prefix(host)?.as_bytes(), *rule, version_digits(*rule))?;
+    let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).ok();
+    Some(format!("git~{host}{}{}", text(project)?, text(folder)?))
 }
 
 /// The path of the link to a version, or `None` when no link can name it.
@@ -165,7 +175,7 @@ const VALUES: &str = ".tau/parameters";
 /// Trees are small, and a repository can have very many.
 pub(crate) const TREES: Limits = Limits { object_bytes: 16 << 20, objects: 400_000, total_bytes: 64 << 20, delta_depth: 4096, kept_bytes: 32 << 20 };
 pub(crate) const FILES: Limits = Limits { object_bytes: 50 << 20, objects: 1000, total_bytes: 50 << 20, delta_depth: 4096, kept_bytes: 32 << 20 };
-const POINTER: &[u8] = b"version https://git-lfs.github.com/spec/v1\n";
+pub(crate) const POINTER: &[u8] = b"version https://git-lfs.github.com/spec/v1\n";
 
 pub(crate) type Held = HashMap<ObjectId, (Kind, Vec<u8>)>;
 
@@ -363,7 +373,7 @@ pub(crate) fn is_shared(path: &str) -> bool {
     path == MANIFEST || path.starts_with(VALUES)
 }
 
-fn need(held: &Held, object: ObjectId, kind: Kind) -> Result<&[u8], VersionError> {
+pub(crate) fn need(held: &Held, object: ObjectId, kind: Kind) -> Result<&[u8], VersionError> {
     held.get(&object).filter(|(found, _)| *found == kind).map(|(_, bytes)| bytes.as_slice()).ok_or(VersionError::Damaged)
 }
 
@@ -371,13 +381,13 @@ fn need(held: &Held, object: ObjectId, kind: Kind) -> Result<&[u8], VersionError
 /// the walk goes by. An object gets the number of the hash of its own bytes, so a number stands for one name and holds
 /// nothing else.
 #[derive(Default)]
-struct Numbered {
+pub(crate) struct Numbered {
     numbers: HashMap<ObjectId256, ObjectId>,
-    held: Held,
+    pub held: Held,
 }
 
 impl Numbered {
-    fn read(mut answer: &[u8]) -> Result<Self, VersionError> {
+    pub fn read(mut answer: &[u8]) -> Result<Self, VersionError> {
         let mut objects = Self::default();
         while !answer.is_empty() {
             let (kind, start, end) = framed(answer).ok_or(VersionError::Damaged)?;
@@ -419,7 +429,7 @@ impl Numbered {
     }
 
     /// The version's own folder.
-    fn top(&mut self, version: ObjectId256) -> Result<ObjectId, VersionError> {
+    pub fn top(&mut self, version: ObjectId256) -> Result<ObjectId, VersionError> {
         let number = self.number(version);
         let commit = need(&self.held, number, Kind::Commit)?;
         let name = commit.strip_prefix(b"tree ").and_then(|rest| rest.split(|&byte| byte == b'\n').next());
@@ -511,6 +521,15 @@ fn listed(above: &[u8], entry: &tau_git_engine::object::Entry<'_>) -> VersionEnt
 
 /// A fetch of named objects without their history, in version 2 of Git's protocol.
 pub(crate) fn fetch(objects: &[ObjectId], without_files: bool) -> Vec<u8> {
+    fetch_with(objects, if without_files { &["deepen 1\n", "filter blob:none\n"] } else { &["deepen 1\n"] })
+}
+
+/// A fetch of all versions up to this one, without a file or a folder of any.
+pub(crate) fn fetch_history(version: ObjectId) -> Vec<u8> {
+    fetch_with(&[version], &["filter tree:0\n"])
+}
+
+fn fetch_with(objects: &[ObjectId], words: &[&str]) -> Vec<u8> {
     let mut body = Vec::new();
     let mut line = |text: &str| body.extend_from_slice(format!("{:04x}{text}", text.len() + 4).as_bytes());
     line("command=fetch\n");
@@ -519,10 +538,7 @@ pub(crate) fn fetch(objects: &[ObjectId], without_files: bool) -> Vec<u8> {
     let mut line = |text: &str| body.extend_from_slice(format!("{:04x}{text}", text.len() + 4).as_bytes());
     line("no-progress\n");
     line("ofs-delta\n");
-    line("deepen 1\n");
-    if without_files {
-        line("filter blob:none\n");
-    }
+    words.iter().for_each(|word| line(word));
     for object in objects {
         line(&format!("want {object}\n"));
     }

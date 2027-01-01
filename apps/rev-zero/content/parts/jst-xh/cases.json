@@ -1,0 +1,176 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "JST, XH connector",
+      "kind": "maker's drawing",
+      "address": "https://pcb.mit.edu/labs/lab_01_KiCAD/eXH.pdf",
+      "read": "2026-12-31",
+      "note": "A = 2.5 (n - 1), B = A + 4.9 for 2 to 12 pins; post 0.64 square, 3.4 below, 2.45 from the end and 2.35 from the front; body 5.75 x 7. Side entry: 11.5 over all, 9.2 to the posts, 7 deep, 6.1 high. The plug XHP is 4.1 deep, A + 3.2 long and 7.75 high, and together they stand 9.8 high: so the cavity's floor is 2.05 over the board"
+    },
+    {
+      "name": "DigiKey, B4B-XH-A",
+      "kind": "distributor",
+      "address": "https://www.digikey.ca/en/products/detail/jst-sales-america-inc/B4B-XH-A/1651047",
+      "read": "2026-12-31",
+      "note": "2.5 pitch, body 7.00 high, post 3.40, as a search showed the page"
+    },
+    {
+      "name": "DigiKey, S4B-XH-A",
+      "kind": "distributor",
+      "address": "https://www.digikey.com.br/en/products/detail/jst-sales-america-inc/S4B-XH-A/1651041",
+      "read": "2026-12-31",
+      "note": "2.5 pitch, body 6.10 high, post 3.40, as a search showed the page"
+    },
+    {
+      "name": "Arrow, B4B-XH-A(LF)(SN)",
+      "kind": "distributor",
+      "address": "https://www.arrow.com/en/products/b4b-xh-a-lf-sn/jst-manufacturing.html",
+      "read": "2026-12-31",
+      "note": "7 high, as a search showed the page. The lengths B, the 5.75 and the 11.5 are given by JST alone"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 6000,
+    "kept_bytes": 4000000,
+    "package_bytes": 65536,
+    "why": "What is kept goes up and down by about a megabyte from run to run."
+  },
+  "cases": [
+    {
+      "set": {
+        "angled": false,
+        "pins": 2
+      },
+      "designation": "B2B-XH-A",
+      "size": [7.4, 5.75, 10.4],
+      "solids": 3,
+      "volume": {
+        "from": 167.3869,
+        "to": 174.2191,
+        "why": "Body 7.4 x 5.75 x 7 less the cavity 5.8 x 4.2 x 4.95 = 176.73, less the slots 7.49 + 3.68 and the feet 3.04; 2 posts 0.64 x 0.64 x 10.2 less their points = 8.29; together 170.80 mm3. The band is 2 % below for round surfaces meshed from inside, and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "A = 2.5, B = A + 4.9 = 7.4; 5.75 deep; 7 over the board and 3.4 under it"
+    },
+    {
+      "set": {
+        "angled": false,
+        "pins": 4
+      },
+      "designation": "B4B-XH-A",
+      "size": [12.4, 5.75, 10.4],
+      "solids": 5,
+      "volume": {
+        "from": 269.1117,
+        "to": 280.0959,
+        "why": "Body 12.4 x 5.75 x 7 less the cavity 10.8 x 4.2 x 4.95 = 274.03, less the slots 6.24 + 3.68 and the feet 6.08; 4 posts 0.64 x 0.64 x 10.2 less their points = 16.58; together 274.60 mm3. The band is 2 % below for round surfaces meshed from inside, and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "A = 7.5, B = A + 4.9 = 12.4; 5.75 deep; 7 over the board and 3.4 under it"
+    },
+    {
+      "set": {
+        "angled": false,
+        "pins": 12
+      },
+      "designation": "B12B-XH-A",
+      "size": [32.4, 5.75, 10.4],
+      "solids": 13,
+      "volume": {
+        "from": 671.1011,
+        "to": 698.493,
+        "why": "Body 32.4 x 5.75 x 7 less the cavity 30.8 x 4.2 x 4.95 = 663.23, less the slots 6.24 + 3.68 and the feet 18.25; 12 posts 0.64 x 0.64 x 10.2 less their points = 49.74; together 684.80 mm3. The band is 2 % below for round surfaces meshed from inside, and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "A = 27.5, B = A + 4.9 = 32.4; 5.75 deep; 7 over the board and 3.4 under it"
+    },
+    {
+      "set": {
+        "angled": true,
+        "pins": 2
+      },
+      "designation": "S2B-XH-A",
+      "size": [7.4, 11.5, 9.5],
+      "solids": 3,
+      "volume": {
+        "from": 209.6564,
+        "to": 218.2138,
+        "why": "Body as that of the upright header, 162.51; two legs 0.8 x 4.5 x (6.1 + 4.6) / 2 = 38.52; 2 bent posts of 0.64 square, 9.0 + 3.75 + 3.4 long less the corner = 12.90; together 213.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "B = 7.4; 11.5 from the open face to the end of the legs; 6.1 over the board and 3.4 under it"
+    },
+    {
+      "set": {
+        "angled": true,
+        "pins": 4
+      },
+      "designation": "S4B-XH-A",
+      "size": [12.4, 11.5, 9.5],
+      "solids": 5,
+      "volume": {
+        "from": 315.901,
+        "to": 328.795,
+        "why": "Body as that of the upright header, 258.02; two legs 0.8 x 4.5 x (6.1 + 4.6) / 2 = 38.52; 4 bent posts of 0.64 square, 9.0 + 3.75 + 3.4 long less the corner = 25.80; together 322.35 mm3. The band is 2 % below for round surfaces meshed from inside, and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "B = 12.4; 11.5 from the open face to the end of the legs; 6.1 over the board and 3.4 under it"
+    },
+    {
+      "set": {
+        "angled": true,
+        "pins": 12
+      },
+      "designation": "S12B-XH-A",
+      "size": [32.4, 11.5, 9.5],
+      "solids": 13,
+      "volume": {
+        "from": 735.9698,
+        "to": 766.0094,
+        "why": "Body as that of the upright header, 635.06; two legs 0.8 x 4.5 x (6.1 + 4.6) / 2 = 38.52; 12 bent posts of 0.64 square, 9.0 + 3.75 + 3.4 long less the corner = 77.41; together 750.99 mm3. The band is 2 % below for round surfaces meshed from inside, and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "B = 32.4; 11.5 from the open face to the end of the legs; 6.1 over the board and 3.4 under it"
+    },
+    {
+      "set": {
+        "pins": 13
+      },
+      "refused": ["above pins"],
+      "from": "The datasheet: 2 to 12 pins"
+    },
+    {
+      "set": {
+        "pins": 1
+      },
+      "refused": ["below pins"],
+      "from": "The datasheet: 2 to 12 pins"
+    },
+    {
+      "set": {
+        "pins": 4,
+        "entry": "S"
+      },
+      "refused": ["notFree entry"],
+      "from": "The datasheet: the letter is fixed by the entry"
+    }
+  ]
+}

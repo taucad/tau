@@ -66,6 +66,9 @@ nonisolated enum Weight {
 }
 
 nonisolated extension WeighedPart {
+    /// Whether its author said what it weighs.
+    var isGiven: Bool { if case .given = weight { true } else { false } }
+
     /// What it is made of, and whether that is only what is usual: "PLA, assumed". How it is made comes after, where that is
     /// not how the project is designed: "Mild steel, sheet metal".
     var said: String? {
@@ -105,7 +108,7 @@ nonisolated extension Weighing {
     }
 
     var named: [String: WeighedPart] {
-        parts.reduce(into: [:]) { named, part in if let name = part.name { named[name] = part } }
+        parts.reduce(into: [:]) { named, part in for piece in part.pieces { named[piece] = part } }
     }
 
     private func count(_ parts: UInt32) -> String { parts == 1 ? "One part is" : "\(parts) parts are" }
@@ -113,7 +116,13 @@ nonisolated extension Weighing {
     /// The line under the name of a part, or of all its copies: "Steel, 8.1 g each".
     /// `named` has the parts by name, for a caller with many lines.
     func line(of names: [String], in named: [String: WeighedPart]) -> String? {
-        let found = names.compactMap { named[$0] }
+        // A mass that is given for several pieces is theirs together, so it is told once, and only where all of them are.
+        let asked = Set(names)
+        var told: Set<String> = []
+        let found = names.compactMap { named[$0] }.filter { part in
+            guard part.pieces.count > 1 else { return true }
+            return part.pieces.allSatisfy(asked.contains) && told.insert(part.name ?? "").inserted
+        }
         guard let first = found.first else { return nil }
         let material = found.allSatisfy { $0.said == first.said } ? first.said : nil
         let sum = weightTogether(parts: found.map(\.weight))
@@ -128,12 +137,12 @@ nonisolated extension Weighing {
 
     /// For the assistant.
     var report: String {
-        var lines = ["Weight: \(words). \(reservation ?? "Every part is counted, by the material it states.")"]
+        var lines = ["Weight: \(words). \(reservation ?? "Every part is counted, by the weight it gives or the material it states.")"]
         if weightClaim(sum: whole) != .nothing {
             let most = 40
             lines += parts.prefix(most).map { part in
                 let weight = Weight.words(weightTogether(parts: [part.weight])) ?? "weight not known"
-                return "- \(part.name ?? "The model"): \(part.said ?? "no material given"), \(weight)"
+                return "- \(part.name ?? "The model"): \(part.said ?? (part.isGiven ? "weight given" : "no material given")), \(weight)"
             }
             if parts.count > most { lines.append("- and \(parts.count - most) more") }
         }

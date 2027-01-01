@@ -1,0 +1,364 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string kind = "toggle"
+    }
+    prepend variantSets = "kind"
+)
+{
+    custom string tau:part:name = "Panel switch"
+    custom string tau:part:summary = "Toggle, rocker or metal push button for a panel. The front of the panel is Z = 0 and the switch is worked from above; toggles and push buttons are drawn in a panel 2 mm thick."
+    custom token tau:part:category = "electronics/switches"
+    custom string[] tau:part:words = ["toggle switch", "rocker switch", "power switch", "vandal-proof switch", "anti-vandal button", "push button", "MTS-102", "KCD1"]
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["thread", "washers and the second nut", "snap latches", "lettering and lamps"]
+    custom string[] tau:part:dimensions = ["Toggle, 6 mm: MTS-102 with one changeover contact, as Conrad and Comet draw it", "Toggle, 12 mm: RS PRO 0186275 with screw terminals", "Rocker, 19 x 13: Multicomp Pro MP004405; 30 x 22: Bulgin 1550", "Push button: 12 mm Bulgin MAV0120, 16 mm RS PRO, 19 mm RND 210-00394", "Panel cut-outs grow with the panel: see the maker's table", "The nuts of the toggles, the width of the rockers and the steps behind the panel are read from the drawings", "The weight is an estimate from the volumes: plastic at 1.3 g/cm3 and steel at 7.9 g/cm3, with rockers three tenths hollow and the push buttons' housings half hollow"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:kind (
+        doc = "How it is worked"
+    )
+    custom string tau:part:params:size (
+        doc = "Hole or cut-out in the panel"
+    )
+    custom double tau:part:params:cut (
+        doc = "Hole, or length of the cut-out"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:cutWidth (
+        doc = "Hole, or width of the cut-out"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:face (
+        doc = "Length of the bezel, or the nut across flats"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:faceWidth (
+        doc = "Width of the bezel, or diameter of the head; for toggles the nut again"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:rim (
+        doc = "Thickness of the bezel, the head or the nut"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:high (
+        doc = "From the front of the panel to the top"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:body (
+        doc = "Length or diameter of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:bodyWidth (
+        doc = "Width or diameter of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:behind (
+        doc = "From the front of the panel to the back of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:neck (
+        doc = "Length of the thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:knob (
+        doc = "Diameter of the lever or the button, or width of the rocker"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:tail (
+        doc = "Length of the terminals"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:blade (
+        doc = "Width of a terminal; for the 12 mm toggle, of the step behind its body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:apart (
+        doc = "Between the terminals"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "kind" = {
+        "toggle" (
+            variants = {
+                string size = "6_mm"
+            }
+            prepend variantSets = "size"
+        ) {
+            custom string tau:part:params:kind = "toggle"
+            custom string tau:part:designation = "Toggle switch, hole of {size}"
+            variantSet "size" = {
+                "6_mm" {
+                    custom string tau:part:params:size = "6 mm"
+                    custom double tau:part:params:cut = 6
+                    custom double tau:part:params:cutWidth = 6
+                    custom double tau:part:params:face = 8
+                    custom double tau:part:params:faceWidth = 8
+                    custom double tau:part:params:rim = 2
+                    custom double tau:part:params:high = 17.8
+                    custom double tau:part:params:body = 13.2
+                    custom double tau:part:params:bodyWidth = 7.9
+                    custom double tau:part:params:behind = 11.5
+                    custom double tau:part:params:neck = 8.8
+                    custom double tau:part:params:knob = 3
+                    custom double tau:part:params:tail = 4
+                    custom double tau:part:params:blade = 2
+                    custom double tau:part:params:apart = 4.7
+                    float physics:mass = 0.0042
+
+                    def Xform "Panel"
+                    {
+                        custom token tau:mate:kind = "thread-external"
+                        custom string tau:mate:size = "M6x0.75"
+                    }
+                }
+                "12_mm" {
+                    custom string tau:part:params:size = "12 mm"
+                    custom double tau:part:params:cut = 12
+                    custom double tau:part:params:cutWidth = 12
+                    custom double tau:part:params:face = 14
+                    custom double tau:part:params:faceWidth = 14
+                    custom double tau:part:params:rim = 2
+                    custom double tau:part:params:high = 26.7
+                    custom double tau:part:params:body = 28.7
+                    custom double tau:part:params:bodyWidth = 15.7
+                    custom double tau:part:params:behind = 25.2
+                    custom double tau:part:params:neck = 12.2
+                    custom double tau:part:params:knob = 6
+                    custom double tau:part:params:tail = 3.5
+                    custom double tau:part:params:blade = 7.4
+                    custom double tau:part:params:apart = 9.2
+                    float physics:mass = 0.0301
+
+                    def Xform "Panel"
+                    {
+                        custom token tau:mate:kind = "thread-external"
+                        custom string tau:mate:size = "15/32-32"
+                    }
+                }
+            }
+        }
+        "rocker" (
+            variants = {
+                string size = "19_x_13"
+            }
+            prepend variantSets = "size"
+        ) {
+            custom string tau:part:params:kind = "rocker"
+            custom string tau:part:designation = "Rocker switch, cut-out of {size}"
+            variantSet "size" = {
+                "19_x_13" {
+                    custom string tau:part:params:size = "19 x 13"
+                    custom double tau:part:params:cut = 19
+                    custom double tau:part:params:cutWidth = 13
+                    custom double tau:part:params:face = 21
+                    custom double tau:part:params:faceWidth = 15
+                    custom double tau:part:params:rim = 2
+                    custom double tau:part:params:high = 5.5
+                    custom double tau:part:params:body = 18.5
+                    custom double tau:part:params:bodyWidth = 12.9
+                    custom double tau:part:params:behind = 11.7
+                    custom double tau:part:params:neck = 0
+                    custom double tau:part:params:knob = 11
+                    custom double tau:part:params:tail = 7
+                    custom double tau:part:params:blade = 4.8
+                    custom double tau:part:params:apart = 7
+                    float physics:mass = 0.0038
+
+                    def Xform "Panel"
+                    {
+                        custom token tau:mate:kind = "face"
+                    }
+                }
+                "30_x_22" {
+                    custom string tau:part:params:size = "30 x 22"
+                    custom double tau:part:params:cut = 30
+                    custom double tau:part:params:cutWidth = 22.1
+                    custom double tau:part:params:face = 32
+                    custom double tau:part:params:faceWidth = 25
+                    custom double tau:part:params:rim = 2
+                    custom double tau:part:params:high = 7.6
+                    custom double tau:part:params:body = 29.5
+                    custom double tau:part:params:bodyWidth = 21.8
+                    custom double tau:part:params:behind = 16.2
+                    custom double tau:part:params:neck = 0
+                    custom double tau:part:params:knob = 20
+                    custom double tau:part:params:tail = 9.1
+                    custom double tau:part:params:blade = 6.3
+                    custom double tau:part:params:apart = 13.2
+                    float physics:mass = 0.0135
+
+                    def Xform "Panel"
+                    {
+                        custom token tau:mate:kind = "face"
+                    }
+                }
+            }
+        }
+        "push_button" (
+            variants = {
+                string size = "12_mm"
+            }
+            prepend variantSets = "size"
+        ) {
+            custom string tau:part:params:kind = "push button"
+            custom string tau:part:designation = "Metal push button, hole of {size}"
+            variantSet "size" = {
+                "12_mm" {
+                    custom string tau:part:params:size = "12 mm"
+                    custom double tau:part:params:cut = 12
+                    custom double tau:part:params:cutWidth = 12
+                    custom double tau:part:params:face = 14
+                    custom double tau:part:params:faceWidth = 14
+                    custom double tau:part:params:rim = 1.5
+                    custom double tau:part:params:high = 3
+                    custom double tau:part:params:body = 11
+                    custom double tau:part:params:bodyWidth = 11
+                    custom double tau:part:params:behind = 13
+                    custom double tau:part:params:neck = 9
+                    custom double tau:part:params:knob = 9
+                    custom double tau:part:params:tail = 5
+                    custom double tau:part:params:blade = 2
+                    custom double tau:part:params:apart = 7
+                    float physics:mass = 0.0074
+
+                    def Xform "Panel"
+                    {
+                        custom token tau:mate:kind = "thread-external"
+                        custom string tau:mate:size = "M12x0.75"
+                    }
+                }
+                "16_mm" {
+                    custom string tau:part:params:size = "16 mm"
+                    custom double tau:part:params:cut = 16
+                    custom double tau:part:params:cutWidth = 16
+                    custom double tau:part:params:face = 19
+                    custom double tau:part:params:faceWidth = 18
+                    custom double tau:part:params:rim = 2
+                    custom double tau:part:params:high = 3.1
+                    custom double tau:part:params:body = 13.5
+                    custom double tau:part:params:bodyWidth = 13.5
+                    custom double tau:part:params:behind = 17
+                    custom double tau:part:params:neck = 13.5
+                    custom double tau:part:params:knob = 11.8
+                    custom double tau:part:params:tail = 6
+                    custom double tau:part:params:blade = 2.8
+                    custom double tau:part:params:apart = 6.2
+                    float physics:mass = 0.0169
+
+                    def Xform "Panel"
+                    {
+                        custom token tau:mate:kind = "thread-external"
+                        custom string tau:mate:size = "M16x1"
+                    }
+                }
+                "19_mm" {
+                    custom string tau:part:params:size = "19 mm"
+                    custom double tau:part:params:cut = 19
+                    custom double tau:part:params:cutWidth = 19
+                    custom double tau:part:params:face = 22
+                    custom double tau:part:params:faceWidth = 22
+                    custom double tau:part:params:rim = 2
+                    custom double tau:part:params:high = 2
+                    custom double tau:part:params:body = 17
+                    custom double tau:part:params:bodyWidth = 17
+                    custom double tau:part:params:behind = 29
+                    custom double tau:part:params:neck = 22
+                    custom double tau:part:params:knob = 14
+                    custom double tau:part:params:tail = 7
+                    custom double tau:part:params:blade = 2.8
+                    custom double tau:part:params:apart = 10
+                    float physics:mass = 0.0329
+
+                    def Xform "Panel"
+                    {
+                        custom token tau:mate:kind = "thread-external"
+                        custom string tau:mate:size = "M19x1"
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,97 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    custom string tau:part:name = "Heatsink"
+    custom string tau:part:summary = "Extruded aluminium block with straight fins. The base lies on Z = 0, centred, the fins stand up along +Z and run along Y."
+    custom token tau:part:category = "thermal/sinks"
+    custom string[] tau:part:words = ["heat sink", "cooler", "finned aluminium block", "radiator", "cooling fins"]
+    custom string tau:part:designation = "Heatsink {width} x {depth} x {height}, {fins} fins"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["taper of the fins", "rounds at the roots of the fins", "anodising", "mounting holes"]
+    custom string[] tau:part:dimensions = ["No standard: the sizes are the user's own, within what an extruded sink can be"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Aluminium>
+
+    custom double tau:part:params:width = 40 (
+        doc = "Width across the fins"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 8
+                double most = 120
+            }
+        }
+    )
+    custom double tau:part:params:depth = 40 (
+        doc = "Depth along the fins"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 8
+                double most = 120
+            }
+        }
+    )
+    custom double tau:part:params:height = 20 (
+        doc = "Height with the base"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 4
+                double most = 50
+            }
+        }
+    )
+    custom int tau:part:params:fins = 10 (
+        doc = "Number of fins"
+        customData = {
+            dictionary tau = {
+                int least = 3
+                int most = 30
+            }
+        }
+    )
+    custom double tau:part:params:fin = 1.2 (
+        doc = "Thickness of a fin"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 0.5
+                double most = 3
+            }
+        }
+    )
+    custom double tau:part:params:base = 4 (
+        doc = "Thickness of the base"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 1
+                double most = 8
+            }
+        }
+    )
+
+    def Material "Aluminium"
+    {
+        custom string tau:material:id = "aluminium-6060-t66"
+    }
+
+    def Xform "Base"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

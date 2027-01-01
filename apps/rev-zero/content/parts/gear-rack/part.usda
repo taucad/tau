@@ -1,0 +1,153 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string m = "1"
+    }
+    prepend variantSets = ["m"]
+)
+{
+    custom string tau:part:name = "Gear rack"
+    custom string tau:part:summary = "A straight bar with teeth of 20 degrees. It lies on Z = 0 and runs along +X from X = 0 with its teeth up, centred on Y. It starts in the middle of a gap, so that racks of whole pitches join."
+    custom token tau:part:category = "transmission/gears"
+    custom string[] tau:part:words = ["rack", "rack and pinion", "toothed bar", "linear gear"]
+    custom string[] tau:part:standard = ["ISO 53", "ISO 54"]
+    custom string tau:part:designation = "Rack m{m} x {width} x {height} x {length}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["edge breaks of the teeth", "the root radius of a rack with more than 60 teeth"]
+    custom string[] tau:part:dimensions = ["ISO 53: the profile of the basic rack, 20 degrees, addendum 1 m, dedendum 1.25 m, root radius 0.38 m", "ISO 54: the modules from 1. The modules 0.5 and 0.8 are sizes of the trade and outside it", "Length, width and height are free: no standard gives them"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:m (
+        doc = "Module"
+    )
+    custom double tau:part:params:module_mm (
+        doc = "Module, in millimetres"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:length (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 20
+            }
+        }
+    )
+    custom double tau:part:params:width = 10 (
+        doc = "Face width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 2
+                double most = 40
+            }
+        }
+    )
+    custom double tau:part:params:height = 15 (
+        doc = "Height from the back to the tips"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 4
+                double most = 40
+            }
+        }
+    )
+
+    variantSet "m" = {
+        "0_5" {
+            custom string tau:part:params:m = "0.5"
+            custom double tau:part:params:module_mm = 0.5
+            custom double tau:part:params:length = 200 (
+                customData = {
+                    dictionary tau = {
+                        double most = 370
+                    }
+                }
+            )
+        }
+        "0_8" {
+            custom string tau:part:params:m = "0.8"
+            custom double tau:part:params:module_mm = 0.8
+            custom double tau:part:params:length = 200 (
+                customData = {
+                    dictionary tau = {
+                        double most = 600
+                    }
+                }
+            )
+        }
+        "1" {
+            custom string tau:part:params:m = "1"
+            custom double tau:part:params:module_mm = 1
+            custom double tau:part:params:length = 200 (
+                customData = {
+                    dictionary tau = {
+                        double most = 750
+                    }
+                }
+            )
+        }
+        "1_5" {
+            custom string tau:part:params:m = "1.5"
+            custom double tau:part:params:module_mm = 1.5
+            custom double tau:part:params:length = 200 (
+                customData = {
+                    dictionary tau = {
+                        double most = 1000
+                    }
+                }
+            )
+        }
+        "2" {
+            custom string tau:part:params:m = "2"
+            custom double tau:part:params:module_mm = 2
+            custom double tau:part:params:length = 200 (
+                customData = {
+                    dictionary tau = {
+                        double most = 1000
+                    }
+                }
+            )
+        }
+        "3" {
+            custom string tau:part:params:m = "3"
+            custom double tau:part:params:module_mm = 3
+            custom double tau:part:params:length = 200 (
+                customData = {
+                    dictionary tau = {
+                        double most = 1000
+                    }
+                }
+            )
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+}

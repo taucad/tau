@@ -1,0 +1,119 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Handson Technology, T8 nut, drawing",
+      "kind": "seller's drawing",
+      "address": "https://www.handsontec.com/dataspecs/linear%20motion/T8-Copper-Nut.pdf",
+      "read": "2026-12-31",
+      "note": "Tr8x8: flange 22 by 3.5, body 10.2, 10 above and 1.5 below the flange, four holes of 3.5 on a circle of 16, 15 long. The 1.5 is given here alone, and follows from the 15 that the next two give"
+    },
+    {
+      "name": "HTA3D, T8x2 nut",
+      "kind": "seller's page",
+      "address": "https://www.hta3d.com/en/t8-2-pom-flange-nut-for-8-mm-trapezoidal-lead-screw",
+      "read": "2026-12-31",
+      "note": "Tr8x2 of plastic: flange 22 by 3.5, body 10.2, 10 above the flange, four holes of 3.5 on 16: all equal"
+    },
+    {
+      "name": "VXB, Tr8x4 screw with its nut",
+      "kind": "seller's page",
+      "address": "https://vxb.com/products/2pcs-370mm-tr8x4-lead-screw-brass-nut-acme",
+      "read": "2026-12-31",
+      "note": "Tr8x4 of brass: 22 across and 15 long, equal; the rest is not given for this lead"
+    },
+    {
+      "name": "uxcell, Tr8x8 nut",
+      "kind": "seller's page",
+      "address": "https://www.amazon.com/uxcell-Pitch-Flange-Trapezoidal-Printer/dp/B07XNH6YTK",
+      "read": "2026-12-31",
+      "note": "22 across, 15 long, holes of 3.5: equal. Body 10, where the two drawings have 10.2, which is followed. Read in the extract that a search returned"
+    },
+    {
+      "name": "Pololu, traveling nut for Tr8x8",
+      "kind": "seller's drawing",
+      "address": "https://www.pololu.com/product/2688",
+      "read": "2026-12-31",
+      "note": "Another make: 22 across, but 11.5 long with four threads M3. It is not this part"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 6000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "why": "Eleven turned faces and four holes, each circle in 60 pieces; 4,612 were measured."
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "Tr8x2"
+      },
+      "designation": "Tr8x2 flanged nut",
+      "size": [22, 22, 15],
+      "solids": 1,
+      "volume": {
+        "from": 1340.0142,
+        "to": 1381.0351,
+        "why": "Flange pi x 11^2 x 3.5 = 1330.46; body pi x 5.1^2 x 11.5 = 939.70; less the bore pi x 4^2 x 15 = 753.98, four holes pi x 1.75^2 x 3.5 = 33.67 each, and the chamfers; together 1367.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange 22 by 3.5, body 10.2, 10 above it and 1.5 below, four holes of 3.5 on a circle of 16; 1 start, lead 2"
+    },
+    {
+      "set": {
+        "thread": "Tr8x4"
+      },
+      "designation": "Tr8x4 flanged nut",
+      "size": [22, 22, 15],
+      "solids": 1,
+      "volume": {
+        "from": 1340.0142,
+        "to": 1381.0351,
+        "why": "Flange pi x 11^2 x 3.5 = 1330.46; body pi x 5.1^2 x 11.5 = 939.70; less the bore pi x 4^2 x 15 = 753.98, four holes pi x 1.75^2 x 3.5 = 33.67 each, and the chamfers; together 1367.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange 22 by 3.5, body 10.2, 10 above it and 1.5 below, four holes of 3.5 on a circle of 16; 2 starts, lead 4"
+    },
+    {
+      "set": {
+        "thread": "Tr8x8"
+      },
+      "designation": "Tr8x8 flanged nut",
+      "size": [22, 22, 15],
+      "solids": 1,
+      "volume": {
+        "from": 1340.0142,
+        "to": 1381.0351,
+        "why": "Flange pi x 11^2 x 3.5 = 1330.46; body pi x 5.1^2 x 11.5 = 939.70; less the bore pi x 4^2 x 15 = 753.98, four holes pi x 1.75^2 x 3.5 = 33.67 each, and the chamfers; together 1367.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange 22 by 3.5, body 10.2, 10 above it and 1.5 below, four holes of 3.5 on a circle of 16; 4 starts, lead 8"
+    },
+    {
+      "set": {
+        "thread": "Tr10x2"
+      },
+      "refused": ["notAmong thread"],
+      "from": "The datasheet: the nut is for screws of 8"
+    },
+    {
+      "set": {
+        "thread": "Tr8x8",
+        "flange": 25
+      },
+      "refused": ["notFree flange"],
+      "from": "The datasheet: the flange is fixed"
+    }
+  ]
+}

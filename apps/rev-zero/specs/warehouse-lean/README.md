@@ -34,4 +34,4 @@ scripts/specs.sh quick
 - Numbers are whole numbers of a smallest unit, as sizes are in the app.
 - That the Rust is the same rule was checked by reading, where there is Rust.
 
-`Hundred.lean` is written by a program from the list of parts. Its first lines name files that are not in this repository.
+`Hundred.lean` is written by a program from `first-100.json`, the list that the parts were planned with. Its first lines name files that are not in this repository. Both describe the plan and not the library: sizes and grades were corrected when the parts were written. What holds for the parts that are there is checked when each is admitted (`scripts/warehouse-check.sh`).

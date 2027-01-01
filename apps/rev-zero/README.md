@@ -21,6 +21,12 @@ open RevZero.xcodeproj
 | Prove the rules                   | `cd core/proofs && cargo kani`                                                   |
 | Prove the live scene's core       | `scripts/scene.sh`                                                               |
 | Prove the parts warehouse         | `scripts/warehouse.sh`                                                           |
+| Write the index of the parts      | `scripts/warehouse-index.sh`                                                     |
+| Write the table of screws         | `scripts/warehouse-check.sh --hardware`                                          |
+| Write the training data           | `scripts/warehouse-training.sh <new folder>`                                     |
+| Try the parts in a project        | `cd core && cargo run --release --example warehouse_store -- <empty folder>`     |
+| Try the assistant's door to parts | `cd core && cargo run --release --example warehouse_door -- <empty folder>`      |
+| Add parts of another project      | `cd core && cargo run --release --example warehouse_remote -- <empty folder>`    |
 | Prove the rules of circuits       | `scripts/circuits.sh`                                                            |
 | Check the specifications          | `scripts/specs.sh`, or `scripts/specs.sh fast` for every model in seconds        |
 | Check the house rules             | `scripts/lint.sh`                                                                |
@@ -54,6 +60,8 @@ Photographs: composer threads-draft
 ```
 
 The names are those in `scripts/screens.sh`; a whole part, such as `room` or `work`, can stand there too. Mark it ready when you would merge it: that takes every photograph, and only then can it land. A later push takes them again only if it alters what the change does to the app.
+
+`content/parts` holds the catalogue of parts, one folder for each, and `content/parts-pictures/<part>.png` is what the catalogue shows. The view `part-pictures` of `scripts/screens.sh` draws them (D750).
 
 `content/things` holds the real things that can be put beside a model. [things.json](content/things/things.json) lists them with their published size, weight and where those are from, and `pictures/<id>.png` is what the page shows. The example `things` builds each and compares.
 

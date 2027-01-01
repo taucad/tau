@@ -981,6 +981,29 @@ export function* interpret(
         );
       }
     }
+    /**
+     * The sides as the kernel joins them: where the shell grows round a corner of two straight sides, by an arc about
+     * it. A boolean may cut that arc away, and then no face of the table says that it was there.
+     */
+    const joined = (): Segment[] =>
+      segments.flatMap((side, index): Segment[] => {
+        const roundAt = (at: number): Extract<Segment, { kind: 'arc' }> | undefined => {
+          const [before, after] = [drawn.at(at - 1)!, drawn[at % drawn.length]!];
+          const [from, to] = [by.at(at - 1)!, by[at % drawn.length]!];
+          if (before.kind === 'arc' || after.kind === 'arc' || !from.v || !to.v) {
+            return undefined;
+          }
+          const turn = Math.sign(turnBetween(before, after)[0].v);
+          if (turn * from.v >= 0) {
+            return undefined;
+          }
+          const offsetAlong = ([u, v]: P2): P2 => along2(after.a, [neg(v), u], from);
+          const [a, b] = [offsetAlong(directionAt(before, 'b')), offsetAlong(directionAt(after, 'a'))];
+          return { kind: 'arc', c: after.a, r: mul(from, Math.sign(from.v)), a, b, turn };
+        };
+        const [first, last] = [roundAt(index), roundAt(index + 1)];
+        return [...(first ? [first] : []), { ...side, ...(first && { a: first.b }), ...(last && { b: last.a }) }];
+      });
     const { plane, span } = leaf;
     const ends = span?.map((end, at) => {
       const p = vadd(plane.origin, vmul(plane.n, end));
@@ -996,6 +1019,7 @@ export function* interpret(
       span: ends,
       isVoid: thickness.v > 0 !== (leaf.isVoid === true),
       needs,
+      joined,
       /** Whether its walls leave it any room at the base: the kernel makes no such hollow where they do not. */
       hasRoom:
         segments.every((side, index) => (side.kind === 'arc' ? side.r : lengths[index]!).v > shellTolerance) &&
@@ -1088,7 +1112,7 @@ export function* interpret(
     };
     const settle = (leaf: Leaf): Leaf => (isSecond || !leaf.outline.simple ? settled(leaf) : leaf);
     const hollows = operand.profiles.map((leaf) => {
-      const { hasRoom, ...hollow } = hollowOf(leaf, thickness, (...points) => isKnown && isIn(...points));
+      const { hasRoom, joined: _, ...hollow } = hollowOf(leaf, thickness, (...points) => isKnown && isIn(...points));
       if (!hasRoom) {
         // Another solid may have faces where its sides would be, so no face of the table says that it is not there.
         mark([thickness, ...numbersOf(operand)], 'no-guard', 'shell: a hollow with no room between its walls');
@@ -1151,15 +1175,12 @@ export function* interpret(
     guard('shell: hollow keeps its depth', held(depth));
     const isFirst = closed === ends[0];
     const at = vadd(closed, vmul(plane.n, isFirst ? wall : neg(wall)));
-    const {
-      outline: { segments },
-      needs,
-    } = hollowOf(region, thickness, () => false);
+    const { joined, needs } = hollowOf(region, thickness, () => false);
     for (const { name, value } of needs) {
       guard(name, value);
     }
     const hollow: Leaf = {
-      outline: { segments, simple: false },
+      outline: { segments: joined(), simple: false },
       plane: { ...plane, origin: isFirst ? at : ends[0]! },
       depth,
       // The solid's own blends keep room `F` around their edge, each way. Those of the hollow lie between `t` and `F` from

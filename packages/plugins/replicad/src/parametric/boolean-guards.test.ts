@@ -248,6 +248,9 @@ const moved: Record<string, string> = {
     .cut(makeBox([-1, -1, -1], [0.05, p.x + 0.2, 1]))`,
   // Less than 1e-7 of its length high, a cone is a free-form face to the kernel.
   'flat-cone.ts': `draw([0, 30]).hLineTo(1760).lineTo([300, 510 - p.x]).hLineTo(0).close().sketchOnPlane('XZ').revolve()`,
+  // The kernel rounds the hollow's corner about (8, 8), and the hole has all of that arc: of its two ends, one leaves first.
+  'hidden-join.ts': `draw([0, 0]).hLineTo(20).vLineTo(8).hLineTo(8).vLineTo(20).hLineTo(0).close().sketchOnPlane('XY')
+    .extrude(10).shell(p.x + 1.6, (f) => f.inPlane('XY', 10)).cut(makeCylinder(2.85, 30).translate([6.5, 8.6, -5]))`,
   // Its tool starts level with the bottom: once it cuts, the kernel writes that plane from the other side.
   'level-cut.ts': `drawRectangle(30, 20).sketchOnPlane('XY').extrude(10).cut(makeBaseBox(50, 50, 10).translateZ(p.x - 10))`,
   // A ball and a cone are cut in exact circles of any size, until the wall comes to the centre, or the hollow to the tip.
@@ -772,6 +775,8 @@ describe('boolean guards', () => {
     ['hollow-seam.ts', 'a cut comes to the seam of a hollow', -0.1991],
     ['hollow-seam.ts', 'the same just out of reach of the table', -0.19985],
     ['flat-cone.ts', 'a cone gets as good as flat', 479.9998999],
+    ['hidden-join.ts', 'a round corner of a hollow comes out of a hole that had it', 0.23],
+    ['hidden-join.ts', 'the same with more of it out', 0.5],
     ['cut-ball.ts', 'a wall comes near the centre of a ball', 4],
     ['cut-cone.ts', 'the hollow of a cone comes to its tip', 2.8],
     ['arc-rim-below.ts', 'an arc of an outline drawn clockwise does not reach the opened face', 1.15],
@@ -970,6 +975,7 @@ describe('boolean guards', () => {
     ['bulge-wall.ts', 0.98],
     ['hollow-seam.ts', -0.1988],
     ['flat-cone.ts', 479.999],
+    ['hidden-join.ts', 0.21],
     ['level-cut.ts', 1],
     ['level-cut.ts', 9.9],
     ['cut-ball.ts', 3.5],

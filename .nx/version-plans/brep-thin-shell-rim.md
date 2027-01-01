@@ -10,4 +10,6 @@ A drag also goes to the kernel where an opened face or a corner cuts the offset 
 
 The same limit does not go for an arc that bulges to the axis: it goes to the kernel before its offset would cross the axis. So do a cut that ends within 0.001 mm of the seam of a shell's hollow, and a cone that is flatter than 2e-7 of its length.
 
+A drag goes to the kernel too before a round corner of a shell's hollow comes out of a cut that had removed all of it. The drawing kept a sharp corner there.
+
 The check of a drag against the release takes a face for the same one when the kernel writes its surface another way: a plane from behind and reversed, an axis that points the other way, or a cone counted from elsewhere on its axis. Such a release no longer demotes the parameter in that check. The comparison at commit gives way to the next edit at two more places.

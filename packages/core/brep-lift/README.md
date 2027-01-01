@@ -104,7 +104,8 @@ numbers; it never predicts topology.
   solid with a whole ring has no `exact` parameters in a boolean.
 - **A shell or a fillet may take part in a boolean** where the shell opens one end of an extrusion and nothing else, and
   the fillet is on the edges in the plane of an end. What comes near one stays 0.003 mm farther off, for the kernel's
-  vertices are less exact there, and out of the space of the blends, those of a hole too.
+  vertices are less exact there, and out of the space of the blends, those of a hole too. Where the shell grows
+  round a corner the hollow has an arc about it, and that arc is compared as a wall, also when nothing of it is left.
 - **Guards grow with the faces.** A separation that other guards imply has none of its own (a row of holes is kept apart
   by neighbours), and past a fixed count of face pairs both operands are `program-too-large`.
 - **A finder on extrusions finds the same edges.** Each clause of a finder of edges is decided for every wall and every

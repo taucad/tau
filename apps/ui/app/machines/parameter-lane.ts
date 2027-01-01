@@ -824,13 +824,27 @@ export function planTableStep(
  */
 export type LaneWait = 'check' | 'program';
 
-/** Whether the build's program can be expected to draw a sample: the one before it does, or nothing says otherwise. */
-const isDrawExpected = (
+/** Every pane that presents the unit, the source's defaults, and the build of the unit's current values. */
+type WaitFacts = Readonly<{ viewers: readonly string[]; defaults: Values; build: Build | undefined }>;
+
+/**
+ * Whether the build's program can be expected to draw a sample: the one before it does, or nothing says otherwise. It
+ * plans the sample, so ask {@link awaitedByLane} first.
+ *
+ * @param lane - The unit's lane.
+ * @param sample - The sample.
+ * @param facts - What the unit knows of the build.
+ * @returns Whether waiting for that program is of use to the sample.
+ */
+export const isDrawExpected = (
   lane: ParameterLane,
   sample: TableSample,
-  { defaults, build }: Readonly<{ defaults: Values; build: Build }>,
+  { defaults, build }: Pick<WaitFacts, 'defaults' | 'build'>,
 ): boolean => {
   const { engine, program, levels, unchecked } = lane;
+  if (build === undefined) {
+    return false;
+  }
   if (engine !== undefined && program !== undefined) {
     return planSample(lane, engine, { ...sample, defaults })?.lane === 'program';
   }
@@ -843,18 +857,16 @@ const isDrawExpected = (
 };
 
 /**
- * What a sample that {@link planTableStep} does not draw waits for.
+ * What is on its way to the panes, whatever the sample. It plans nothing.
  *
  * @param lane - The unit's lane.
- * @param sample - The sample.
- * @param facts - The source's defaults, every pane that presents the unit, and the build of its current values.
- * @returns `undefined` when waiting would change nothing: a value past a guard, a pane that shows something else, a check
- *   that could not be made, or a build that has no program.
+ * @param facts - Every pane that presents the unit, and the build of its current values.
+ * @returns `undefined` when waiting would change nothing for any sample: a pane that shows something else, or a build
+ *   that has no program.
  */
-export function awaitedByStep(
+export function awaitedByLane(
   lane: ParameterLane,
-  sample: TableSample,
-  { viewers, defaults, build }: Readonly<{ viewers: readonly string[]; defaults: Values; build: Build | undefined }>,
+  { viewers, build }: Pick<WaitFacts, 'viewers' | 'build'>,
 ): LaneWait | undefined {
   const { program, comparisons, answers } = lane;
   const panes = viewers.flatMap((viewer) => lane.shown[viewer] ?? []);
@@ -863,10 +875,7 @@ export function awaitedByStep(
     return undefined;
   }
   const request = tableRequestKey(first.request);
-  if (
-    panes.some((pane) => tableRequestKey(pane.request) !== request) ||
-    !isDrawExpected(lane, sample, { defaults, build })
-  ) {
+  if (panes.some((pane) => tableRequestKey(pane.request) !== request)) {
     return undefined;
   }
   if (program !== undefined && comparisons.some(({ source }) => source === program.source)) {
@@ -879,4 +888,18 @@ export function awaitedByStep(
   const content = answer?.evaluationId === build.evaluationId ? answer.rendering?.artifact.content : undefined;
   // On every screen and still not planned with, it is of no use to a drag.
   return content !== undefined && panes.some((pane) => pane.content !== content) ? 'program' : undefined;
+}
+
+/**
+ * What a sample that {@link planTableStep} does not draw waits for.
+ *
+ * @param lane - The unit's lane.
+ * @param sample - The sample.
+ * @param facts - The source's defaults, every pane that presents the unit, and the build of its current values.
+ * @returns `undefined` when waiting would change nothing: a value past a guard, a pane that shows something else, a check
+ *   that could not be made, or a build that has no program.
+ */
+export function awaitedByStep(lane: ParameterLane, sample: TableSample, facts: WaitFacts): LaneWait | undefined {
+  const awaited = awaitedByLane(lane, facts);
+  return awaited !== undefined && isDrawExpected(lane, sample, facts) ? awaited : undefined;
 }

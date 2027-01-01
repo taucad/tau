@@ -370,6 +370,13 @@ const moved: Record<string, string> = {
     .chamfer(2, (e) => e.inPlane('XY', 10))`,
   'chamfer-beside.ts': `drawRectangle(60, 60).sketchOnPlane().extrude(10).cut(drawRectangle(20, 20).sketchOnPlane('XY', -5).extrude(40))
     .chamfer(3, (e) => e.inPlane('XY', 10)).cut(drawCircle(3).translate(p.x + 18, p.x + 18).sketchOnPlane('XY', -5).extrude(40))`,
+  // Blends of a solid that is moved after: the table has their faces where the moves leave them.
+  'chamfer-moved.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(10).chamfer(2, (e) => e.inPlane('XY', 10))
+    .rotate(30, [1, 2, 3], [0, 0, 1]).translate([p.x, 5, 3])`,
+  'chamfer-moved-tool.ts': `drawRectangle(90, 90).sketchOnPlane().extrude(10).fuse(drawRectangle(p.x + 20, 30).sketchOnPlane()
+    .extrude(20).chamfer(2, (e) => e.inPlane('XY', 20)).translate([p.x, 5, 3])).mirror('YZ', [p.x + 9, 0, 0])`,
+  'fillet-moved.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(10).fillet(3, (e) => e.inDirection('Z'))
+    .translate([p.x, 5, 3]).mirror('XY')`,
   // The second takes an edge of the first, and its plane comes to hold one.
   'chamfer-again.ts': `drawRectangle(40, 30).sketchOnPlane().extrude(p.x + 20).chamfer(2, (e) => e.inPlane('XY'))
     .chamfer(1, (e) => e.inPlane('XY'))`,
@@ -971,6 +978,12 @@ describe('boolean guards', () => {
     ['chamfer-corner.ts', 6.72],
     ['chamfer-corner.ts', -6.72],
     ['chamfer-beside.ts', -1.9],
+    ['chamfer-moved.ts', -25],
+    ['chamfer-moved.ts', 40],
+    ['chamfer-moved-tool.ts', -9],
+    ['chamfer-moved-tool.ts', 15],
+    ['fillet-moved.ts', -25],
+    ['fillet-moved.ts', 40],
     ['chamfer-then-plane.ts', 5.9],
     ['fillet-box-pocket.ts', 4.99],
     ['fillet-side.ts', 9],

@@ -395,12 +395,12 @@ enum Demo {
                 if view == "assembly-made" { app.design = .machining }
                 // One part made in another way than the rest, picked by the person, with the choice under it.
                 if view == "assembly-way", let document = app.document, let core = document.names(titled: "Core") {
-                    app.make(core, by: .sheetMetal, in: document.id)
+                    _ = await app.make(core, by: .sheetMetal, in: document)
                     document.toggleAlone(Set(core))
                 }
                 _ = await app.go(to: ["assembly-parts", "assembly-copies", "assembly-made", "assembly-way"].contains(view) ? .parts : view == "assembly-parameters" ? .parameters : .model)
                 if ["assembly-parts", "assembly-made", "assembly-way"].contains(view) {
-                    await app.document?.weigh(for: app.ways(in: app.document?.about))
+                    await app.document?.weigh(for: app.ways(in: app.document))
                     print("weight: \(app.document?.weighing?.report ?? "none")") // lint: allow read by CI
                 }
                 if view == "assembly-shared" { try await showShared(in: app) }
@@ -436,7 +436,7 @@ enum Demo {
                 // To be printed: what names no material is taken to be of the usual one, and says so.
                 if view == "quadcopter-made" {
                     app.design = .printing
-                    await app.document?.weigh(for: app.ways(in: app.document?.about))
+                    await app.document?.weigh(for: app.ways(in: app.document))
                     print("weight: \(app.document?.weighing?.report ?? "none")") // lint: allow read by CI
                 }
                 if view == "chess-copies" { app.document?.select(app.document?.scene?.build.instances.first { $0.name?.hasSuffix("/pawn_3") == true }) }
@@ -835,7 +835,7 @@ enum Demo {
             case "real-things", "real-things-page": try await bringThings(in: app)
             case "catalogue", "catalogue-search", "part-sheet", "parts-refused", "parts-newer", "parts-updated", "parts-update-undone", "parts-needed": try await showParts(view, in: app)
             case "parts-projects", "parts-theirs", "parts-clash": try await showTheirs(view, in: app)
-            case "wood", "wood-needed": try await showWood(view, in: app)
+            case "wood", "wood-needed", "wood-shared-out", "wood-part", "wood-makers", "wood-maker": try await showWood(view, in: app)
             case "history", "history-look", "history-ideas", "history-picture": try await showHistory(view, in: app)
             case "compare", "compare-two", "compare-kept": try await showComparison(view, in: app)
             case "selection":

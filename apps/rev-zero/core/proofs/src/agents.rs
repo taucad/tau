@@ -655,7 +655,7 @@ fn every_tool_on_offer_can_be_run() {
 /// Whether a tool leaves something other than it was: the model, the project, the app or the memory.
 fn changes(tool: ToolKind) -> bool {
     use ToolKind::*;
-    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | ConnectPins | PlaceBeside | ChangeThing | History | Undo | WriteFeatures | ChooseVariant);
+    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | ConnectPins | PlaceBeside | ChangeThing | AssignParts | History | Undo | WriteFeatures | ChooseVariant);
     model || matches!(tool, WriteMemory | CreateProject | OpenProject | RenameProject | PinProject | Show | SetAppearance | SetChoices | SetInstructions | WriteReport | ShareReport | Bench)
 }
 
@@ -673,7 +673,7 @@ fn who_has_which_tool() {
     let role = below(4);
     let has = offers(&rules, role, sees, others, tool);
     let starts = rules.roles[usize::from(role)].starts != 0;
-    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | ConnectPins | PlaceBeside | ChangeThing | History | Undo);
+    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | ConnectPins | PlaceBeside | ChangeThing | AssignParts | History | Undo);
     let reaching = matches!(tool, MessageAgent | ListAgents | ReadAgent | Wait | ResolveThread | RenameAgent | AnswerQuestion | PassQuestion);
     // No agent stops a thread. Only one that starts workers or helpers has somebody to stop.
     let stops = tool == StopAgent && !starts_others(&rules, rules.roles[usize::from(role)]);

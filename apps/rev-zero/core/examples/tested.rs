@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::time::Instant;
 
-use rev_zero_core::{
+use rev_zero_core::{bom_piece,
     AskedStudy, Build, Checklist, Design, DrawnPiece, Engine, ExportFormat, LimitSide, PartMesh, PartStanding, PartWay, ProjectFile, StudyBound, StudyCheck, StudyDesk, StudyFinding, StudyMet,
     SaidState, StudyOff, StudyOutcome, StudyPlacedPart, StudyRange, StudyUnit, TestPiece, TestRecord, TestState, Ways, checks_by_name, checks_from_usd, checks_over_model, checks_report, mesh_name, needed_tests, study_from_json, study_record, study_record_from_json, study_result, tested_parts,
 };
@@ -48,7 +48,7 @@ impl Bench {
         let own = instances.into_iter().filter(|one| one.beside.is_none());
         own.map(|one| {
             let mesh = self.meshes.get(&one.mesh_key).ok_or("a mesh is missing")?.clone();
-            Ok(DrawnPiece { piece: TestPiece { part: one.name, mesh: mesh_name(mesh.clone()), transform: one.transform, material: one.material, made: one.made }, mesh })
+            Ok(DrawnPiece { piece: TestPiece { part: one.name, within: one.within, mesh: mesh_name(mesh.clone()), transform: one.transform, material: one.material, made: one.made }, mesh })
         })
         .collect()
     }
@@ -138,7 +138,7 @@ fn main() -> Result<(), Error> {
 
         // With another way picked for every part, whatever it is of, only the question about that way is new.
         for (way, rule) in [(PartWay::Printing, "prints/"), (PartWay::Resin, "resin/"), (PartWay::Machining, "cut/"), (PartWay::Woodworking, "wood/")] {
-            bench.ways.picked = drawn.iter().map(|one| (one.piece.part.clone().unwrap_or_default(), way)).collect();
+            bench.ways.picked = drawn.iter().map(|one| (bom_piece(one.piece.part.clone(), one.piece.within.clone()), way)).collect();
             let started = Instant::now();
             let run = bench.work(&drawn)?;
             println!("  {way:?}: {} tests run in {:?}", run.len(), started.elapsed());
@@ -160,7 +160,7 @@ fn main() -> Result<(), Error> {
         let one = bench.list(&drawn).parts.iter().filter_map(|part| part.part.clone()).find(|part| made(&bench.list(&drawn), part) == ["prints"]);
         if let Some(one) = one {
             for (way, asked) in [(PartWay::Machining, vec!["cut"]), (PartWay::SheetMetal, vec!["flat"]), (PartWay::Woodworking, vec!["wood"]), (PartWay::Bought, vec![])] {
-                bench.ways.picked = HashMap::from([(one.clone(), way)]);
+                bench.ways.picked = HashMap::from([(bom_piece(Some(one.clone()), None), way)]);
                 let list = bench.list(&drawn);
                 assert_eq!(made(&list, &one), asked, "{one} by {way:?}");
                 assert!(bench.work(&drawn)?.iter().all(|id| id.starts_with("cut/")), "a pick runs something else again");

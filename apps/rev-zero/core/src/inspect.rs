@@ -179,12 +179,12 @@ impl<'a> Depth<'a> {
 
     /// How a part is made. `None` too when nobody asks.
     pub fn way(self, name: Option<&str>, made: Option<PartWay>, material: Option<&str>) -> Option<PartWay> {
-        self.ways().and_then(|ways| ways.of(name, made, material))
+        self.ways().and_then(|ways| ways.of(name, None, made, material))
     }
 
     /// The same for a part of a plan.
     pub fn way_of(self, part: &Part) -> Option<PartWay> {
-        self.way(part.name.as_deref(), part.made, part.made_of.as_ref().and_then(|made_of| made_of.id))
+        self.ways().and_then(|ways| ways.of(part.name.as_deref(), part.within.as_deref(), part.made, part.made_of.as_ref().and_then(|made_of| made_of.id)))
     }
 }
 

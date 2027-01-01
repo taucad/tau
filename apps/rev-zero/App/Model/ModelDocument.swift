@@ -68,6 +68,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     private(set) var studies: [String: String] = [:] {
         didSet { check.find(studies, from: stage) }
     }
+    /// How the project says that its parts are made, for `Ways`.
+    private(set) var picked: [String: PartWay] = [:]
     /// What its parts weigh, as it last was at rest. `nil` until somebody asks.
     private(set) var weighing: Weighing?
     /// Whether there is one, for what need not follow each of them.
@@ -223,7 +225,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         let now = page.files.merging([page.start: ""]) { text, _ in text }
         self.files = now
         (view, idea, version, isFixed, isLook) = (page.view, page.name, page.version, page.isFixed, page.isLook)
-        items = page.items
+        (items, picked) = (page.items, page.picked)
         (canUndo, canRedo) = (page.canUndo, page.canRedo)
         engine.setFiles(now, start: page.start, insteadOf: texts)
         readSource()
@@ -277,6 +279,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         keeper.recordSoon()
         readParts()
         if !isEmpty { show() }
+        if project.made != nil { Task { await movePicks() } }
     }
 
     private func show() {
@@ -383,9 +386,6 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     /// What the rows of the parts list are called.
     var listedTitles: [String] { (scene?.build.parts ?? []).map { nameWords(name: $0.title) } }
-
-    /// The name of a model that is one part and has none, for what is kept by names.
-    var onlyPart: [String]? { scene?.build.parts.isEmpty == true ? [""] : nil }
 
     /// The names of a part in that list, as a person or the assistant calls it.
     func names(titled title: String) -> [String]? {
@@ -946,17 +946,90 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// What another device's version asks about parts, in words.
     func partQuestions(of question: OtherVersion) async -> [PartsAsked] { await stage.said(question.parts) }
 
-    /// What there is to buy and to make for the model as it is now.
-    func needed(for ways: Ways) async -> NeededParts? {
-        await settled()
-        guard let build else { return nil }
-        return await stage.needed(build.parts, for: ways)
+    /// What the project says of its parts.
+    func facts() async -> Data? {
+        await answered()
+        guard let file = await stage.main()?.others[PartFacts.file] else { return nil }
+        return await stage.content(file)
     }
 
-    /// What the model's pieces of wood are cut from, and what to buy for them.
-    func timber(for ways: Ways) async -> TimberList? {
-        await settled()
-        return isEmpty || failure != nil ? nil : (try? await engine.timber(source: source, overrides: overrideList, ways: ways)) ?? nil
+    // MARK: - What to buy and to make
+
+    /// The list for the model as it is now. `nil` when it could not be made.
+    func bill(designedFor design: Design) async -> BomList? {
+        await caughtUp()
+        return await stage.bill(version, designedFor: design)
+    }
+
+    /// Say something of the model's parts, or of who makes and sells them, as one step. What comes back is why not.
+    @discardableResult
+    func say(_ edits: [BomEdit], designedFor design: Design) async -> String? {
+        switch await said(edits, designedFor: design) {
+        case .done: nil
+        case .refused(let why): why.words
+        case .notDone: Self.notDone
+        }
+    }
+
+    private enum Said {
+        case done, notDone
+        case refused(BomRefusal)
+    }
+
+    private func said(_ edits: [BomEdit], designedFor design: Design) async -> Said {
+        guard !isFixed else { return .notDone }
+        endGesture()
+        while !hasLeft {
+            await caughtUp()
+            let number = asks
+            guard let said = await stage.say(edits, of: version, designedFor: design) else { return .notDone }
+            // Something was asked for meanwhile, which has to be in it.
+            guard number == asks else { continue }
+            switch said {
+            case .same: return .done
+            case .refused(let why): return .refused(why)
+            case .file(let bytes): return await writeFacts(bytes) ? .done : .notDone
+            }
+        }
+        return .notDone
+    }
+
+    /// Without `bytes` the project says nothing of its parts any more.
+    private func writeFacts(_ bytes: Data?) async -> Bool {
+        hasOtherPage = true
+        let answer = await ask(.change(SceneChange(files: [ProjectFile(path: PartFacts.file, bytes: bytes)], start: nil, values: [], items: []))).value
+        save()
+        switch answer {
+        case .landed, .unchanged: return true
+        case .done, .started, .closed, .conflict, .outOfDate, .held, .refused, .untested, .worse, nil: return false
+        }
+    }
+
+    /// For facts that nobody can read. Undo brings them back.
+    func forgetFacts() async -> String? {
+        guard !isFixed else { return Self.notDone }
+        endGesture()
+        await caughtUp()
+        return await writeFacts(nil) ? nil : Self.notDone
+    }
+
+    /// An older app kept how parts are made beside the model. Here the model says it, so that it is undone, shared and brought
+    /// together like the rest. What the model has no part for any more goes, and what it says already stays.
+    private func movePicks() async {
+        await caughtUp()
+        guard isMain, !isFixed, let made = project.made else { return }
+        let ways = Ways(design: .realistic, picked: picked)
+        var names = made.filter { partWayNamed(word: $0.value) != nil && partPick(ways: ways, name: $0.key, within: nil) == nil }
+        while !names.isEmpty {
+            let edits = names.sorted { $0.key < $1.key }.map { BomEdit(of: .pieces(names: [$0.key]), word: "way", value: $0.value) }
+            switch await said(edits, designedFor: project.design?.rule ?? .realistic) {
+            case .done: names = [:]
+            case .refused(.noPiece(let gone, isSure: true)) where !Set(gone).isDisjoint(with: names.keys): gone.forEach { names[$0] = nil }
+            // Such as a model that cannot be read. The next time it is opened it may.
+            case .refused, .notDone: return
+            }
+        }
+        note { $0.made = nil }
     }
 
     /// The view moves back until everything in the scene can be seen, because something new stands at its edge.
@@ -1239,6 +1312,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         }
         settle(\.items, at: page.items)
         settle(\.studies, at: page.others.filter { ProjectStudy.isStudy($0.key) })
+        settle(\.picked, at: page.picked)
         settle(\.canUndo, at: page.canUndo)
         settle(\.canRedo, at: page.canRedo)
     }
@@ -1483,9 +1557,14 @@ final class ModelDocument: Identifiable, ModelInWords {
             }
             let start = mine.start == before.project.start ? landed.start : mine.start
             return Snapshot(files: files, start: files[start] == nil ? mine.start : start, overrides: overrides)
-        } others: { mine in
+        } others: { [stage] mine in
             // Nobody can bring two pictures together, so one that the person has changed stays theirs.
-            Self.differing(theirs, from: mine, in: all).filter { mine[$0.path] == before.others[$0.path] }
+            let files = Self.differing(theirs, from: mine, in: all).filter { mine[$0.path] == before.others[$0.path] }
+            let facts = PartFacts.file, (old, ours) = (before.others[facts], mine[facts])
+            guard ours != old, theirs[facts] != old, ours != theirs[facts] else { return files }
+            func content(_ name: String?) async -> Data? { if let name { await stage.content(name) } else { nil } }
+            let joined = bringFacts(old: await content(old), first: await content(ours), other: all.first { $0.path == facts }?.bytes)
+            return files + [ProjectFile(path: facts, bytes: joined)]
         }
     }
 
@@ -1497,11 +1576,12 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     /// Change the main one, which is what the project's files say, whatever is in front. It is recorded when this returns.
     /// `others` has its other files by the names of their contents, and answers which to change.
-    private func changeMain(_ change: (Snapshot) -> Snapshot, others: ([String: String]) -> [ProjectFile]) async {
+    private func changeMain(_ change: (Snapshot) -> Snapshot, others: ([String: String]) async -> [ProjectFile]) async {
         while true {
             _ = await asking?.value
             let number = asks
             guard let main = await stage.main() else { return }
+            let more = await others(main.others)
             // Something was asked for meanwhile, which has to be in it.
             guard number == asks else { continue }
             let now = Snapshot(files: main.files, start: main.start, overrides: main.overrides)
@@ -1511,7 +1591,7 @@ final class ModelDocument: Identifiable, ModelInWords {
             (isPictured, isPhotographed) = (false, false)
             endGesture()
             var asked = Self.change(from: now, to: next)
-            asked.files += others(main.others)
+            asked.files += more
             _ = await ask(.change(asked), in: main.view).value
             return save()
         }

@@ -300,6 +300,8 @@ pub(crate) struct Plan {
     pub warnings: Vec<String>,
     /// Parts that could not be planned and are missing from the model.
     pub errors: Vec<String>,
+    /// Parts whose own file came out empty with a warning, each with the first of them. Nothing else of the plan knows of them.
+    pub hollow: Vec<String>,
     pub echoes: Vec<String>,
     /// Every use of a part from the warehouse, also of those that are not built (D731). `used_at` finds the one of a part.
     pub used: Vec<Arc<Used>>,

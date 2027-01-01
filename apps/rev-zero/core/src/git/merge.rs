@@ -12,6 +12,7 @@ use tau_git_engine::{Kind, Objects};
 
 use super::HistoryError;
 use super::repository::Repository;
+use crate::bom::file::{FILE, Facts, evened, unevened};
 use crate::protocol::{Settled, OldLines, settle, lines_meet};
 use crate::shared;
 
@@ -93,7 +94,7 @@ fn both(repository: &Repository, path: &str, sides: [Option<&Side>; 3], leave: L
     }
     let read = |side: Option<&Side>| side.map(|side| repository.need_kind(&side.id, Kind::Blob)).transpose();
     let texts = [read(sides[0])?, read(sides[1])?, read(sides[2])?];
-    let data = if path == "tau.json" || path.starts_with(".tau/parameters/") {
+    let data = if path == "tau.json" || path == FILE || path.starts_with(".tau/parameters/") {
         records(path, &texts, leave)
     } else if let [old, Some(cloud), Some(mine)] = &texts {
         // Added on both sides, all of it is new on both.
@@ -185,8 +186,38 @@ fn add(text: &mut Vec<u8>, line: &[u8]) {
 /// `None` when the file is gone.
 type Text = Option<Vec<u8>>;
 
-/// `tau.json` or a file of values, field by field. `None` when one cannot be read, or the two make none that can.
+/// What a project says of its pieces with the changes that two made to an older one, word by word. Where both changed the same
+/// word, or one cannot be read, the first one's is taken. `None` is no file.
+#[uniffi::export]
+pub fn bring_facts(old: Option<Vec<u8>>, first: Option<Vec<u8>>, other: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    join_facts(old, first.clone(), other).unwrap_or(first)
+}
+
+/// The same, and `None` when one cannot be read.
+pub(crate) fn join_facts(old: Option<Vec<u8>>, first: Option<Vec<u8>>, other: Option<Vec<u8>>) -> Option<Option<Vec<u8>>> {
+    records(FILE, &[old, first, other], Leave::Cloud).map(|(text, _)| text)
+}
+
+/// The same for an idea that is taken in, `None` when somebody has to choose: both changed the same word, or one cannot be read.
+pub(crate) fn meet_facts(old: Option<Vec<u8>>, first: Option<Vec<u8>>, other: Option<Vec<u8>>) -> Option<Option<Vec<u8>>> {
+    records(FILE, &[old, first, other], Leave::Cloud).filter(|(_, clashes)| clashes.is_empty()).map(|(text, _)| text)
+}
+
+/// The facts of a project, word by word. `None` when one cannot be read.
+fn facts(texts: &[Text; 3], leave: Leave) -> Option<(Text, Vec<Option<String>>)> {
+    let read = |text: &Text| Facts::read(text.as_deref()).ok();
+    let [old, cloud, mine] = evened([read(&texts[0])?, read(&texts[1])?, read(&texts[2])?]);
+    let mut clashes = Vec::new();
+    let merged = value(Some(&old), Some(&cloud), Some(&mine), leave, &mut Vec::new(), &mut clashes)?;
+    let text = unevened(merged).map(|merged| shared::text(&merged));
+    Facts::read(text.as_deref()).is_ok().then_some((text, clashes))
+}
+
+/// `tau.json`, `bom.json` or a file of values, field by field. `None` when one cannot be read, or the two make none that can.
 fn records(path: &str, texts: &[Text; 3], leave: Leave) -> Option<(Text, Vec<Option<String>>)> {
+    if path == FILE {
+        return facts(texts, leave);
+    }
     let is_values = path != "tau.json";
     let read = |text: &Text| match text {
         Some(text) => shared::object(text),

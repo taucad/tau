@@ -244,6 +244,7 @@ extension ModelInWords {
         for thing in things {
             let name = switch thing {
             case .file(let path) where path.hasPrefix("parts/"): "Parts"
+            case .file(PartFacts.file): "Who makes the parts"
             case .file, .start: "Shape"
             case .value(let name): parameterTitle(name: name)
             case .items: "What is there"

@@ -435,6 +435,8 @@ pub enum ToolKind {
     PlaceBeside,
     /// Give a thing in the scene a name or a finish, or take it away.
     ChangeThing,
+    /// Say who makes or sells parts of the model, how each is made and what goes on an order.
+    AssignParts,
     /// Go back to an earlier step, and start, open, use and put away ideas.
     History,
     /// Take back the newest change of its own.
@@ -483,6 +485,7 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
         | ToolKind::ConnectPins
         | ToolKind::PlaceBeside
         | ToolKind::ChangeThing
+        | ToolKind::AssignParts
         | ToolKind::History
         | ToolKind::Undo
         | ToolKind::WriteFeatures => MAY_CHANGE,

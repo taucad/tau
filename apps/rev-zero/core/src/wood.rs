@@ -4,81 +4,53 @@
 //! `protocol/timber.rs`, and is proved. This measures the pieces and hands the rules the numbers.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use openrscad_geom::Mesh;
-use serde_json::json;
 
-use crate::engine::EngineError;
-use crate::kernel::{Part, Plan, Stop};
-use crate::listing;
-use crate::parts::DisplayMode;
 use crate::protocol::{
-    NO_ROW, OnSheet, PartWay, Sawn, SheetRow, Stock, StudyMet, TIMBER_MARKETS, Timber, TimberCut, TimberMarket, cut_from, in_order, length_to_buy,
+    NO_ROW, OnSheet, Sawn, SheetRow, Stock, StudyMet, TIMBER_MARKETS, Timber, TimberCut, TimberMarket, cut_from, in_order, length_to_buy,
     market_for, put_on_sheet,
 };
-use crate::store::Store;
-use crate::usd::Placed;
-use crate::ways::Ways;
-use crate::weigh;
-
-/// Pieces that are cut alike.
-#[derive(uniffi::Record, Clone, Debug, PartialEq)]
-pub struct TimberPiece {
-    /// What they are called, each name once and without its number: `Joist, Head`.
-    pub title: String,
-    /// The names of the parts.
-    pub names: Vec<String>,
-    /// What they are cut from, as a shop calls it: `90 x 45`, or `12 mm plywood`.
-    pub from: String,
-    /// In millimetres, along the board or the sheet.
-    pub long: f64,
-    /// Where it is not that of the board: a piece of a sheet, or one that is sawn along its length.
-    pub wide: Option<f64>,
-}
 
 /// A line of what to ask for in the shop.
-#[derive(uniffi::Record, Clone, Debug, PartialEq)]
-pub struct TimberBought {
+pub(crate) struct Bought {
+    /// As in [`Cut`].
     pub what: String,
     /// `4.8 m`, `16 ft` or `2400 x 1200 mm`.
     pub size: String,
     pub count: u32,
 }
 
-/// Wood that no shop has in that size.
-#[derive(uniffi::Record, Clone, Debug, PartialEq)]
-pub struct TimberOdd {
-    pub name: String,
-    pub why: String,
-}
-
-#[derive(uniffi::Record, Clone, Debug, PartialEq)]
-pub struct TimberList {
-    /// Where it is sold in these sizes, as a person reads it.
-    pub market: String,
-    pub pieces: Vec<TimberPiece>,
-    pub bought: Vec<TimberBought>,
-    pub odd: Vec<TimberOdd>,
-    /// All of it for the assistant.
-    pub json: String,
+/// What a piece is cut from, and how long and wide it is there in millimetres. Pieces with the same are cut alike.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Cut {
+    /// As a shop calls it: `90 x 45`, or `12 mm plywood`.
+    pub from: String,
+    pub long: u32,
+    /// Where it is not that of the board: a piece of a sheet, or one that is sawn along its length.
+    pub wide: Option<u32>,
 }
 
 /// A piece of the model that is made of wood.
-struct Piece {
-    name: String,
-    /// In tenths of a millimetre, from the shortest to the longest.
-    sides: [u32; 3],
+pub(crate) struct Piece {
+    /// In tenths of a millimetre.
+    pub sides: [u32; 3],
     /// `None` when the model does not say what it is made of.
-    is_sheet: Option<bool>,
+    pub is_sheet: Option<bool>,
+    /// Whether its wood is bought here, and not by whoever makes it.
+    pub is_bought: bool,
 }
 
-impl Piece {
-    fn cut(&self, stock: &Stock) -> Option<TimberCut> {
-        cut(self.sides, self.is_sheet, stock)
-    }
+/// The pieces of a model as they are sawn from what is sold in one market.
+pub(crate) struct Sawing {
+    /// Where it is sold in these sizes, as a person reads it.
+    pub market: &'static str,
+    /// For each piece what it is cut from, or why nothing that is sold gives it.
+    pub cuts: Vec<Result<Cut, String>>,
+    pub bought: Vec<Bought>,
 }
 
 fn cut(sides: [u32; 3], is_sheet: Option<bool>, stock: &Stock) -> Option<TimberCut> {
@@ -91,112 +63,55 @@ fn cut(sides: [u32; 3], is_sheet: Option<bool>, stock: &Stock) -> Option<TimberC
     }
 }
 
-/// Everything of wood that is made here. `None` when there is nothing of it.
-pub(crate) fn list(plan: &Plan, store: Option<&Store>, ways: &Ways, stop: &Stop) -> Result<Option<TimberList>, EngineError> {
-    if let Some(problem) = plan.errors.first() {
-        return Err(EngineError::Geometry { reason: problem.clone() });
-    }
-    let mut shapes = Placed::from(store);
-    let mut pieces = Vec::new();
-    for group in pieces_of(plan) {
-        if weigh::way(&group, ways) != Some(PartWay::Woodworking) || group.iter().any(|part| part.given.is_some()) {
-            continue;
-        }
-        let mut all = Vec::with_capacity(group.len());
-        for part in &group {
-            let (mesh, errors) = shapes.part(part, stop)?;
-            if let Some(problem) = errors.first() {
-                return Err(EngineError::Geometry { reason: problem.clone() });
-            }
-            all.push(mesh);
-        }
-        let Some(sides) = own_box(&all).map(tenths) else { continue };
-        let material = group.first().and_then(|part| part.made_of.as_ref()).and_then(|made_of| made_of.id);
-        let name = group.first().and_then(|part| part.within.as_deref().or(part.name.as_deref())).unwrap_or_default().to_owned();
-        pieces.push(Piece { name, sides, is_sheet: material.map(|id| id.starts_with("plywood")) });
-    }
-    Ok((!pieces.is_empty()).then(|| sorted(&pieces)))
-}
-
-/// Every part with its solids, and those of a file that stands in an assembly as one part each by itself: a frame that is one
-/// part there is still many boards.
-fn pieces_of(plan: &Plan) -> Vec<Vec<&Part>> {
-    let mut places: HashMap<(Option<&str>, Option<&str>), usize> = HashMap::new();
-    let mut groups: Vec<Vec<&Part>> = Vec::new();
-    for part in plan.parts.iter().filter(|part| part.mode != DisplayMode::Background) {
-        let at = *places.entry((part.name.as_deref(), part.within.as_deref())).or_insert(groups.len());
-        match groups.get_mut(at) {
-            Some(group) => group.push(part),
-            None => groups.push(vec![part]),
-        }
-    }
-    groups
-}
-
-/// What pieces that are cut alike have in common: whether that is a sheet, which one, the length and the width.
-type Alike = (bool, usize, Reverse<u32>, Option<u32>);
-
-fn sorted(pieces: &[Piece]) -> TimberList {
-    let fitting = TIMBER_MARKETS.map(|market| pieces.iter().filter(|piece| piece.cut(market.stock()).is_some()).count() as u32);
-    let market = market_for(fitting);
+pub(crate) fn sawing(pieces: &[Piece]) -> Sawing {
+    let of = |piece: &Piece, stock| cut(piece.sides, piece.is_sheet, stock);
+    let market = market_for(TIMBER_MARKETS.map(|market| pieces.iter().filter(|piece| of(piece, market.stock()).is_some()).count() as u32));
     let stock = market.stock();
-    let mut alike: BTreeMap<Alike, Vec<String>> = BTreeMap::new();
     let mut boards: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
     let mut sheets: BTreeMap<usize, Vec<(u32, u32)>> = BTreeMap::new();
-    let mut odd = Vec::new();
+    let mut cuts = Vec::with_capacity(pieces.len());
     for piece in pieces {
         // To the whole millimetre, which is as well as a pencil marks it.
         let mm = |tenths: u32| (tenths + 5) / 10;
-        let key = match piece.cut(stock) {
+        let (at, long) = match of(piece, stock) {
             Some(TimberCut::Length { timber, long }) => {
-                boards.entry(timber).or_default().push(long);
-                (false, timber, Reverse(mm(long)), None)
+                cuts.push(Ok(Cut { from: stock.timbers[timber].name.to_owned(), long: mm(long), wide: None }));
+                (timber, long)
             }
             Some(TimberCut::Ripped { timber, long }) => {
-                boards.entry(timber).or_default().push(long);
-                (false, timber, Reverse(mm(long)), Some(mm(piece.sides[1])))
+                cuts.push(Ok(Cut { from: stock.timbers[timber].name.to_owned(), long: mm(long), wide: Some(mm(in_order(piece.sides)[1])) }));
+                (timber, long)
             }
             Some(TimberCut::Sheet { sheet, long, wide }) => {
-                // As large as the sheet at most: what is off by less than wood moves is no reason to buy another.
-                sheets.entry(sheet).or_default().push((long.min(stock.sheet.long), wide.min(stock.sheet.wide)));
-                (true, sheet, Reverse(mm(long)), Some(mm(wide)))
+                cuts.push(Ok(Cut { from: sheet_words(stock.sheets[sheet]), long: mm(long), wide: Some(mm(wide)) }));
+                if piece.is_bought {
+                    // As large as the sheet at most: what is off by less than wood moves is no reason to buy another.
+                    sheets.entry(sheet).or_default().push((long.min(stock.sheet.long), wide.min(stock.sheet.wide)));
+                }
+                continue;
             }
             None => {
-                odd.push(TimberOdd { name: listing::unnumbered(&piece.name).to_owned(), why: why_odd(piece.sides, piece.is_sheet, market) });
+                cuts.push(Err(why_odd(piece.sides, piece.is_sheet, market)));
                 continue;
             }
         };
-        alike.entry(key).or_default().push(piece.name.clone());
+        if piece.is_bought {
+            boards.entry(at).or_default().push(long);
+        }
     }
     let mut bought = Vec::new();
     for (timber, lengths) in boards {
         let timber = &stock.timbers[timber];
         for (length, count) in sawn(lengths, timber) {
-            bought.push(TimberBought { what: timber.name.to_owned(), size: length_words(length, market), count });
+            bought.push(Bought { what: timber.name.to_owned(), size: length_words(length, market), count });
         }
     }
     for (sheet, pieces) in sheets {
         let size = stock.sheet;
         let words = format!("{} x {} mm", size.long / 10, size.wide / 10);
-        bought.push(TimberBought { what: sheet_words(stock.sheets[sheet]), size: words, count: laid(pieces, stock).1 });
+        bought.push(Bought { what: sheet_words(stock.sheets[sheet]), size: words, count: laid(pieces, stock).1 });
     }
-    let pieces: Vec<TimberPiece> = alike
-        .into_iter()
-        .map(|((is_sheet, at, Reverse(long), wide), names)| TimberPiece {
-            title: called(&names),
-            names,
-            from: if is_sheet { sheet_words(stock.sheets[at]) } else { stock.timbers[at].name.to_owned() },
-            long: f64::from(long),
-            wide: wide.map(f64::from),
-        })
-        .collect();
-    let json = json!({
-        "market": market.word(),
-        "cut": pieces.iter().map(|piece| json!({ "name": piece.title, "count": piece.names.len(), "from": piece.from, "long": piece.long, "wide": piece.wide })).collect::<Vec<_>>(),
-        "buy": bought.iter().map(|line| json!({ "what": line.what, "size": line.size, "count": line.count })).collect::<Vec<_>>(),
-        "not_sold": odd.iter().map(|one| json!({ "name": one.name, "why": one.why })).collect::<Vec<_>>(),
-    });
-    TimberList { market: place(market).to_owned(), pieces, bought, odd, json: json.to_string() }
+    Sawing { market: place(market), cuts, bought }
 }
 
 /// How many of each length to buy, the longest first. The longest pieces are sawn first, each from the first board that has
@@ -233,16 +148,6 @@ fn laid(mut pieces: Vec<(u32, u32)>, stock: &Stock) -> (Vec<OnSheet>, u32) {
     }
     let count = places.last().map_or(0, |last| last.sheet + 1);
     (places, count)
-}
-
-fn called(names: &[String]) -> String {
-    let mut each: Vec<&str> = Vec::new();
-    for name in names.iter().map(|name| listing::unnumbered(name)) {
-        if !each.contains(&name) {
-            each.push(name);
-        }
-    }
-    each.join(", ")
 }
 
 fn sheet_words(thick: u32) -> String {
@@ -318,7 +223,7 @@ pub(crate) fn sold(mesh: &Mesh) -> (StudyMet, String) {
     }
 }
 
-fn tenths(sides: [f64; 3]) -> [u32; 3] {
+pub(crate) fn tenths(sides: [f64; 3]) -> [u32; 3] {
     in_order(sides.map(|side| (side * 10.0).round() as u32))
 }
 

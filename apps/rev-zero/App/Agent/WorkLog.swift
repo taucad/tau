@@ -223,6 +223,7 @@ extension AgentTool {
         case .writeAssembly: "Put the parts together"
         case .placeBeside: "Put it in its place"
         case .changeThing: "Changed something in the scene"
+        case .assignParts: "Said who makes the parts"
         case .editModel: "Changed the model"
         case .findPart: "Looked through the parts"
         case .lookUpLibrary: "Looked up how to make it"
@@ -253,7 +254,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .findPart, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .checkModel, .askModel, .runChecks, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport, .lookUpPart, .connectPins, .bench: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .assignParts, .history, .undo, .findPart, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .checkModel, .askModel, .runChecks, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport, .lookUpPart, .connectPins, .bench: false
         }
     }
 
@@ -272,6 +273,11 @@ extension AgentTool {
                 value["name"]?.string.map { "\($0) = \(value["value"]?.string ?? value["value"]?.number.map { "\($0)" } ?? "")" }
             }.joined(separator: "\n")
         case .placeBeside, .changeThing: input["name"]?.string
+        case .assignParts:
+            ["makers", "purchases", "parts"].flatMap { input[$0]?.array ?? [] }.map { said in
+                let what = said["name"]?.string ?? said["names"]?.array?.compactMap(\.string).joined(separator: ", ")
+                return [what, said["to"]?.string].compactMap(\.self).joined(separator: ": ")
+            }.joined(separator: "\n")
         case .history: input["idea"]?.string ?? input["name"]?.string
         case .findPart, .lookUpLibrary, .lookUpPart: input["query"]?.string
         case .connectPins: [input["from"]?.string, input["to"]?.string].compactMap(\.self).joined(separator: " – ")

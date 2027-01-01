@@ -48,37 +48,38 @@ nonisolated extension PartWay {
     }
 }
 
-nonisolated extension Project {
-    /// What the person picked, as the core takes it. A word that a newer app wrote is kept and passed over.
-    var picked: [String: PartWay] { (made ?? [:]).compactMapValues { partWayNamed(word: $0) } }
-}
-
 extension AppModel {
-    /// How the parts of a project are made, as far as the project says.
-    func ways(in project: Project?) -> Ways { Ways(design: (project?.design ?? usualDesign).rule, picked: project?.picked ?? [:]) }
+    /// What a project is designed for.
+    func rule(of project: Project?) -> Design { (project?.design ?? usualDesign).rule }
+
+    /// How the parts of the open model are made, as far as the project says.
+    func ways(in document: ModelDocument?) -> Ways { Ways(design: rule(of: document?.about), picked: document?.picked ?? [:]) }
+
+    /// The same of a version that an agent has read.
+    func ways(in reading: ModelPage.Reading) -> Ways { Ways(design: rule(of: reading.project), picked: reading.plain.picked) }
+
+    /// Say something of the parts of a model, or of who makes and sells them. What comes back is why not.
+    func say(_ edits: [BomEdit], in document: ModelDocument) async -> String? { await document.say(edits, designedFor: rule(of: document.about)) }
 
     /// Have parts made in a way, or, without one, as their model or the project says.
-    func make(_ names: some Sequence<String>, by way: PartWay?, in project: UUID) {
-        change(project) { project in
-            var made = project.made ?? [:]
-            for name in names { made[name] = way.map { partWayWord(way: $0) } }
-            project.made = made.isEmpty ? nil : made
-        }
+    func make(_ names: some Sequence<String>, by way: PartWay?, in document: ModelDocument) async -> String? {
+        await say([BomEdit(of: .pieces(names: Array(names)), word: "way", value: way.map { partWayWord(way: $0) })], in: document)
     }
 
     /// What the person picked for single parts, for the assistant.
-    func pickedBrief(in document: ModelDocument?) -> String? {
-        guard let picked = document?.about.picked, !picked.isEmpty else { return nil }
-        let parts = Dictionary(grouping: picked.keys) { partPlace(name: $0).title ?? "the model" }
-        let lines = parts.sorted { $0.key < $1.key }.prefix(20).map { title, names in "\(title): \(Set(names.compactMap { picked[$0].map { partWayWord(way: $0) } }).sorted().joined(separator: " and "))" }
-        return "The person picked how these parts are made, and that holds whatever the model or the project says: \(lines.joined(separator: "; ")). Picking changes no shape. When you next change such a part, shape it for its way."
+    func pickedBrief(_ picked: [String: PartWay]) -> String? {
+        guard !picked.isEmpty else { return nil }
+        let lines = Dictionary(grouping: picked.keys) { bomTitle(about: $0) }.sorted { $0.key < $1.key }.prefix(20).map { title, parts in
+            "\(title.isEmpty ? "the model" : title): \(Set(parts.compactMap { picked[$0].map { partWayWord(way: $0) } }).sorted().joined(separator: " and "))"
+        }
+        return "The project says how these parts are made, and that holds whatever the model or the project says: \(lines.joined(separator: "; ")). Saying so changes no shape. When you next change such a part, shape it for its way."
     }
 
     /// The ways that parts have beside the project's own, and that have rules of their own.
     func otherWays(in document: ModelDocument?) -> [DesignGoal] {
         guard let document else { return [] }
-        let ways = Array(document.about.picked.values) + Set((document.scene?.build.instances ?? []).compactMap(\.made))
-        return DesignGoal.allCases.filter { isDesignOfSome(goal: $0.rule, design: design(in: document).rule, ways: ways) }
+        let ways = Array(document.picked.values) + Set((document.scene?.build.instances ?? []).compactMap(\.made))
+        return DesignGoal.allCases.filter { isDesignOfSome(goal: $0.rule, design: rule(of: document.about), ways: ways) }
     }
 }
 

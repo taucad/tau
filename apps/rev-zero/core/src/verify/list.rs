@@ -30,6 +30,8 @@ pub struct NamedMesh {
 pub struct TestPiece {
     /// The part it is of, as in [`crate::Instance`].
     pub part: Option<String>,
+    /// What its own file calls it, as in [`crate::Instance`].
+    pub within: Option<String>,
     pub mesh: NamedMesh,
     /// These are as in [`crate::Instance`].
     pub transform: Vec<f32>,
@@ -107,7 +109,7 @@ impl Whole<'_> {
     /// How it is made, and `None` when nobody can say or its pieces are made in several ways.
     fn way(&self, pieces: &[TestPiece], ways: &Ways) -> Option<PartWay> {
         let own = self.pieces.iter().map(|(index, _)| &pieces[*index]);
-        let of = |piece: &TestPiece| ways.of(self.name, piece.made, piece.material.as_deref());
+        let of = |piece: &TestPiece| ways.of(self.name, piece.within.as_deref(), piece.made, piece.material.as_deref());
         // A frame with its netting on it is still made of timber.
         let is_timber = || self.pieces.iter().zip(&self.sawn).filter(|(_, sawn)| **sawn).all(|((index, _), _)| of(&pieces[*index]) == Some(PartWay::Woodworking));
         way_together(own.map(of)).ok().flatten().or_else(|| is_timber().then_some(PartWay::Woodworking))

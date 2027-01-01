@@ -21,9 +21,8 @@ use crate::engine::Finish;
 use crate::lines::lines;
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
-use crate::protocol::{PART_CODE, PART_ON_NO_LINE, PartKey, PartPlaced, PartWay, part_bom};
+use crate::protocol::{BOM_WITHIN, PART_CODE, PART_ON_NO_LINE, PartKey, PartPlaced, PartWay, part_bom};
 use crate::warehouse::datasheet::{Used, is_at, used_at};
-use crate::warehouse::json;
 use crate::warehouse::page::{PartsShop, suppliers};
 use crate::ways::Ways;
 
@@ -132,14 +131,12 @@ pub(crate) fn list(pieces: Vec<(&str, Piece)>) -> Vec<ListedPart> {
 }
 
 /// A line of the list of what to buy and to make.
-#[derive(uniffi::Record, Clone, Debug, PartialEq)]
-pub struct NeededPart {
-    /// What the part is called, or for what is no part of the warehouse what the project calls it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct NeededPart {
+    /// What the part is called. Empty for what is no part of the warehouse.
     pub title: String,
-    /// Everything that is drawn of it, by the names of the [`Instance`](crate::Instance)s. What is inside a part that is bought
-    /// is among it. It can be more than `count`.
-    pub names: Vec<String>,
-    pub count: u32,
+    /// Each one that is needed, by the names of what is [`Drawn`] of itself, which another part inside it is not.
+    pub units: Vec<Vec<String>>,
     /// `None` when nobody can say.
     pub made: Option<PartWay>,
     /// What stands on an order. `None` for what is no part of the warehouse.
@@ -164,15 +161,6 @@ pub struct NeededPackage {
     pub shops: Vec<PartsShop>,
 }
 
-/// [`NeededPart`]s with the same as JSON, for the assistant.
-#[derive(uniffi::Record, Clone, Debug, PartialEq)]
-pub struct NeededParts {
-    pub parts: Vec<NeededPart>,
-    pub json: String,
-    /// The uses of parts that are not in it, because something is wrong with them and they are not built.
-    pub left_out: Vec<String>,
-}
-
 /// A line with the use that it is about, which has all that its part says.
 pub(crate) struct Needed {
     pub line: NeededPart,
@@ -182,7 +170,11 @@ pub(crate) struct Needed {
 
 /// Something that is drawn, in the order of the drawing.
 pub(crate) struct Drawn<'a> {
+    /// Names it and nothing else: that of its thing, and for one of several within a thing what it is there.
     pub name: String,
+    /// The name of its [`Instance`](crate::Instance).
+    pub thing: String,
+    pub within: Option<&'a str>,
     pub made: Option<PartWay>,
     pub material: Option<&'a str>,
 }
@@ -207,14 +199,13 @@ pub(crate) fn needed(
     let shapes: HashMap<&str, usize> = parts.iter().enumerate().flat_map(|(line, part)| part.names.iter().map(move |name| (name.as_str(), line))).collect();
     let mut things: Vec<Thing<'_>> = Vec::new();
     let mut known: HashSet<&str> = HashSet::new();
-    let mut seen: HashMap<&str, usize> = HashMap::new();
+    let mut seen: HashSet<&str> = HashSet::new();
     for (first, piece) in drawn.iter().enumerate() {
-        if seen.contains_key(piece.name.as_str()) {
+        if !seen.insert(&piece.name) {
             continue;
         }
-        seen.insert(&piece.name, first);
         // Also the parts around the innermost one: a part can be made of nothing but others.
-        let around = used.iter().filter(|one| is_at(&one.name, &piece.name));
+        let around = used.iter().filter(|one| is_at(&one.name, &piece.thing));
         let mut names: Vec<_> = around.map(|one| (one.name.as_str(), Some(one))).collect();
         if names.is_empty() {
             names.push((&piece.name, None));
@@ -228,7 +219,16 @@ pub(crate) fn needed(
     // What is around a thing comes before it.
     things.sort_by_key(|thing| (thing.first, thing.name.len()));
     let places: HashMap<&str, usize> = things.iter().enumerate().map(|(place, thing)| (thing.name, place)).collect();
-    let placed: Vec<_> = things.iter().map(|thing| place(thing, &places, &shapes, drawn, used, pin, ways)).collect();
+    // What is drawn of each thing itself. A person picks for what they see of it, which has the name of a prim inside where the
+    // part's model stands there.
+    let mut owns: Vec<Vec<usize>> = vec![Vec::new(); things.len()];
+    for (at, piece) in drawn.iter().enumerate() {
+        let name = used_at(used, &piece.thing).map_or(piece.name.as_str(), |one| &one.name);
+        if let Some(place) = places.get(name) {
+            owns[*place].push(at);
+        }
+    }
+    let placed: Vec<_> = things.iter().zip(&owns).map(|(thing, own)| place(thing, own, &places, &shapes, drawn, pin, ways)).collect();
     let mut on = vec![PART_ON_NO_LINE; placed.len()];
     part_bom(&placed, &mut on);
 
@@ -240,7 +240,17 @@ pub(crate) fn needed(
             lines.push(Needed::of(thing, placed[at].way, pin));
             lines.len() - 1
         });
-        lines[line].line.count += 1;
+        let mut unit: Vec<String> = Vec::new();
+        for name in owns[at].iter().map(|at| &drawn[*at].name) {
+            if !unit.contains(name) {
+                unit.push(name.clone());
+            }
+        }
+        // One that is made of nothing but others has its own name only.
+        if unit.is_empty() {
+            unit.push(thing.name.to_owned());
+        }
+        lines[line].line.units.push(unit);
         if let (Some(used), Some((_, suppliers))) = (thing.used, &mut lines[line].package) {
             for (key, value) in used.supply.lines.iter().chain(&used.card.lines) {
                 if !suppliers.iter().any(|(known, _)| known == key) {
@@ -249,38 +259,12 @@ pub(crate) fn needed(
             }
         }
     }
-    let mut names: Vec<(&str, usize)> = seen.into_iter().collect();
-    names.sort_by_key(|(_, first)| *first);
-    for (name, _) in names {
-        // Up to the first that is on a line, which is not the nearest inside a part that is bought.
-        let mut now = nearest(name, true, &places);
-        while let Some(at) = now {
-            if let Some(line) = on[at].first.and_then(|first| line_of.get(&first)) {
-                lines[*line].line.names.push(name.to_owned());
-                break;
-            }
-            now = placed[at].holder;
-        }
-    }
-    for needed in lines.iter_mut().filter(|needed| needed.package.is_none()) {
-        needed.line.title = title(&needed.line.names);
-    }
     for Needed { line, package } in &mut lines {
         if let (Some(shown), Some((_, lines))) = (&mut line.package, package) {
             shown.shops = suppliers(lines);
         }
     }
     lines
-}
-
-impl NeededParts {
-    /// `lock` is the project's `parts/lock.json`, where it has one.
-    pub(crate) fn of(parts: &[ListedPart], drawn: &[Drawn<'_>], used: &[Arc<Used>], lock: Option<&[u8]>, ways: &Ways) -> Self {
-        let pins = lock.map(json::pins).unwrap_or_default();
-        let lines = needed(parts, drawn, used, &|part| pins.get(part).cloned(), ways);
-        let left_out = used.iter().filter(|one| !one.faults.is_empty()).map(|one| one.name.clone()).collect();
-        Self { json: json::list(&lines).to_string(), parts: lines.into_iter().map(|needed| needed.line).collect(), left_out }
-    }
 }
 
 /// Where a project says at which pin it holds each part.
@@ -300,7 +284,7 @@ impl Needed {
             shops: Vec::new(),
         });
         let title = thing.used.map(|used| used.card.name.clone()).unwrap_or_default();
-        let line = NeededPart { title, names: Vec::new(), count: 0, made, package };
+        let line = NeededPart { title, units: Vec::new(), made, package };
         Self { line, package: thing.used.map(|used| (Arc::clone(used), Vec::new())) }
     }
 }
@@ -320,39 +304,37 @@ fn nearest(name: &str, itself: bool, places: &HashMap<&str, usize>) -> Option<us
 /// One thing as the rule sees it.
 fn place(
     thing: &Thing<'_>,
+    own: &[usize],
     places: &HashMap<&str, usize>,
     shapes: &HashMap<&str, usize>,
     drawn: &[Drawn<'_>],
-    used: &[Arc<Used>],
     pin: &dyn Fn(&str) -> Option<String>,
     ways: &Ways,
 ) -> PartPlaced<PartKey<String, String>> {
     let holder = nearest(thing.name, false, places);
     let Some(one) = thing.used else {
         let piece = &drawn[thing.first];
-        let way = ways.of(Some(&piece.name), piece.made, piece.material);
+        let way = ways.of(Some(&piece.thing), piece.within, piece.made, piece.material);
         let line = shapes.get(thing.name).copied().unwrap_or(usize::MAX);
         return PartPlaced { holder, key: PartKey::Shape { line, way }, shaped: true, way };
     };
-    // A person picks for what they see of it, which has the name of a prim inside where the part's model stands there.
-    let is_its_own = |piece: &&Drawn<'_>| used_at(used, &piece.name).is_some_and(|inner| inner.name == one.name);
-    let piece = drawn[thing.first..].iter().find(is_its_own);
-    let name = piece.map_or(thing.name, |piece| &piece.name);
-    let way = ways.of(Some(name), PartWay::named(&one.made), piece.and_then(|piece| piece.material));
+    let piece = own.first().map(|at| &drawn[*at]);
+    let (name, within) = piece.map_or((thing.name, None), |piece| (piece.thing.as_str(), piece.within));
+    let way = ways.of(Some(name), within, PartWay::named(&one.made), piece.and_then(|piece| piece.material));
     let values = one.resolved.iter().map(|held| held.value.clone()).collect();
     PartPlaced { holder, key: PartKey::Package { part: one.part.clone(), pin: pin(&one.part), way, values }, shaped: one.made != PART_CODE, way }
 }
 
 /// The last part of a name such as `/HeatExchanger/Top/Bolts/Bolt_1`.
-fn own(name: &str) -> &str {
-    name.rsplit('/').next().unwrap_or(name)
+pub(crate) fn own(name: &str) -> &str {
+    name.rsplit(['/', BOM_WITHIN]).next().unwrap_or(name)
 }
 
 /// The words of a name without its numbers. `Bolt_1`, `bolt1` and `Bolt 1` all give one word.
 fn words(name: &str) -> Vec<String> {
     let mut words = vec![String::new()];
     let mut last = ' ';
-    for letter in own(name).chars() {
+    for letter in name.chars() {
         if !letter.is_alphabetic() || letter.is_uppercase() && last.is_lowercase() {
             words.push(String::new());
         }
@@ -393,27 +375,37 @@ fn shared(a: &[String], b: &[String]) -> Vec<String> {
 
 /// A name without the number that tells copies apart: `M3_screw` for `M3_screw_2`.
 pub(crate) fn unnumbered(name: &str) -> &str {
-    let rest = own(name).trim_end_matches(|letter: char| letter.is_ascii_digit());
+    without_number(own(name))
+}
+
+/// The same of what is no path, so that a slash in it is a letter like others.
+pub(crate) fn without_number(name: &str) -> &str {
+    let rest = name.trim_end_matches(|letter: char| letter.is_ascii_digit());
     let bare = rest.trim_end_matches(['_', ' ']);
-    if bare.is_empty() || bare.len() == rest.len() { own(name) } else { bare }
+    if bare.is_empty() || bare.len() == rest.len() { name } else { bare }
 }
 
 /// What all of them are called. Copies are told apart by a number or a side, and what is left is the part. If nothing
 /// is left, the first speaks for all.
-fn title(names: &[String]) -> String {
+pub(crate) fn title(names: &[String]) -> String {
+    title_of(&names.iter().map(|name| own(name)).collect::<Vec<_>>())
+}
+
+/// The same of names that are no paths.
+pub(crate) fn title_of(names: &[&str]) -> String {
     let Some((first, rest)) = names.split_first() else { return String::new() };
-    if rest.iter().all(|name| own(name) == own(first)) {
-        return own(first).to_owned();
+    if rest.iter().all(|name| name == first) {
+        return (*first).to_owned();
     }
-    if rest.iter().all(|name| unnumbered(name) == unnumbered(first)) {
-        return unnumbered(first).to_owned();
+    if rest.iter().all(|name| without_number(name) == without_number(first)) {
+        return without_number(first).to_owned();
     }
     let alone = words(first);
     let common = rest.iter().fold(alone.clone(), |common, name| shared(&common, &words(name)));
     let found = if common.is_empty() { alone } else { common };
     if found.is_empty() {
-        return own(first).to_owned();
+        return (*first).to_owned();
     }
     // As it was written, so that it is read the same way as the name of a single part.
-    found.join(if own(first).contains(' ') { " " } else { "_" })
+    found.join(if first.contains(' ') { " " } else { "_" })
 }

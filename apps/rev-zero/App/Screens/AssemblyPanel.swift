@@ -53,6 +53,8 @@ struct PartRows: View {
         /// How it is made, and how it would be if the person had picked nothing.
         let way: PartWay?
         let usual: PartWay?
+        /// What the project says of all of them alike.
+        let picked: PartWay?
     }
 
     /// A line of the list. The list can only go to one that is out of sight by the identity it has in `ForEach`.
@@ -122,12 +124,13 @@ struct PartRows: View {
 
     /// How it is made, which the person can change here. A row has it while it is selected, so that the list stays short.
     private func making(_ row: Row) -> some View {
-        let all = document.about.picked
-        let picked = row.names.allSatisfy { all[$0] == all[row.id] } ? all[row.id] : nil
-        return WayMenu(way: row.way, usual: row.usual, picked: Binding(get: { picked }, set: { make(row, by: $0) }))
+        WayMenu(way: row.way, usual: row.usual, picked: Binding(get: { row.picked }, set: { make(row, by: $0) }))
     }
 
-    private func make(_ row: Row, by way: PartWay?) { app.make(row.names, by: way, in: document.id) }
+    private func make(_ row: Row, by way: PartWay?) {
+        guard way != row.picked || way == nil else { return }
+        Task { if let problem = await app.make(row.names, by: way, in: document) { app.problem = problem } }
+    }
 
     /// How many there are, which also opens them.
     private func count(_ row: Row) -> some View {
@@ -178,22 +181,20 @@ struct PartRows: View {
         guard let build = document.scene?.build else { return [] }
         let pieces = Dictionary(grouping: build.instances) { $0.name ?? "" }
         let weights = document.weighing?.named ?? [:]
-        let ways = app.ways(in: document.about), unpicked = Ways(design: ways.design, picked: [:])
+        let ways = app.ways(in: document), unpicked = Ways(design: ways.design, picked: [:])
         return build.parts.compactMap { part in
             guard let first = part.names.first else { return nil }
             let title = part.names.count > 1 ? nameWords(name: part.title) : partPlace(name: first).title ?? document.about.name
             let drawn = pieces[first] ?? []
             // Copies that are not all made alike have no one way to name.
-            func way(_ ways: Ways) -> PartWay? {
-                let found = Set(part.names.map { name in
-                    let piece = pieces[name]?.first
-                    return partWay(ways: ways, name: name, made: piece?.made, material: piece?.material)
-                })
+            func all(_ way: (Instance) -> PartWay?) -> PartWay? {
+                let found = Set(part.names.flatMap { pieces[$0] ?? [] }.map(way))
                 return found.count == 1 ? found.first ?? nil : nil
             }
+            func way(_ ways: Ways) -> PartWay? { all { partWay(ways: ways, name: $0.name, within: $0.within, made: $0.made, material: $0.material) } }
             return Row(
                 id: first, title: title, place: partPlaces(names: part.names), names: part.names,
-                weight: document.weighing?.line(of: part.names, in: weights), pieces: drawn, way: way(ways), usual: way(unpicked)
+                weight: document.weighing?.line(of: part.names, in: weights), pieces: drawn, way: way(ways), usual: way(unpicked), picked: all { partPick(ways: ways, name: $0.name, within: $0.within) }
             )
         }
     }

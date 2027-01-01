@@ -1049,6 +1049,12 @@ final class AppModel {
         return (shown, await picture(await tryOut(project, files)))
     }
 
+    /// What the other version says of who makes the parts where this one says something else, such as “Rafter: Carpenter, and there Shed saw”.
+    func factsApart(_ question: OtherVersion, in document: ModelDocument) async -> [String] {
+        guard question.files.contains(where: { $0.path == PartFacts.file }), let (_, files) = try? await store.other(question, of: document.id) else { return [] }
+        return bomDifferences(here: await document.facts(), there: files.first { $0.path == PartFacts.file }?.bytes)
+    }
+
     /// Build a model that is not the open one. It has an engine of its own for as long as that takes.
     private func tryOut(_ project: Project, _ files: [ProjectFile]) async -> ModelScene? {
         guard let renderer, let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
@@ -1684,7 +1690,7 @@ final class AppModel {
     }
 
     /// What models are to be designed for, for everyone who works on them. The rules for it are in the content pack.
-    func designBrief(in session: AgentSession) -> String {
+    func designBrief(in session: AgentSession, picked: [String: PartWay]? = nil) -> String {
         let design = design(in: session.document)
         let open = session.document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
         var lines = [design.brief]
@@ -1695,7 +1701,7 @@ final class AppModel {
             let here = timberHere(region: Locale.current.region?.identifier ?? "")
             lines.append("The timber sold here is timber('\(here.market)')\(here.isKnown ? "" : ". The sizes sold where the person lives are not known, so say once that theirs may differ").")
         }
-        if let picked = pickedBrief(in: session.document) { lines.append(picked) }
+        if let picked = pickedBrief(picked ?? session.document?.picked ?? [:]) { lines.append(picked) }
         return lines.joined(separator: " ")
     }
 
@@ -1762,7 +1768,7 @@ final class AppModel {
         // A model on the device has steps of its own and no tool for exact shapes.
         if !isLeading, let brief = ModelCatalog.isOnDevice(pick.model) ? kernel.brief : kernelBrief(in: session) { lines.append(brief) }
         if !isLeading, !ModelCatalog.isOnDevice(pick.model), let brief = exactBrief(in: document) { lines.append(brief) }
-        if !ModelCatalog.isOnDevice(pick.model) { lines.append(designBrief(in: session)) }
+        if !ModelCatalog.isOnDevice(pick.model) { lines.append(designBrief(in: session, picked: now?.plain.picked)) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack, in: document?.about) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         guard isInSight else { return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>" }
         if showsSettings {
@@ -1780,7 +1786,7 @@ final class AppModel {
         }
         if showsThings, document != nil { lines.append("The page of real things is open on top: phones, coins, tools and more at their real size, of which a tap puts one beside the model. You can do the same with place_beside.") }
         if showsCatalogue, document != nil { lines.append("The catalogue is open on top: screws, bearings, motors, boards and everything else that is bought or follows a standard, with a field to search in. A tap on the plus of one puts it beside the model. Its first row leads to the parts that their other projects have, and to those at a link that they paste. Only they can add one of these.") }
-        if showsNeeded, document != nil { lines.append("The list of what there is to buy and to make for the model is open on top: every part with its number, how it is written on an order, its maker, who sells it, who drew it and its licence.") }
+        if showsNeeded, document != nil { lines.append("The list of what there is to buy and to make for the model is open on top: every part with its number, what it is made from and who it goes to, the materials and boards to buy, and their machines and suppliers. A tap on a part says who makes or sells it, how it is made and what goes on the order. You say the same with assign_parts, and find_part with needed is the list.") }
         if let checks = document?.checks, checks.opened != nil {
             lines.append("The page of the model's checks is open on top: \(checks.said.words). It has each check with its number, its limit and when it ran. Only they can set a check aside.")
         }

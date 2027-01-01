@@ -31,7 +31,7 @@ describe('compareOutputs', () => {
     const artifact = tracedCube();
     const arrived = tracedCube();
     const plan = planAt(artifact, 12);
-    applyOutputs(arrived.table, arrived.outputs, plan);
+    applyOutputs({ table: arrived.table, outputs: arrived.outputs, values: plan });
 
     expect(compareOutputs({ ...artifact, values: plan.outputs }, arrived.table, options)).toMatchObject({
       differing: [],
@@ -47,7 +47,7 @@ describe('compareOutputs', () => {
     const plan = planAt(artifact, 12);
     const arrivedWith = (change: (curves: Float32Array) => void) => {
       const arrived = tracedCube();
-      applyOutputs(arrived.table, arrived.outputs, plan);
+      applyOutputs({ table: arrived.table, outputs: arrived.outputs, values: plan });
       change(arrived.table.floats(0, 'curves') as Float32Array);
       return compareOutputs({ ...artifact, values: plan.outputs }, arrived.table, options);
     };
@@ -81,7 +81,7 @@ describe('compareOutputs', () => {
       compareOutputs({ ...artifact, values: planAt(artifact, width).outputs }, table, options);
     const arrivedAt = (change?: (table: FaceTable) => void): FaceTable => {
       const { table, outputs } = tracedCube();
-      applyOutputs(table, outputs, plan);
+      applyOutputs({ table, outputs, values: plan });
       change?.(table);
       return table;
     };

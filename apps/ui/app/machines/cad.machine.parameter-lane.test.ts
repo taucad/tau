@@ -1710,7 +1710,7 @@ const builtAt = (values: Readonly<Record<string, number>>): FaceTable => {
   if (plan.lane !== 'program') {
     throw new Error('the bracket is outside its guards');
   }
-  applyOutputs(table, outputs, plan);
+  applyOutputs({ table, outputs, values: plan });
   return table;
 };
 
@@ -1793,7 +1793,7 @@ describe('the picture between two kernel answers', () => {
       words: (part, section) => new Uint32Array(...copyOf(table.words(part, section))),
       floats: (part, section) => new Float32Array(...copyOf(table.floats(part, section))),
     };
-    applyOutputs(copy, preview.outputs, preview.plan);
+    applyOutputs({ table: copy, outputs: preview.outputs, values: preview.plan });
     return block;
   };
 

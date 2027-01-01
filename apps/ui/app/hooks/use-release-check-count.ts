@@ -20,7 +20,9 @@ export function useReleaseCheckCount(unit: ActorRefFrom<typeof cadMachine> | und
     let stop: (() => void) | undefined;
     const start = async (): Promise<void> => {
       try {
-        const { watchReleaseChecks } = await loadCode(async () => import('#telemetry/release-check-watch.js'));
+        const { watchReleaseChecks } = await loadCode(async () => import('#telemetry/release-check-watch.js'), {
+          optional: true,
+        });
         if (isOpen) {
           // The flag may be turned off between a check and its event.
           stop = watchReleaseChecks(unit, { analytics, isWanted: () => isFeatureEnabled('parameterLane') });

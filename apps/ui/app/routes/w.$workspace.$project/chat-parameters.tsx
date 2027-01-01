@@ -208,7 +208,7 @@ function useStepTimer(isProgramLane: boolean): Readonly<RefObject<typeof timePro
     let isOn = true;
     const load = async (): Promise<void> => {
       try {
-        const module = await loadCode(async () => import('#telemetry/release-check-watch.js'));
+        const module = await loadCode(async () => import('#telemetry/release-check-watch.js'), { optional: true });
         timer.current = isOn ? module.timeProgramStep : undefined;
       } catch {
         // The drag goes on untimed.

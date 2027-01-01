@@ -34,12 +34,18 @@ enum DemoTeam {
             defer { isHolding = false }
             while !unpaid.contains(member.title) { try await Task.sleep(for: .milliseconds(200)) }
         }
+        asked.append(member.pick.model)
+        if out.contains(member.pick.model) { throw GatewayError.status(503, nil, name: .modelOut, backIn: 3_600) }
         if unpaid.contains(member.title) { throw GatewayError.credit(needs: Demo.price) }
         while let gate = gates[member.title], script[member.title]?.count == gate { try await Task.sleep(for: .milliseconds(50)) }
         guard let replies = script[member.title], let next = replies.first else { return nil }
         if replies.count > 1 { script[member.title]?.removeFirst() }
         return next
     }
+
+    /// The models that are out, and how often one of them was asked.
+    private static var out: Set<String> = []
+    private static var asked: [String] = []
 
     /// Those whose next answer nobody can pay for.
     private static var unpaid: Set<String> = []
@@ -104,10 +110,10 @@ enum DemoTeam {
         for _ in 0..<200 where !team.isIdle || last(in: app) != "The lid is round, as you asked." { try await Task.sleep(for: .milliseconds(50)) }
         print("team: after the answer: \(last(in: app))") // lint: allow read by CI
 
-        // More work for a thread that was closed: it goes on, and no second one appears.
+        // More work for a thread that was resolved: it goes on.
         team.resolve(lid)
         script = [
-            "": [says(start(.thread, "Lid")), says(write("Make it 4 mm thick.", to: lid), wait), says("The lid is thicker too.")],
+            "": [says(write("Make it 4 mm thick.", to: lid), wait), says("The lid is thicker too.")],
             "Lid": [says("It is 4 mm thick.")],
         ]
         try await play("Make the lid thicker too", in: app)
@@ -116,7 +122,7 @@ enum DemoTeam {
         print("team: went on: \(titles), lid: \(lid.chat.last?.text ?? "nothing"), plate: \(plate.chat.last?.text ?? "nothing"), answer: \(last(in: app))") // lint: allow read by CI
 
         // The person stops the lid while it is at work. The assistant leaves it, until they speak again.
-        let more = says(write("Go on.", to: lid), start(.thread, "Lid"))
+        let more = says(write("Go on.", to: lid))
         script = [
             "": [says(write("Make it 5 mm thick.", to: lid), wait), more, says("I left the lid as it is.")],
             "Lid": [says("It is 5 mm thick.")],
@@ -596,6 +602,7 @@ enum DemoTeam {
     /// Four threads, one for each place a thread can stand, and what the person sees of them.
     static func show(_ view: String, in app: AppModel) async throws {
         if lines.contains(view) { return try await showLines(view, in: app) }
+        if view == "threads-states" { return try await showStates(in: app) }
         try await app.create(named: "Box")
         app.team = .threaded
         app.document?.write(Demo.plate)
@@ -805,6 +812,118 @@ enum DemoTeam {
         **Needs you**
         - [Lid](#3): should it lift off, or turn on a hinge at the back? A [handle](#99) can wait until then.
         """
+
+    /// Each rule about how a thread stands, who may resolve it and whose model it asks, played once (D800 to D817). CI reads
+    /// what came of it. The rules themselves are proved in the core: this shows that the app goes by them.
+    private static func showStates(in app: AppModel) async throws {
+        try await app.create(named: "Clock")
+        app.team = .threaded
+        app.document?.write(Demo.plate)
+        await app.document?.settled()
+        func tell(_ what: String, _ facts: String...) { print("states: \(what): \(facts.joined(separator: ", "))") } // lint: allow read by CI
+        func tool(_ name: String, _ input: JSONValue) -> ToolCall { ToolCall(id: "\(name)_\(UUID().uuidString)", name: name, input: input) }
+        func write(_ session: TeamMember, _ words: String) -> ToolCall { tool("message_agent", ["agent": .number(Double(session.id)), "text": .string(words)]) }
+        func rests(_ team: Team) -> Bool { team.isIdle && !app.agent.isWorking }
+
+        script = ["": [says(start(.thread, "Hands"), wait), says("The hands are on it.")], "Hands": [says("There are two hands.")]]
+        try await play("Give it hands", in: app)
+        guard let document = app.document, let team = app.agent.team, let hands = team.threads.first else { return print("demo failed: no thread") } // lint: allow read by CI
+        func stands(_ session: TeamMember) -> String { team.standing(of: session).name }
+        func resolve(_ session: TeamMember, _ more: [String: JSONValue] = [:]) -> ToolCall {
+            tool("resolve_thread", .object(["agent": .number(Double(session.id))].merging(more) { $1 }))
+        }
+
+        // What the person has not seen is not put away for them, unless they say so. What they said counts once.
+        script[""] = [says(resolve(hands)), says("It stays until you have seen it.")]
+        try await play("What comes next?", in: app)
+        let unseen = stands(hands)
+        script[""] = [says(resolve(hands, ["quote": "Resolve the hands thread"])), says("It is resolved.")]
+        try await play("Resolve the hands thread, please", in: app)
+        let asked = stands(hands)
+        script = ["": [says("")], "Hands": [says("They are longer.")]]
+        team.say("Make them longer", to: hands.id)
+        try await become { rests(team) && hands.chat.last?.text == "They are longer." }
+        script[""] = [says(resolve(hands, ["quote": "Resolve the hands thread"])), says("You wrote there again, so it stays.")]
+        try await play("And now?", in: app)
+        tell("resolving", "unseen: \(unseen)", "asked for: \(asked)", "after new words: \(stands(hands))")
+
+        // Two may have one name, and a number tells them apart. The one that is replaced leads to the other.
+        script = ["": [says(start(.thread, "Hands"), wait), says("There is a second one.")], "Hands": [says("There are three hands.")]]
+        try await play("Try three hands in a thread of its own", in: app)
+        guard let other = team.threads.first(where: { $0 !== hands && $0.title == "Hands" }) else { return print("demo failed: no second thread") } // lint: allow read by CI
+        tell("names", "\(team.threads.count) threads", "told apart: \(team.name(of: hands) != team.name(of: other))")
+        script[""] = [says(resolve(hands, ["quote": "Go on with the three hands", "replaced_by": .number(Double(other.id))])), says("The three hands it is.")]
+        try await play("Go on with the three hands", in: app)
+        let (isLed, line) = (team.takenOver(hands) === other, team.status(of: hands).hasPrefix("Work goes on in"))
+        team.reopen(hands)
+        tell("replaced", "leads on: \(isLed)", "says so: \(line)", "opened again leads nowhere: \(team.takenOver(hands) == nil)", stands(hands))
+
+        // Stopped by the person it rests, and the answer that was on its way changes nothing.
+        (gates["Hands"], script) = (1, ["": [says("")], "Hands": [says("They are red.")]])
+        team.say("Make them red", to: hands.id)
+        try await become { team.isAtWork(hands.id) }
+        let atWork = stands(hands)
+        team.stop(hands.id)
+        gates = [:]
+        try await become { rests(team) }
+        tell("interrupted", atWork, "then \(stands(hands))", team.status(of: hands), "late words: \(hands.chat.contains { $0.text == "They are red." })", "marked: \(hands.chat.contains { $0.interrupted == true })")
+
+        // Stop in the main conversation leaves a thread alone, and what it reports waits for the person.
+        (gates["Hands"], script) = (1, ["": [says(write(other, "Make them blue."), wait), says("They are blue.")], "Hands": [says("Blue.")]])
+        app.agent.send("Make the three hands blue")
+        try await become { team.isAtWork(other.id) && script["Hands"]?.count == 1 }
+        app.agent.stop()
+        try await become { !app.agent.isWorking }
+        let goesOn = stands(other)
+        gates = [:]
+        try await become { rests(team) && team.updatesWait > 0 }
+        let waits = team.updatesWait
+        script[""] = [says("They are blue now.")]
+        try await play("Well?", in: app)
+        tell("stopped here", "the thread: \(goesOn)", "updates waiting: \(waits), then \(team.updatesWait)", last(in: app))
+
+        // Whose model is asked, as the person changes their mind.
+        let models = ["claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"]
+        func now() -> String { [nil, hands, other].map { team.modelNow(of: $0).model }.map { $0.isEmpty ? "auto" : String($0.split(separator: "-")[1]) }.joined(separator: " ") }
+        func pick(_ model: String?, _ scope: SwitchScope, _ thread: TeamMember? = nil) -> String {
+            _ = app.switchModel(model, scope, in: document.id, of: thread)
+            return now()
+        }
+        tell("models", "one: \(pick(models[0], .one, hands))", "only: \(pick(models[1], .all))", "one again: \(pick(models[2], .one, other))", "lifted: \(pick(nil, .all))", "project: \(pick(models[2], .project))")
+
+        // The model of one is out. It is asked once, nobody else stops, and another one takes the work up.
+        _ = (pick(nil, .one, hands), pick(models[1], .project))
+        (out, Self.asked) = ([models[1]], [])
+        script = ["": [says("")], "Hands": [says("They are green.")]]
+        team.say("Make them green", to: hands.id)
+        try await become { stands(hands) == "failed" }
+        let times = Self.asked.count { $0 == models[1] }
+        let card = Matter.thread(hands, of: team, in: app)
+        let steps = [card?.remedy.first, card?.remedy.second].compactMap { $0.map { "\($0)" } }.joined(separator: " and ")
+        let isQuiet = !hands.chat.contains { $0.role == .problem }
+        _ = pick(models[2], .project)
+        team.say("Go on.", to: hands.id)
+        try await become { rests(team) && hands.chat.last?.text == "They are green." }
+        tell("model out", "asked \(times) time", "offers \(steps)", "not in the conversation: \(isQuiet)", "then \(stands(hands))", "by \(hands.speaker.map { String($0.split(separator: "-")[1]) } ?? "nobody")")
+        out = []
+
+        // The app is closed in the middle of it. One offer stands for all, and one tap lets them go on.
+        (gates["Hands"], script) = (1, ["": [says("")], "Hands": [says("They tick.")]])
+        team.say("Let them tick", to: hands.id)
+        try await become { team.isAtWork(hands.id) }
+        await app.agent.leave()
+        gates = [:]
+        await app.agent.meet(document)
+        guard let team = app.agent.team, let hands = team.threads.first(where: { $0.number == hands.number }) else { return print("demo failed: the threads are gone") } // lint: allow read by CI
+        let (offer, left) = (app.agent.problem ?? "no offer", team.status(of: hands))
+        app.agent.goOn()
+        try await become { rests(team) && hands.chat.last?.text == "They tick." }
+        tell("closed", offer, left, "then \(hands.chat.last?.text ?? "nothing")")
+        app.showSessions()
+        try await Task.sleep(for: .seconds(1))
+        await Ruler.report()
+        print("demo ready: threads-states") // lint: allow read by CI
+    }
 
     private static let wait = ToolCall(id: "wait", name: "wait", input: [:])
 

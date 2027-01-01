@@ -505,8 +505,20 @@ said() {
       grep -q '^stream: .*, steady: true$' "$log" && grep -Fxq 'stream: it is a message: true' "$log"
       ;;
     streaming-half | threads-streaming-half) grep -Fxq 'stream: half of it: true' "$log" ;;
+    # How a thread stands, who may resolve it and whose model it asks, as the app does it (D800 to D817).
+    threads-states)
+      grep '^states: ' "$log" || true
+      grep -Fxq 'states: resolving: unseen: idle, asked for: resolved, after new words: idle' "$log" \
+        && grep -Fxq 'states: names: 2 threads, told apart: true' "$log" \
+        && grep -Fxq 'states: replaced: leads on: true, says so: true, opened again leads nowhere: true, idle' "$log" \
+        && grep -Fxq 'states: interrupted: working, then idle, Interrupted, late words: false, marked: true' "$log" \
+        && grep -Fxq 'states: stopped here: the thread: working, updates waiting: 1, then 0, They are blue now.' "$log" \
+        && grep -Fxq 'states: models: one: auto sonnet auto, only: opus opus opus, one again: opus opus haiku, lifted: opus sonnet haiku, project: haiku sonnet haiku' "$log" \
+        && grep -Fxq 'states: model out: asked 1 time, offers otherModel and resume, not in the conversation: true, then idle, by haiku' "$log" \
+        && grep -Fxq 'states: closed: Rev0 closed while this was at work., Interrupted when the app closed, then They tick.' "$log"
+      ;;
     # A thread is in every place where it can stand.
-    threads-*) grep -Fxq 'threads: asks_person: Lid; working: Clasp; idle: Base; closed: Feet; Memory: Wall and floor' "$log" ;;
+    threads-*) grep -Fxq 'threads: needs_person: Lid; failed: ; working: Clasp; idle: Base; resolved: Feet; Memory: Wall and floor' "$log" ;;
     # On one way through a long conversation, and at its end, each button comes and goes once at most. New words never
     # pull anyone down, and at its end it stays there, also when the phone goes dark or light.
     scrolling) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: .*, steady: true$' "$log")" == 7 ]] ;;
@@ -799,7 +811,7 @@ if wants phone; then
   views light settings-notifications
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
-  views light steps-refused threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-interrupted threads-tasks-left threads-news
+  views light steps-refused threads-hop threads-states threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-interrupted threads-tasks-left threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
   views light no-credit-coming no-credit-short no-credit-added no-credit-enough

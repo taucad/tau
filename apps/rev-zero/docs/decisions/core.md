@@ -240,7 +240,7 @@ These rules were still in Swift after the assistant's others had moved.
 
 ## D450: Whose choice of a model holds is the core's to say
 
-`protocol/choice.rs` says whether the project's choice of a model, the one in the settings or Auto holds, whether an agent may have the model that another one named for it, and how hard a model is asked to think. Proved: a chosen model on the device gives way only to the project's own choice, no agent takes work off the device or to a company that was not allowed, what the person said for a project comes first, and a model is asked only for what it takes.
+`protocol/choice.rs` says whether the project's choice of a model, the one in the settings or Auto holds, whether an agent may have the model that another one named for it, and how hard a model is asked to think. Proved: a model that somebody chose is the one that is asked, whether or not it can answer now, and the card offers another (D808); what was chosen on the device gives way only to the project's own choice; no agent takes work off the device or to a company that was not allowed, what the person said for a project comes first, and a model is asked only for what it takes.
 
 ## D451: When another version's files may be written is the core's to say
 

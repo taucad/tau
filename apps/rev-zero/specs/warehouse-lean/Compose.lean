@@ -75,7 +75,8 @@ structure Seal where
   places : List String
   /-- Metadata of the instance itself: its shown name and its note. -/
   rootMeta : List String
-  /-- Properties of a prim beneath the instance: a colour and a note, which change nothing that is made or bought. -/
+  /-- Properties of a prim beneath the instance: a colour, a note and where a joint
+  stands, which change nothing that is made or bought. -/
   beneathOpen : List String
 
 def Seal.opens (s : Seal) : List String → Field → Bool
@@ -182,7 +183,7 @@ def boltSeal : Seal where
   params := ["tau:part:params:length", "tau:part:params:dk"]
   places := ["xformOp:translate"]
   rootMeta := ["displayName", "doc"]
-  beneathOpen := ["primvars:displayColor", "primvars:displayOpacity", "tau:note:text"]
+  beneathOpen := ["primvars:displayColor", "primvars:displayOpacity", "tau:note:text", "tau:joint:position"]
 
 def mine (prim : List String) (field : Field) (v : Value) : Opinion :=
   { inside := true, prim := prim, field := field, said := .value v }
@@ -197,6 +198,12 @@ theorem reach_in_is_refused :
 theorem reach_deep_is_refused :
     sealed boltSeal [theirs ["Radio"] (.property "tau:part:mpn") (.value (.text "another")),
       mine ["Radio"] (.property "tau:part:mpn") (.text "CYW43439")] = false := by decide
+/-- Where a joint of the part stands is the project's to say: a hinge is opened. -/
+theorem opening_a_joint_is_allowed :
+    sealed boltSeal [theirs ["Turn"] (.property "tau:joint:position") (.value (.text "40"))] = true := by decide
+/-- How far the joint goes is the part's. -/
+theorem other_ends_of_a_joint_are_refused :
+    sealed boltSeal [theirs ["Turn"] (.property "physics:upperLimit") (.value (.text "360"))] = false := by decide
 /-- Another variant of a prim inside the part. -/
 theorem child_variant_is_refused :
     sealed boltSeal [theirs ["Radio"] (.selection "package") (.value (.text "bare"))] = false := by decide

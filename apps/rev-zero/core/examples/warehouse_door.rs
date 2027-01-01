@@ -174,6 +174,17 @@ impl Project {
         let size = build.bounds.map(|bounds| bounds.min.iter().zip(&bounds.max).map(|(min, max)| max - min).collect()).unwrap_or_default();
         Ok((drawing.troubles.into_iter().chain(build.warnings).chain(build.degradations).collect(), size))
     }
+
+    /// Where everything stands that is drawn.
+    fn places(&self) -> Result<Vec<Vec<f64>>, Failure> {
+        self.host.open_surface(1);
+        self.run();
+        let drawing = self.host.draw(1);
+        self.host.close_surface(1);
+        self.run();
+        let build = drawing.build.ok_or("nothing is drawn")?;
+        Ok(build.instances.iter().map(|one| one.transform.iter().map(|number| f64::from(*number)).collect()).collect())
+    }
 }
 
 fn finding(project: &Project) -> Result<(), Failure> {
@@ -254,7 +265,26 @@ fn placing(project: &Project, newer: &(String, String)) -> Result<(), Failure> {
     let answer = project.propose(set(name, "70"), Vec::new())?;
     println!("  70 long comes to {answer:?}");
     check(matches!(&answer, SceneAnswer::Worse { why: Some(why), .. } if why.contains("length")), "a wrong value is refused by name")?;
-    check(matches!(project.propose(set(name, "20"), Vec::new())?, SceneAnswer::Landed { .. }), "and a right one is taken")
+    check(matches!(project.propose(set(name, "20"), Vec::new())?, SceneAnswer::Landed { .. }), "and a right one is taken")?;
+
+    // A part with a joint in it has that to set as well, and is folded that far.
+    let hinge = project.place("Hinge", json!({ "part": HINGE, "set": { "size": "25 x 25" } }))?;
+    let turn = |literal: &str| SceneChange {
+        items: vec![SceneItemChange { item: hinge.clone(), change: SceneTrait::Value { value: SceneValue { name: "Turn.position".to_owned(), literal: Some(literal.to_owned()) } } }],
+        ..change(&[])
+    };
+    let is = |project: &Project| project.host.controls_of_item(hinge.clone(), None).and_then(|all| Some(all.into_iter().find(|one| one.name == "Turn.position")?.literal));
+    check(is(project).as_deref() == Some("0"), &format!("a hinge can be turned: {:?}", is(project)))?;
+    let before = project.places()?;
+    let answer = project.propose(turn("-60"), Vec::new())?;
+    check(matches!(answer, SceneAnswer::Landed { .. }), &format!("it turns: {answer:?}"))?;
+    let after = project.places()?;
+    // One leaf stands where it was, and the other has turned by those 60 degrees.
+    let moved: Vec<_> = before.iter().zip(&after).filter(|(old, new)| old.iter().zip(*new).any(|(old, new)| (old - new).abs() > 1e-4)).collect();
+    check(before.len() == after.len() && moved.len() == 1, &format!("one leaf turns and the other stays: {} of {}", moved.len(), before.len()))?;
+    let trace: f64 = (0..3).flat_map(|row| (0..3).map(move |column| (row, column))).map(|(row, column)| moved[0].0[row * 4 + column] * moved[0].1[row * 4 + column]).sum();
+    check((trace - 2.0).abs() < 1e-3, &format!("by as much as was said: {trace}"))?;
+    check(project.host.part_faults(None).is_empty(), "as the same part")
 }
 
 fn writing(project: &Project) -> Result<(), Failure> {

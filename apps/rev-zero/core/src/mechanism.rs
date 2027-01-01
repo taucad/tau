@@ -12,7 +12,8 @@
 //!   stays in the one that was drawn, and where the parts cannot go on it stops, as the real one does.
 //!
 //! The search is not trusted. What it comes to is taken only if every joint then holds to [`TOGETHER`], measured anew from where
-//! the bodies are (`apart`). Nothing here knows of USD. Lengths are in millimetres, and angles in degrees where they are given or
+//! the bodies are (`apart`). Nothing here decides what hangs on what: that is `protocol/linkage.rs`, which is proved. The example
+//! `mechanisms` holds the places against geometry. Nothing here knows of USD. Lengths are in millimetres, and angles in degrees where they are given or
 //! told.
 
 use std::f64::consts::TAU;
@@ -245,11 +246,7 @@ impl Mechanism {
             }
         }
         // Of what hangs together and not yet on the ground, the first one carries the others.
-        for body in 1..count {
-            if linkage::root(&tree, body) != GROUND {
-                linkage::link(&mut tree, within[body], body, NESTED);
-            }
-        }
+        linkage::ground(&mut tree, within, NESTED);
         let mut bodies = Vec::with_capacity(count);
         let mut depth: Vec<(usize, usize)> = (0..count).map(|body| (way_down(&tree, body).len(), body)).collect();
         depth.sort_unstable();
@@ -780,11 +777,6 @@ impl Mechanism {
         };
         // Limits that leave out where it is drawn say nothing of the way there.
         if least > 0.0 || most < 0.0 { Some((least, most)) } else { Some((end(least), end(most))) }
-    }
-
-    /// The bodies that a joint moves.
-    pub fn is_moved_by(&self, body: usize, joint: usize) -> bool {
-        way_down(&self.tree, body).contains(&joint)
     }
 }
 

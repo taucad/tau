@@ -63,3 +63,59 @@ fn no_joint_is_lost() {
         assert!(holds(&tree, carrier, carried, old.joint));
     }
 }
+
+/// What each body is in, as prims are in each other: every way out ends at the ground.
+fn any_within() -> [usize; BODIES] {
+    let within: [usize; BODIES] = std::array::from_fn(|_| crate::any_below(BODIES));
+    let outermost = |mut body: usize| {
+        for _ in 0..BODIES {
+            body = within[body];
+        }
+        body
+    };
+    kani::assume(within[GROUND] == GROUND && (0..BODIES).all(|body| outermost(body) == GROUND));
+    within
+}
+
+/// Whatever the joints are, in the end everything hangs on the ground, and nothing that hung together before has come apart.
+#[kani::proof]
+#[kani::unwind(6)]
+fn everything_comes_to_the_ground() {
+    let (mut tree, within, joint) = (any_tree(), any_within(), kani::any());
+    let (one, other) = (crate::any_below(BODIES), crate::any_below(BODIES));
+    let old = tree[one];
+    ground(&mut tree, &within, joint);
+    assert!(is_sound(&tree));
+    assert!(root(&tree, other) == GROUND);
+    if let Some(old) = old {
+        let (carrier, carried) = if old.is_reversed { (one, old.from) } else { (old.from, one) };
+        assert!(holds(&tree, carrier, carried, old.joint));
+    }
+}
+
+/// The first of bodies that hang together stands on the ground itself, where it is in nothing else. So a post that comes before its
+/// door stands still, whichever leaf of the hinge is on it.
+#[kani::proof]
+#[kani::unwind(6)]
+fn the_first_one_stands_still() {
+    let (mut tree, within, joint) = (any_tree(), [GROUND; BODIES], kani::any());
+    let first = crate::any_below(BODIES);
+    let top = root(&tree, first);
+    kani::assume(top != GROUND && (1..first).all(|body| root(&tree, body) != top));
+    ground(&mut tree, &within, joint);
+    assert!(tree[first] == Some(Link { from: GROUND, joint, is_reversed: false }));
+}
+
+/// What is said to close a circle is linked after everything else, and a motor before everything else.
+#[kani::proof]
+fn a_motor_comes_first() {
+    let one: [bool; 3] = kani::any();
+    let other: [bool; 3] = kani::any();
+    let rank = |[closes, is_of_part, drives]: [bool; 3]| joint_rank(closes, is_of_part, drives);
+    if one[0] && !other[0] {
+        assert!(rank(one) > rank(other));
+    }
+    if !one[0] && one[1] && one[2] && !(!other[0] && other[1] && other[2]) {
+        assert!(rank(one) < rank(other));
+    }
+}

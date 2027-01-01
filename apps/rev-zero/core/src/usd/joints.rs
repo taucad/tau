@@ -23,6 +23,7 @@ use crate::protocol::units::ModelUnit;
 
 /// Degrees for a joint that turns, the assembly's unit of length for one that slides.
 pub(super) use crate::world::names::POSITION;
+use crate::protocol::linkage::joint_rank;
 use crate::mechanism::{self, Follows, Going, Mechanism, Move, Stop};
 use crate::world::names::{BALL, BY_LOOP, CLOSES_LOOP, COLLISION, DISTANCE, FOLLOWS, HOLDS, OTHER_JOINT, RATIO, RIGID_BODY, SLIDES, TURNS};
 
@@ -58,8 +59,6 @@ pub(super) struct Joint {
     order: u32,
     /// Whether the author says that it closes a circle.
     closes: bool,
-    /// The part whose own joint this is.
-    part: Option<Path>,
 }
 
 impl Joint {
@@ -223,9 +222,7 @@ fn list(stage: &Stage, moving: &fasten::Moving) -> Result<(Vec<Joint>, Vec<Strin
             continue;
         }
         let part = fasten::part(stage, &path)?;
-        // A motor drives whatever hangs on it. What the assembly itself says is set before what another part in it brings along, and a
-        // joint that closes a circle last.
-        let rank = if closes || by_loop { 3 } else if part.is_some() && moving.drives.contains(&body) { 0 } else if part.is_none() { 1 } else { 2 };
+        let rank = joint_rank(closes || by_loop, part.is_some(), moving.drives.contains(&body));
         let order = joints.len() as u32 + rank * 1_000_000;
         joints.push(Joint {
             path,
@@ -243,7 +240,6 @@ fn list(stage: &Stage, moving: &fasten::Moving) -> Result<(Vec<Joint>, Vec<Strin
             by_loop,
             order,
             closes,
-            part,
         });
     }
     Ok((joints, problems))

@@ -22,6 +22,9 @@
 //!   they in an assembly of its own that says what stands still, with a body that is not said to move.
 //! - **Where two or more pieces have a seat, the part joins two things**, as a hinge does. Then each of these pieces is to be held,
 //!   and one that is not is told. A motor has one seat, and its shaft may turn with nothing on it.
+//!
+//! Nothing here decides when a part moves as one or what is told of its pieces: that is `protocol/part_pieces.rs`, which is proved. Where
+//! a part lands and how far it is folded is worked out here, and then looked at anew from where its seats have come to lie (`bend`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,6 +37,7 @@ use openusd_schemas::geom::XformCache;
 use super::{failed, joints as posing};
 use super::mapper::SOURCE;
 use crate::engine::EngineError;
+use crate::protocol::{part_is_open, part_is_whole};
 use crate::world::names::{BALL, COLLISION, DISTANCE, HOLDS, LOWER_LIMIT, OTHER_JOINT, RIGID_BODY, SIDES, SLIDES, TURNS, UPPER_LIMIT};
 
 /// What makes a prim a frame, and says of what kind.
@@ -170,11 +174,14 @@ pub(crate) fn moving(stage: &Stage) -> Result<Moving, EngineError> {
         if kind == "shaft" {
             all.drives.insert(piece.clone());
         }
-        let floats = || {
-            let rigid = |piece: &Path| Ok::<_, EngineError>(stage.prim(piece.clone()).map_err(failed)?.authored_api_schemas().map_err(failed)?.iter().any(|name| name == RIGID_BODY));
-            parts[&part].iter().try_fold(true, |all, piece| Ok::<_, EngineError>(all && rigid(piece)?))
-        };
-        if !all.fastened.contains(&part) && part.parent().is_some_and(|around| around.parent().is_some()) && floats()? {
+        // What is not said to move stands still.
+        let mut stands_still = false;
+        for piece in parts.get(&part).into_iter().flatten() {
+            let schemas = stage.prim(piece.clone()).map_err(failed)?.authored_api_schemas().map_err(failed)?;
+            stands_still |= !schemas.iter().any(|name| name == RIGID_BODY);
+        }
+        let is_alone = part.parent().is_none_or(|around| around.parent().is_none());
+        if part_is_whole(all.fastened.contains(&part), is_alone, true, stands_still) {
             all.whole.insert(part.clone());
         }
         if kind == "seat" && !seated.iter().any(|(known, _)| *known == piece) {
@@ -183,8 +190,13 @@ pub(crate) fn moving(stage: &Stage) -> Result<Moving, EngineError> {
     }
     let is_piece = |(part, pieces): &(&Path, &BTreeSet<Path>)| !pieces.contains(*part) && !held.contains(*part) && !all.whole.contains(*part);
     all.pieces = parts.iter().filter(is_piece).map(|(part, _)| part.clone()).collect();
-    let joins = |part: &Path| seated.iter().filter(|(_, of)| of == part).count() > 1;
-    all.open = seated.iter().filter(|(piece, part)| !held.contains(piece) && joins(part)).cloned().collect();
+    for (piece, part) in &seated {
+        let own: Vec<&Path> = seated.iter().filter(|(_, of)| of == part).map(|(piece, _)| piece).collect();
+        let holds: Vec<bool> = own.iter().map(|piece| held.contains(*piece)).collect();
+        if own.iter().position(|known| *known == piece).is_some_and(|at| part_is_open(&vec![true; own.len()], &holds, at)) {
+            all.open.push((piece.clone(), part.clone()));
+        }
+    }
     Ok(all)
 }
 

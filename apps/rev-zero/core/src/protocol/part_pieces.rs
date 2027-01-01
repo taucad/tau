@@ -34,3 +34,17 @@ fn is_held(seats: &[bool], joints: &[[usize; 2]], piece: usize) -> bool {
     }
     (0..seats.len()).any(|at| seats[at] && met >> at & 1 == 1)
 }
+
+/// Whether a part with joints in it moves as one with what it is in: nothing is fastened to it or by it, it says where something
+/// would be (`has_places`), and none of its pieces stands still by itself. The one that is open on its own (`is_alone`) has nothing
+/// to move with.
+pub fn part_is_whole(is_fastened: bool, is_alone: bool, has_places: bool, stands_still: bool) -> bool {
+    has_places && !is_fastened && !is_alone && !stands_still
+}
+
+/// Whether the person is to be told that nothing holds a piece. A part with seats on two or more pieces joins two things, and then each
+/// of these is to be held. `seats` and `held` say it of each piece.
+pub fn part_is_open(seats: &[bool], held: &[bool], piece: usize) -> bool {
+    let is = |all: &[bool]| all.get(piece) == Some(&true);
+    is(seats) && !is(held) && seats.iter().filter(|is_seat| **is_seat).count() > 1
+}

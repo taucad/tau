@@ -1,7 +1,7 @@
 //! What moves in a part: its pieces, and the joints between them (docs/decisions/moving-parts.md).
 //!
 //! A part with joints in it has each piece as a body of its own, and no shape outside them. Whether its pieces stay with what it
-//! is fastened to is `protocol/part_pieces.rs`.
+//! is fastened to is `protocol/part_pieces.rs`. Nothing here decides that: this reads the pieces and asks.
 
 use openusd::gf::Vec3d;
 use openusd::sdf::Path;

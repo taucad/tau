@@ -162,6 +162,7 @@ fn every_kind_has_its_ending() {
     assert!(start_kind(b"main.scad") == Some(StartKind::Solids));
     assert!(start_kind(b"main.ts") == Some(StartKind::Exact));
     assert!(start_kind(b"assembly.usda") == Some(StartKind::Assembly));
+    assert!(start_kind(b"main.tsx") == Some(StartKind::Assembly));
     assert!(start_kind(b"main.field") == Some(StartKind::Lattice));
     assert!(start_kind(b"main.circuit.json") == Some(StartKind::Board));
     assert!(start_kind(b"main.step").is_none());

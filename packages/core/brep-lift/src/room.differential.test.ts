@@ -1,0 +1,264 @@
+// @vitest-environment node
+/**
+ * The guards that keep room, and what faces say of shells, against the Lean model `specs/lean/Room.lean`.
+ * `brep-lift-core:formal:lean` writes the goldens and fails on stale ones, so this test needs no Lean.
+ *
+ * The numbers that go in are short dyadic fractions, which the oracle reads exactly. Limits such as 0.001 are none, so a
+ * guard may differ from the model's by the rounding of its doubles.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { creditShells, ownersOf, saidBy } from '#credit.js';
+import type { ShelledFace } from '#credit.js';
+import type { SlotResolver } from '#expression.js';
+import { loadModel } from '#fixtures.test-support.js';
+import { finish } from '#lift.js';
+import { committedTrace, fractionOf, goldensOf, isUpdating, randomOf } from '#oracle.test-support.js';
+import { aheadOf, betweenRoom, boxRoom, rimRoom, trimOf, wallRoom } from '#room.js';
+import { guardBooleans } from '#rules/booleans.js';
+import { interpret } from '#rules/interpret.js';
+import { liftInterpreter } from '#rules/interpreter.js';
+import { arithmetic, createTape } from '#tape.js';
+import type { LiftRuleName, TracedOperation } from '#types.js';
+
+/** One question: the line of the trace, the numbers in it, and what the code answers. */
+type Asked = Readonly<{ line: string; size: number; answer: () => number }>;
+
+const { table, shadows } = loadModel('hollow-box');
+const math = arithmetic(createTape());
+const { term } = math;
+
+/** The guards of a name that the rules write for some operations at their base, as functions of the parameters. */
+const guardsOf = (
+  name: string,
+  base: Readonly<Record<string, number>>,
+  operationsOf: (parameters: Readonly<Record<string, unknown>>) => readonly TracedOperation[],
+): ((values: readonly number[]) => number[]) => {
+  const names = Object.keys(base);
+  const tape = createTape();
+  const operations = operationsOf(
+    Object.fromEntries(names.map((label) => [label, { op: 'parameter', value: base[label]!, operands: [], label }])),
+  );
+  const resolve: SlotResolver = ({ label }) => {
+    const index = names.indexOf(String(label));
+    return index === -1 ? undefined : tape.slot(index, base[names[index]!]!);
+  };
+  const rules = new Map(operations.map(({ op }) => [op, op as LiftRuleName]));
+  const read = finish(
+    interpret(tape, { table, shadows, slots: [], operations, rules, interpreter: liftInterpreter }, resolve, []),
+  );
+  const other = tape.builder.follow(names.map((label, index) => base[label]! * 1.0137 + 0.0113 * index));
+  const { guards, marks } = finish(
+    guardBooleans({
+      tape,
+      resolve,
+      ...read,
+      identical: ({ r, v }) => Math.abs(v) < 1e-9 && Math.abs(other()[r]!) < 1e-9,
+    }),
+  );
+  const own = [...read.guards.map((g) => ({ detail: g.name, value: g.value })), ...guards].filter(({ detail }) =>
+    detail.endsWith(name),
+  );
+  if (marks.length > 0 || own.length === 0) {
+    throw new Error(`No guard "${name}": ${marks.map(({ detail }) => detail).join('; ')}`);
+  }
+  return (values) => {
+    const registers = tape.builder.follow(values)();
+    return own.map(({ value }) => registers[value.r]!);
+  };
+};
+const op = (name: LiftRuleName, ...args: readonly unknown[]): TracedOperation => ({ op: name, args });
+
+/** A plate of 20 by 20 by 10 with a fillet on its upper edges, and a box of 10 by 10 beside it. */
+const besideBlend = guardsOf('solids stay apart', { x: 40, r: 2 }, ({ x, r }) => [
+  op('drawing.rectangle', 20, 20),
+  op('sketch.onPlane'),
+  op('solid.extrude', 10),
+  op('solid.fillet', r),
+  op('edges.inPlane', 'XY', 10),
+  op('drawing.rectangle', 10, 10),
+  op('sketch.onPlane'),
+  op('solid.extrude', 10),
+  op('solid.translate', [x, 0, 0]),
+  op('solid.fuse'),
+]);
+/** A tube with a wall of 4, which a second shell hollows; the first guard is of the round sides of the wall. */
+const besideHollow = guardsOf('two hollows stay apart', { a: 0.5 }, ({ a }) => [
+  op('draw', [0, 0]),
+  op('pen.hLineTo', 30),
+  op('pen.vLineTo', 40),
+  op('pen.hLineTo', 0),
+  op('pen.close'),
+  op('sketch.onPlane', 'XZ'),
+  op('solid.revolve'),
+  op('solid.shell', 4),
+  op('faces.parallelTo', 'XY'),
+  op('solid.shell', a),
+  op('faces.inPlane', 'XY', 0),
+]);
+
+const generate = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  /** A multiple of a power of two between two numbers. */
+  const between = (low: number, high: number, step = 1 / 64): number =>
+    Math.round((low + random() * (high - low)) / step) * step;
+  const asked = (name: string, args: ReadonlyArray<number | readonly number[]>, answer: () => number): Asked => ({
+    line: `${name} ${args.map((item) => (typeof item === 'number' ? fractionOf(item) : item.map((x) => fractionOf(x)).join(','))).join(' ')}`,
+    size: Math.max(...args.flat().map((item) => Math.abs(item))),
+    answer,
+  });
+  return Array.from({ length: count }, () => {
+    const [radius, sine, cosine] = [between(0, 9), between(-1, 1), between(-0.9, 1)];
+    const [length, trims] = [between(0, 20), [between(0, 9), between(0, 9)].slice(0, random() < 0.3 ? 1 : 2)];
+    const shift = random() < 0.5 ? between(0, 2 ** -8, 2 ** -16) : between(0, 2 ** -31, 2 ** -40);
+    const [distance, squares] = [between(0, 2 ** -11, 2 ** -20), between(0, 400_000, 1)];
+    const [size, farthest] = [between(0, 2, 2 ** -10), between(0, 2000)];
+    const [x, r] = [between(12, 60), between(0.5, 8)];
+    const a = between(0.25, 3);
+    return [
+      asked('TRIM', [radius, sine, cosine], () => trimOf(math, term(radius), [term(sine), term(cosine)]).v),
+      asked('WALL', [length, trims], () => {
+        const taken = trims.map((item) => term(item));
+        return wallRoom(math, term(length), taken).v;
+      }),
+      asked('RIM', [shift], () => rimRoom(math, term(shift)).v),
+      asked('BETWEEN', [distance, squares], () => betweenRoom(math, term(distance), term(squares)).v),
+      asked('BOX', [size, farthest], () => boxRoom(math, term(size), term(farthest)).v),
+      {
+        line: `BLEND -10/1,10/1 ${fractionOf(r)} ${fractionOf(x - 5)},${fractionOf(x + 5)} 3/1000`,
+        size: 60,
+        answer: () => besideBlend([x, r])[0]!,
+      },
+      { line: `GAP ${fractionOf(26 + a)} ${fractionOf(30 - a)} 1/1000`, size: 40, answer: () => besideHollow([a])[0]! },
+    ];
+  }).flat();
+};
+
+/** Faces that sides of three shells may have made, on four walls. */
+const facesOf = (seed: number, count: number): ReadonlyArray<ReadonlyArray<ShelledFace<number, number>>> => {
+  const random = randomOf(seed);
+  const below = (n: number): number => Math.floor(random() * n);
+  return Array.from({ length: count }, () =>
+    Array.from({ length: below(5) }, () => ({
+      says: random() < 0.75,
+      sides: Array.from({ length: 1 + below(3) }, () => ({ shell: below(3), wall: below(4) })),
+    })),
+  );
+};
+
+/** A side of an outline and one of its hollow, from corners on a grid. */
+const sidesOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const between = (low: number, high: number): number => Math.round((low + random() * (high - low)) * 64) / 64;
+  return Array.from({ length: count }, () => {
+    const [a, b, c, d] = Array.from({ length: 4 }, () => [between(-40, 40), between(-40, 40)] as const) as [
+      readonly [number, number],
+      readonly [number, number],
+      readonly [number, number],
+      readonly [number, number],
+    ];
+    const [side, moved] = [
+      [b[0] - a[0], b[1] - a[1]],
+      [d[0] - c[0], d[1] - c[1]],
+    ] as const;
+    const at = ([x, y]: readonly [number, number]) => [term(x), term(y)] as const;
+    return {
+      line: `AHEAD ${side.map((x) => fractionOf(x)).join(',')} ${moved.map((x) => fractionOf(x)).join(',')}`,
+      size: 25_600,
+      answer: () => aheadOf(math, { a: at(a), b: at(b) }, { a: at(c), b: at(d) }).v * Math.hypot(...side),
+    };
+  });
+};
+
+/** The faces of a piece and the solids it may be of, by numbers for their surfaces; two are the same by the last digit. */
+const piecesOf = (seed: number, count: number) => {
+  const random = randomOf(seed);
+  const below = (n: number): number => Math.floor(random() * n);
+  return Array.from({ length: count }, () => {
+    const solids = Array.from({ length: 1 + below(3) }, (_, at) =>
+      Array.from({ length: 2 + below(4) }, () => (random() < 0.2 ? 0 : 10 * at) + below(5)),
+    );
+    // Its faces are on one of them, most of the time, and by chance on the others.
+    const own = random() < 0.9 ? solids[below(solids.length)]! : [99];
+    const others = solids.flat();
+    const faces = Array.from({ length: 1 + below(3) }, () => [
+      own[below(own.length)]!,
+      ...Array.from({ length: below(4) }, () => others[below(others.length)]!),
+    ]);
+    return { faces, solids };
+  });
+};
+
+const sides = sidesOf(20_261_233, 120);
+const pieces = piecesOf(20_261_234, 240);
+const listsText = (lists: ReadonlyArray<readonly number[]>): string =>
+  lists.map((list) => (list.length > 0 ? list.join(',') : '-')).join(';');
+const questions = generate(20_261_231, 120);
+const builds = facesOf(20_261_232, 120);
+const shells = [0, 1, 2];
+const sorted = (walls: Iterable<number>): string => [...new Set(walls)].toSorted((a, b) => a - b).join(',');
+
+describe('room for what the kernel makes (Lean goldens)', () => {
+  it('should hold every question of the committed traces', () => {
+    const lines = questions.map(({ line }) => line);
+    expect(committedTrace('room', lines)).toEqual(lines);
+    const credits = builds.flatMap((faces, index) => [
+      `T b${String(index)}`,
+      ...faces.map(
+        ({ says, sides }) =>
+          `F ${says ? '1' : '0'} ${sides.map(({ shell, wall }) => `${String(shell)}.${String(wall)}`).join(',')}`,
+      ),
+      ...shells.map((shell) => `CREDIT ${String(shell)}`),
+    ]);
+    expect(committedTrace('credit', credits)).toEqual(credits);
+    const solids = [
+      ...sides.map(({ line }) => line),
+      ...pieces.map(({ faces, solids: known }) => `OWN ${listsText(faces)} ${listsText(known)}`),
+    ];
+    expect(committedTrace('solids', solids)).toEqual(solids);
+  });
+
+  it.skipIf(isUpdating)('should say of each face what the model says, and of whom', () => {
+    const answers = pieces.map(({ faces, solids }) => {
+      const known = solids.map((solid) => new Set(solid));
+      const owners = ownersOf(faces, known);
+      const says = faces.map((face) => saidBy(face, owners, (a, b) => a % 10 === b % 10));
+      return `O ${listsText([known.flatMap((solid, at) => (owners.includes(solid) ? [at] : []))])} ${listsText(says)}`;
+    });
+    expect(answers).toEqual(goldensOf('solids').filter((line) => line.startsWith('O ')));
+  });
+
+  it.skipIf(isUpdating).each([
+    ['room', questions],
+    ['solids', sides],
+  ] as const)('should give the values of the model: %s', (corpus, asked) => {
+    const goldens = goldensOf(corpus).filter((line) => line.startsWith('R '));
+    expect(goldens).toHaveLength(asked.length);
+    const wrong = asked.flatMap(({ line, size, answer }, index) => {
+      const [numerator, denominator] = goldens[index]!.slice(2).split('/').map(Number) as [number, number];
+      const model = numerator / denominator;
+      const value = answer();
+      return Math.abs(value - model) <= 1e-14 * (1 + size + Math.abs(model)) ? [] : [{ line, value, model }];
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it.skipIf(isUpdating)('should say of each shell what the model says', () => {
+    const goldens = goldensOf('credit').filter((line) => line.startsWith('C '));
+    const answers = builds.flatMap((faces) => {
+      const credits = creditShells(faces);
+      return shells.map((shell) => sorted(credits.get(shell) ?? []));
+    });
+    expect(answers).toEqual(
+      goldens.map((line) =>
+        sorted(
+          line
+            .slice(2)
+            .split(',')
+            .filter((x) => x !== '-')
+            .map(Number),
+        ),
+      ),
+    );
+  });
+});

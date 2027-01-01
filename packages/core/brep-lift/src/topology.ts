@@ -2,7 +2,7 @@
  * Topology read from the kernel's table at the base (charter step 4): vertices are clusters of trim end points within
  * 1e-5 mm; an edge's other face holds the twin curve (same vertex pair, same midpoint); seams are curves whose twin is
  * on the same face; tangent edges are those where the two faces' normals are parallel at a vertex. Then each vertex
- * gets its solve method: linear, line against quadric, Gauss-Newton or none.
+ * gets the solve method its faces allow: linear, line against quadric, Gauss-Newton or none.
  */
 import { evaluateRecord, gradientOf, implicitOf, localOf } from '#base.js';
 import type { BaseCurve, BasePart, BaseRecord } from '#base.js';
@@ -30,7 +30,7 @@ export type Vertex = {
   readonly faces: readonly number[];
   readonly seamFaces: readonly number[];
   readonly tangentPairs: ReadonlyArray<readonly [number, number]>;
-  /** Indices into the auxiliary planes that pass through it. */
+  /** Indices of the auxiliary planes that pass through it, where its faces leave it more than one place. */
   aux: number[];
   method: VertexMethod;
 };
@@ -39,6 +39,13 @@ export type Vertex = {
 export type Topology = Readonly<{
   curves: ReadonlyArray<ReadonlyArray<readonly CurveRef[]>>;
   vertices: readonly Vertex[];
+  /** The first face with an edge that no face shares, which no solid has; undefined where a trim says too little. */
+  open: number | undefined;
+  /**
+   * Of each face, the first face it hangs together with through edges that two trims share. Such faces are of one solid;
+   * those of one solid may be several pieces.
+   */
+  pieces: readonly number[];
 }>;
 
 /** A plain plane: a point and a unit normal. */
@@ -72,7 +79,10 @@ export function distinctFaces(
       const b = records[other]!;
       return (
         a.kind === b.kind &&
-        distance3(a.origin, b.origin) < 1e-9 &&
+        // Two pieces of one cylinder may start at different places along its axis.
+        (a.kind === 'cylinder'
+          ? length3(cross3(sub3(a.origin, b.origin), a.z)) < 1e-9
+          : distance3(a.origin, b.origin) < 1e-9) &&
         distance3(a.z, b.z) < 1e-12 &&
         Math.abs(a.radius - b.radius) < 1e-12 &&
         Math.abs(a.major - b.major) < 1e-12 &&
@@ -239,6 +249,28 @@ function conditioning(list: readonly PlainEquation[], x: Vec3): number {
   return det / (trace * trace * trace || 1);
 }
 
+/**
+ * How a point is solved from its equations.
+ * @param list - The equations.
+ * @param point - The point.
+ * @returns The method; `none` where they leave it a line or a surface.
+ */
+export function methodOf(list: readonly PlainEquation[], point: Vec3): VertexMethod {
+  if (bestLinearTriple(list)) {
+    return 'linear';
+  }
+  const triple = lineQuadricOf(list);
+  if (triple) {
+    const [a, b, quadric] = triple;
+    const along = unit3(cross3(list[a]!.linear!.normal, list[b]!.linear!.normal));
+    // A line that lies in the quadric, as where a wall meets its blend, or only touches it, is cut nowhere.
+    if (Math.abs(dot3(unit3(gradientOf(list[quadric]!.f, point)), along)) > 1e-6) {
+      return 'line-quadric';
+    }
+  }
+  return conditioning(list, point) > 1e-9 ? 'newton' : 'none';
+}
+
 /** Trim end points and midpoints within this distance (mm) are one. */
 const joinTolerance = 1e-5;
 /** The grid's cell: several tolerances wide, so most points look into one cell. */
@@ -281,7 +313,7 @@ export function createJoin(points: Vec3[]): (p: Vec3) => number {
  * @param part - The base part.
  * @param records - The record of every face matched to a rule (the kernel's record at the base), `undefined` for
  * unmatched faces.
- * @param aux - Auxiliary planes (construction and profile planes) a vertex may add when its faces do not fix it.
+ * @param aux - Auxiliary planes: of construction and of profiles.
  * @returns The topology.
  */
 // oxlint-disable-next-line max-lines-per-function -- the topology pass in one place.
@@ -334,14 +366,32 @@ export function* readTopology(
   const pairOf = ({ v0, v1 }: { v0: number; v1: number }): number =>
     Math.min(v0, v1) * points.length + Math.max(v0, v1);
   const byPair = Map.groupBy(flat, ({ ref }) => pairOf(ref));
+  const pieces = part.faces.map((_, index) => index);
+  const pieceOf = (face: number): number => {
+    let first = face;
+    while (pieces[first] !== first) {
+      first = pieces[first]!;
+    }
+    return first;
+  };
   for (const { ref, mid } of flat) {
     if (mid && ref.v0 >= 0) {
-      const twin = byPair
+      const twins = byPair
         .get(pairOf(ref))!
-        .find((other) => other.ref !== ref && other.mid && isNear(other.mid, mid, joinTolerance));
-      ref.neighbour = twin?.ref.face ?? -1;
+        .filter((other) => other.ref !== ref && other.mid && isNear(other.mid, mid, joinTolerance));
+      ref.neighbour = twins[0]?.ref.face ?? -1;
+      if (twins.length === 1) {
+        // Where two solids touch in an edge, four trims share it.
+        const [a, b] = [pieceOf(ref.face), pieceOf(ref.neighbour)];
+        pieces[Math.max(a, b)] = Math.min(a, b);
+      }
     }
   }
+  // Halfway along a trim that is no line or arc may be another place than on its twin: such a part is not judged. An edge
+  // of no length, at a pole or an apex, is on one face alone.
+  const open = flat.every(({ ref, mid }) => mid && (ref.curve.type === 'line' || ref.curve.type === 'arc'))
+    ? flat.find(({ ref, mid }) => ref.neighbour < 0 && !isNear(points[ref.v0]!, mid!, joinTolerance))?.ref.face
+    : undefined;
   yield;
   const byVertex = points.map((): CurveRef[] => []);
   for (const { ref } of flat) {
@@ -367,11 +417,14 @@ export function* readTopology(
       }
       const na = unit3(gradientOf((x) => implicitOf(a, x), point));
       const nb = unit3(gradientOf((x) => implicitOf(b, x), point));
-      if (length3(cross3(na, nb)) < 1e-6) {
-        const pair: [number, number] = [Math.min(ref.face, ref.neighbour), Math.max(ref.face, ref.neighbour)];
-        if (!tangentPairs.some((known) => known[0] === pair[0] && known[1] === pair[1])) {
-          tangentPairs.push(pair);
-        }
+      const pair: [number, number] = [Math.min(ref.face, ref.neighbour), Math.max(ref.face, ref.neighbour)];
+      if (
+        length3(cross3(na, nb)) < 1e-6 &&
+        // The two halves of a circle are on one cylinder, which is no contact.
+        distinctFaces({ faces: pair }, records).length > 1 &&
+        !tangentPairs.some((known) => known[0] === pair[0] && known[1] === pair[1])
+      ) {
+        tangentPairs.push(pair);
       }
     }
     const vertex: Vertex = { id, point, faces, seamFaces, tangentPairs, aux: [], method: 'none' };
@@ -379,35 +432,12 @@ export function* readTopology(
     if (!faces.every((face) => records[face] !== undefined)) {
       continue;
     }
-    let list = plainEquations(vertex, records, aux);
-    const choose = (): VertexMethod => {
-      if (bestLinearTriple(list)) {
-        return 'linear';
-      }
-      const lq = lineQuadricOf(list);
-      if (lq) {
-        return 'line-quadric';
-      }
-      return conditioning(list, vertex.point) > 1e-9 ? 'newton' : 'none';
-    };
-    vertex.method = choose();
+    vertex.method = methodOf(plainEquations(vertex, records, aux), point);
     if (vertex.method !== 'linear') {
-      // Add the auxiliary planes through the vertex (a split of a face along a construction or profile plane).
-      const through = aux
-        .map((plane, index) => ({ plane, index }))
-        .filter(({ plane }) => Math.abs(dot3(sub3(vertex.point, plane.point), plane.normal)) < 1e-7)
-        .map(({ index }) => index);
-      if (through.length > 0) {
-        vertex.aux = through;
-        list = plainEquations(vertex, records, aux);
-        const method = choose();
-        if (method === 'linear' || vertex.method === 'none') {
-          vertex.method = method;
-        } else {
-          vertex.aux = [];
-        }
-      }
+      vertex.aux = aux.flatMap((plane, index) =>
+        Math.abs(dot3(sub3(point, plane.point), plane.normal)) < 1e-7 ? [index] : [],
+      );
     }
   }
-  return { curves, vertices };
+  return { curves, vertices, open, pieces: pieces.map((face) => pieceOf(face)) };
 }

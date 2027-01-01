@@ -6,7 +6,7 @@
  * ending the drag copies its words back.
  */
 
-import { applyOutputs, faceKind, transformBox } from '@taucad/brep-table-core';
+import { applyOutputs, createDrawnCheck, faceKind, transformBox } from '@taucad/brep-table-core';
 import type { ArtifactOutput, FaceTable, FaceTableHeader, WordRange } from '@taucad/brep-table-core';
 
 import { brepInstanceWords } from '#graphics/three/materials/brep-table-pack.js';
@@ -209,21 +209,23 @@ export type BrepTableMoved = Readonly<{
  * Creates the preview of a traced artifact's program on a presenter that shows its table.
  *
  * @param presenter - The presenter. Its pack holds the artifact's table, or one of equal words.
- * @param outputs - The artifact's outputs.
- * @param onMoved - Called after each write with what it changed, for what is drawn beside the faces.
+ * @param outputs - The artifact's outputs, or the words of an estimate between builds.
+ * @param options - `onMoved` is called after each write with what it changed, for what is drawn beside the faces.
+ *   `isEstimate` draws a net that bends or grows on the grid it was split for: the chord that adds is small beside what
+ *   an estimate may be off, and the next build's table is split afresh.
  * @returns The preview; drop it when the presenter shows another pack.
  * @public
  */
 export const createBrepTablePreview = (
   presenter: BrepTablePresenter,
   outputs: readonly ArtifactOutput[],
-  onMoved?: (moved: BrepTableMoved) => void,
+  { onMoved, isEstimate = false }: Readonly<{ onMoved?: (moved: BrepTableMoved) => void; isEstimate?: boolean }> = {},
 ): BrepTablePreview => {
   const pack = presenter.pack();
   const committed = pack.table;
   const table = drawnBrepTable(pack);
   const boundsOf = worldBoundsOf(table);
-  const doGridsHold = gridCheckOf(pack, outputs);
+  const doGridsHold = isEstimate ? () => true : gridCheckOf(pack, outputs);
   // Where every output goes is worked out by the first call: here, with the words there are, and not in the first step.
   applyOutputs(table, outputs, {
     lane: 'program',
@@ -231,6 +233,10 @@ export const createBrepTablePreview = (
     outputs: valuesOf(table, outputs),
     moved: [],
   });
+  // A step whose faces are not sound is refused like one whose guard failed. A pose moves faces whole: nothing to test.
+  // Nor is an estimate tested: it is shown as one, and made in the middle of a drag, where a check takes too long to make.
+  const isChecked = !isEstimate && outputs.some(({ instance }) => instance === undefined);
+  const check = isChecked ? createDrawnCheck(committed) : undefined;
   /** The ranges written since the committed words were on screen, by their first word: how far each goes. */
   const written = new Map<number, number>();
   const posed = new Set<number>();
@@ -259,9 +265,9 @@ export const createBrepTablePreview = (
       }
       let applied: ReturnType<typeof applyOutputs>;
       try {
-        applied = applyOutputs(table, outputs, plan);
+        applied = applyOutputs(table, outputs, plan, check);
       } catch (error) {
-        // A value past `f32`, or a plan of another artifact: nothing is written.
+        // A value past `f32`, a face that is not sound, or a plan of another artifact: nothing is written.
         if (error instanceof RangeError) {
           return 'refused';
         }

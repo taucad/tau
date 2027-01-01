@@ -90,6 +90,7 @@ import { ParameterPreviewMark } from '@taucad/viewer/parameters/parameter-previe
 import type { ParameterPreviewKind } from '@taucad/viewer/parameters/parameter-preview-mark';
 import type { TableRequest } from '#machines/parameter-lane.js';
 import { useFeature } from '#flags/use-feature.js';
+import { useReleaseCheckCount } from '#hooks/use-release-check-count.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { useFieldViewDrawable } from '#lib/field-view-support.js';
 import type { WorkbenchViewId } from '@taucad/workbench';
@@ -952,13 +953,15 @@ function GeometryStatus({ isEmpty = false }: { readonly isEmpty?: boolean }): Re
 
 /**
  * The preview a pane's table shows, a word and not the step, so a drag renders the pane once. A pane has it until the
- * kernel's table is on its own screen. It is never `approximate`: the program computes every word it draws.
+ * kernel's table is on its own screen. A program computes every word it draws; words of the step's own are an estimate.
  */
 const selectPreviewKind = (
   snapshot: SnapshotFrom<typeof cadMachine>,
   viewer: string,
-): ParameterPreviewKind | undefined =>
-  selectCadPanePreview(snapshot, viewer) === undefined ? undefined : 'unconfirmed';
+): ParameterPreviewKind | undefined => {
+  const preview = selectCadPanePreview(snapshot, viewer);
+  return preview === undefined ? undefined : preview.outputs === undefined ? 'unconfirmed' : 'approximate';
+};
 
 /**
  * Inner content of a viewer panel with an active file.
@@ -1082,6 +1085,7 @@ const ViewerContent = memo(function ({
     onRefused: onTableRefused,
   } = useTableLane({
     isEnabled: useFeature('parameterLane'),
+    isAnchor: useFeature('parameterAnchors'),
     viewer: viewId,
     cadRef,
     // A closed document's picture stays on screen until its successor's; it is no table of this one.
@@ -1097,6 +1101,8 @@ const ViewerContent = memo(function ({
       };
     }, [entryPath, parameterService]),
   });
+  // Off, nothing observes the unit.
+  useReleaseCheckCount(useFeature('parameterLane') ? cadRef : undefined);
   const shownTable = useShownTable({
     // A closed document's picture, or the unit's own, is none this pane's view drew.
     rendering: paneRendering === undefined ? undefined : rendering,

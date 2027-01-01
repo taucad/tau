@@ -881,6 +881,29 @@ describe('ChatViewer reopen-renderer overlay', () => {
     viewer.unmount();
   });
 
+  it('should refuse to capture an estimate between two builds, also once its value is committed', async () => {
+    const preview: TablePreview = {
+      hash: 'table',
+      content: new Uint8Array(),
+      plan: { lane: 'program', slots: new Float64Array(), outputs: new Float64Array(), moved: [] },
+      outputs: [],
+      parameters: { width: 45 },
+      isKernelFree: true,
+      isReleased: true,
+    };
+    const parameterLane = {
+      ...emptyParameterLane,
+      shown: { 'view-1': { content: preview.content } as unknown as ShownTable },
+    };
+    const runtime = createMockRuntimeDocument();
+    mockGeometryUnits.set(helperEntryPath, createMockCadActor({ preview, parameterLane, runtime }));
+    const viewer = renderViewer(
+      <ChatViewer viewId={workbenchViewIdSchema.parse('view-1')} entryPath={helperEntryPath} panelApi={mockPanelApi} />,
+    );
+    await expect(mockCaptureRendering?.()).rejects.toThrow('This view shows a parameter preview.');
+    viewer.unmount();
+  });
+
   it('should mark a table that shows a parameter preview until the built model is on screen, with the lane on', () => {
     const table: Rendering = {
       ...mockRendering,
@@ -933,6 +956,11 @@ describe('ChatViewer reopen-renderer overlay', () => {
       unmount = renderPane({ rendering: table, preview, parameterLane });
       expect(screen.queryByText('Unconfirmed preview')).toBeInTheDocument();
       unmount();
+      // Words of its own make it an estimate between two of the kernel's answers.
+      unmount = renderPane({ rendering: table, preview: { ...preview, outputs: [] }, parameterLane });
+      expect(screen.queryByText('Approximate preview')).toBeInTheDocument();
+      expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
+      unmount();
       // The built table is on this pane's screen, and not yet on the one's beside it.
       unmount = renderPane({ rendering: table, preview, parameterLane: laneWith('view-2') });
       expect(screen.queryByText('Unconfirmed preview')).not.toBeInTheDocument();
@@ -948,7 +976,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
     }
   });
 
-  it('should tell its unit which table is on screen, and of a mesh what it always did', () => {
+  it('should tell its unit which table is on screen until its view fails, and of a mesh what it always did', () => {
     const table: Rendering = {
       ...mockRendering,
       success: true,
@@ -964,7 +992,7 @@ describe('ChatViewer reopen-renderer overlay', () => {
       brepTablePresentedModel: {},
       canvas: { ref: { getSnapshot: () => snapshot, subscribe: () => ({ unsubscribe: () => undefined }) } },
     };
-    const sentOf = (rendering: Rendering): unknown[] => {
+    const sentOf = (rendering: Rendering, isFailing = false): unknown[] => {
       const runtime = createMockRuntimeDocument();
       const actor = createMockCadActor({ rendering, runtime });
       mockGeometryUnits.set(helperEntryPath, actor);
@@ -972,6 +1000,11 @@ describe('ChatViewer reopen-renderer overlay', () => {
       act(() => {
         runtime.emitRendered(rendering);
       });
+      if (isFailing) {
+        act(() => {
+          runtime.emitViewStatus('error');
+        });
+      }
       viewer.unmount();
       return vi.mocked(actor.send).mock.calls.map(([event]) => event);
     };
@@ -979,6 +1012,8 @@ describe('ChatViewer reopen-renderer overlay', () => {
     const closed = { ...lines, shown: undefined };
     try {
       expect(sentOf(table)).toEqual([lines, { ...lines, shownTable: 'test-evaluation' }, closed]);
+      // No drag waits for a view that failed, although the last table is still drawn.
+      expect(sentOf(table, true)).toEqual([lines, { ...lines, shownTable: 'test-evaluation' }, lines, closed]);
       expect(sentOf(mockRendering)).toEqual([lines, closed]);
     } finally {
       mockTableGraphics = {};

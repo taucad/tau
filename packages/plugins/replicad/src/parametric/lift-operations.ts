@@ -84,13 +84,13 @@ export const replicadLiftRules: ReadonlyMap<string, LiftRuleName> = new Map<stri
   ['Pen.closeWithMirror', 'pen.closeWithMirror'],
   ['Drawing.mirror', 'drawing.mirror'],
   ['Drawing.mirror in a line', 'drawing.mirrorInLine'],
+  ['Drawing.translate', 'drawing.translate'],
   ['Drawing.fuse', 'drawing.fuse'],
   ['Drawing.cut', 'drawing.cut'],
   ['Drawing.scale', 'drawing.scale'],
   ['drawRectangle', 'drawing.rectangle'],
   ['drawRoundedRectangle', 'drawing.roundedRectangle'],
   ['drawCircle', 'drawing.circle'],
-  ['drawPolysides', 'drawing.polygon'],
   ['Drawing.sketchOnPlane', 'sketch.onPlane'],
   ['Sketch.extrude', 'solid.extrude'],
   ['Sketch.revolve', 'solid.revolve'],
@@ -104,9 +104,7 @@ export const replicadLiftRules: ReadonlyMap<string, LiftRuleName> = new Map<stri
   ['Shape.intersect', 'solid.intersect'],
   ['makeCompound', 'solid.group'],
   ['makeSphere', 'solid.sphere'],
-  ['makeBox', 'solid.box'],
   ['FaceFinder.inPlane', 'faces.inPlane'],
-  ['FaceFinder.inDirection', 'faces.inDirection'],
   ['FaceFinder.parallelTo', 'faces.parallelTo'],
   ['FaceFinder.inBox', 'faces.inBox'],
   ['EdgeFinder.inPlane', 'edges.inPlane'],
@@ -248,20 +246,50 @@ const clausesOf = (operation: TracedOperation, finder: 'FaceFinder' | 'EdgeFinde
   return [{ op: `${finder}.inPlane`, args: ['no rule for this selection', ...parameterNodes(reached)] }];
 };
 
-/** What turns the Z axis to a constant direction, or undefined for a direction that is none. */
-const turnTo = (direction: unknown): LiftOperation[] | undefined => {
-  if (direction === undefined || direction === 'Z') {
-    return [];
+/** The standard plane whose normal is a direction the library is given; undefined for any that is along no axis. */
+const planeAcross = (direction: unknown = 'Z'): string | undefined => {
+  const named = typeof direction === 'string' && axisNames.has(direction);
+  const vector: unknown = named ? ['X', 'Y', 'Z'].map((axis) => Number(axis === direction)) : direction;
+  if (!Array.isArray(vector) || vector.length !== 3 || !vector.every((item) => typeof item === 'number')) {
+    return undefined;
   }
+  const along = vector.findIndex(Boolean);
+  return vector.filter(Boolean).length === 1
+    ? [
+        ['YZ', 'ZY'],
+        ['ZX', 'XZ'],
+        ['XY', 'YX'],
+      ][along]![vector[along]! > 0 ? 0 : 1]
+    : undefined;
+};
+
+/** One number less another, as the lift reads it. */
+const difference = (a: Value, b: Value): unknown => {
+  const [left, right] = [a, b].map((value) => nodeOf(value) ?? (value as number)) as [
+    ScalarNode | number,
+    ScalarNode | number,
+  ];
+  const valueOf = (value: ScalarNode | number): number => (typeof value === 'number' ? value : value.value);
+  const value = valueOf(left) - valueOf(right);
+  return typeof left === 'number' && typeof right === 'number' ? value : { value, op: 'sub', operands: [left, right] };
+};
+
+/** A number times a constant, as the lift reads it. */
+const product = (a: Value, by: number): unknown => {
+  const node = nodeOf(a);
+  return node ? { value: node.value * by, op: 'mul', operands: [node, by] } : (a as number) * by;
+};
+
+/** What turns the Z axis to a constant direction that is along no axis; undefined for one that is no direction. */
+const turnTo = (direction: unknown): LiftOperation | undefined => {
   if (!Array.isArray(direction) || direction.length !== 3 || !direction.every((item) => typeof item === 'number')) {
     return undefined;
   }
   const [x, y, z] = direction as [number, number, number];
   const across = Math.hypot(x, y);
-  if (across === 0) {
-    return z > 0 ? [] : [{ op: 'Shape.rotate', args: [180, [0, 0, 0], [1, 0, 0]] }];
-  }
-  return [{ op: 'Shape.rotate', args: [(Math.atan2(across, z) * 180) / Math.PI, [0, 0, 0], [-y, x, 0]] }];
+  return across === 0
+    ? undefined
+    : { op: 'Shape.rotate', args: [(Math.atan2(across, z) * 180) / Math.PI, [0, 0, 0], [-y, x, 0]] };
 };
 
 /** Direct mappings, by operation; undefined when the argument form has no rule. */
@@ -283,15 +311,33 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
       }
       return isValue(args[2]) ? { inputs: [], writes: [{ op: 'drawRoundedRectangle', args }] } : undefined;
     }
+    case 'drawPolysides': {
+      const [radius, count, sagitta = 0] = args;
+      if (
+        !isValue(radius) ||
+        !Number.isInteger(count) ||
+        !((count as number) > 2) ||
+        sagitta !== 0 ||
+        !trailing(args, 3)
+      ) {
+        return undefined;
+      }
+      // As the library draws it: from the corner on the y axis, one straight side after another.
+      const corners = Array.from({ length: count as number }, (_, index) => {
+        const angle = -((Math.PI * 2) / (count as number)) * index;
+        return [product(radius, Math.sin(angle)), product(radius, Math.cos(angle))];
+      });
+      return {
+        inputs: [],
+        writes: [
+          { op: 'draw', args: [corners.at(-1)] },
+          ...corners.slice(0, -1).map((corner) => ({ op: 'Pen.lineTo', args: [corner] })),
+          { op: 'Pen.close', args: [] },
+        ],
+      };
+    }
     case 'drawCircle': {
       return isValue(args[0]) && trailing(args, 1) ? keep() : undefined;
-    }
-    case 'drawPolysides': {
-      const [radius, sides, sagitta] = args;
-      const isStraight = sagitta === undefined || sagitta === 0;
-      return isValue(radius) && typeof sides === 'number' && isStraight && trailing(args, 3)
-        ? { inputs: [], writes: [{ op, args: [radius, sides] }] }
-        : undefined;
     }
     case 'Drawing.mirror': {
       if (args[2] === 'plane' && isPoint(args[0], 2) && (args[1] === undefined || isPoint(args[1], 2))) {
@@ -307,11 +353,16 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
         ? { inputs: [receiver], writes: [{ op, args: [args[0]] }] }
         : undefined;
     }
+    case 'Drawing.translate': {
+      const [x, y = 0] = args;
+      const vector = isPoint(x, 2) && trailing(args, 1) ? x : isPoint([x, y], 2) && trailing(args, 2) && [x, y];
+      return vector ? { inputs: [receiver], writes: [{ op, args: [vector] }] } : undefined;
+    }
     case 'Drawing.scale': {
       return isValue(args[0]) && isPoint(args[1], 2) && trailing(args, 2) ? keep(receiver) : undefined;
     }
-    case 'Drawing.cut':
-    case 'Drawing.fuse': {
+    case 'Drawing.fuse':
+    case 'Drawing.cut': {
       return args.length > 0 && trailing(args, 1)
         ? { inputs: [receiver, args[0]], writes: [{ op, args: [] }] }
         : undefined;
@@ -321,13 +372,12 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
       const from = args[1] === undefined || isValue(args[1]) || isPoint(args[1], 3);
       return plane && from && trailing(args, 2) ? keep(receiver) : undefined;
     }
+    case 'Sketch.extrude':
+    case 'CompoundSketch.extrude':
     case 'Sketches.extrude': {
       return isValue(args[0]) && trailing(args, 1)
         ? { inputs: [receiver], writes: [{ op: 'Sketch.extrude', args }] }
         : undefined;
-    }
-    case 'Sketch.extrude': {
-      return isValue(args[0]) && trailing(args, 1) ? keep(receiver) : undefined;
     }
     case 'Sketch.revolve': {
       const [axis = 'Z'] = args;
@@ -372,9 +422,6 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
     }
     case 'makeSphere': {
       return isValue(args[0]) && trailing(args, 1) ? keep() : undefined;
-    }
-    case 'makeBox': {
-      return isPoint(args[0], 3) && isPoint(args[1], 3) && trailing(args, 2) ? keep() : undefined;
     }
     case 'Shape.translate': {
       const [x, y, z = 0] = args;
@@ -425,19 +472,43 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
           }
         : undefined;
     }
+    case 'makeBox': {
+      const [from, to] = args;
+      if (!isPoint(from, 3) || !isPoint(to, 3) || !trailing(args, 2)) {
+        return undefined;
+      }
+      return {
+        inputs: [],
+        writes: [
+          { op: 'draw', args: [[from[0], from[1]]] },
+          { op: 'Pen.hLineTo', args: [to[0]] },
+          { op: 'Pen.vLineTo', args: [to[1]] },
+          { op: 'Pen.hLineTo', args: [from[0]] },
+          { op: 'Pen.close', args: [] },
+          { op: 'Drawing.sketchOnPlane', args: ['XY', from[2]] },
+          { op: 'Sketch.extrude', args: [difference(to[2]!, from[2]!)] },
+        ],
+      };
+    }
     case 'makeCylinder': {
       const [radius, height, location, direction] = args;
-      const turn = turnTo(direction);
-      if (!isValue(radius) || !isValue(height) || !turn || !(location === undefined || isPoint(location, 3))) {
+      const plane = planeAcross(direction);
+      const turn = plane ? undefined : turnTo(direction);
+      if (
+        !isValue(radius) ||
+        !isValue(height) ||
+        !(plane ?? turn) ||
+        !(location === undefined || isPoint(location, 3))
+      ) {
         return undefined;
       }
       return {
         inputs: [],
         writes: [
           { op: 'drawCircle', args: [radius] },
-          { op: 'Drawing.sketchOnPlane', args: [] },
+          { op: 'Drawing.sketchOnPlane', args: [plane ?? 'XY'] },
           { op: 'Sketch.extrude', args: [height] },
-          ...turn,
+          ...(turn ? [turn] : []),
           ...(location === undefined ? [] : [{ op: 'Shape.translate', args: [location] }]),
         ],
       };
@@ -455,8 +526,12 @@ const mapPen = ({ op, args }: TracedOperation): LiftOperation | undefined => {
       const covered = (args[0] === undefined || isPoint(args[0], 2)) && trailing(args, 1);
       return covered ? { op, args: args[0] === undefined ? [] : [args[0]] } : undefined;
     }
-    case 'Pen.lineTo': {
+    case 'Pen.lineTo':
+    case 'Pen.tangentArcTo': {
       return isPoint(args[0], 2) && trailing(args, 1) ? { op, args } : undefined;
+    }
+    case 'Pen.threePointsArcTo': {
+      return isPoint(args[0], 2) && isPoint(args[1], 2) && trailing(args, 2) ? { op, args } : undefined;
     }
     case 'Pen.movePointerTo': {
       return isPoint(args[0], 2) && trailing(args, 1) ? { op, args } : undefined;
@@ -467,12 +542,6 @@ const mapPen = ({ op, args }: TracedOperation): LiftOperation | undefined => {
       return trailing(args, size) && Array.from({ length: size }, (_, at) => args[at]).every((item) => isPoint(item, 2))
         ? { op: 'Pen.bezierCurveTo', args }
         : undefined;
-    }
-    case 'Pen.tangentArcTo': {
-      return isPoint(args[0], 2) && trailing(args, 1) ? { op, args } : undefined;
-    }
-    case 'Pen.threePointsArcTo': {
-      return isPoint(args[0], 2) && isPoint(args[1], 2) && trailing(args, 2) ? { op, args } : undefined;
     }
     case 'Pen.sagittaArc': {
       return isPoint(args, 3) ? { op, args } : undefined;
@@ -679,19 +748,8 @@ export const liftStream = (input: LiftStreamInput): ReplicadLiftStream => {
       withoutRule(name, [value]);
       return;
     }
-    const [first, second] = step.inputs;
-    const mirrored = producer.get(second);
-    if (name === 'Drawing.fuse' && mirrored?.op === 'Drawing.mirror') {
-      // The mirror rule keeps its operand beneath its result, so this pair is written as one.
-      if (mirrored.receiver !== first || mapOperation(mirrored) === undefined) {
-        withoutRule(name, [value]);
-        return;
-      }
-      walk(second, posed, depth + 1);
-    } else {
-      for (const item of step.inputs) {
-        walk(item, posed, depth + 1);
-      }
+    for (const item of step.inputs) {
+      walk(item, posed, depth + 1);
     }
     write(
       ...(posed.has(operation)

@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["TableWait", "Estimate", "ReleaseCheck"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": "TableWaitOracle.lean"
+  }
+}

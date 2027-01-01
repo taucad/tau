@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["Anchors"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": "AnchorsOracle.lean"
+  }
+}

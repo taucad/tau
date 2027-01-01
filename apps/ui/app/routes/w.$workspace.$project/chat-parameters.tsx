@@ -1,6 +1,7 @@
 import { useModelAvailability } from '#hooks/use-project-availability.js';
 import { PaneWaitSkeleton, ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { useCallback, memo, useState, useMemo, useRef, useEffect } from 'react';
+import type { RefObject } from 'react';
 import { useSelector } from '@xstate/react';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import { toast } from '@taucad/ui/components/sonner';
@@ -20,6 +21,10 @@ import type {
   ParametersSource,
 } from '@taucad/workbench-panes/parameters/parameters-source';
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
+import type { timeProgramStep } from '#telemetry/release-check-watch.js';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
+import { nextTableWait, tableWaitAfterLoad } from '#utils/table-wait.js';
+import type { TableWait } from '#utils/table-wait.js';
 import type { ParameterCommit, ParameterLevel } from '@taucad/viewer/parameters/rjsf-context';
 import type { cadMachine } from '#machines/cad.machine.js';
 import {
@@ -27,6 +32,7 @@ import {
   isSampleAwaitingProgram,
   isUncommittedPreview,
   selectCadHasKernelFreeLane,
+  selectCadHasAnchors,
   selectCadHasTable,
   selectIsTableOwed,
   selectCadParameterLevels,
@@ -189,8 +195,34 @@ const selectIsTablePreviewed = (unit: GeometryUnit): boolean => selectCadTablePr
 const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
   isUncommittedPreview(selectCadTablePreview(unit.getSnapshot()));
 
-/** How long the next sample of a drag waits for the panes to show the last one's BRep table. Milliseconds. */
-const tableWaitLimit = 2000;
+/** Whether a unit has kernel answers to estimate from. */
+const selectHasAnchors = (unit: GeometryUnit): boolean => selectCadHasAnchors(unit.getSnapshot());
+
+/** What times the steps of a drag for the count of release checks: nothing while the program lane is off or loading. */
+function useStepTimer(isProgramLane: boolean): Readonly<RefObject<typeof timeProgramStep | undefined>> {
+  const timer = useRef<typeof timeProgramStep | undefined>(undefined);
+  useEffect(() => {
+    if (!isProgramLane) {
+      return undefined;
+    }
+    let isOn = true;
+    const load = async (): Promise<void> => {
+      try {
+        const module = await loadCode(async () => import('#telemetry/release-check-watch.js'), { optional: true });
+        timer.current = isOn ? module.timeProgramStep : undefined;
+      } catch {
+        // The drag goes on untimed.
+      }
+    };
+    // async-iife: bootstrap — React effects cannot await the import; `isOn` owns its lifecycle.
+    void load();
+    return () => {
+      isOn = false;
+      timer.current = undefined;
+    };
+  }, [isProgramLane]);
+  return timer;
+}
 
 /**
  * Drag-time dispatch for one geometry unit (D2).
@@ -202,7 +234,8 @@ const tableWaitLimit = 2000;
  * through the ordinary checked write.
  *
  * A pane on a BRep view draws after the unit's own view has, so a sample that runs the kernel also waits until each such
- * pane shows the table of the one before, for at most {@link tableWaitLimit}. The released value waits for nothing.
+ * pane shows the table of the one before, for at most 2 s ({@link nextTableWait}). Once one such wait has run out,
+ * the rest of the gesture has none. The released value waits for nothing.
  *
  * Cancellation only matters at release, when the commit supersedes the last sample, so a kernel
  * that cannot cancel stays live while its last render fits the budget. A field on screen stays live
@@ -219,10 +252,14 @@ const tableWaitLimit = 2000;
  * A drag that began while the table is being checked against the last program, or before its own program is there, waits
  * for at most {@link liveDragRenderBudget}. The kernel then answers one sample, and the next waits as long for the program
  * of that sample's build, which takes the drag over. The unit ends these waits after a few that bring no program.
+ *
+ * While the kernel is at work on a sample, a unit with answers to draw from is also told where the pointer has got to:
+ * it may show an estimate there. That is no request, and the kernel is sent the same samples as without it.
  */
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
   readRecord: () => Readonly<Record<string, JSONValue>> | undefined,
+  isProgramLane: boolean,
 ): Pick<ParameterCommit, 'scrub' | 'endScrub'> {
   const isCooperative = useSelector(cadRef, (state) => {
     const kernelId = state?.context.activeKernelId;
@@ -245,18 +282,22 @@ function useScrubDispatch(
   const frame = useRef<number | undefined>(undefined);
   /** The frame time at which the sample in hand began to wait for a table's program or check. Milliseconds. */
   const programAwaitedSince = useRef<number | undefined>(undefined);
-  /** The frame time at which the sample in hand began to wait for the last one's table. Milliseconds. */
-  const tableOwedSince = useRef<number | undefined>(undefined);
+  /** Where the gesture is with its waits for the panes to show the last sample's table. */
+  const tableWait = useRef<TableWait>(undefined);
+  /** The sample last shown ahead of the kernel. */
+  const estimated = useRef<HeldSample | undefined>(undefined);
   /** Counts the gestures that sent a sample; the held one has its number from its first sample on. */
   const latestGeneration = useRef(0);
   const activeGeneration = useRef<number | undefined>(undefined);
+
+  const stepTimer = useStepTimer(isProgramLane);
 
   const lane = useMemo(() => {
     const unit = cadRef;
     const clearPending = (): void => {
       pending.current = undefined;
       programAwaitedSince.current = undefined;
-      tableOwedSince.current = undefined;
+      tableWait.current = undefined;
       if (frame.current !== undefined) {
         cancelAnimationFrame(frame.current);
         frame.current = undefined;
@@ -291,6 +332,17 @@ function useScrubDispatch(
         },
       };
     };
+    /** The sample stays for the kernel, and the picture need not wait for that where the unit has answers to draw from. */
+    const showAhead = (shownUnit: GeometryUnit, next: HeldSample): void => {
+      if (estimated.current === next || activeGeneration.current === undefined) {
+        return;
+      }
+      estimated.current = next;
+      const sample = selectHasAnchors(shownUnit) ? selectSampleToSend(shownUnit, next, readRecord) : undefined;
+      if (sample !== undefined) {
+        shownUnit.send({ type: 'estimateParameters', sample });
+      }
+    };
     function pump(now: DOMHighResTimeStamp): void {
       frame.current = undefined;
       if (pending.current === undefined || unit === undefined) {
@@ -300,18 +352,22 @@ function useScrubDispatch(
       if (snapshot.hasTag('cad-loading')) {
         // A load is no part of the wait: the table it ends with has a program and a check of its own.
         programAwaitedSince.current = undefined;
-        tableOwedSince.current = undefined;
+        tableWait.current = tableWaitAfterLoad(tableWait.current);
+        showAhead(unit, pending.current);
         frame.current = requestAnimationFrame(pump);
         return;
       }
       const next = pending.current;
       const sample = selectSampleToSend(unit, next, readRecord);
-      if (sample !== undefined && selectIsTableOwed(snapshot) && !isKernelFreeSample(snapshot, sample)) {
-        tableOwedSince.current ??= now;
-        if (now - tableOwedSince.current < tableWaitLimit) {
-          frame.current = requestAnimationFrame(pump);
-          return;
-        }
+      const { wait, isHeld } = nextTableWait(tableWait.current, {
+        now,
+        isOwed: sample !== undefined && selectIsTableOwed(snapshot) && !isKernelFreeSample(snapshot, sample),
+      });
+      tableWait.current = wait;
+      if (isHeld) {
+        showAhead(unit, next);
+        frame.current = requestAnimationFrame(pump);
+        return;
       }
       if (sample !== undefined && isSampleAwaitingProgram(snapshot, sample)) {
         programAwaitedSince.current ??= now;
@@ -321,7 +377,6 @@ function useScrubDispatch(
         }
       }
       programAwaitedSince.current = undefined;
-      tableOwedSince.current = undefined;
       pending.current = undefined;
       // A sample granted only without a kernel is checked again against what it reaches: a rebuild while it waited may
       // have changed the slots or the program, and a sample they no longer hold would run the kernel.
@@ -332,7 +387,14 @@ function useScrubDispatch(
       // A step the panes refuse ends its preview within the send, which is no new table to send it for.
       stopWatching();
       activeGeneration.current ??= ++latestGeneration.current;
-      unit.send({ type: 'scrubParameters', ...sample });
+      const send = (): void => {
+        unit.send({ type: 'scrubParameters', ...sample });
+      };
+      if (stepTimer.current === undefined) {
+        send();
+      } else {
+        stepTimer.current(unit, send);
+      }
       if (selectIsTablePreviewed(unit)) {
         holdSample(next);
       }
@@ -373,6 +435,9 @@ function useScrubDispatch(
         // A final that found its value already in the record writes nothing, so no build ends the preview.
         if (!committed || (unit !== undefined && selectIsPreviewUncommitted(unit))) {
           unit?.send({ type: 'restoreParameters' });
+        } else if (unit !== undefined && selectHasAnchors(unit)) {
+          // Nor does one end an estimate then. A commit has ended the drag already, and this says nothing to it.
+          unit.send({ type: 'estimateParameters', sample: undefined });
         }
       },
       dispose(): void {
@@ -381,7 +446,7 @@ function useScrubDispatch(
         stopWatching();
       },
     };
-  }, [cadRef, readRecord]);
+  }, [cadRef, readRecord, stepTimer]);
 
   useEffect(() => {
     return () => {
@@ -485,10 +550,11 @@ function useProjectParameterScrub(entryPath: string): Pick<ParameterCommit, 'scr
     return current === undefined ? undefined : recordValuesOf(current.entry);
   }, [entryPath, parameterService]);
   const cadRef = geometryUnits.get(entryPath);
-  const scrub = useScrubDispatch(cadRef, readRecord);
+  const isProgramLane = useFeature('parameterLane');
+  const scrub = useScrubDispatch(cadRef, readRecord, isProgramLane);
   const recordRef = useParameterSetActor(entryPath);
   // Off, no row observes the unit.
-  const levels = useParameterLevels(useFeature('parameterLane') ? cadRef : undefined, recordRef, readRecord);
+  const levels = useParameterLevels(isProgramLane ? cadRef : undefined, recordRef, readRecord);
   return useMemo(() => ({ ...scrub, levels }), [levels, scrub]);
 }
 

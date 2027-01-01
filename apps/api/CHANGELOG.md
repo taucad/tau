@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.25.0 (2026-12-31)
+
+### Features
+
+- feat(git-server): answer fetches from memory in production (#4436) (f91616e78)
+
+### Other changes
+
+- test(root): Expire 2 quarantined tests in 2 projects (#4455) (21c8b4f14)
+
 ## 0.24.0 (2026-12-30)
 
 ### Features

@@ -16,14 +16,17 @@ import type { ScalarGuard, ScalarGuardSource, ScalarReason, ScalarSlot } from '@
 import { evaluateRecord as evaluateRecordPoint, implicitOf, readBase } from '#base.js';
 import type { BaseCurve, BaseFace, BasePart, BaseRecord } from '#base.js';
 import { faceKind } from '@taucad/brep-table-core';
+import { creditShells, ownersOf, saidBy } from '#credit.js';
+import type { ShelledFace } from '#credit.js';
 import { createLowering, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { arithmetic, createTape, hiddenOf, isNear, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import { solveVertices } from '#vertices.js';
-import type { LiftControls, LiftMark, Net } from '#rules/interpret.js';
+import type { LiftMark, Net } from '#rules/interpret.js';
+import { boxRoom } from '#room.js';
 import { equations, newtonIterations } from '#solve.js';
-import { createRecorder, mayOverlap, plainRecord, recordWords } from '#surfaces.js';
+import { createRecorder, leastSweep, mayOverlap, plainRecord, reachesPast, recordWords } from '#surfaces.js';
 import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
 import { readTopology } from '#topology.js';
 import type { PlainPlane } from '#topology.js';
@@ -107,7 +110,8 @@ const matchChunk = 32;
  * edges out, draws arcs as lines, or fails.
  */
 const leastEdge = 0.01;
-
+/** The least trim, as a share of its face's box: the table's writer drops one under 1e-4 (V5). */
+const leastTrim = 1.1e-4;
 /** Brings 1e-7, the most an identity may be off, to the margin of a topology guard. */
 const identityScale = scalarGuardMargins.topology / 1e-7;
 
@@ -152,7 +156,7 @@ function matchSurface(
  * @public
  */
 export function lift(input: LiftInput): LiftResult {
-  return liftWith(input, {});
+  return finish(liftSteps(input));
 }
 
 /**
@@ -162,22 +166,8 @@ export function lift(input: LiftInput): LiftResult {
  * @returns The steps.
  * @public
  */
-export function liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
-  return stepsWith(input, {});
-}
-
-/**
- * The lift with negative controls, for the package's own tests (not exported from the package).
- * @param input - The lift input.
- * @param controls - Controls that make a rule family wrong on purpose.
- * @returns The lift's result.
- */
-export function liftWith(input: LiftInput, controls: LiftControls): LiftResult {
-  return finish(stepsWith(input, controls));
-}
-
 // oxlint-disable-next-line max-lines-per-function, max-statements, complexity -- the pipeline in order; each step is commented.
-function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefined, LiftResult> {
+export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
   const tape = createTape();
   const math = arithmetic(tape);
   const { term, add, sub, mul, div, abs, atan2, hypot, floor, min, max, vadd, vsub, vmul, vdot, cos } = math;
@@ -208,13 +198,19 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
   };
 
   const guards: PendingGuard[] = [];
+  const marks: LiftMark[] = [];
+  /** Hold a value above its margin. Where it is not at the base, no drag of what it reads may be drawn. */
   // oxlint-disable-next-line max-params -- a name, a value, its source and, for an angle, its radius.
   const guard = (name: string, value: Term, source: ScalarGuardSource, radius?: number): void => {
     if (tape.live(value)) {
       // D30: the source's margin, or for an angle the angle that moves a point at `radius` by that margin.
       const least = scalarGuardMargins[source];
       const margin = radius !== undefined && radius > 0 ? Math.max(least, least / radius) : least;
-      guards.push({ name, value, source, margin });
+      if (value.v > margin) {
+        guards.push({ name, value, source, margin });
+      } else {
+        marks.push({ values: [value], pointers: [], reason: 'no-guard', detail: name });
+      }
     }
   };
   // Values that are zero at the base and must be zero for every slot value (an over-determined vertex, a tangency):
@@ -229,12 +225,11 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     input,
     resolve,
     base.flatMap(({ faces }) => faces.flatMap(({ record }) => record ?? [])),
-    controls,
   );
   for (const item of interpretation.guards) {
     guard(item.name, item.value, 'rule');
   }
-  const marks: LiftMark[] = [...interpretation.marks];
+  marks.push(...interpretation.marks);
   coincidences.push(...interpretation.identities);
   const candidates = Map.groupBy(
     new Set(interpretation.solids.flatMap((solid) => solid.surfaces)),
@@ -244,6 +239,12 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     ...solid.aux,
     ...solid.surfaces.filter((surface) => !surface.offer && surface.shape.kind === 'plane'),
   ]);
+
+  /** Each solid of the build: all its surfaces, and those of each solid it is a group of. */
+  const known = interpretation.solids.map(({ surfaces, members = [surfaces] }) => ({
+    all: new Set(surfaces),
+    members: members.map((member) => new Set(member)),
+  }));
 
   /** Where the profiles turn: vertices on them need no choice between roots. */
   const corners = interpretation.solids.flatMap((solid) => solid.corners);
@@ -359,11 +360,32 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     instructionsBuilt: 0,
   };
   const matched = new Set<RuleSurface>();
+  /** The faces that shells made a side of. */
+  const shelled: Array<ShelledFace<RuleSurface['offer'], RuleSurface | undefined>> = [];
   /** The shells and fillets that made a face. */
   const working = new Set<RuleSurface['offer']>();
   /** The shells with two faces on one surface: the kernel makes them where a wall has no room or two walls cross. */
   const doubled = new Set<RuleSurface['offer']>();
   const notLiftedFaces: Array<{ part: number; face: number }> = [];
+
+  /** Whether two surfaces are one, or the same side that the same shell or fillet made of two solids that are the same. */
+  const isSame = (a: RuleSurface, b: RuleSurface): boolean =>
+    a === b || (a.offer !== undefined && a.offer === b.offer && a.label === b.label);
+
+  /** Whether one of some shells is of a solid that another of them had hollowed. */
+  const isShelledTwice = (shells: ReadonlySet<RuleSurface['offer']>): boolean =>
+    shells.size > 1 &&
+    interpretation.finders.some(
+      ({ offer, operand }) =>
+        shells.has(offer) &&
+        operand.surfaces.some((surface) => {
+          let first: RuleSurface | undefined = surface;
+          while (first && !first.of) {
+            first = first.source;
+          }
+          return first?.offer !== undefined && shells.has(first.offer);
+        }),
+    );
 
   const nets = interpretation.solids.flatMap((solid) => solid.nets ?? []);
   /** The numbers of a free-form face, where one side by rule has a pole at each of its own and no other. */
@@ -426,6 +448,10 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     // ---- 2 and 3. base-point match and frame convention
     const records: Array<ScalarRecord | undefined> = [];
     const plain: Array<BaseRecord | undefined> = [];
+    /** The rule surfaces on each matched face, by face. */
+    const on = new Map<number, readonly RuleSurface[]>();
+    /** What each matched face may say of the shells and the fillets. */
+    const made: Array<Readonly<{ face: number; isMade: boolean; isShown: boolean }>> = [];
     const mapped = input.parameterMaps?.[part.index];
     for (const face of part.faces) {
       yield;
@@ -462,11 +488,15 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           }
         }
       }
+      const frame = [kernel.x, kernel.y] as const;
+      const corners = (): Vec3[] => {
+        const [u0, u1, v0, v1] = face.box;
+        return [u0, u1].flatMap((u) => [v0, v1].map((v) => evaluateRecordPoint(kernel, u, v)));
+      };
       if (kernel.kind === 'plane' && hits.length > 1) {
         // One plane may hold faces far from one another: those that end before this one starts are others.
-        const [u0, u1, v0, v1] = face.box;
-        const corners = [u0, u1].flatMap((u) => [v0, v1].map((v) => evaluateRecordPoint(kernel, u, v)));
-        const near = hits.filter(({ surface }) => mayOverlap(surface.bounds, corners, [kernel.x, kernel.y]));
+        const box = corners();
+        const near = hits.filter(({ surface }) => mayOverlap(surface.bounds, box, frame));
         hits.splice(0, hits.length, ...(near.length > 0 ? near : hits));
       }
       let best = hits.sort((a, b) => a.fit - b.fit || a.error - b.error)[0];
@@ -494,31 +524,43 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         continue;
       }
       statistics.facesMatched += 1;
+      on.set(
+        face.index,
+        hits.map(({ surface }) => surface),
+      );
       if (own.has(best.surface) && !best.surface.isPieced) {
         doubled.add(best.surface.offer);
       }
       own.add(best.surface);
-      matched.add(best.surface);
-      if (hits.every(({ surface }) => surface.offer)) {
-        for (const { surface } of hits) {
-          working.add(surface.offer);
-        }
-      }
+      const isMade = hits.every(({ surface }) => surface.offer);
+      /** Whether what no shell or fillet made is too small to be this face: a hole that ends on the floor of a box. */
+      const isShown =
+        isMade ||
+        (kernel.kind === 'plane' &&
+          reachesPast(
+            corners(),
+            hits.flatMap(({ surface }) => (surface.offer ? [] : [surface.bounds])),
+            frame,
+          ));
+      made.push({ face: face.index, isMade, isShown });
       const label = nameOf(face);
       const { record } = recordOf(best.surface, { guard, label });
-      const { turn, way } = best.surface;
-      if (way && record.kind === 'torus') {
-        // An arc turned about an axis is a torus to the kernel while it is a ring, and another kind of surface after.
-        guard(`${label}: torus stays a ring`, math.held(sub(record.major!, record.minor!)), 'topology');
+      const { turn, way, of } = best.surface;
+      if (record.kind === 'torus' && (way ?? of)) {
+        // An arc turned about an axis is a torus to the kernel while it is a ring, and another kind of surface after. So
+        // is the offset of a torus while that one is a ring.
+        const { minor } = (way ? record : of!.shape) as Readonly<{ minor: Term }>;
+        guard(`${label}: torus stays a ring`, math.held(sub(record.major!, minor)), 'topology');
       }
       if (turn) {
         guard(`${label}: the corner of a fillet keeps its turn`, turn, 'topology');
       }
       records.push(record);
       plain.push(plainRecord(record));
+      // A table has no radius under zero, nor has a cone at its point of reference, wherever its face is.
       for (const key of ['radius', 'major', 'minor'] as const) {
         const value = record[key];
-        if (value && tape.live(value) && Math.abs(value.v) > 1e-12 && !(record.kind === 'cone' && key === 'radius')) {
+        if (value && tape.live(value) && Math.abs(value.v) > 1e-12) {
           guard(`${label}: ${record.kind} ${key} keeps its sign`, math.held(value), 'rule');
         }
       }
@@ -527,18 +569,62 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
 
     // ---- 4. topology
     const auxPlanes: PlainPlane[] = [];
-    const auxScalar: Array<{ n: Vec; p: Vec }> = [];
+    const auxScalar: Array<{ n: Vec; p: Vec; maker: symbol | undefined }> = [];
     for (const surface of auxSurfaces) {
       if (surface.shape.kind !== 'plane') {
         continue;
       }
       const n = math.vunit(surface.shape.n);
       auxPlanes.push({ point: valuesOf(surface.shape.p), normal: valuesOf(n) });
-      auxScalar.push({ n, p: surface.shape.p });
+      auxScalar.push({ n, p: surface.shape.p, maker: surface.maker });
     }
     const topology = yield* readTopology(part, plain, auxPlanes);
+    if (topology.open !== undefined) {
+      // The kernel hands over such a solid where two fillets of one wall have no room. A new build may mend it.
+      marks.push({
+        values: records.flatMap((record) => (record ? recordWords(record) : [])),
+        pointers: [],
+        reason: 'no-guard',
+        detail: `part ${String(part.index)} face ${String(topology.open)}: an edge that no other face has`,
+      });
+    }
 
     // ---- 5. vertex solves
+    // A face may lie on a surface of another solid too. This part is a solid with a surface on each of its faces, and a
+    // piece of it is, where that is a group, a member with one on each face of the piece.
+    const groups = known.filter(({ all }) => ownersOf([...on.values()], [all]).length > 0);
+    const ownersIn = new Map(
+      [...Map.groupBy(on, ([face]) => topology.pieces[face]!)].map(([piece, held]) => {
+        const surfaces = held.map(([, hits]) => hits);
+        return [piece, groups.flatMap(({ members }) => ownersOf(surfaces, members))] as const;
+      }),
+    );
+    const ownersAt = (face: number): ReadonlyArray<ReadonlySet<RuleSurface>> =>
+      ownersIn.get(topology.pieces[face]!) ?? [];
+    /** The surfaces on a face that one of its solids may have there; all of them where none is known. */
+    const possible = part.faces.map(({ index }) => {
+      const owners = ownersAt(index);
+      const hits = on.get(index) ?? [];
+      return owners.length === 0 ? hits : hits.filter((surface) => owners.some((solid) => solid.has(surface)));
+    });
+    const makers = possible.map((hits) => new Set(hits.map(({ maker }) => maker)));
+    // A face answers for the shells and the fillets of its own solid alone, not for those of one it touches.
+    for (const { face, isMade, isShown } of made) {
+      for (const surface of possible[face]!) {
+        for (let own: RuleSurface | undefined = surface; own; own = own.source) {
+          matched.add(own);
+        }
+      }
+      const said = saidBy(on.get(face)!, ownersAt(face), isSame);
+      for (const { offer } of isMade ? said : []) {
+        working.add(offer);
+      }
+      const sides = said.flatMap((surface) => (surface.of ? [{ shell: surface.offer, wall: surface.of }] : []));
+      if (sides.length > 0) {
+        // A side that either of two shells of one solid may have made says of neither that it did.
+        shelled.push({ says: isShown && !isShelledTwice(new Set(sides.map(({ shell }) => shell))), sides });
+      }
+    }
     const vertices = yield* solveVertices({
       eq,
       part: part.index,
@@ -548,6 +634,7 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       auxPlanes,
       auxScalar,
       corners,
+      makers,
       identical,
       guard,
       coincidence: (value, detail) => coincidences.push({ value, detail, isLocal: true }),
@@ -619,6 +706,10 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
       const periodicU = record.kind !== 'plane';
       const periodicV = record.kind === 'torus';
       const extents: Array<[Term, Term]> = [];
+      /** The lengths of trims that a drag may change, each once. */
+      const lengths = new Map<number, Term>();
+      /** How far trims of a curved face run in `u` or in `v`: the way each runs farther at the base, for its box. */
+      const runs = [new Map<number, Term>(), new Map<number, Term>()] as const;
       const complete = { all: face.loops.length > 0 };
       const radii = new Map<number, Term>();
       for (const [loopIndex, loop] of face.loops.entries()) {
@@ -645,17 +736,23 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           const keepDirection = (): void => {
             if (length > 1e-9) {
               const [x, y, z] = direction;
-              guard(
-                `${label}: edge keeps its direction`,
-                sub(vdot(vsub(p1, p0), math.kv([x / length, y / length, z / length])), leastEdge),
-                'topology',
-              );
+              const kept = vdot(vsub(p1, p0), math.kv([x / length, y / length, z / length]));
+              guard(`${label}: edge keeps its direction`, sub(kept, leastEdge), 'topology');
+              lengths.set(kept.r, kept);
             }
           };
           if (curve.type === 'line') {
             const a = uvOf(record, p0, curve.start, label);
             const b = uvOf(record, p1, curve.end, label);
             keepDirection();
+            if (record.kind !== 'plane') {
+              const [first, last] = [curve.start, curve.end];
+              const [u, v] = [sub(b[0], a[0]), sub(b[1], a[1])];
+              const spans = [face.box[1] - face.box[0], face.box[3] - face.box[2]] as const;
+              const isAlong = Math.abs(last[0] - first[0]) / spans[0] < Math.abs(last[1] - first[1]) / spans[1];
+              const run = math.held(isAlong ? v : u);
+              runs[isAlong ? 1 : 0].set(run.r, run);
+            }
             extents.push(a, b);
             const flags = [periodicU, periodicV, periodicU, periodicV];
             put('curves', word + 1, [...a, ...b], (k) => flags[k]!);
@@ -683,10 +780,16 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
           const sweep = wrap(sub(a1, a0), sweepBase, label, r.v);
           guard(`${label}: arc radius > 0`, sub(r, leastEdge), 'topology');
           radii.set(curve.index, r);
+          lengths.set(r.r, r);
           // A full circle starts and ends on one vertex, so its sweep is ±2π by construction, within the table's
           // `|sweep| ≤ fround(2π)` (V10). A partial arc keeps its sign and stays within one turn (PA-2 § 6).
           if (Math.abs(sweepBase) < tau - 1e-9) {
-            guard(`${label}: arc sweep keeps its sign`, mul(sweep, Math.sign(sweepBase)), 'topology', r.v);
+            guard(
+              `${label}: arc sweep keeps its sign`,
+              sub(mul(sweep, Math.sign(sweepBase)), leastSweep),
+              'topology',
+              r.v,
+            );
             guard(`${label}: arc sweep stays within a turn`, sub(tau, abs(sweep)), 'topology', r.v);
             keepDirection();
           }
@@ -751,6 +854,50 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
         };
         const words = [extreme(0, min), extreme(0, max), extreme(1, min), extreme(1, max)];
         put('faces', face.index * 16 + 7, words, (k) => (k < 2 ? periodicU : periodicV));
+        const sizes = [sub(words[1]!, words[0]!), sub(words[3]!, words[2]!)] as const;
+        for (const [at, size] of sizes.entries()) {
+          // An angle may be off by 1e-6 whatever the box, which is more than its rounding.
+          if (!(at === 0 ? periodicU : periodicV) && record.kind !== 'sphere') {
+            const farthest = max(sub(0, words[2 * at]!), words[2 * at + 1]!);
+            guard(`${nameOf(face)}: box not too small for where it is`, boxRoom(math, size, farthest), 'topology');
+          }
+        }
+        // The table closes a loop within 1e-4 of the face's box, and its 32-bit angles leave the ends of an arc off by up
+        // to 6e-7 of the radius, which grows without end as an arc gets flat.
+        const room = min(sub(words[1]!, words[0]!), sub(words[3]!, words[2]!));
+        const least = (values: ReadonlyMap<number, Term>): Term | undefined => {
+          let out: Term | undefined;
+          for (const value of values.values()) {
+            out = out ? min(out, value) : value;
+          }
+          return out;
+        };
+        // The table's writer drops a trim that is under 1e-4 of the face's box both ways (V5): 0.01 mm on a face of 100.
+        const shortest = `${nameOf(face)}: trims not too short for the table`;
+        if (record.kind === 'plane') {
+          const length = least(lengths);
+          if (length) {
+            guard(shortest, sub(length, mul(hypot(...sizes), leastTrim)), 'topology');
+          }
+        } else {
+          for (const [at, own] of runs.entries()) {
+            const run = least(own);
+            if (run) {
+              // An angle in `u`, and in `v` of a torus or a sphere.
+              const isAngle = at === 0 || periodicV || record.kind === 'sphere';
+              const radius = at === 0 ? record.major : record.minor;
+              guard(
+                shortest,
+                sub(run, mul(sizes[at]!, leastTrim)),
+                'topology',
+                isAngle ? (radius ?? record.radius)?.v : undefined,
+              );
+            }
+          }
+        }
+        for (const { radius } of arcs) {
+          guard(`${nameOf(face)}: arc not too flat for the table`, sub(mul(room, 150), radius), 'topology');
+        }
       }
     }
   }
@@ -784,7 +931,9 @@ function* stepsWith(input: LiftInput, controls: LiftControls): Generator<undefin
     input,
     resolve,
     finders: separation.finders,
+    blended: interpretation.blended,
     exists: (surface) => !surface.offer || matched.has(surface),
+    offset: creditShells(shelled),
   });
   for (const item of finderGuards.guards) {
     guard(item.name, item.value, 'topology');

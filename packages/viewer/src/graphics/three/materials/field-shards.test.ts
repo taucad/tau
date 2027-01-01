@@ -37,7 +37,7 @@ const collected = (name: string): string[] => {
 
 describe('viewer:verify-browser shards', () => {
   it('should declare the shards 1 to N, each set up as verify-browser is', () => {
-    expect(shards).toEqual(['verify-browser:shard-1', 'verify-browser:shard-2']);
+    expect(shards).toEqual(['verify-browser:shard-1', 'verify-browser:shard-2', 'verify-browser:shard-3']);
     const whole = targets['verify-browser'];
     for (const name of shards) {
       expect(targets[name]?.cache, name).toBe(whole?.cache);

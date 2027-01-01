@@ -10,6 +10,7 @@ import type { ScalarPreviewPlan } from '@taucad/scalar-core';
 import type { ArtifactOutput, WritableSection } from '#artifact.js';
 import { curveType, faceKind, recordWords } from '#constants.js';
 import { recomputeFaceBoxes } from '#derived.js';
+import type { DrawnCheck } from '#drawn-check.js';
 import { curveHeader } from '#records.js';
 import type { PartWords } from '#records.js';
 import { readSurface } from '#surface.js';
@@ -95,7 +96,7 @@ const layouts = new WeakMap<FaceTable, WeakMap<readonly ArtifactOutput[], Layout
 /** For each curve, each pole and each surface word of a part: the face that owns it, −1 for none. */
 type Owners = Readonly<Record<'surfaces' | 'curves' | 'trimPoles', Int32Array>>;
 
-const ownersOf = (words: PartWords): Owners => {
+export const ownersOf = (words: PartWords): Owners => {
   const owners: Owners = {
     surfaces: new Int32Array(words.surfaces.length).fill(-1),
     curves: new Int32Array(words.curves.length).fill(-1),
@@ -268,6 +269,49 @@ const layoutOf = (table: FaceTable, outputs: readonly ArtifactOutput[]): Layout 
   };
 };
 
+/**
+ * Where the outputs go, kept for a table and its outputs.
+ *
+ * @param table - The artifact's table.
+ * @param outputs - The artifact's outputs.
+ * @returns The layout.
+ */
+const layoutFor = (table: FaceTable, outputs: readonly ArtifactOutput[]): Layout => {
+  let byOutputs = layouts.get(table);
+  if (!byOutputs) {
+    byOutputs = new WeakMap();
+    layouts.set(table, byOutputs);
+  }
+  let layout = byOutputs.get(outputs);
+  if (!layout) {
+    layout = layoutOf(table, outputs);
+    byOutputs.set(outputs, layout);
+  }
+  return layout;
+};
+
+/**
+ * The faces that each output changes: the one whose word it writes, and the `offsetOf` faces on that one.
+ *
+ * @param table - The artifact's table.
+ * @param outputs - The artifact's outputs.
+ * @returns By output index, `[part, face]` of each; none for an output that moves an instance.
+ */
+export const facesOfOutputs = (
+  table: FaceTable,
+  outputs: readonly ArtifactOutput[],
+): ReadonlyArray<ReadonlyArray<readonly [part: number, face: number]>> => {
+  const { order, owners, targets } = layoutFor(table, outputs);
+  const faces: Array<ReadonlyArray<readonly [part: number, face: number]>> = [];
+  for (const [position, output] of order.entries()) {
+    const target = targets[owners[position]!];
+    faces[output] = target
+      ? [target, ...target.dependents.map((index) => targets[index]!)].map(({ part, face }) => [part, face])
+      : [];
+  }
+  return faces;
+};
+
 /** The value of every output, by output index; a register file is read through the outputs. */
 const readerOf = (
   outputs: readonly ArtifactOutput[],
@@ -305,9 +349,11 @@ const readerOf = (
  * @param table - The artifact's table. Its words, and so its bytes, are written.
  * @param outputs - The artifact's outputs.
  * @param registers - The evaluator's registers at the step's values, or the plan that holds the outputs' values.
+ * @param check - The check of the drawn step, from `createDrawnCheck`: a host that shows a drag passes it.
  * @returns What changed; empty when nothing did.
  * @throws {RangeError} When the step needs the kernel: the plan is not a `program` plan, a value or a box is not finite as
- *   an `f32`, or a radius or a weight is not positive. Also when the values do not belong to these outputs, or an output
+ *   an `f32`, a radius or a weight is not positive, or `check` finds a crossed outline, a misplaced hole, a trim outside
+ *   its face or two faces over each other. Also when the values do not belong to these outputs, or an output
  *   addresses a word this table does not have. The table is then unchanged.
  * @public
  *
@@ -330,21 +376,14 @@ const readerOf = (
  * }
  * ```
  */
+// oxlint-disable-next-line max-params -- A table, its outputs, their values and the check of what they draw.
 export function applyOutputs(
   table: FaceTable,
   outputs: readonly ArtifactOutput[],
   registers: OutputValues,
+  check?: DrawnCheck,
 ): AppliedOutputs {
-  let byOutputs = layouts.get(table);
-  if (!byOutputs) {
-    byOutputs = new WeakMap();
-    layouts.set(table, byOutputs);
-  }
-  let layout = byOutputs.get(outputs);
-  if (!layout) {
-    layout = layoutOf(table, outputs);
-    byOutputs.set(outputs, layout);
-  }
+  const layout = layoutFor(table, outputs);
   const valueOf = readerOf(outputs, registers, layout);
   const { order, words, owners, limits, values, targets, block, floats, targetSteps, instanceSteps, count } = layout;
   for (const [position, output] of order.entries()) {
@@ -418,6 +457,18 @@ export function applyOutputs(
           runs.push([start, end]);
         }
       }
+    }
+    const finding =
+      touched.length === 0
+        ? undefined
+        : check?.findingOf(
+            table,
+            touched.map(({ part, face }) => [part, face]),
+          );
+    if (finding) {
+      throw new RangeError(
+        `Face ${finding.face} of part ${finding.part} is not sound (${finding.test}): the step needs the kernel.`,
+      );
     }
   } catch (error) {
     for (const [word, bits] of undo.reverse()) {

@@ -1,0 +1,154 @@
+[
+  {
+    "id": "another-structure-takes-part",
+    "drift": "answers of another structure are combined",
+    "file": "src/anchor-rules.ts",
+    "find": "answers[index]!.structure === answers[0]!.structure",
+    "replace": "answers[index]!.structure !== ''",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "one-value-counts-twice",
+    "drift": "two answers at one value take part, and a weight divides by zero",
+    "file": "src/anchor-rules.ts",
+    "find": "value === answers[index]!.value) === index",
+    "replace": "value === answers[index]!.value) >= 0",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "nearest-to-the-newest",
+    "drift": "the answers nearest to the newest are taken, not those nearest to the value",
+    "file": "src/anchor-rules.ts",
+    "find": "Math.abs(values[a]! - value) - Math.abs(values[b]! - value)",
+    "replace": "Math.abs(values[a]! - values[0]!) - Math.abs(values[b]! - values[0]!)",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "three-others",
+    "drift": "a picture is combined from four answers",
+    "file": "src/anchor-rules.ts",
+    "find": ".slice(0, combined - 1)",
+    "replace": ".slice(0, combined)",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "no-reach",
+    "drift": "a value is combined however far it is",
+    "file": "src/anchor-rules.ts",
+    "find": "Math.abs(value - values[0]!) <= reach *",
+    "replace": "Math.abs(value - values[0]!) <= 1e9 *",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "reach-leaves-its-end-out",
+    "drift": "a value on the reach itself is refused",
+    "file": "src/anchor-rules.ts",
+    "find": "Math.abs(value - values[0]!) <= reach *",
+    "replace": "Math.abs(value - values[0]!) < reach *",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "weight-upside-down",
+    "drift": "a weight divides by the value's distance",
+    "file": "src/anchor-rules.ts",
+    "find": "(value - other) / (own - other)",
+    "replace": "(own - other) / (value - other)",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "weight-of-the-wrong-sign",
+    "drift": "a weight has the wrong sign",
+    "file": "src/anchor-rules.ts",
+    "find": "(value - other) / (own - other)",
+    "replace": "(value - other) / (other - own)",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "shift-counts-as-order",
+    "drift": "places are not taken about their middle",
+    "file": "src/anchor-rules.ts",
+    "find": "place - middle[at % 3]!",
+    "replace": "place",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "pairs-pass",
+    "drift": "two things that change places are looked at as part of a whole pairing only",
+    "file": "src/anchor-rules.ts",
+    "find": "if (j > i && other +",
+    "replace": "if (j > count && other +",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "goes-round-passes",
+    "drift": "three things that go round pass",
+    "file": "src/anchor-rules.ts",
+    "find": "taken.size === count && nearest < direct - still",
+    "replace": "taken.size > count && nearest < direct - still",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "one-place-for-two",
+    "drift": "two things take one place, and the list counts as another order",
+    "file": "src/anchor-rules.ts",
+    "find": "taken.size === count && nearest",
+    "replace": "taken.size <= count && nearest",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "too-many-pass",
+    "drift": "a list too long to look at passes",
+    "file": "src/anchor-rules.ts",
+    "find": "if (count > orderLimit) {\n    return true;",
+    "replace": "if (count > orderLimit) {\n    return false;",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "last-corner-not-looked-at",
+    "drift": "a loop that starts at its last corner passes",
+    "file": "src/anchor-rules.ts",
+    "find": "{ length: count - 1 }, (_, by)",
+    "replace": "{ length: count - 2 }, (_, by)",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "long-loop-passes",
+    "drift": "a loop too long to look at passes",
+    "file": "src/anchor-rules.ts",
+    "find": "count > orderLimit || Array",
+    "replace": "count < 0 || Array",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "loop-of-the-part",
+    "drift": "a loop is compared from the part's first curve on",
+    "file": "src/anchor-rules.ts",
+    "find": "apart(before, first + index,",
+    "replace": "apart(before, index,",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "one-pair-is-enough",
+    "drift": "one pair that meets is enough for a whole meeting",
+    "file": "src/anchor-rules.ts",
+    "find": "others.every((other) =>",
+    "replace": "others.length === 0 || others.some((other) =>",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "no-place-passes",
+    "drift": "a corner that has no place any more passes for one that meets",
+    "file": "src/anchor-rules.ts",
+    "find": "Math.sqrt(apart(corners, first!, corners, other)) <= bound",
+    "replace": "!(Math.sqrt(apart(corners, first!, corners, other)) > bound)",
+    "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "bound-left-out",
+    "drift": "a gap of the bound itself is refused",
+    "file": "src/anchor-rules.ts",
+    "find": "corners, other)) <= bound",
+    "replace": "corners, other)) < bound",
+    "test": "src/anchor-rules.differential.test.ts"
+  }
+]

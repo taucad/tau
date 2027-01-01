@@ -29,6 +29,16 @@
       "name": "booleans-two-trees",
       "description": "Two trees with replaces of lengths 1 and 2, header leaves out of instance order with differing provenances (the third signature vector, PA-2)",
       "codes": []
+    },
+    {
+      "name": "mechanism",
+      "description": "Two instances and the mechanism that hinges them, with its hash",
+      "codes": []
+    },
+    {
+      "name": "mechanism-not-carried",
+      "description": "A mechanism named by its hash alone: the build has one that the table does not carry",
+      "codes": []
     }
   ],
   "negative": [
@@ -45,6 +55,16 @@
     {
       "name": "header-invalid",
       "description": "A header key the contract does not define",
+      "codes": ["TABLE_HEADER_INVALID"]
+    },
+    {
+      "name": "mechanism-of-another-build",
+      "description": "A mechanism whose root is not the one its hash was taken of",
+      "codes": ["TABLE_HEADER_INVALID"]
+    },
+    {
+      "name": "mechanism-not-an-object",
+      "description": "A mechanism whose value is a list",
       "codes": ["TABLE_HEADER_INVALID"]
     },
     {

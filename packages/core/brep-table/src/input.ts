@@ -3,6 +3,8 @@
  * format. `@taucad/occt-core` decodes the fork's `TFN2` part buffer into this (G2 ruling 16, O2).
  */
 
+import type { TableMechanism } from '#header.js';
+
 /**
  * 64-bit shadows of a part's float words (face-table-v1.md § 12): the same length in words as each section, the `f64`
  * value of every float word and `NaN` at `u32` words. In process only, never serialised.
@@ -152,7 +154,8 @@ export type FaceTableInput = Readonly<{
   materials: readonly MaterialInput[];
   /** The polylines' deflection; required exactly when a part has edges (then every part has a lines section). */
   edgeTolerance?: Readonly<{ linear: number; angular: number }>;
-  mechanism?: Readonly<{ ref: string }>;
+  /** The build's mechanism, from `mechanismReference`; `ref` alone when the table is not to carry it. */
+  mechanism?: TableMechanism;
   booleans?: Readonly<{
     trees: readonly BooleanTreeInput[];
     leaves: ReadonlyArray<Readonly<{ instance: number; provenance: 'source' | 'post-boolean'; operation?: string }>>;

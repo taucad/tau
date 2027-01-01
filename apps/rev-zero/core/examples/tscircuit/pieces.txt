@@ -1,0 +1,94 @@
+1291 pieces of tscircuit's tests stand alone. Parts, values, pins and nets, held against tscircuit at da6ca1e:
+
+825 are the same.
+69 are refused by both, or tscircuit finds something wrong in them.
+6 come out otherwise:
+  components/normal-components/connector-rectangular-body-inference.test.tsx: Two pads say that they are pin 5. tscircuit counts the pin twice. Here it is one pin with two pads.
+  components/primitive-components/schematic-symbol-schRotation.test.tsx: tscircuit refuses the angle at which a symbol is drawn, and leaves the part out. Here nothing is drawn so, which is told.
+  components/primitive-components/solderpaste-caching.test.tsx: tscircuit takes the circuit from a store of its own here, and it comes back without its name and its pins.
+  footprint/footprint-missing-library-prefix-invalid-prop-error.test.tsx: The footprint is none that either knows. tscircuit gives the capacitor four pins. Here it has its two, and that is told.
+  repros/repro-c1526234-rotated-component-bounds.test.tsx: Four pads say that they are the pins 30, 31, 34 and 35. tscircuit adds the pins 1 to 4, which have no pad. Here there are the four.
+  repros/repro109-non-overlapping-composite-pin-ambiguous.test.tsx: Two pads say that they are one pin. tscircuit counts it twice. Here it is one pin with two pads.
+358 have a word or a property that Rev0 does not read yet:
+  1: Rev0 cannot model <ammeter> yet
+  2: Rev0 cannot model <analogsimulation> yet
+  6: Rev0 cannot model <antenna> yet
+  26: Rev0 cannot model <autoroutingphase> yet
+  19: Rev0 cannot model <breakout> yet
+  1: Rev0 cannot model <breakoutpoint> yet
+  6: Rev0 cannot model <bus> yet
+  1: Rev0 cannot model <constraint> yet
+  36: Rev0 cannot model <copperpour> yet
+  4: Rev0 cannot model <currentsource> yet
+  19: Rev0 cannot model <differentialpair> yet
+  1: Rev0 cannot model <drccheck> yet
+  9: Rev0 cannot model <fanout> yet
+  7: Rev0 cannot model <interconnect> yet
+  2: Rev0 cannot model <mountedboard> yet
+  5: Rev0 cannot model <opamp> yet
+  81: Rev0 cannot model <panel> yet
+  8: Rev0 cannot model <pcbbend> yet
+  2: Rev0 cannot model <pinout> yet
+  10: Rev0 cannot model <platedhole> yet
+  12: Rev0 cannot model <port> yet
+  2: Rev0 cannot model <powersource> yet
+  7: Rev0 cannot model <resonator> yet
+  10: Rev0 cannot model <schematicsymbol> yet
+  15: Rev0 cannot model <smtpad> yet
+  28: Rev0 cannot model <via> yet
+  2: Rev0 cannot model <voltageprobe> yet
+  1: Rev0 does not read “circuitJson” of <subcircuit> yet, and it would change the circuit
+  1: Rev0 does not read “connections” of <group> yet, and it would change the circuit
+  3: Rev0 does not read “doNotPlace” of <chip> yet, and it would change the circuit
+  1: Rev0 does not read “doNotPlace” of <jumper> yet, and it would change the circuit
+  1: Rev0 does not read “doNotPlace” of <testpoint> yet, and it would change the circuit
+  1: Rev0 does not read “exposeNets” of <subcircuit> yet, and it would change the circuit
+  1: Rev0 does not read “exposedNets” of <subcircuit> yet, and it would change the circuit
+  2: Rev0 does not read “standard” of <connector> yet, and it would change the circuit
+  20: Rev0 does not read “symbol” of <chip> yet, and it would change the circuit
+  1: Rev0 does not read “symbol” of <connector> yet, and it would change the circuit
+  4: Rev0 does not read “symbol” of <switch> yet, and it would change the circuit
+33 are refused for another reason:
+  bga-physical-pins/ambiguous-ball-alias.test.tsx: Line 4: “pinLabels” of <chip> has to be a map from pin1, pin2 and so on
+  components/normal-components/capacitor-display-value.test.tsx: Line 4: “capacitance” of <capacitor> has to be a number, with its unit or without
+  components/normal-components/chip-invalid-pin.test.tsx: Line 4: “pinLabels” of <chip> has to be names of letters, digits and “_”
+  components/normal-components/chip-invalid-pin.test.tsx: Line 4: “pinLabels” of <chip> has to be names of letters, digits and “_”
+  components/normal-components/chip-pin-alias.test.tsx: Line 4: “schPinArrangement” of <chip> has to be numbers and labels of pins
+  components/normal-components/chip-rotation-smtpad.test.tsx: Line 4: The pins of U1 are not known. Give it pinLabels, since “ms012” is no footprint that Rev0 knows
+  components/normal-components/component-invalid-layer.test.tsx: Line 4: “layer” of <resistor> has to be “top” or “bottom”
+  components/normal-components/component-invalid-layer.test.tsx: Line 4: “layer” of <chip> has to be “top” or “bottom”
+  components/normal-components/footprint-cutout.test.tsx: Line 4: The pins of m2host are not known. Give it pinLabels, since “m2host” is no footprint that Rev0 knows
+  components/normal-components/led-custom-footprint-pin-labels.test.tsx: Line 23: “portHints” of <smtpad> has to be a list with the number of a pin
+  components/normal-components/usb-c-is-smt-paste.test.tsx: Line 4: The pins of USB1 are not known. Give it pinLabels, since “usbcmidmount” is no footprint that Rev0 knows
+  components/primitive-components/smtpad-rect-with-rotation.test.tsx: Line 4: The pins of U1 are not known. Give it pinLabels, since “ms012” is no footprint that Rev0 knows
+  examples/board-schematic-disabled.test.tsx: Line 4: The pins of U1 are not known. Give it pinLabels, since “ssop28Db” is no footprint that Rev0 knows
+  examples/example9-schematic-and-pcb-disabled.test.tsx: Line 4: The pins of U1 are not known. Give it pinLabels, since “ssop28Db” is no footprint that Rev0 knows
+  features/kicad-jst-connector-footprint.test.tsx: Line 4: The pins of U1 are not known. Give it pinLabels, since “kicad:Connector_JST/JST_PH_B2B-PH-SM4-TB_1x02-1MP_P2.00mm_Vertical” is no footprint that Rev0 knows
+  features/kicad-usb-connector-footprint.test.tsx: Line 4: The pins of U1 are not known. Give it pinLabels, since “kicad:Connector_USB/USB3_A_Molex_48393-001” is no footprint that Rev0 knows
+  footprint/footprint-dot-relative-path.test.tsx: Line 4: The pins of U1 are not known. Give it pinLabels, since “./node_modules/kicad-libraries/footprints/Espressif.pretty/ESP32-S2-MINI-1.kicad_mod” is no footprint that Rev0 knows
+  footprint/footprint-kicad-url-in-group.test.tsx: Line 5: The pins of U1 are not known. Give it pinLabels, since “https://cdn.example.com/footprint.kicad_mod” is no footprint that Rev0 knows
+  footprint/footprint-library-circuitjson-schematic-symbol.test.tsx: Line 4: The pins of U1 are not known. Give it pinLabels, since “testlib:imported-symbol” is no footprint that Rev0 knows
+  footprint/footprint-library-map-jlcpcb-cadmodel-fallback.test.tsx: Line 4: The pins of U1 are not known. Give it pinLabels, since “jlcpcb:C51950748” is no footprint that Rev0 knows
+  footprint/footprint-library-map-jlcpcb-cadmodel.test.tsx: Line 4: The pins of U1 are not known. Give it pinLabels, since “jlcpcb:C165948” is no footprint that Rev0 knows
+  footprint/footprint-library-parser-support.test.tsx: Line 4: The pins of U2 are not known. Give it pinLabels, since “https://gitlab.com/kicad/libraries/kicad-footprints/-/raw/master/Resistor_SMD.pretty/R_0402_1005Metric.kicad_mod” is no footprint that Rev0 knows
+  footprint/footprint-relative-url.test.tsx: Line 4: The pins of U2 are not known. Give it pinLabels, since “/api/files/static/footprint.kicad_mod” is no footprint that Rev0 knows
+  repros/repro-lmg342x-adjacent-pad-trace-attribution.test.tsx: Line 8: “portHints” of <smtpad> has to be a list with the number of a pin
+  repros/repro-supplier-footprint-rotation.test.tsx: Line 3: The script gives no circuit. One <board> or <group> is wanted
+  repros/repro-supplier-footprint-rotation.test.tsx: Line 3: The script gives no circuit. One <board> or <group> is wanted
+  repros/repro-supplier-footprint-rotation.test.tsx: Line 3: The script gives no circuit. One <board> or <group> is wanted
+  repros/repro-watchy-duplicate-ground-label-path-export.test.tsx: Line 3: The script gives no circuit. One <board> or <group> is wanted
+  repros/repro-watchy-duplicate-ground-label-path-export.test.tsx: Line 3: The script gives no circuit. One <board> or <group> is wanted
+  repros/repro156-footprinter-pin1location-rect-pad-rotation-lost.test.tsx: Line 4: The pins of U1 are not known. Give it pinLabels, since “dfn_p1.2499mm_w4.0999mm_pl1.5mm_pin1location(leftside,bottom)” is no footprint that Rev0 knows
+  repros/repro32-jumper-pcb-rotation.test.tsx: Line 4: The pins of J1 are not known. Give it pinLabels, since “m2host” is no footprint that Rev0 knows
+  repros/repro7-rotated-rect-obstacle.test.tsx: Line 14: The pins of obstacle1 are not known. Give it pinLabels, since “ms012” is no footprint that Rev0 knows
+  repros/repro93-chip-pinlabel-leading-space.test.tsx: Line 4: “pinLabels” of <chip> has to be names of letters, digits and “_”
+
+Of those that are read, 805 are the same circuit when the app opens them. The others say too little to be worked out:
+  4: … gives a wave, and Rev0 can work out only a source of steady volts
+  4: … has 4 legs. Say which are one in internallyConnectedPins, so that two sides are left
+  1: … has 6 pins, and a resistor is worked out with 2
+  1: … has a resistance of 0. Rev0 works out only more than nothing
+  6: … has two pins, so nothing says where it stands. Give it pinVariant="three_pin": pin 2 is the one that slides
+  2: … is a diode of the kind avalanche, and Rev0 can work out only one that lets current through one way
+  4: … is a switch of the kind spdt, and Rev0 can work out spst alone
+  4: … needs a voltage

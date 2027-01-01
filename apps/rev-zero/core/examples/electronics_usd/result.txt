@@ -44,6 +44,7 @@ no version: /Bench: tau:elec:schema has to say in which version of the names the
 a word that is none: /Bench/Servo: tau:elec:part:kind cannot be “serwo”. It takes resistor, capacitor, inductor, diode, led, switch, button, potentiometer, transistor, source, battery, regulator, fuse, crystal, connector, wire, breadboard, module, chip, servo, motor or sensor
 a text for a number: /Bench/C1: tau:elec:part:capacitance has to be a number
 a pin that is not there: /Bench/WireSignal/Pins/A: tau:elec:pin:seat names “/Bench/Board/Pins/a99”, which is no pin of this circuit
+a name that no pin has: /Bench/Nets/SERVO_SIG: tau:elec:net:pins:names names “R1.1 of /Bench/C1”, which is no pin of this circuit
 a ground without a source: /Bench/Nets/GND: no source has its minus on this net, so it cannot be the ground
 a ground that is no net: /Bench: tau:elec:circuit:ground names “/Bench/Nets/NOTHING”, which is no net of this circuit
 a channel on a pin without gpio: /Bench/Pico/Program/ServoOut: “/Bench/Pico/Pins/RUN” has no tau:elec:pin:gpio, so the board's chip does not know it
@@ -80,7 +81,7 @@ a resistor below 0: /Bench/R1: tau:elec:part:resistance has to be above 0
 a resistor with three pins: /Bench/R1: a part of its kind has 2 pins
 two sources on the ground net: volts are counted from /Bench/Host/Pins/GND
 a newer version: 0 circuits to test; /Bench was made with a newer Rev0. It can be looked at, but not tested
-a pin that only a script knows: “R1.1” of /Bench/C1, kept for Net(2)
+a pin that only a script knows: “R1.1” of /Bench/Pointer, kept for Net(2)
 
 20000 made-up programs with 2950380 numbers: none went where the reader says it cannot. 27341 values go less far than their own ends
 One whole is 1000000 in a table

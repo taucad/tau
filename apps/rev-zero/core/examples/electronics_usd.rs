@@ -341,6 +341,12 @@ fn check_mistakes(out: &mut String) -> Done<()> {
         ("a word that is none", SG90, "\"servo\"", "\"serwo\"".into()),
         ("a text for a number", "bench.usda", "double tau:elec:part:capacitance = 0.00047", "string tau:elec:part:capacitance = \"470u\"".into()),
         ("a pin that is not there", "bench.usda", "</Bench/Board/Pins/a20>", "</Bench/Board/Pins/a99>".into()),
+        (
+            "a name that no pin has",
+            "bench.usda",
+            "                </Bench/Servo/Pins/SIG>,\n            ]",
+            "                </Bench/C1>,\n            ]\n            uniform string[] tau:elec:net:pins:names = [\"\", \"R1.1\"]".into(),
+        ),
         ("a ground without a source", "bench.usda", "</Bench/Host/Pins/GND>,", String::new()),
         ("a ground that is no net", "bench.usda", "ground = </Bench/Nets/GND>", "ground = </Bench/Nets/NOTHING>".into()),
         ("a channel on a pin without gpio", "bench.usda", "channel:pin = </Bench/Pico/Pins/GP15>", "channel:pin = </Bench/Pico/Pins/RUN>".into()),
@@ -406,8 +412,9 @@ fn check_mistakes(out: &mut String) -> Done<()> {
     let scripted = Changed {
         file: "bench.usda",
         from: "                </Bench/Pico/Pins/GP15>,\n".into(),
-        to: "                </Bench/Pico/Pins/GP15>,\n                </Bench/C1>,\n".into(),
+        to: "                </Bench/Pico/Pins/GP15>,\n                </Bench/Pointer>,\n".into(),
     };
+    // The pointer stands for a board whose script is not run. A part that is read has its pins, and another name of one is a mistake.
     let named = scripted.to.clone() + "                </Bench/Servo/Pins/SIG>,\n            ]\n            uniform string[] tau:elec:net:pins:names = [\"\", \"R1.1\", \"\"";
     let from = scripted.from.clone() + "                </Bench/Servo/Pins/SIG>,\n";
     let read = Model::from_usd(&open("bench.checks.usda", Changed { from, to: named, ..scripted })?, &seats)?;

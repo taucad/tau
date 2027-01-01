@@ -88,6 +88,10 @@ name = "exact"
 required-features = ["replicad"]
 
 [[example]]
+name = "tscircuit"
+required-features = ["scripts"]
+
+[[example]]
 name = "warehouse"
 required-features = ["replicad"]
 

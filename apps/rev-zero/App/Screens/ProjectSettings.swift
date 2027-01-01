@@ -368,7 +368,7 @@ private struct ProjectSetup: View {
         } header: {
             Text("Context")
         } footer: {
-            Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits. Models on this device read the words when there is room, and see no pictures.").footnote()
+            Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits.\(app.showsDeviceModels ? " Models on this device read the words when there is room, and see no pictures." : "")").footnote()
         }
         // Rarely wanted, so it comes last. A project on hold has “Go on” where the composer was too.
         Section {

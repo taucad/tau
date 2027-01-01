@@ -42,14 +42,16 @@ fn a_request_comes_back_whole() {
 }
 
 /// No other model steps in once something was said or changed, or against the person's choice. Where the next one takes
-/// over by itself, one on the device could too, unless there are pictures.
+/// over by itself, one on the device could too, unless there are pictures or the person has those hidden.
 #[kani::proof]
 fn no_model_steps_in_uninvited() {
     let (fault, is_auto, has_answer, has_pictures): (_, bool, bool, bool) = (any_fault(), kani::any(), kani::any(), kani::any());
-    let (over, here) = (takes_over(fault, is_auto, has_answer), is_offered_here(fault, is_auto, has_answer, has_pictures));
+    let is_shown: bool = kani::any();
+    let (over, here) = (takes_over(fault, is_auto, has_answer), is_offered_here(is_shown, fault, is_auto, has_answer, has_pictures));
     assert!(!(over || here) || is_auto && !has_answer);
     assert!(!here || !has_pictures);
-    assert!(!over || here || has_pictures);
+    assert!(!here || is_shown);
+    assert!(!over || here || has_pictures || !is_shown);
     if fault == AnswerFault::Cancelled {
         assert!(!over && !here);
     }

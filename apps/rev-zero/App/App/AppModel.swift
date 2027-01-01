@@ -223,6 +223,12 @@ final class AppModel {
         if isOn { flags.insert(flag) } else { flags.remove(flag) }
         if flag == .syncing { Task { await syncAll() } }
     }
+    /// Whether the app speaks of models on this device. A choice made while it did still counts.
+    var showsDeviceModels: Bool { flags.contains(.deviceModels) }
+    /// Those to choose from, where `chosen` is the choice now.
+    func deviceModels(chosen: String?) -> [AssistantModel] {
+        models.deviceModels.filter { isListedHere(isShown: showsDeviceModels, isChosen: $0.id == chosen) }
+    }
     /// The kernel at work, as Tau's records name it. The open model's own comes before the choice for new ones.
     func kernelLabel(in session: AgentSession) -> String {
         let open = session.document.flatMap { $0.isEmpty ? nil : $0.project.kernel }

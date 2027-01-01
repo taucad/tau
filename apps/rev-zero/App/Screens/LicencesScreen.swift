@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 
 /// The work of others inside the app and on this device, and the terms it comes under. The first list is made by `scripts/licences.sh`.
@@ -7,7 +8,26 @@ struct LicencesScreen: View {
     @State private var problem: String?
 
     var body: some View {
+        Filled(
+            pageFill(rows: UInt32(clamping: licences.count + app.deviceModels.installed.count), isLooking: problem == nil),
+            or: Vacancy(problem ?? "", symbol: "doc.text")
+        ) { rows }
+        .scrollContentBackground(.hidden)
+        .background(Theme.canvas)
+        .navigationTitle("Licences")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            do {
+                licences = try await Licence.all()
+            } catch {
+                problem = "The licences could not be read"
+            }
+        }
+    }
+
+    private var rows: some View {
         List { // NATIVE
+            if let problem { Text(problem).styled(.words, .problem) }
             ForEach(licences) { licence in
                 NavigationLink {
                     LicenceText(licence: licence)
@@ -22,20 +42,6 @@ struct LicencesScreen: View {
                         NavigationLink(entry.name) { ModelLicence(entry: entry) }.systemWords(on: .page)
                     }
                 }
-            }
-        }
-        .overlay {
-            if let problem { ContentUnavailableView(problem, systemImage: "doc.text") } // NATIVE
-        }
-        .scrollContentBackground(.hidden)
-        .background(Theme.canvas)
-        .navigationTitle("Licences")
-        .navigationBarTitleDisplayMode(.inline)
-        .task {
-            do {
-                licences = try await Licence.all()
-            } catch {
-                problem = "The licences could not be read"
             }
         }
     }

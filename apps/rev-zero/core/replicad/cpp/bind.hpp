@@ -13,6 +13,7 @@
 #include <Geom2d_Curve.hxx>
 #include <TopoDS_Shape.hxx>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <functional>
@@ -98,9 +99,9 @@ struct Step {
   Name name; const Overload* call; Class* owner; Ref<State> self; std::vector<In> in; Out out;
   std::weak_ptr<State> selfAfter; std::vector<std::weak_ptr<State>> after;
   double worth = 0;  // microseconds it took for each kilobyte it keeps
-  size_t bytes = 0; Ref<size_t> kept;  // about how many it keeps, and the sum over all that are alive
+  size_t bytes = 0; Ref<std::atomic<size_t>> kept;  // about how many it keeps, and the sum over all that are alive
   Step(Name n, const Overload* c, Class* w, Ref<State> s, std::vector<In> i) : name(n), call(c), owner(w), self(std::move(s)), in(std::move(i)), after(in.size()) {}
-  void count(size_t b, const Ref<size_t>& k) { kept = k; bytes = b; *kept += b; }
+  void count(size_t b, const Ref<std::atomic<size_t>>& k) { kept = k; bytes = b; *kept += b; }
   ~Step() { if (kept) *kept -= bytes; }
 };
 struct Box { Class* type; Ref<State> state; };
@@ -109,7 +110,7 @@ template <class T> Class& classOf() { static Class c; return c; }
 inline std::map<std::string, Class*>& transients() { static std::map<std::string, Class*> m; return m; }
 inline std::vector<Class*>& registry() { static std::vector<Class*> v; return v; }
 struct Runtime;
-inline Runtime*& runtime() { static Runtime* r = nullptr; return r; }
+inline Runtime*& runtime() { static thread_local Runtime* r = nullptr; return r; }
 inline JSClassRef& instanceClass() { static JSClassRef c; return c; }
 inline Box* boxOf(Ctx c, Val v) { return JSValueIsObjectOfClass(c, v, instanceClass()) ? static_cast<Box*>(JSObjectGetPrivate(const_cast<JSObjectRef>(v))) : nullptr; }
 inline void* cast(void* p, const Class* have, const Class* want) {
@@ -126,7 +127,7 @@ struct Memory {
   struct Entry { std::weak_ptr<Step> weak; Ref<Step> strong; std::vector<Ref<State>> results; double stays = 0; };
   std::unordered_map<Name, Entry, NameHash> steps;
   double floor = 0;
-  Ref<size_t> kept = std::make_shared<size_t>(0);
+  Ref<std::atomic<size_t>> kept = std::make_shared<std::atomic<size_t>>(0);
   size_t calls = 0, ran = 0;
 
   void collect(Out& o, std::vector<Ref<State>>& to) { if (auto s = o.state.lock()) to.push_back(s); for (auto& f : o.fields) collect(f.second, to); }
@@ -159,7 +160,9 @@ struct Runtime {
   const void* who = nullptr;
   // A script can catch the error and go on, so it is also written down.
   bool ranShort = false;
-  bool stop() const { return asked && asked(who); }
+  // Nobody waits for this engine any more, and another took its place.
+  std::atomic<bool> left = false;
+  bool stop() const { return left || (asked && asked(who)); }
 };
 
 // The tables of bindings.cpp, and a script's own copy of them.

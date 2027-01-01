@@ -90,6 +90,8 @@ mod recounting;
 #[cfg(feature = "replicad")]
 mod exact;
 #[cfg(feature = "replicad")]
+mod laned;
+#[cfg(feature = "replicad")]
 mod replicad;
 #[cfg(feature = "replicad")]
 mod scripted;
@@ -118,6 +120,7 @@ mod source;
 mod spoken;
 mod standing;
 mod store;
+mod reveal;
 mod talk_rows;
 pub mod strength;
 mod study;
@@ -177,6 +180,10 @@ pub use parts::DisplayMode;
 pub use preview_picture::*;
 pub use protocol::*;
 pub use reads::{library_file, model_path, model_path_in};
+#[cfg(feature = "replicad")]
+pub use laned::allow_kernel_calls;
+#[cfg(feature = "replicad")]
+pub use replicad::stalled_call;
 #[cfg(feature = "replicad")]
 pub use replicad::surface_moves;
 pub use refusal::*;

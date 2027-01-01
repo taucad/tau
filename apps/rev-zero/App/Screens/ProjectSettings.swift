@@ -201,7 +201,7 @@ private struct LinkSection: View {
                 ShareLink("Share a link", item: link) // NATIVE
             } else {
                 LabeledContent("Share a link") {
-                    if isLooking { ProgressView().accessibilityLabel("Making a link") } else { Text("Not yet") }
+                    if isLooking { Wheel().accessibilityLabel("Making a link") } else { Text("Not yet") }
                 }
             }
         } footer: {
@@ -236,7 +236,7 @@ private struct GitHubSection: View {
                     HStack {
                         Text("Send changes")
                         Spacer()
-                        if projects.sending == project.id { ProgressView().accessibilityLabel("Sending") }
+                        if projects.sending == project.id { Wheel().accessibilityLabel("Sending") }
                     }
                     .contentShape(.rect)
                 }
@@ -346,7 +346,7 @@ private struct ProjectSetup: View {
                 HStack {
                     Label("Add context", systemImage: "plus")
                     Spacer()
-                    if isAdding { ProgressView().accessibilityLabel("Adding") }
+                    if isAdding { Wheel().accessibilityLabel("Adding") }
                 }
                 .contentShape(.rect)
             }

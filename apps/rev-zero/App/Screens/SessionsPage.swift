@@ -15,8 +15,6 @@ struct SessionsList: View {
     @State private var isSearching = false
     @State private var words = ""
     @FocusState private var isTyping: Bool
-    /// As wide as the marks below it, so that all names begin at one line.
-    @ScaledMetric(relativeTo: .subheadline) private var markSide = 24
 
     /// Fewer are seen at one glance.
     private static let worthSearching = 8
@@ -41,7 +39,7 @@ struct SessionsList: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 0, leading: Theme.pad - 8, bottom: 0, trailing: Theme.pad))
         }
-        .listStyle(.plain)
+        .plainRows(underBar: true)
         .listSectionSpacing(0)
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, Theme.target)
@@ -86,7 +84,7 @@ struct SessionsList: View {
                 Image(systemName: "chevron.down").mark(beside: .detail).rotationEffect(.degrees(isOpen ? 0 : -90)).accessibilityHidden(true)
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 8).padding(.top, Theme.gap)
+            .padding(.leading, 8).padding(.top, Theme.rows.headingAbove).padding(.bottom, Theme.rows.headingBelow)
             .frame(minHeight: Theme.target)
             .contentShape(.rect)
         }
@@ -112,15 +110,15 @@ struct SessionsList: View {
 
     private var mainRow: some View {
         Button(action: openMain) {
-            HStack(spacing: 8) {
-                Image(systemName: "text.bubble").styled(.words, .back).frame(width: markSide)
+            MarkedRow {
+                Image(systemName: "text.bubble").styled(.words, .back)
+            } words: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(app.document?.about.name ?? "").styled(.name)
                     Text(app.agent.activity?.words ?? "The main conversation").styled(.detail).lineLimit(1).contentTransition(.opacity)
                 }
-                Spacer(minLength: 0)
             }
-            .padding(.leading, 8)
+            .padding(Theme.rows.pad)
             .frame(minHeight: Theme.target)
             .contentShape(.rect)
         }
@@ -199,20 +197,23 @@ private struct SessionRow: View {
     }
 
     private var label: some View {
-        HStack(alignment: .top, spacing: 8) {
+        MarkedRow {
             SessionSymbol(team: team, session: session)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(session.title).styled(.name).multilineTextAlignment(.leading)
-                Text(team.line(about: session)).styled(.detail).lineLimit(1).contentTransition(.opacity)
-            }
-            Spacer(minLength: 0)
-            if team.hasNews(session) {
-                Circle().fill(Theme.taskMark).frame(width: 8, height: 8).padding(.top, 6).accessibilityLabel("Something new")
-            } else if !team.isAtWork(session.id) {
-                Text(age).styled(.count)
+        } words: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(session.title).styled(.name).multilineTextAlignment(.leading)
+                    Text(team.line(about: session)).styled(.detail).lineLimit(1).contentTransition(.opacity)
+                }
+                Spacer(minLength: 0)
+                if team.hasNews(session) {
+                    MarkInLine(side: 8, role: .name) { Circle().fill(Theme.taskMark) }.accessibilityElement().accessibilityLabel("Something new")
+                } else if !team.isAtWork(session.id) {
+                    Text(age).styled(.count)
+                }
             }
         }
-        .padding(8)
+        .padding(Theme.rows.pad)
         .frame(minHeight: Theme.target)
         .contentShape(.rect)
         .background {
@@ -261,7 +262,7 @@ struct SessionMarkView: View {
     var body: some View {
         Group {
             switch mark {
-            case .working: ProgressView().controlSize(.small) // NATIVE
+            case .working: Wheel(size: .small) // NATIVE
             case .waiting: symbol("circle.righthalf.filled").warningSign(beside: .name)
             case .failed: symbol("exclamationmark.circle").warningSign(beside: .name)
             case .paused: symbol("pause.circle").styled(.name, .back)

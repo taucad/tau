@@ -12,25 +12,26 @@ struct NeededPage: View {
 
     var body: some View {
         NavigationStack {
-            List { // NATIVE
-                if let needed {
-                    section("To buy", needed.parts.filter { $0.made == .bought })
-                    if let timber { wood(timber) }
-                    // With a cut list, a piece of wood is in that and not told twice.
-                    section("To make", needed.parts.filter { $0.made != .bought && (timber == nil || $0.made != .woodworking) })
-                    if !needed.leftOut.isEmpty {
-                        Section {
-                            Label { Text("\(needed.leftOut.formatted(.list(type: .and))) \(needed.leftOut.count == 1 ? "is" : "are") not built, and so not in this list.").styled(.detail) } icon: {
-                                Image(systemName: "exclamationmark.triangle").warningSign(beside: .detail)
+            Filled(fill, or: Vacancy("Nothing to list", symbol: "list.bullet", words: "There is no part in the model yet."), looking: "Counting the parts") {
+                List { // NATIVE
+                    if let needed {
+                        section("To buy", needed.parts.filter { $0.made == .bought })
+                        if let timber { wood(timber) }
+                        // With a cut list, a piece of wood is in that and not told twice.
+                        section("To make", needed.parts.filter { $0.made != .bought && (timber == nil || $0.made != .woodworking) })
+                        if !needed.leftOut.isEmpty {
+                            Section {
+                                Label { Text("\(needed.leftOut.formatted(.list(type: .and))) \(needed.leftOut.count == 1 ? "is" : "are") not built, and so not in this list.").styled(.detail) } icon: {
+                                    Image(systemName: "exclamationmark.triangle").warningSign(beside: .detail)
+                                }
+                                .listRowBackground(Color.clear)
                             }
-                            .listRowBackground(Color.clear)
                         }
                     }
                 }
             }
             .page("To buy and make")
             .closes { dismiss() }
-            .overlay { if needed == nil { ProgressView().accessibilityLabel("Counting the parts") } else if needed?.parts.isEmpty == true { ContentUnavailableView("Nothing to list", systemImage: "list.bullet", description: Text("There is no part in the model yet.")) } }
         }
         .frame(minWidth: ThisDevice.isMac ? 460 : nil, minHeight: ThisDevice.isMac ? 540 : nil)
         .task(id: document.version) {
@@ -39,6 +40,8 @@ struct NeededPage: View {
             needed = await document.needed(for: ways)
         }
     }
+
+    private var fill: PageFill { pageFill(rows: UInt32(clamping: (needed?.parts.count ?? 0) + (needed?.leftOut.count ?? 0)), isLooking: needed == nil) }
 
     @ViewBuilder private func section(_ title: String, _ parts: [NeededPart]) -> some View {
         if !parts.isEmpty {

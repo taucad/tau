@@ -11,20 +11,23 @@ struct ConversationPanel: View {
     @Environment(\.accessibilityReduceTransparency) private var isOpaque
 
     var body: some View {
-        Talk(parts: parts, team: team, isLed: isLed, message: Bindable(app).messageToShow) {
-            if let activity = app.activity(in: document.id) { LiveWork(log: isLed ? nil : app.agent.log) { ActivityRow(activity: activity, form: lineForm(line: .now, isLed: isLed)) } }
+        let parts = parts
+        // What goes on now is a part of its own, so nothing is hidden by calling a conversation empty that has none.
+        Filled(pageFill(rows: UInt32(clamping: parts.count), isLooking: false), or: vacancy) {
+            Talk(parts: parts, team: team, isLed: isLed, message: Bindable(app).messageToShow) {
+                if let activity = app.activity(in: document.id) { LiveWork(log: isLed ? nil : app.agent.log) { ActivityRow(activity: activity, form: lineForm(line: .now, isLed: isLed)) } }
+            }
         }
         // CUSTOM: a veil of the canvas, not glass, which would blur the model away. It leaves the words a contrast of at
         // least 4.5 to 1 over a black part in light and over a white one in dark.
         .background { Theme.canvas.opacity(isOpaque ? 0.96 : 0.6).ignoresSafeArea() }
         .opensSessions(of: team, in: app)
         .modifier(SessionDrawers(isInFront: isPanelBeside ? app.session == nil : !app.isAtSessions))
-        .overlay {
-            // Nothing was said, and nothing goes on that the list shows.
-            if parts.isEmpty {
-                ContentUnavailableView("No conversation yet", systemImage: "text.bubble", description: Text("\(ThisDevice.tap) the microphone and say what to change."))
-            }
-        }
+    }
+
+    /// The model stays in sight behind the conversation, so these words stand where the first message will and not over it.
+    private var vacancy: Vacancy {
+        Vacancy("No conversation yet", symbol: "text.bubble", words: "\(ThisDevice.tap) the microphone and say what to change.", isOverModel: document.hasModel)
     }
 
     /// Everything that was said, and what goes on now in the order it will stand in once it is over.
@@ -32,11 +35,9 @@ struct ConversationPanel: View {
         let (chat, agent) = (document.about.chat.withoutRepeats, app.agent)
         let unnamed = team?.unnamed(in: chat, and: agent.log, of: 0) ?? [:]
         let heard = team?.heard(in: chat) ?? [:]
-        var parts = chat.flatMap { [TalkPart].message($0, in: team, place: 0, unnamed: unnamed[$0.id], heard: heard[$0.id]) }
-        let (passed, answer) = agent.isWorking ? (agent.log?.passed, agent.reply) : (nil, "")
+        var parts = chat.flatMap { [TalkPart].message($0, by: agent.pen, in: team, place: 0, unnamed: unnamed[$0.id], heard: heard[$0.id]) }
         parts.add(
-            (answer.isEmpty ? team?.traffic(passed, of: 0) : team?.traffic(passed, of: 0, saying: answer, after: heard[TalkPart.live] ?? [])) ?? Traffic(),
-            answer: answer,
+            agent.isWorking ? agent.pen : Pen.idle, in: team, place: 0, passed: agent.isWorking ? agent.log?.passed : nil, heard: heard[TalkPart.live],
             isWorking: app.activity(in: document.id) != nil
         )
         parts += agent.waiting.map { TalkPart(id: .init(message: $0.id, place: .words), content: .waiting($0), isPersons: true) }

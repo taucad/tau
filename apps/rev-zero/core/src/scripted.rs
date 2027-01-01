@@ -44,6 +44,7 @@ pub(crate) fn failed(error: Error) -> EngineError {
     match error {
         Error::Stopped => EngineError::Cancelled,
         Error::OutOfMemory => EngineError::Internal { reason: "there was not enough memory".to_owned() },
+        Error::Unfinished(reason) => EngineError::Unfinished { reason },
         Error::Failed(reason) => EngineError::Geometry { reason },
         Error::Script { path, fault } => EngineError::Geometry { reason: format!("{path}: {}", fault.reason) },
     }
@@ -261,7 +262,7 @@ fn wished<M>(
                 last = Some((values.to_vec(), model, made.clone()));
                 Ok(Some(made))
             }
-            Err(error @ (Error::Stopped | Error::OutOfMemory)) => Err(failed(error)),
+            Err(error @ (Error::Stopped | Error::OutOfMemory | Error::Unfinished(_))) => Err(failed(error)),
             Err(_) => Ok(None),
         }
     };

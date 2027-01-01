@@ -27,7 +27,8 @@ fn a_message_loses_nothing() {
     let work = [TalkPlace::WorkBefore, TalkPlace::WorkAfter].map(|place| stands(facts, place));
     assert!((work[0] || work[1]) == facts.has_work && !(work[0] && work[1]));
     assert!(stands(facts, TalkPlace::Tasks) == facts.has_tasks);
-    assert!(!facts.has_others || stands(facts, TalkPlace::Messages));
+    // What passed waits until the words are there.
+    assert!(!facts.has_others || facts.is_written || stands(facts, TalkPlace::Messages));
     if is_answer {
         assert!(stands(facts, TalkPlace::Above) == (facts.has_sources || facts.has_started));
         assert!(!stands(facts, TalkPlace::Below) && !stands(facts, TalkPlace::Started));
@@ -84,8 +85,46 @@ fn what_goes_on_is_shown_once() {
         assert!(below == facts.has_sources && started == facts.has_started);
     }
     assert!(live_shows(TalkPlace::Words, facts) == facts.has_words);
-    assert!(live_shows(TalkPlace::Now, facts) == facts.is_working && LIVE_ORDER[6] == TalkPlace::Now);
-    assert!(live_shows(TalkPlace::Tasks, facts) == facts.has_tasks && live_shows(TalkPlace::Messages, facts) == facts.has_others);
+    let is_written = facts.has_words && facts.is_written;
+    assert!(live_shows(TalkPlace::Now, facts) == (facts.is_working && !is_written) && live_order(facts.has_words)[6] == TalkPlace::Now);
+    assert!(live_shows(TalkPlace::Tasks, facts) == facts.has_tasks && live_shows(TalkPlace::Messages, facts) == (facts.has_others && !is_written));
+}
+
+/// While words come, nothing stands under them: no sign that work goes on, no tasks, no line about what passed. That is so in
+/// the answer that is being given and in one that is over and still comes on the screen.
+#[kani::proof]
+#[kani::unwind(9)]
+fn nothing_stands_under_words_that_come() {
+    let facts: LiveFacts = kani::any();
+    if facts.has_words && facts.is_written {
+        let order = live_order(true);
+        let words = order.iter().position(|place| *place == TalkPlace::Words).unwrap();
+        assert!(live_shows(TalkPlace::Words, facts));
+        for place in &order[words + 1..] {
+            assert!(!live_shows(*place, facts));
+        }
+        kani::cover!(facts.is_working && facts.has_others && facts.has_tasks);
+    }
+    let facts: MessageFacts = kani::any();
+    if facts.voice == TalkVoice::Answer && facts.is_written {
+        let order = message_order(TalkVoice::Answer);
+        let words = at(&order, TalkPlace::Words).unwrap();
+        for place in order[words + 1..].iter().flatten() {
+            assert!(!message_shows(*place, facts));
+        }
+    }
+}
+
+/// When an answer is over, what it has in common with the message that it becomes stands in the same order.
+#[kani::proof]
+#[kani::unwind(9)]
+fn an_answer_that_ends_keeps_its_order() {
+    let (one, other): (TalkPlace, TalkPlace) = (kani::any(), kani::any());
+    let live = live_order(true).map(Some);
+    let over = message_order(TalkVoice::Answer);
+    if let (Some(a), Some(b), Some(c), Some(d)) = (at(&live, one), at(&live, other), at(&over, one), at(&over, other)) {
+        assert!((a < b) == (c < d));
+    }
 }
 
 /// Sessions that were started do not move when the first words of the answer come.

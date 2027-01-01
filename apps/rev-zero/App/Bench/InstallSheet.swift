@@ -66,7 +66,7 @@ struct InstallSheet: View {
             case .choose:
                 main("Choose the drive", desk.chooseDrive)
                 Button("Back", action: desk.stepBack).frame(minHeight: Theme.target)
-            case .waiting: ProgressView().frame(minHeight: Theme.target).accessibilityLabel("Waiting for the board")
+            case .waiting: Wheel().frame(minHeight: Theme.target).accessibilityLabel("Waiting for the board")
             case .didNotStart: main("Start again", desk.beginInstall)
             case .installed, .notInBuild: main("Done", desk.endInstall)
             }

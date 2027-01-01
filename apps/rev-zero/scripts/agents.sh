@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Proves the rules of the tree of agents (core/src/protocol/agents.rs) and of its clock (due.rs) with Kani. These proofs take minutes where
+# Proves the rules of the tree of agents (core/src/protocol/agents.rs), of its clock (due.rs) and of the kernel's lane
+# (lane.rs) with Kani. These proofs take minutes where
 # the others take seconds, so they are a feature of the proofs' crate that a plain `cargo kani` leaves out, and the
 # build runs them only when a file they read has changed (.github/workflows/rev-zero-agents.yml).
 #
@@ -14,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../core/proofs"
 
 every=()
-for family in agents due; do
+for family in agents due lane; do
   mapfile -t found < <(grep -A3 '^#\[kani::proof\]' "src/$family.rs" | sed -n "s/^fn \([a-z0-9_]*\)().*/$family::\1/p")
   if [[ "${#found[@]}" == 0 || "${#found[@]}" != "$(grep -c '^#\[kani::proof\]' "src/$family.rs")" ]]; then
     echo "src/$family.rs has a proof this script cannot name." >&2

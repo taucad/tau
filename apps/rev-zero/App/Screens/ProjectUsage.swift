@@ -28,7 +28,7 @@ struct ProjectUseSections: View {
                 row("Total tokens", Self.words(total))
                 if let hit = cacheHit(tokens: use.tokens) { row("Cache hit", Self.share(hit)) }
             } else if isCounting {
-                LabeledContent("Total tokens") { ProgressView().accessibilityLabel("Adding up") }
+                LabeledContent("Total tokens") { Wheel().accessibilityLabel("Adding up") }
             }
             row("Credits used", use.credits.map(Text.credits) ?? "Tau cannot say just now")
         } footer: {

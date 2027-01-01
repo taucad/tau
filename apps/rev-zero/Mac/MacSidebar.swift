@@ -80,7 +80,7 @@ struct MacSidebar: View {
                 if let state { Text(state).styled(.detail).surface(.rows).lineLimit(1) }
             }
             Spacer(minLength: 0)
-            if app.activity(in: project.id) != nil { ProgressView().controlSize(.mini).accessibilityHidden(true) }
+            if app.activity(in: project.id) != nil { Wheel(size: .mini).accessibilityHidden(true) }
         }
         .systemWords(on: .rows)
         .tag(Place.project(project.id))

@@ -732,8 +732,9 @@ pub fn survives(circuit: &Circuit, metal: &[u32], laws: &[Law]) -> (Stands, Vec<
 
 // ---- The other rules
 
-/// The rules that this file answers for. `pin-current` needs the amperes of a solve and comes with it.
-pub const RULES: [Rule; 12] = [
+/// All rules. [`rule`] answers for each but `pin-current`, which needs the amperes of a solve: `pin_current.rs`, and
+/// `electronics/pins.rs` which asks for all of them.
+pub const RULES: [Rule; 13] = [
     Rule::OneDriver,
     Rule::Fed,
     Rule::Driven,
@@ -742,6 +743,7 @@ pub const RULES: [Rule; 12] = [
     Rule::LevelsKnown,
     Rule::Seated,
     Rule::UnarmedHeld,
+    Rule::PinCurrent,
     Rule::LogicSupply,
     Rule::OneGround,
     Rule::Survives,
@@ -777,7 +779,7 @@ pub fn rule(rule: Rule, circuit: &Circuit, sets: &Sets, laws: &[Law]) -> (Stands
     } else {
         each_place(rule, circuit, &sets.touch, &mut take);
     }
-    // Nobody works out the amperes of a pin yet.
+    // The amperes of a pin are not worked out here.
     (if rule == Rule::PinCurrent { Stands::NotKnown } else { stands }, found)
 }
 
@@ -1270,7 +1272,15 @@ pub fn sentence(circuit: &Circuit, finding: &Finding, names: &Names) -> String {
         }
         (Rule::Seated, ..) => format!("{pin} is over no hole."),
         (Rule::UnarmedHeld, ..) => format!("{pin} would float until the board may move, because {other} is left open."),
-        (Rule::PinCurrent, ..) => format!("Rev0 cannot say how much current {pin} gives."),
+        (Rule::PinCurrent, None, Some([got, limit])) => {
+            format!("{pin} could carry {} mA and may carry {} mA.", volts(got * 1e3, limit * 1e3), volts(limit * 1e3, got * 1e3))
+        }
+        (Rule::PinCurrent, Some(_), Some([got, limit])) => {
+            let part = (names.part)(of.part);
+            format!("The pins of {part} could carry {} mA together and may carry {} mA.", volts(got * 1e3, limit * 1e3), volts(limit * 1e3, got * 1e3))
+        }
+        (Rule::PinCurrent, None, None) => format!("Rev0 cannot say how much current {pin} carries, or how much it may."),
+        (Rule::PinCurrent, Some(_), None) => format!("Rev0 cannot say how much current the pins of {} carry together, or how much they may.", (names.part)(of.part)),
         (Rule::LogicSupply, Some(from), _) if circuit.pins[from as usize].is_logic_supply => {
             format!("{pin} gets its power from {other}, which is for chips. It needs the 5 V pin or a supply of its own.")
         }

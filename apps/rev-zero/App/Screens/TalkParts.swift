@@ -9,7 +9,7 @@ nonisolated struct TalkPart: Identifiable {
         /// A question, in the conversation with this number.
         case question(ChatEntry, UInt32)
         /// An answer that is still being given.
-        case answer(String)
+        case answer(Writer)
         /// The pictures that went with a message, by name.
         case pictures([UUID])
         /// How many did, in a message from before they were kept.
@@ -39,9 +39,9 @@ nonisolated struct TalkPart: Identifiable {
         let place: TalkPlace
     }
 
-    /// The message that is being answered has no number yet.
+    /// What came in for the answer that is being given is kept under this.
     static let live = UUID()
-    /// Nor have the lines that the app itself puts at the start and at the end.
+    /// The lines that the app itself puts at the start and at the end have no message.
     static let start = UUID()
     static let end = UUID()
 
@@ -49,6 +49,10 @@ nonisolated struct TalkPart: Identifiable {
     let content: Content
     /// It stands at the person's side.
     var isPersons = false
+    /// It belongs to the answer that is being given.
+    var isLive = false
+    /// What wrote an answer that is over, while its words may still come on the screen.
+    var writer: Writer?
 
     var piece: TalkPiece {
         switch content {
@@ -56,6 +60,15 @@ nonisolated struct TalkPart: Identifiable {
         case .sessions, .started, .forwarded, .sent: .sessions
         case .messages, .work, .note: .line
         case .now, .question, .tasks: .card
+        }
+    }
+
+    /// An answer in words, whether it is still being given or a message already. The screen shows both as one thing.
+    var said: (entry: ChatEntry?, writer: Writer?)? {
+        switch content {
+        case .answer(let writer): (nil, writer)
+        case .words(let entry) where entry.role == .assistant: (entry, writer)
+        default: nil
         }
     }
 
@@ -101,16 +114,19 @@ extension [ChatEntry] {
 extension [TalkPart] {
     /// Everything about one message. The core says what stands there and in which order (`message_places`).
     /// `heard` came in before it, and nothing was said about it. `tasks` are those of the session, when they last changed in this turn.
-    static func message(_ entry: ChatEntry, in team: Team?, place: UInt32, unnamed: [Passed]?, heard: [Passed]?, tasks: [SessionTask] = []) -> [TalkPart] {
+    /// `pen` is what writes in this conversation.
+    static func message(_ entry: ChatEntry, by pen: Pen, in team: Team?, place: UInt32, unnamed: [Passed]?, heard: [Passed]?, tasks: [SessionTask] = []) -> [TalkPart] {
         // What another session said is not said to the person.
         let told = team?.passed(entry, isTask: false)
         let voice: TalkVoice = told != nil ? .session : entry.role == .person ? .person : .answer
         let passed = (entry.work?.passed ?? []) + (told == nil ? unnamed ?? [] : [])
         let traffic = (voice != .answer || entry.asks != nil ? team?.traffic(passed, of: place) : team?.traffic(passed, of: place, saying: entry.text, after: heard ?? [])) ?? Traffic()
+        let writer = pen.writer(of: entry.id)
         let work = entry.work.flatMap { $0.steps.isEmpty ? nil : $0 }
         let facts = MessageFacts(
             voice: voice, hasPictures: entry.shown != nil || entry.pictures != nil, isOnCard: entry.answers != nil, isForwarded: entry.forwarded != nil,
-            hasWork: work != nil, hasTasks: !tasks.isEmpty, hasSources: !traffic.from.isEmpty, hasStarted: !traffic.started.isEmpty, hasOthers: !traffic.beside.isEmpty
+            hasWork: work != nil, hasTasks: !tasks.isEmpty, hasSources: !traffic.from.isEmpty, hasStarted: !traffic.started.isEmpty, hasOthers: !traffic.beside.isEmpty,
+            isWritten: writer?.isWritten == true
         )
         return messagePlaces(facts: facts).compactMap { stands in
             let content: TalkPart.Content? =
@@ -128,22 +144,27 @@ extension [TalkPart] {
                 }
             // Its work, its tasks and what else passed are not the person's, whoever asked for them.
             let isPersons = voice == .person && ![.workAfter, .tasks, .messages].contains(stands)
-            return content.map { TalkPart(id: .init(message: entry.id, place: stands), content: $0, isPersons: isPersons) }
+            return content.map { TalkPart(id: .init(message: entry.id, place: stands), content: $0, isPersons: isPersons, writer: stands == .words ? writer : nil) }
         }
     }
 
     /// What goes on now, under what was said before (`live_places`). `isWorking` is false when there is nothing to say of it.
-    mutating func add(_ traffic: Traffic, answer: String, isWorking: Bool, tasks: [SessionTask] = [], isMoving: Bool = false) {
+    /// `passed` and what was `heard` before are what the answer rests on and tells of.
+    mutating func add(_ pen: Pen, in team: Team?, place: UInt32, passed: [Passed]?, heard: [Passed]?, isWorking: Bool, tasks: [SessionTask] = [], isMoving: Bool = false) {
+        let writer = pen.now
+        // Only an answer that can name sessions is read again with each of its words.
+        let isTold = writer.hasWords && team != nil && !((passed ?? []).isEmpty && (heard ?? []).isEmpty)
+        let traffic = (isTold ? team?.traffic(passed, of: place, saying: writer.words, after: heard ?? []) : team?.traffic(passed, of: place)) ?? Traffic()
         let asked = last.flatMap { $0.isPersons ? $0.id.message : nil }
         let facts = LiveFacts(
-            hasWords: !answer.isEmpty, isWorking: isWorking, isAsked: asked != nil, hasSources: !traffic.from.isEmpty, hasStarted: !traffic.started.isEmpty,
+            hasWords: writer.hasWords, isWritten: writer.isWritten, isWorking: isWorking, isAsked: asked != nil, hasSources: !traffic.from.isEmpty, hasStarted: !traffic.started.isEmpty,
             hasOthers: !traffic.beside.isEmpty, hasTasks: !tasks.isEmpty
         )
         self += livePlaces(facts: facts).compactMap { stands in
             let content: TalkPart.Content? =
                 switch stands {
                 case .above: traffic.above
-                case .words: .answer(answer)
+                case .words: .answer(writer)
                 case .below: .sessions(traffic.from, .below)
                 case .started: .started(traffic.started, sources: [], .below)
                 case .messages: .messages(traffic.beside)
@@ -153,7 +174,8 @@ extension [TalkPart] {
                 }
             // Nothing is said yet, so these hang on what was asked.
             let its = [.below, .started].contains(stands) ? asked : nil
-            return content.map { TalkPart(id: .init(message: its ?? TalkPart.live, place: stands), content: $0, isPersons: its != nil) }
+            // It has the number that its message will have, so that nothing comes anew when it is over.
+            return content.map { TalkPart(id: .init(message: its ?? writer.id, place: stands), content: $0, isPersons: its != nil, isLive: its == nil) }
         }
     }
 
@@ -164,7 +186,7 @@ extension [TalkPart] {
         let facts = enumerated().map { place, part in
             if place > 0, self[place - 1].id.message != part.id.message { message += 1 }
             return TalkFact(
-                piece: part.piece, line: part.line, message: message, isLive: part.id.message == TalkPart.live, isPersons: part.isPersons,
+                piece: part.piece, line: part.line, message: message, isLive: part.isLive, isPersons: part.isPersons,
                 allSent: part.passed?.allSatisfy(\.isSent) == true, isPassed: part.passed != nil
             )
         }

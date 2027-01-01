@@ -17,24 +17,6 @@ struct Marked<Mark: View, Words: View>: View {
     }
 }
 
-/// A mark in the middle of the first line of the words beside it, in a row that is aligned to `.firstTextBaseline`. A line has
-/// another height on a phone, on a Mac and in large text, so the mark stands on a line of its own that has no words, and not
-/// at the top of the row.
-private struct MarkInLine<Mark: View>: View {
-    let side: CGFloat
-    @ViewBuilder let mark: () -> Mark
-
-    var body: some View {
-        Text(verbatim: " ")
-            .styled(.words)
-            .hidden()
-            .frame(width: side)
-            .frame(minHeight: side)
-            // Over the line, so that the row takes the baseline of that and not of a symbol.
-            .overlay { mark().frame(width: side, height: side) }
-    }
-}
-
 /// What was done before an answer, in one line. A tap opens all of it.
 struct WorkLine: View {
     let log: WorkLog
@@ -327,7 +309,7 @@ struct TasksCard: View {
                     Group {
                         switch task.state {
                         case .done: TaskMark(state: .done)
-                        case .doing where isMoving: ProgressView().controlSize(.small) // NATIVE
+                        case .doing where isMoving: Wheel(size: .small) // NATIVE
                         case .doing: Image(systemName: "pause.circle").styled(.words, .back)
                         case .open: Image(systemName: "circle.dotted").styled(.words, .back)
                         }

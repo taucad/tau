@@ -42,7 +42,7 @@ struct CheckBar: View {
                     case .off: EmptyView()
                     case .working:
                         HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
+                            Wheel(size: .small)
                             Text(desk.study.map { "Checking: \($0.name)" } ?? "Checking").styled(.detail).lineLimit(1)
                         }
                         .padding(.leading, 14)

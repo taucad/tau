@@ -14,14 +14,14 @@ use std::hash::{Hash as _, Hasher as _};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use sha2::{Digest as _, Sha256};
 
 use crate::claims::{self, CheckedClaim, Claim};
 use crate::codec::{Reader, Writer};
 use crate::engine::{
-    EngineError, ExportFormat, Finish as PartFinish, GivenMass, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack,
+    EngineError, ExportFormat, Finish as PartFinish, GivenMass, Handle, MAXIMUM_PARTS, Picture as PartPicture, kept_in, on_deep_stack,
     planner,
 };
 use crate::inspect::{self, Depth, Expectation, Inspection};
@@ -46,6 +46,8 @@ use crate::wood::{self, TimberList};
 use crate::usd::{Exported, ItemPrims, Material, Pictured, live, package_scene, prims};
 
 /// Facts that are kept about one key. Undo of a change to a file that many read finds the older one.
+/// How long an answer about a model may take. Whoever asked was told by then that it is late.
+const PATIENCE: Duration = Duration::from_secs(600);
 const FACTS_FOR_A_KEY: usize = 8;
 
 /// What a surface reads: the registers of one version, with what is under the person's hand over them. It stays as it is
@@ -656,7 +658,7 @@ enum Trouble {
 impl From<EngineError> for Trouble {
     fn from(error: EngineError) -> Self {
         match error {
-            EngineError::Cancelled | EngineError::Internal { .. } => Trouble::Passing(error.to_string()),
+            EngineError::Cancelled | EngineError::Unfinished { .. } | EngineError::Internal { .. } => Trouble::Passing(error.to_string()),
             _ => Trouble::Answer(error.to_string()),
         }
     }
@@ -681,7 +683,7 @@ impl SceneEngine {
         SceneEngine {
             planner: planner(),
             stop: Stop::default(),
-            store: folder.and_then(|folder| Store::new(folder).ok()),
+            store: folder.and_then(kept_in),
             project,
             memory: Mutex::default(),
             cache_bytes,
@@ -933,7 +935,7 @@ impl SceneEngine {
         file: &str,
         values: &[ParameterOverride],
     ) -> Result<Vec<Parameter>, EngineError> {
-        let mut controls = self.reads_files(reading, |files| {
+        let mut controls = self.reads_files(reading, |files, _| {
             let input = Input { path: file, files, overrides: values, planner: &self.planner };
             self.planner.kernel(file)?.controls(&input)
         })?;
@@ -946,7 +948,7 @@ impl SceneEngine {
 
     /// What a model file says of itself for `values`: amounts it works out, rules, and how far these let each value go.
     pub fn facts(&self, reading: &Arc<dyn Reading>, file: &str, values: &[ParameterOverride]) -> Result<ModelFacts, EngineError> {
-        self.reads_files(reading, |files| {
+        self.reads_files(reading, |files, _| {
             let input = Input { path: file, files, overrides: values, planner: &self.planner };
             self.planner.kernel(file)?.facts(&input)
         })
@@ -970,9 +972,9 @@ impl SceneEngine {
         if let Err(reason) = &look.model {
             return Err(EngineError::Geometry { reason: reason.clone() });
         }
-        let measured = self.reads_files(reading, |files| {
+        let measured = self.reads_files(reading, |files, stop| {
             let input = Input { path: &look.file, files, overrides: &look.values, planner: &self.planner };
-            self.planner.kernel(&look.file)?.measure(&input, depth, &self.stop)
+            self.planner.kernel(&look.file)?.measure(&input, depth, stop)
         });
         self.planner.end_build();
         self.planner.trim(usize::try_from(self.cache_bytes.saturating_sub(self.in_memory())).unwrap_or(usize::MAX));
@@ -981,9 +983,9 @@ impl SceneEngine {
 
     /// Runs a question about a model of a version ([`crate::kernel::Kernel::ask`]).
     pub fn ask(&self, reading: &Arc<dyn Reading>, question: &str, about: &str, values: &[ParameterOverride]) -> Result<Vec<String>, EngineError> {
-        let answer = self.reads_files(reading, |files| {
+        let answer = self.reads_files(reading, |files, stop| {
             let input = Input { path: question, files, overrides: values, planner: &self.planner };
-            self.planner.kernel(about)?.ask(&input, about, &self.stop)
+            self.planner.kernel(about)?.ask(&input, about, stop)
         });
         self.planner.end_build();
         answer
@@ -998,8 +1000,8 @@ impl SceneEngine {
         if let Err(reason) = &look.model {
             return Err(EngineError::Geometry { reason: reason.clone() });
         }
-        let checked = self.reads_files(reading, |files| {
-            claims::of_model(&Input { path: &look.file, files, overrides: &look.values, planner: &self.planner }, claims, everywhere, &self.stop)
+        let checked = self.reads_files(reading, |files, stop| {
+            claims::of_model(&Input { path: &look.file, files, overrides: &look.values, planner: &self.planner }, claims, everywhere, stop)
         });
         self.planner.end_build();
         checked
@@ -1014,9 +1016,9 @@ impl SceneEngine {
         if let Err(reason) = &look.model {
             return Err(EngineError::Geometry { reason: reason.clone() });
         }
-        let weighed = self.reads_files(reading, |files| {
-            let plan = self.planner.plan_within(&look.file, &look.values, files, &self.stop)?;
-            weigh::weigh(&plan, self.store.as_ref(), ways, &self.stop)
+        let weighed = self.reads_files(reading, |files, stop| {
+            let plan = self.planner.plan_within(&look.file, &look.values, files, stop)?;
+            weigh::weigh(&plan, self.store.as_ref(), ways, stop)
         });
         self.planner.end_build();
         weighed
@@ -1031,9 +1033,9 @@ impl SceneEngine {
         if let Err(reason) = &look.model {
             return Err(EngineError::Geometry { reason: reason.clone() });
         }
-        let list = self.reads_files(reading, |files| {
-            let plan = self.planner.plan_within(&look.file, &look.values, files, &self.stop)?;
-            wood::list(&plan, self.store.as_ref(), ways, &self.stop)
+        let list = self.reads_files(reading, |files, stop| {
+            let plan = self.planner.plan_within(&look.file, &look.values, files, stop)?;
+            wood::list(&plan, self.store.as_ref(), ways, stop)
         });
         self.planner.end_build();
         list
@@ -1048,9 +1050,9 @@ impl SceneEngine {
         if let Err(reason) = &look.model {
             return Err(EngineError::Geometry { reason: reason.clone() });
         }
-        let made = self.reads_files(reading, |files| {
+        let made = self.reads_files(reading, |files, stop| {
             let input = Input { path: &look.file, files, overrides: &look.values, planner: &self.planner };
-            self.planner.kernel(&look.file)?.second_opinion(&input, &self.stop)
+            self.planner.kernel(&look.file)?.second_opinion(&input, stop)
         });
         self.planner.end_build();
         made
@@ -1060,11 +1062,16 @@ impl SceneEngine {
     fn reads_files<T: Send>(
         &self,
         reading: &Arc<dyn Reading>,
-        work: impl FnOnce(&Recorder) -> Result<T, EngineError> + Send,
+        work: impl FnOnce(&Recorder, &Stop) -> Result<T, EngineError> + Send,
     ) -> Result<T, EngineError> {
+        let stop = self.stop.within(PATIENCE);
         let version = Arc::new(VersionFiles { reading: Arc::clone(reading), lost: AtomicBool::new(false) });
         let files = Arc::clone(&version) as Arc<dyn Files>;
-        let done = on_deep_stack(|| work(&Recorder::new(&files)));
+        let done = on_deep_stack(|| work(&Recorder::new(&files), &stop));
+        if matches!(done, Err(EngineError::Cancelled)) && self.stop.check().is_ok() {
+            let reason = format!("This took longer than {} minutes, so it was stopped. Ask about less at once", PATIENCE.as_secs() / 60);
+            return Err(EngineError::Unfinished { reason });
+        }
         if version.lost.load(Ordering::Relaxed) { Err(unreadable()) } else { done }
     }
 

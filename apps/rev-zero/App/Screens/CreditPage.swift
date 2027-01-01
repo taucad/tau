@@ -15,7 +15,7 @@ struct CreditPage: View {
                 if !credit.waiting.isEmpty { waiting }
                 packs
             } else if app.account.isSignedIn {
-                Section { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading your credit") }
+                Section { Wheel().frame(maxWidth: .infinity).accessibilityLabel("Reading your credit") }
             } else {
                 Section {
                     Text("Credit is kept with your Tau account.").styled(.words, .back)
@@ -76,7 +76,7 @@ struct CreditPage: View {
         } label: {
             ZStack {
                 Text(pack.price).monospacedDigit().styled(.action).opacity(app.credit.buying == pack.id ? 0 : 1)
-                if app.credit.buying == pack.id { ProgressView() }
+                if app.credit.buying == pack.id { Wheel() }
             }
             .frame(minHeight: 32)
         }

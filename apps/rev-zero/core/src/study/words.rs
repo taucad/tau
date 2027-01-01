@@ -387,6 +387,9 @@ pub(crate) const MEASURES: &[Measure] = &[
     measure("loss", StudyUnit::Watt, "the heat that the current makes; in a circuit at the end, or on average when it is switched"),
     measure("current", StudyUnit::Ampere, "the most current at any moment: through the component of the circuit that “of” names, or into the whole board; at rest what a source gives"),
     measure("voltage", StudyUnit::Volt, "the most volts at any moment over the component of the circuit that “of” names"),
+    measure("warmth", StudyUnit::Celsius, "how warm a part of a circuit gets at rest, in the air of a room, from what it takes up and how many degrees its file says a watt makes it warmer; only with “states”"),
+    measure("inrush", StudyUnit::Ampere, "what a source of a circuit gives in the moment that it is plugged in, while the capacitors are empty; only with “states”"),
+    measure("sags_to", StudyUnit::Volt, "how far the volts of a part or a pin sink when all parts begin to take their most at once, with the capacitors beside them; “seconds” is how long that lasts, and left out it lasts; only with “states”"),
     measure("settles_after", StudyUnit::Second, "how long until the voltages of a circuit stay within 2% of where they end"),
     measure("drop", StudyUnit::Volt, "the volts that the current costs on its way"),
     measure("density", StudyUnit::AmperePerSquareMillimetre, "the most current for its area at any place"),
@@ -511,7 +514,7 @@ pub(crate) const KINDS: &[KindRow] = &[
         false,
         &[StudyHold::Voltage],
         &[StudyCause::Amperes, StudyCause::Pulses, StudyCause::Alternates],
-        &["current", "voltage", "loss", "settles_after"],
+        &["current", "voltage", "loss", "warmth", "inrush", "sags_to", "settles_after"],
         "what a circuit board does from the moment that it is fed; “of” is a component such as LED1, “on” a pin such as R1.1 or a net such as GND; without “seconds” until it comes to rest. What a chip does is not known, so say what its pins do. With “states” it is instead what an assembly wires together, at rest",
     )),
     ready(kind(

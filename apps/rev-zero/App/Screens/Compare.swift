@@ -106,7 +106,7 @@ struct ComparePage: View {
                 if let scene = still?.scene, let renderer = app.renderer {
                     ComparedModel(scene: scene, title: title(of: view), box: box, renderer: renderer, turning: turning, lines: app.showsLines, grid: app.showsGrid)
                 } else if still == nil, !lost.contains(view.newest) {
-                    ProgressView()
+                    Wheel()
                 } else {
                     Image(systemName: "cube").placeholder(in: Theme.target).accessibilityHidden(true)
                 }

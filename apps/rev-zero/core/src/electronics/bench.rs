@@ -20,7 +20,7 @@ use super::circuit::{Circuit, Meant, Rule, Sets, Stands};
 use super::usd::{self, Reading};
 use super::wiring::{all_laws, meant, says_both};
 use super::wiring_rules::{self, Names, RULES};
-use super::{find, keys, lines, part_name, pin_name, program, sentences};
+use super::{find, keys, lines, part_name, pin_name, program, rule_stands, sentences};
 use crate::protocol::bench::{self, *};
 use crate::protocol::units::ModelUnit;
 use crate::values::{ValueScale, value_scale_between};
@@ -117,13 +117,12 @@ impl BenchReading {
         let (model, root) = (&written.model, written.path.as_str());
         let circuit = &model.circuit;
         let found = find(circuit).map_err(|_| problem("Two of its parts feed each other in a circle."))?;
-        let laws = all_laws(circuit);
         let pin = |pin: u32| pin_name(model, root, pin);
         let part = |part: u32| part_name(model, root, part).to_owned();
         let mut rules: Vec<BenchRule> = RULES
             .iter()
             .map(|rule| {
-                let (stands, found) = wiring_rules::rule(*rule, circuit, &found.sets, &laws);
+                let (stands, found) = rule_stands(*rule, circuit, &found);
                 let names = Names { pin: &pin, part: &part };
                 let mut sentences: Vec<String> = found.iter().map(|one| wiring_rules::sentence(circuit, one, &names)).collect();
                 sentences.dedup();

@@ -7,7 +7,7 @@
 
 use super::keep::Namer;
 use super::model::is_called;
-use super::{Study, StudyBody, StudyKind, StudyLimit, StudyName, StudyOutcome, StudyPlace, StudyPlacedPart};
+use super::{Study, StudyBody, StudyKind, StudyLimit, StudyName, StudyOutcome, StudyPlace, StudyPlacedPart, StudyStates};
 use crate::protocol::in_steps;
 
 /// Where in the model the first part that the study looks at has its own origin, in millimetres.
@@ -57,9 +57,10 @@ impl Stand {
 }
 
 /// What is asked, whatever the answer has to keep and however it is shown. In a circuit at rest the limits also say where is
-/// looked, so that stays.
+/// looked, so that stays. With one thing wrong at a time the answer says which faults break a limit, so its number stays, too.
 fn question(study: &Study) -> Study {
-    let place = |limit: &StudyLimit| StudyLimit { value: 0.0, ..limit.clone() };
+    let is_counted = study.states == Some(StudyStates::SingleFaults);
+    let place = |limit: &StudyLimit| StudyLimit { value: if is_counted { limit.value } else { 0.0 }, ..limit.clone() };
     let expect = if study.states.is_some() { study.expect.iter().map(place).collect() } else { vec![] };
     Study { name: String::new(), expect, pictures: vec![], ..study.clone() }
 }

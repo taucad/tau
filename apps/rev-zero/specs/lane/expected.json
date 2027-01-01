@@ -1,0 +1,221 @@
+{
+  "configs": {
+    "KernelLane.mistake-a-job-each.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OneJobPerKey"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.mistake-always-makes-way.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "WayOnce"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.mistake-first-come.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PersonNeverBehind"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.mistake-forgets.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NotRunAgain"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.mistake-never-again.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "TriedAgain"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.mistake-no-budget.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EveryJobGetsTheLane"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.mistake-no-due.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AnsweredInTime"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.mistake-runs-for-nobody.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NobodyNothing"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.mistake-starts-early.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OneInKernel"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.mistake-stop-ends-shared.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "SharedSurvives"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.mistake-tells-one.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EveryWaitHasAJob"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.mistake-trust-the-stop.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "GivenBack"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.mistake-wait-ends-the-job.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ComesToAnEnd"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "KernelLane.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The person and two threads, a job that ends and one that never ends and never asks whether to stop, two budgets, one restart, one stop of a holder: every order of asks, ticks and answers of the kernel"
+    },
+    "KernelLane.target-clock.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "With a clock that runs and nothing assumed of the kernel: every step is answered and every job gets the lane, beside a job that never ends and never asks whether to stop. The person and two threads, one budget, one stop of a holder"
+    },
+    "KernelLane.target-clock-heeds.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The same beside a job that never ends but may stop when it is asked"
+    },
+    "KernelLane.target-ends.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "With a clock that runs: a job that needs longer than a step waits comes to its answer, or to the knowledge that it had all the time allowed and did not end. Two threads, two budgets, nobody stopped"
+    },
+    "KernelLane.target-grace.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two ticks between a stop and leaving the thread behind, so that a job has its time, is restarted over and is heard of while it stops: the person and a thread, a job that never ends but may stop when asked"
+    },
+    "KernelLane.target-grace-deaf.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The same with a job that never asks whether to stop"
+    },
+    "KernelLane.target-heeds.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The same with a job that never ends but stops when it is asked, at any moment or never"
+    },
+    "KernelLane.target-makes-way.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A thread's endless job that heeds, and a person who asks for two things in turn: it makes way once"
+    },
+    "KernelLane.target-slow.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "A job that needs longer than a step waits and less than its budget, with two threads"
+    },
+    "KernelLane.target-three-jobs.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "A job that ends, one that never ends and one that never asks whether to stop, together, without a restart"
+    },
+    "KernelLane.today-holds-the-person-up.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PersonNeverBehind"
+      },
+      "kind": "defect",
+      "fixedBy": "D1003",
+      "ref": "findings.md: one serial queue, first come first served"
+    },
+    "KernelLane.today-never-gets-the-lane.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EveryJobGetsTheLane"
+      },
+      "kind": "defect",
+      "fixedBy": "D1002, D1005",
+      "ref": "findings.md: nothing has a time limit, so one endless job holds every other"
+    },
+    "KernelLane.today-runs-for-nobody.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NobodyNothing"
+      },
+      "kind": "defect",
+      "fixedBy": "D1008",
+      "ref": "findings.md: stopping a thread does not end its job"
+    },
+    "KernelLane.today-runs-it-again.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NotRunAgain"
+      },
+      "kind": "defect",
+      "fixedBy": "D1006",
+      "ref": "findings.md: a stall outlives a restart"
+    },
+    "KernelLane.today-runs-it-twice.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OneJobPerKey"
+      },
+      "kind": "defect",
+      "fixedBy": "D1007",
+      "ref": "findings.md: four threads measured the same version, each a whole run"
+    },
+    "KernelLane.today-stalls.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverStandsStill"
+      },
+      "kind": "defect",
+      "fixedBy": "D1000 to D1012",
+      "ref": "The standstill of 31 December 2026: a job that never ends has the lane, every thread and the person wait behind it without an answer, the app is closed and opened, and it is the same again"
+    },
+    "KernelLane.today-waits-without-end.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AnsweredInTime"
+      },
+      "kind": "defect",
+      "fixedBy": "D1000, D1004",
+      "ref": "A step waits for the kernel for as long as the kernel likes"
+    }
+  }
+}

@@ -21,6 +21,8 @@ final class TeamMember: Identifiable {
     var asked = TeamRecord.Asked()
     /// What was said in it, for the person. The coordinator's words are the project's own conversation.
     var chat: [ChatEntry] = []
+    /// What it says now, as it comes.
+    @ObservationIgnored let pen = Pen()
     /// What it is doing, in a few words.
     var progress = ""
     /// What it has done in this turn.

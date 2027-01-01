@@ -151,7 +151,7 @@ fn is_as_good(one: &OpenCircuit, other: &OpenCircuit) -> bool {
 }
 
 fn passes(open: &OpenCircuit) -> bool {
-    open.says_both && open.not_as_meant.is_empty() && open.rules.len() == 12 && open.rules.iter().all(|rule| rule.stands == Stands::Passed)
+    open.says_both && open.not_as_meant.is_empty() && open.rules.len() == 13 && open.rules.iter().all(|rule| rule.stands == Stands::Passed)
 }
 
 fn work(bench: &mut Bench) -> Done<()> {

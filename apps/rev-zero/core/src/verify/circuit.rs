@@ -12,15 +12,16 @@ use super::{NeededLimit, NeededTest, TestAsks, TestNumber};
 use crate::electronics::circuit::{Circuit, Kind, Stands};
 use crate::electronics::study::{Asked, Check, Judged, Study, amount, assumed, found as told};
 use crate::electronics::wiring::{meant, net_sets, says_both};
-use crate::electronics::wiring_rules::{Names, RULES, rule, sentence};
+use crate::electronics::wiring_rules::{Names, RULES, sentence};
 use crate::electronics::open::{Opened, opened};
-use crate::electronics::{Found, Written, is_ours, meant_key, part_name, pin_name, rest_key, rules_key, sentences};
+use crate::electronics::{Found, Written, is_ours, meant_key, part_name, pin_name, rest_key, rule_stands, rules_key, sentences};
+use crate::protocol::circuit_study::KELVIN;
 use crate::protocol::circuit_tests::{kept_met, rules_met};
 use crate::protocol::{LimitSide, StudyMet, TestCost};
 use crate::study::Namer;
 
 /// Raise it when a test of a circuit works something out in another way, so that no older result stands for it.
-const CODE: &str = "circuit 1";
+const CODE: &str = "circuit 2";
 
 const READABLE: &str = "circuit";
 const WIRED: &str = "wired";
@@ -31,10 +32,11 @@ const SPARE: &str = "spare";
 const OUTPUT: &str = "output";
 const VOLTS: &str = "volts";
 const LEVELS: &str = "levels";
+const WARMTH: &str = "warmth";
 
 /// Whether a test by this name is one of a circuit.
 pub(super) fn is_of_circuit(id: &str) -> bool {
-    [READABLE, WIRED, WIRING, BUDGET, INPUT, SPARE, OUTPUT, VOLTS, LEVELS].contains(&rule_of(id))
+    [READABLE, WIRED, WIRING, BUDGET, INPUT, SPARE, OUTPUT, VOLTS, LEVELS, WARMTH].contains(&rule_of(id))
 }
 
 /// A test before it is put to the parts that are drawn.
@@ -134,6 +136,12 @@ fn rows_of(written: &Written, found: &Found) -> Vec<Row> {
             at_rest(VOLTS, &of, title, vec![of.clone()], vec![Check::Rated(at)], limits(VOLTAGE, needs), is_said);
         }
     }
+    // A part that says both how warm a watt makes it and how warm it may get asks for this by itself.
+    for (at, part) in (0..).zip(&circuit.parts) {
+        let Some(most) = part.rating[5].filter(|_| part.thermal_resistance.is_some()).map(|kelvin| kelvin - KELVIN) else { continue };
+        let of = path(at);
+        at_rest(WARMTH, &of, format!("{} stays below {}", says(at), amount(most, "°C")), vec![of.clone()], vec![Check::Warmth(at)], limits(WARM, [None, Some(most)]), true);
+    }
     for [from, to] in levels(circuit, &study) {
         let reader = &circuit.pins[to as usize];
         let is_said = reader.reads_high.is_some() && reader.reads_low.is_some();
@@ -151,6 +159,7 @@ const CURRENT: &str = "Current";
 const VOLTAGE: &str = "Voltage";
 const HIGH: &str = "High";
 const LOW: &str = "Low";
+const WARM: &str = "Temperature";
 
 fn between(limits: [Option<f64>; 2], unit: &str) -> String {
     match limits {
@@ -181,6 +190,7 @@ fn numbers(one: &Judged) -> Vec<TestNumber> {
         Check::High(..) => (HIGH, "V", [true, false]),
         Check::Low(..) => (LOW, "V", [false, true]),
         Check::Power(_) => ("Power", "W", [false, true]),
+        Check::Warmth(_) => (WARM, "°C", [false, true]),
         Check::Dropout(_) => (VOLTAGE, "V", [true, false]),
         _ => (VOLTAGE, "V", [true, true]),
     };
@@ -280,7 +290,7 @@ pub(crate) fn on_assumed(count: u32) -> Vec<String> {
 
 fn rules(written: &Written, found: &Found, names: &Names) -> Ran {
     let circuit = &written.model.circuit;
-    let all = RULES.map(|one| (one, rule(one, circuit, &found.sets, &found.laws)));
+    let all = RULES.map(|one| (one, rule_stands(one, circuit, found)));
     let met = rules_met(&all.each_ref().map(|(_, (stands, _))| *stands));
     // Each rule that did not pass by its name, with its places.
     let mut open: Vec<String> = Vec::new();

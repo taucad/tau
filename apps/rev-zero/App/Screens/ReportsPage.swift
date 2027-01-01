@@ -25,6 +25,15 @@ struct ReportsPage: View {
     @State private var reports: [WrittenReport]?
 
     var body: some View {
+        Filled(
+            pageFill(rows: UInt32(clamping: reports?.count ?? 0), isLooking: reports == nil),
+            or: Vacancy("No reports yet", symbol: "doc.richtext", words: "Ask the assistant to write one: what a shop needs to know, or what it found out about the model.")
+        ) { rows }
+        .page("Reports")
+        .task(id: app.reportChanges) { reports = await app.store.reports(of: project) }
+    }
+
+    private var rows: some View {
         Form { // NATIVE
             ForEach(reports ?? []) { report in
                 NavigationLink { WrittenReportPage(project: project, name: report.name, isFirst: false) } label: {
@@ -41,13 +50,6 @@ struct ReportsPage: View {
                 }
             }
         }
-        .overlay {
-            if reports?.isEmpty == true {
-                ContentUnavailableView("No reports yet", systemImage: "doc.richtext", description: Text("Ask the assistant to write one: what a shop needs to know, or what it found out about the model.")) // NATIVE
-            }
-        }
-        .page("Reports")
-        .task(id: app.reportChanges) { reports = await app.store.reports(of: project) }
     }
 }
 
@@ -65,6 +67,17 @@ struct WrittenReportPage: View {
     @State private var isRemoving = false
 
     var body: some View {
+        Filled(pageFill(rows: report == nil ? 0 : 1, isLooking: !isRead), or: Vacancy("This report is gone", symbol: "doc.richtext")) { rows }
+        .page(report?.title ?? "Report", isFirst: isFirst)
+        // NATIVE: pictures as large as the screen, one after the other, and the PDF.
+        .quickLookPreview($opened, in: opened == report?.pdf ? [report?.pdf].compactMap(\.self) : report?.pictures.map(\.file) ?? [])
+        .task(id: app.reportChanges) {
+            report = await app.store.reports(of: project).first { $0.name == name }
+            isRead = true
+        }
+    }
+
+    private var rows: some View {
         Form { // NATIVE
             if let report {
                 if !report.pictures.isEmpty {
@@ -99,14 +112,6 @@ struct WrittenReportPage: View {
                         }
                 }
             }
-        }
-        .overlay { if isRead, report == nil { ContentUnavailableView("This report is gone", systemImage: "doc.richtext") } } // NATIVE
-        .page(report?.title ?? "Report", isFirst: isFirst)
-        // NATIVE: pictures as large as the screen, one after the other, and the PDF.
-        .quickLookPreview($opened, in: opened == report?.pdf ? [report?.pdf].compactMap(\.self) : report?.pictures.map(\.file) ?? [])
-        .task(id: app.reportChanges) {
-            report = await app.store.reports(of: project).first { $0.name == name }
-            isRead = true
         }
     }
 
@@ -213,7 +218,7 @@ private struct ReportLinkSection: View {
                     HStack {
                         Text("Anyone with the link")
                         Spacer()
-                        if isLooking || isAtWork { ProgressView().accessibilityLabel(isLooking ? "Looking who can see it" : "Changing who can see it") }
+                        if isLooking || isAtWork { Wheel().accessibilityLabel(isLooking ? "Looking who can see it" : "Changing who can see it") }
                     }
                 }
                 .tint(Theme.switchOn)

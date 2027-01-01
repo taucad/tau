@@ -14,6 +14,7 @@ Each package writes its own section and no other.
 | ELC-W3  | The parts that come with the app, and the worked example           | D910 to D914 |
 | ELC-W4  | The rules of wiring                                                | D915 to D919 |
 | ELC-W5  | Circuits worked out at rest                                        | D920 to D927 |
+| ELC-W20 | Amperes of pins, warmth, the first moment, one fault at a time     | D928 to D929 |
 | ELC-W6  | The words of a circuit in Lean                                     | D930 to D934 |
 | ELC-W7  | A trial in which a program moves a servo                           | D935 to D939 |
 | ELC-W8  | The link between the app and a board                               | D940 to D949 |
@@ -182,7 +183,7 @@ A pin of the board opens upwards, along the Z of its prim, and a seated part fin
 
 ### D913: The app asks one function what to say of a circuit
 
-`Engine.circuits` gives what is plugged where, what is not as meant, how each of the twelve rules stands, and how many numbers are assumed. It reads the stage anew each time. `core/src/electronics/open.rs` puts names to the answers and decides nothing. No screen calls it yet.
+`Engine.circuits` gives what is plugged where, what is not as meant, how each of the thirteen rules stands, and how many numbers are assumed. It reads the stage anew each time. `core/src/electronics/open.rs` puts names to the answers and decides nothing. No screen calls it yet.
 
 A value of a board's program looks like a value that an assembly shares and is none: only the board works it out, so the reader of shared values passes it over.
 
@@ -196,7 +197,7 @@ The sheet has 0.5 ms at the one end and 2.4 ms at the other. The library's servo
 
 Proved with Kani (`core/proofs/src/library.rs`): a guess never counts as a known number; a jumper stands 12 to 60 mm out of its seats, whatever it is asked for; every place on it lies between its four points, and it begins and ends in its seats.
 
-Held by the example, and proved for nothing else: the example opens with its ten parts and no warning, the wires end in their seats, it is wired as meant, all twelve rules pass and the board may move. With the red wire in the 3.3 V, the brown one out of the ground, or the orange one in the next hole or in the 5 V, it may not.
+Held by the example, and proved for nothing else: the example opens with its ten parts and no warning, the wires end in their seats, it is wired as meant, all thirteen rules pass and the board may move. With the red wire in the 3.3 V, the brown one out of the ground, or the orange one in the next hole or in the 5 V, it may not.
 
 Not proved:
 
@@ -251,7 +252,7 @@ A circuit of which only the meaning is written has nothing that could touch. The
 
 `driven`, `unarmed-held` and `one-ground` look through resistors, fuses, coils and knobs, as far as the next supply or ground. A servo's signal often has a resistor in line, and a pull is a resistor to a rail. `one-ground` asks for the ground of every board that signals to the actuator, or the circuit's where none does, and it asks what touches: a return through a resistor is no return.
 
-`pin-current` needs the amperes of a solve and always answers "not known" here. It is no rule of safety.
+`pin-current` needs the amperes of a solve, so it is answered beside the others (D928). It is no rule of safety.
 
 ## Circuits worked out at rest (ELC-W5)
 
@@ -346,7 +347,60 @@ Not proved:
 - That `dashu-ratio` adds and multiplies rightly.
 - That a state has an answer, but by finding it.
 
-Not worked out: transistors, more than 8 metals or 12 ranges (ELC-W19), a diode that blocks, a knob at any place but the one in the file, and whatever changes over time.
+Not worked out: transistors, more than 8 metals or 12 ranges (ELC-W19), a diode that blocks, a knob at any place but the one in the file, and whatever changes over time but for the two moments of D929.
+
+## Amperes of pins, warmth, moments and faults (ELC-W20)
+
+None of this is a rule of safety, and none arms a board or keeps it from being armed.
+
+### D928: What a number cannot say is bounded, and a bound fails only what surely occurs
+
+`pin-current` holds each pin, and all pins of a chip together, against what its file says that they carry. It asks the study at rest first. Where that has no answer, two bounds do, and neither needs a solve:
+
+- **At the most** there flow the volts that a pin can have (D915), over the ohms of the way that leads from it. Diodes only take away from that (`carries_no_more`). The rule passes below it.
+- **At the least** there flow the volts that the metal surely has, less what the diodes keep, over the same ohms (`carries_at_least`). The rule fails above it.
+
+Between the two it is "not known", and so it is where a loaded pin has no number. A pin that nothing loads is not asked. So eight lamps behind 100 ohms on a Pico fail, a lamp behind 560 ohms passes, and the same lamps with 330 ohms are "not known": 71 mA at the most against 50.
+
+The warmth of a part is its loss (D924) times the degrees that its file says a watt makes it warmer, over an air of 20 to 40 °C. It is "not clear" where the limit is between what is met and what nothing is beyond. A part whose file has both `tau:elec:part:thermalResistance` and `tau:elec:rating:temperature:max` brings the test by itself. No part in the library says both, so none of them has the row yet.
+
+**The air is a fixed range.** No file and no study can say another yet. A part in a closed case is warmer than this says.
+
+### D929: A moment is two states at rest, and a fault is a version
+
+**Plugged in, and a motor that starts.** Between two states a capacitor is a source whose volts go slowly from the one to the other. So nothing is followed over time. `inrush` puts an empty source in the place of each capacitor and adds what every load may take (`greatest_at_first`). `sags_to` starts from the volts before, and lets them fall as fast as the greatest current takes them, and never below where the circuit settles (`stays_within`, `falls_no_further`). Without "seconds" the capacitors are empty in the end, and the answer is the one at rest.
+
+These are "not clear", with the reason: a source that does not say its ohms, a coil on the way, capacitors that are not side by side, and a limit between the two ends of the bound. A capacitor that does not say its own ohms may keep nothing up, so it counts for the better end only.
+
+The example `circuits` follows the same circuits with the solver of `electric/` and holds the answer against the bound. With one capacitor the bound is as wide as the chip's own amperes. With two of different ohms it may be wide, since they can fill each other.
+
+**One thing wrong.** `"states": "single-faults"` takes each wire out, then each pin out of its hole, and joins each two neighbouring holes. Every one is a circuit of its own, and the same questions are asked of it. A fault that changes nothing that touches is no version. The worked example has 50: 3 wires, 9 pins and 38 pairs of holes. The charter counted 41, without the pins. A limit breaks when it breaks in any, and the answer says in how many, in how many it is not clear, and names the three worst.
+
+An island that no fault touches is not solved again, because versions share answers by the name of what an island reads (D902). Five questions take 264 solves of the example as it is and 455 more for all its versions. If nothing were shared it would be 19,641. The example compares each with the version worked out alone.
+
+It is asked for and never by itself: no test of the list needs it.
+
+A servo that has lost its supply would still take its amperes, and no such state has an answer. Then the most that it could get (D915) says that its volts are too few. A limit that they have to be below stays "not clear".
+
+**At rest a leg that only a capacitor leads to hangs in the air, and the rest has its volts without it.** Before this a capacitor with its minus out made everything around it "nothing holds".
+
+### What is proved of this, and what is not
+
+Proved in Lean, for any size: `specs/electronics/Moments.lean`.
+
+Proved with Kani on small whole numbers:
+
+- `proofs/src/pin_current.rs`: no pin passes that could carry more than its limit, and one fails only on what surely flows. A sum of pins hides nothing. A way goes on through ohms, one way through a diode, and ends at a load.
+- `proofs/src/circuit_study.rs`: no part passes that could get too warm.
+- `proofs/src/inrush.rs`: a capacitor keeps no less than what is left and never goes below its floor, no load is left out of a sum, and only capacitors between the same two metals count as side by side.
+- `proofs/src/faults.rs`: no fault is passed over that changes what touches, a limit passes only where each version keeps it, "worse" is an order, and nothing passes without a number.
+
+Not proved:
+
+- That a real circuit in a moment is the one of the theorems. What the library does not say is not in it: capacitors inside a module, and how a regulator behaves while its input comes up. An inrush through one counts as the most that it can give, and where the file does not say that, it is "not clear".
+- That a lamp keeps some volts at the least. Its file says only the most, so a lamp counts as anything from nought up, and `pin-current` is careful by that much.
+- That `electronics/inrush.rs` and `electronics/faults.rs` ask the circuits that are meant. They were read, and the examples compare.
+- Two faults at once, a wire that is out at one end and touches something else, and a part that is broken inside.
 
 ## The words of a circuit (ELC-W6)
 
@@ -726,9 +780,10 @@ Nobody writes these down. They follow from the parts:
 | ------------------------------------- | ---------------------------------------------------------------------- |
 | Host gives at most 0.5 A              | Source with a limit, and what a regulator can give or spare            |
 | Servo gets 4.8 to 6 V                 | Actuator and regulator that says which volts it works with             |
+| R1 stays below 155 °C                 | Part that says its warmth for a watt and its greatest temperature      |
 | orange of Servo can read GP15 of Pico | Channel of the program and the input that it is meant for              |
 | It is wired as meant                  | Circuit with nets (D902)                                               |
-| It keeps the rules of wiring          | Circuit. The 12 rules are one row, which names each that does not pass |
+| It keeps the rules of wiring          | Circuit. The 13 rules are one row, which names each that does not pass |
 | Its circuit can be tested             | File that cannot be read as a circuit, and it fails with the reason    |
 
 A row follows from what is meant, not from what touches. So a wire that is taken out does not take its test out of the list, but makes it fail.
@@ -791,7 +846,7 @@ The text ends with a sum over itself. Writing it no longer reads it back, which 
 | The regulator of the Pico gets 1.8 to 5.5 V | Passes, 3.81 to 5.24 V          |
 | `orange` of the servo can read `GP15`       | Passes                          |
 | It is wired as meant                        | Passes                          |
-| It keeps the rules of wiring                | Passes, 12 of 12                |
+| It keeps the rules of wiring                | Passes, 13 of 13                |
 | Host gives at most 0.5 A                    | Fails, 0.06 to 1.00 A           |
 | Servo gets 4.8 to 6 V                       | Fails, 4.13 to 5.23 V           |
 | The supply carries the servo                | Fails, for the same two reasons |
@@ -814,4 +869,4 @@ Not proved:
 - That a name holds all that an answer reads. A run that reads another island is refused as it runs, and the example compares, but nobody has shown it for every circuit. One case is outside the proof: a regulator that something pushes back into keeps no numbers, so nobody can say how its limit stands.
 - The Swift in `App/Verify/ProjectTests.swift`, two arguments, was not compiled.
 
-Not worked out: `states` with any word but "all", a limit between two pins, and watts in a study. A new form of a question's text is a new name, so every study in a project runs once more after this version.
+Not worked out: a limit between two pins, and watts in a study. `states` has a second word since D929. A new form of a question's text is a new name, so every study in a project runs once more after this version.

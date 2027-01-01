@@ -33,7 +33,7 @@ struct ProjectList: View {
                 results
             }
         }
-        .listStyle(.plain)
+        .plainRows(underBar: false)
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, Theme.target)
         .scrollDismissesKeyboard(.interactively)
@@ -262,7 +262,7 @@ struct ProjectList: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if activity != nil || isArriving { ProgressView().accessibilityHidden(true) }
+                if activity != nil || isArriving { Wheel().accessibilityHidden(true) }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)

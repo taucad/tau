@@ -766,6 +766,12 @@ enum DemoTeam {
         case "threads-work":
             app.drawer = team.members.first { $0.title == "Base" }?.chat.lazy.compactMap(\.work).first.map(SessionDrawer.work)
         case "threads-base": open("Base")
+        case "threads-streaming", "threads-streaming-half":
+            open("Base")
+            try await Task.sleep(for: .seconds(1))
+            guard let base = app.session else { break }
+            script["Base"] = [says(DemoWords.answer(for: "formatting-lists"))]
+            try await DemoStream.run(base, of: team, isHalf: view == "threads-streaming-half", in: app)
         case "threads-resolved", "threads-table": open("Feet")
         case "threads-several": app.drawer = (app.document?.project.chat.last?.work?.passed ?? app.agent.log?.passed).flatMap { app.agent.team?.once($0.filter { !$0.isSent || $0.kind == .task }) }.map(SessionDrawer.passed)
         default: break

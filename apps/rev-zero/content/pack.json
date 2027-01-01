@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": 44,
+  "version": 45,
   "model": "anthropic-claude-opus-5.5",
   "routes": [
     {

@@ -167,8 +167,6 @@ export const createCommitMemo = (): CommitMemo => {
       if (plan.lane === 'kernel') {
         return undefined;
       }
-      // The plan builds one evaluator and the comparison another: each is a slice of its own.
-      yield;
       const { structure } = before.table.header;
       if (commit.table.header.structure !== structure) {
         if (plan.lane === 'anchors') {
@@ -179,7 +177,6 @@ export const createCommitMemo = (): CommitMemo => {
         return { words: 0, maxWordError: 0, demoted: pointers };
       }
       const evaluator = createScalarEvaluator({ program: traced.program, slots: plan.slots });
-      yield;
       const { registers, unwritten, maxWordError, words } = yield* disagreements(previous, commit, {
         registers: evaluator.registers,
         everyWord: plan.lane === 'program',

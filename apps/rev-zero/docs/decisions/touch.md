@@ -84,6 +84,8 @@ Left out: copies of the part at both ends, which cover the model and cost a seco
 
 A tap coloured a part, and its name was only in the parts list. Now the name stands 12 points from the place that was tapped, with a dot on that place, and both stay on the part as the model turns, moves or is changed (`core/src/protocol/pick.rs`). It is the same in the viewer and in the room, and goes along from one to the other.
 
+Where another part is called the same, the name has the place in the assembly too, as the parts list does: "Link · Forearm", because the upper arm has a link as well (`part_label`).
+
 It makes way for whatever says the same or something else there: the open parts list, which marks the row, the name and the value beside a finger that has a part, and a result or a cut. It is not there while another part is in front of the place, because it would seem to be that one's, or while the place is out of the view. When these are over it comes back. It goes with the tap: a part that is selected in the list or by the assistant has no place that was tapped, and no name on the model.
 
 It has a card's colour and not glass, like a measured value, because it stays on the model and is to be read at a glance.

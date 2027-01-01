@@ -443,7 +443,7 @@ said() {
     # A tap names the part, and another one lets go of it.
     room-tapped)
       grep '^room-tapped: ' "$log" || true
-      grep -Fxq 'room-tapped: selected Forearm, named Forearm; selected nothing, named nothing; selected Forearm, named Forearm' "$log"
+      grep -Fxq 'room-tapped: selected Link, named Link · Forearm; selected nothing, named nothing; selected Link, named Link · Forearm' "$log"
       ;;
     # A phone falls onto its stand on the table, and a finger lifts it off.
     room-tried*)
@@ -589,7 +589,7 @@ said() {
     # A tap names the part beside the place, and another one lets go of it. The open parts list has the name already.
     arm-tapped*)
       grep '^tap: ' "$log" || true
-      grep -Fxq 'tap: selected Forearm, named Forearm' "$log" && grep -Fxq 'tap: the name is at the place: true' "$log" \
+      grep -Fxq 'tap: selected Link, named Link · Forearm' "$log" && grep -Fxq 'tap: the name is at the place: true' "$log" \
         && grep -Fxq 'tap: another tap lets go: true, and the name is gone: true' "$log" \
         && grep -Fxq 'tap: two quick taps leave what was: true' "$log" || return 1
       [[ "$1" == arm-tapped ]] || grep -Fxq 'tap: with the list open it is selected: true, and named: false' "$log"

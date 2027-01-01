@@ -351,6 +351,12 @@ final class ModelDocument: Identifiable, ModelInWords {
         return outline.last { $0.start <= selection.lowerBound && selection.upperBound <= $0.end }.map { operationTitle(name: $0.name) }
     }
 
+    /// The same where nothing else is said about it: with the place it sits in when another part is called so too.
+    var selectedLabel: String? {
+        guard parts.count == 1, let name = parts.first, let scene else { return selectedTitle }
+        return partLabel(name: name, all: scene.build.parts.flatMap(\.names)) ?? selectedTitle
+    }
+
     private func title(of names: Set<String>) -> String? {
         // An edit can take the part away.
         guard let name = names.first, let line = scene?.build.parts.first(where: { $0.names.contains(name) }) else { return nil }

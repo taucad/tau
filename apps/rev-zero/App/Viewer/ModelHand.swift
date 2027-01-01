@@ -205,9 +205,9 @@ final class ModelHand: NSObject {
             isNamed: isSelected && tappedPart() != nil, listsParts: listsParts
         ))
         let undo = document.selectForNow(act == .select ? hit?.instance : nil)
-        desk.tapped = act == .select ? hit.flatMap { tap(on: $0, at: point, words: document.selectedTitle) } : nil
+        desk.tapped = act == .select ? hit.flatMap { tap(on: $0, at: point, words: document.selectedLabel) } : nil
         if hit != nil {
-            if act == .clear { Host.say("Nothing selected") } else if let title = document.selectedTitle { Host.say("\(title) selected") }
+            if act == .clear { Host.say("Nothing selected") } else if let title = document.selectedLabel { Host.say("\(title) selected") }
         }
         holder?.redraw()
         return { [weak desk] in

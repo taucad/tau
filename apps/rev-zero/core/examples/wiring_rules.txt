@@ -13,6 +13,9 @@ The worked example
 Two pins that a program drives, on one wire
   one-driver: failed
     Two pins drive the same wire: the Pico's GP14 and the Pico's GP15.
+  pin-current: failed
+    The Pico's GP14 could carry 41.29 mA and may carry 12 mA.
+    The Pico's GP15 could carry 41.29 mA and may carry 12 mA.
   A board may move this.
 
 A sensor whose supply goes nowhere
@@ -90,6 +93,56 @@ A supply of 30 V
     A big supply's plus gives up to 30 V. Rev0 works with 24 V or less.
     A big supply's plus could be 30 V above the Pico's regulator's return. Rev0 works with 24 V or less.
   No board moves this.
+
+Eight lamps on eight pins, each behind 100 ohms
+  pin-current: failed
+    The Pico's GP0 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP1 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP2 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP3 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP4 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP5 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP6 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP7 could carry 23.57 mA and may carry 12 mA.
+    The pins of the Pico could carry 62.96 mA together and may carry 50 mA.
+  A board may move this.
+
+The same, with the lamps between the pins and 3.3 V
+  pin-current: not known
+    The Pico's GP0 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP1 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP2 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP3 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP4 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP5 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP6 could carry 23.57 mA and may carry 12 mA.
+    The Pico's GP7 could carry 23.57 mA and may carry 12 mA.
+    The pins of the Pico could carry 188.67 mA together and may carry 50 mA.
+  A board may move this.
+
+The same behind 330 ohms
+  pin-current: not known
+    The pins of the Pico could carry 71.45 mA together and may carry 50 mA.
+  A board may move this.
+
+The same behind 560 ohms
+  A board may move this.
+
+One lamp with nothing before it
+  pin-current: failed
+    The Pico's GP0 could carry 20 mA and may carry 12 mA.
+    The pins of the Pico could carry 82.6 mA together and may carry 50 mA.
+  A board may move this.
+
+A lamp on a pin that does not say what it may carry
+  pin-current: not known
+    Rev0 cannot say how much current the Pico's GP0 carries, or how much it may.
+  A board may move this.
+
+No pin says what it may carry, and none has anything on it
+  driven: failed
+    Nothing drives the servo's orange wire.
+  A board may move this.
 
 Two batteries of 12.5 V, one on the other
   low-voltage: failed
@@ -172,6 +225,9 @@ The red wire on 3.3 V behind a transistor
 The red wire on a pin that gives a signal
   fed: failed
     Nothing feeds the servo's red wire.
+  pin-current: not known
+    The Pico's GP3 could carry 82.45 mA and may carry 12 mA.
+    The pins of the Pico could carry 82.55 mA together and may carry 50 mA.
   logic-supply: failed
     The servo's red wire gets its power from the Pico's GP3, which only gives a signal. It needs the 5 V pin or a supply of its own.
   No board moves this.
@@ -199,6 +255,8 @@ The same with no servo
 A jumper from 5 V to GP15
   one-driver: failed
     Two pins drive the same wire: the Pico's GP15 and the port's plus.
+  pin-current: failed
+    The Pico's GP15 could carry 129.98 mA and may carry 12 mA.
   survives: failed
     The Pico's GP15 could get 5.25 V and survives 3.8 V.
     The Pico's 3V3 could get 5.25 V and survives 3.63 V.

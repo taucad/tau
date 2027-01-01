@@ -82,7 +82,7 @@ NOT JOINED Pico GP15, Servo SIG
 On the port:
   Failed: Host gives at most 0.5 A. Host gives 0.06 to 1 A. In all 32 states, on 7 assumed numbers.
   Passed: It is wired as meant. What is built is what is meant.
-  Passed: It keeps the rules of wiring. All 12 rules pass.
+  Passed: It keeps the rules of wiring. All 13 rules pass.
   Passed: Reg (Pico, Inside) gets 1.8 to 5.5 V. Pico/Inside/Reg's input gets 3.81 to 5.24 V. In all 32 states, on 7 assumed numbers.
   Failed: Servo gets 4.8 to 6 V. Servo gets 4.13 to 5.23 V. In all 64 states, on 7 assumed numbers.
   Passed: orange of Servo can read GP15 of Pico. Pico GP15 high at Servo orange is 3.29 to 3.3 V. In all 8 states, on 9 assumed numbers. Pico GP15 low at Servo orange is -0.0109 to 0.00383 V. In all 8 states, on 9 assumed numbers.
@@ -109,7 +109,7 @@ JOIN Supply MINUS, Pico GND
 On a supply of its own:
   Passed: Host gives at most 0.5 A. Host gives 0.05 to 0.35 A. In all 8 states, on 4 assumed numbers.
   Passed: It is wired as meant. What is built is what is meant.
-  Passed: It keeps the rules of wiring. All 12 rules pass.
+  Passed: It keeps the rules of wiring. All 13 rules pass.
   Passed: Reg (Pico, Inside) gets 1.8 to 5.5 V. Pico/Inside/Reg's input gets 3.97 to 5.24 V. In all 8 states, on 4 assumed numbers.
   Passed: Servo gets 4.8 to 6 V. Servo gets 4.83 to 5.1 V. In all 16 states, on 7 assumed numbers.
   Passed: Supply gives at most 2 A. Supply gives 0.01 to 0.65 A. In all 8 states, on 8 assumed numbers.

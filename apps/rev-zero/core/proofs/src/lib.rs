@@ -160,6 +160,8 @@ mod driven;
 mod electronics_usd;
 mod faces;
 mod failing;
+#[cfg(feature = "circuits")]
+mod faults;
 mod facts;
 mod field_passes_proofs;
 mod field_run;
@@ -170,6 +172,8 @@ mod github;
 mod glide;
 mod glow;
 mod heat;
+#[cfg(feature = "circuits")]
+mod inrush;
 mod install;
 mod keep;
 mod kernel;
@@ -236,6 +240,8 @@ mod question;
 mod model_memory;
 mod moves_proofs;
 mod placing;
+#[cfg(feature = "circuits")]
+mod pin_current;
 mod pointer;
 mod previews;
 mod reaching;

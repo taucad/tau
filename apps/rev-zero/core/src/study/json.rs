@@ -439,7 +439,7 @@ pub fn study_schema(all: bool) -> String {
             "pictures": { "type": "array", "items": { "type": "string" }, "description": "What to photograph" },
             "states": words(
                 STATES.iter().map(|(_, word)| *word).collect(),
-                "Only for a circuit that an assembly wires together, with sources of its own: at rest, in every state that its parts can be in. Then “expect” is a limit of current or voltage with “on”, a part or a pin such as /Bench/Servo, or a list of them; “held”, “loads” and “seconds” are left out".into(),
+                "Only for a circuit that an assembly wires together, with sources of its own: at rest, in every state that its parts can be in. Then “expect” is a limit of current, voltage, warmth, inrush or sags_to with “on”, a part or a pin such as /Bench/Servo, or a list of them; “held” and “loads” are left out, and “seconds” too but for sags_to. “single-faults” asks the same again with each wire or pin out and each two neighbouring holes joined, and says how many of them break a limit and which are the worst".into(),
             ),
         },
     });

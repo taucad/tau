@@ -41,6 +41,7 @@ Wired as meant: yes
   levels-known: Passed
   seated: Passed
   unarmed-held: Passed
+  pin-current: Passed
   logic-supply: Passed, of safety
   one-ground: Passed, of safety
   survives: Passed, of safety

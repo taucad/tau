@@ -1,6 +1,6 @@
 {
   "lean": {
-    "modules": ["Islands", "Corners"],
+    "modules": ["Islands", "Corners", "Moments"],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
     "oracle": ""
   }

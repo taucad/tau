@@ -595,9 +595,9 @@ A board has one link at a time, so a forgotten connection would keep its owner o
 
 It is found by its service, under the name of the board and nobody's. Its address is the radio's with the link's version at the top, because an iPad remembers what an address offers.
 
-### D954: The image is the same bytes in every folder, whole sectors long, and kept nowhere
+### D954: The image is the same bytes in every folder, whole sectors long, and not in git
 
-CI builds it in two folders, compares, and says its size and sum. It does not keep the image, which holds the radio's Bluetooth firmware (ELC-Q8). The files of the radio are fetched by commit and sum.
+CI builds it in two folders, compares, and says its size and sum. The image is not in git (D963). The files of the radio are fetched by commit and sum.
 
 The key's page stands apart from the image, and the chip's boot ROM writes a file with a gap wrongly unless every sector before the last is whole (RP2040-E14). So the image is filled to a whole sector when it is cut out. `uf2::Flash` does not ask for that yet, and its proof does not hold it.
 
@@ -647,9 +647,11 @@ The app takes 32 random bytes from the system for each board, puts them in the K
 
 The drive goes away as soon as the last block is on it, which can look like a copy that failed. So the sheet says "installed" for one reason only: a board spoke with the key of this very file. After 30 seconds without that it says that the board did not start, and what to do.
 
-### D963: The firmware is in no build that leaves this repository
+### D963: The firmware is in every build, and not in git
 
-The image holds the firmware of the radio's chip, and whether that may be passed on in an app is open (ELC-Q8). It is not in git, not in a build of CI, and `project.yml` leaves it out of every Release build. For a Debug build of one's own, `scripts/firmware.sh` makes it. `firmware/pico-w/image.sha256` is its sum: CI compares what it built with it, and the app compares before it writes a file. Without the image the sheet says that this build has no file for a board, and all else works.
+The image holds the firmware of the radio's chip. Tau decided on 2027-01-01 that it may be passed on for now, and may change that (ELC-Q8). The terms of its Bluetooth part are still not written down anywhere we found. So it is in every build, TestFlight's too, and not in git, whose public history could not be changed later.
+
+A job on Linux builds it once for each image and the Macs fetch it, because nobody has compared what a Mac would build. `firmware/pico-w/image.sha256` is its sum: `scripts/firmware.sh` compares, `scripts/whole.sh` looks into the finished app, and the app compares before it writes a file. The list of licences in the app names everything in it. A build of one's own without the image says that this build has no file for a board, and all else works.
 
 ### D964: The bench reads the circuit that the app has open
 

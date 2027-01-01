@@ -494,9 +494,45 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.body // ""' > "$RUNNER_TEMP/description"
           scripts/parts.sh "$DRAFT" "$TITLE" < "$RUNNER_TEMP/description"
 
+  # The image for a Pico W, for the Macs to put into the app. It is built here, where its sum is known to come out, and only
+  # when no run has kept the one that `image.sha256` names. A merge finds the one that its pull request kept.
+  board:
+    name: Board's file
+    needs: plan
+    if: needs.plan.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/rev-zero/content/firmware
+            apps/rev-zero/core/link
+            apps/rev-zero/firmware
+            apps/rev-zero/scripts
+      - id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/kept.sh fetch firmware linux
+      - name: Build it
+        if: steps.image.outputs.found != 'true'
+        run: |
+          (cd firmware/pico-w && rustup toolchain install --profile minimal)
+          scripts/firmware.sh
+          scripts/kept.sh pack firmware linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.image.outputs.found != 'true'
+        with:
+          name: ${{ steps.image.outputs.name }}
+          path: apps/rev-zero/kept.tar.zst
+          retention-days: 90
+          compression-level: 0
+          overwrite: true
+
   app:
     name: App
-    needs: plan
+    needs: [plan, board]
     if: needs.plan.outputs.app == 'true' && needs.plan.outputs.seen != 'true'
     runs-on: xcode-27
     timeout-minutes: 60
@@ -675,7 +711,7 @@ jobs:
   # is not merged and needs none.
   phone:
     name: Phone build
-    needs: plan
+    needs: [plan, board]
     if: github.event.pull_request.draft != true && needs.plan.outputs.app == 'true' && needs.plan.outputs.seen != 'true'
     runs-on: xcode-27
     timeout-minutes: 90
@@ -733,7 +769,7 @@ jobs:
 
   mac:
     name: Mac app
-    needs: plan
+    needs: [plan, board]
     if: github.event_name == 'pull_request' && needs.plan.outputs.app == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
@@ -798,7 +834,8 @@ jobs:
   checks:
     # A draft answers under another name, so that the trunk goes on waiting for the run with every photograph.
     name: Rev0 checks${{ github.event.pull_request.draft && ' of a draft' || '' }}
-    needs: [plan, proofs, specs, judges, features, answers, claims, looks, app, building, turn, screens, phone, mac]
+    needs:
+      [plan, proofs, specs, judges, features, answers, claims, looks, board, app, building, turn, screens, phone, mac]
     # A run that a newer push replaced says nothing, rather than that something failed.
     if: ${{ github.event_name == 'merge_group' && always() || github.event_name == 'pull_request' && !cancelled() }}
     runs-on: ubuntu-latest

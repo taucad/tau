@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fetches the firmware of the radio's chip into radio/, each file from one commit, and checks every byte of it. It is not in this
-# repository, because its licence is not settled (README.md, "Licences").
+# repository (README.md, "Licences").
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p radio

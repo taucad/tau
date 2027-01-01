@@ -4,7 +4,7 @@ The firmware that Rev0 installs on a Pico W. It holds the board's end of [the li
 
 **It has not run on a real board.** Everything below was checked on a computer, on 2026-12-31.
 
-**The image is for builds of our own.** It holds the Bluetooth firmware of the radio's chip, and nobody has yet said that it may be passed on inside an app (ELC-Q8). Do not publish the image, attach it to a run of CI or put it into a public build. The files of the radio are not in this repository: `tools/fetch-radio.sh` fetches each from one commit and checks its sum.
+**Every build of the app has the image** (`scripts/firmware.sh`). It holds the Bluetooth firmware of the radio's chip, whose terms are still not written down anywhere we found. Tau decided on 2027-01-01 to pass it on for now, and may change that (ELC-Q8, D963). The files of the radio are not in this repository: `tools/fetch-radio.sh` fetches each from one commit and checks its sum.
 
 ## What it does
 
@@ -116,4 +116,4 @@ The first trial firmware had another address on the same board, so to the iPad t
 
 ## Licences
 
-Every crate in the image is under MIT, Apache 2.0, BSD or 0BSD, or a choice that has one of them. The second boot stage and the program for the radio's bus are Raspberry Pi's, under BSD with three clauses, and are to be named. The Wi-Fi firmware may be passed on with its notice (`radio/LICENSE-permissive-binary-license-1.0.txt`). The Bluetooth firmware and the radio's settings are the open question, ELC-Q8. The texts that were read are in the spike's account in Tau Brain (`research/artifacts/rev0-electronics-charter/spike/firmware/README.md`).
+Every crate in the image is under MIT, Apache 2.0, BSD or 0BSD, or a choice that has one of them. The second boot stage and the program for the radio's bus are Raspberry Pi's, under BSD with three clauses. The Wi-Fi firmware may be passed on with its notice (`radio/LICENSE-permissive-binary-license-1.0.txt`). The Bluetooth firmware and the radio's settings come from `cyw43-driver`, which is MIT but says nothing of these files: ELC-Q8. The app names all of it in its list of licences, from `core/licences/Rev0 for the Pico W.txt`. `python3 -I tools/licences.py` writes that file, and CI checks it. The texts that were read are in the spike's account in Tau Brain (`research/artifacts/rev0-electronics-charter/spike/firmware/README.md`).

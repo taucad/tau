@@ -8,3 +8,5 @@ Parameters of Replicad models with chamfers can drive a drag exactly. `Shape.cha
 Where the blends of two walls meet at a corner, the room for a fillet or chamfer now counts the edges that cross there, up to √2 times the distance from the corner. Before, a drag could be drawn for a fillet that the kernel cannot build.
 
 A corner of a solid next to a fillet or chamfer that replaced one of the solid's own walls is now placed by that wall, so such models no longer lose their parameters to a coincidence at the base.
+
+A fillet or chamfer on an extrusion also drives a drag when the solid is moved, turned or mirrored after it.

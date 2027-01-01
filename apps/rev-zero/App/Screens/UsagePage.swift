@@ -76,7 +76,7 @@ struct UsageSections: View {
         } else if let project, let use = reader.project {
             ProjectUseSections(id: project, use: use, sessions: reader.sessions, isCounting: reader.problem == nil)
         } else if reader.problem == nil {
-            Section { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading your usage") }
+            Section { Wheel().frame(maxWidth: .infinity).accessibilityLabel("Reading your usage") }
         }
         if let problem = reader.problem {
             Section {

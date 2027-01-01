@@ -414,6 +414,13 @@ enum Demo {
                 try await showAlone(in: app)
                 return print("demo ready: \(view)") // lint: allow read by CI
             }
+            // A model in one piece, whose parts and conversation are nearly empty: only words of the app stand in them.
+            if ["one-piece-parts", "one-piece-conversation"].contains(view), let example = Example.with(id: "gyroid-ball") {
+                try await app.open(example)
+                await app.document?.settled()
+                _ = await app.go(to: view == "one-piece-parts" ? .parts : .conversation)
+                return print("demo ready: \(view)") // lint: allow read by CI
+            }
             // A script that names its parts, with every copy of one selected.
             if view == "engine-parts", let example = Example.with(id: "v8-engine") {
                 try await app.open(example)

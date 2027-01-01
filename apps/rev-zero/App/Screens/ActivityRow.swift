@@ -10,7 +10,7 @@ struct ActivityRow: View {
 
     var body: some View {
         Marked {
-            ProgressView().controlSize(.small)
+            Wheel(size: .small)
         } words: {
             if form == .words {
                 Text(activity.words)

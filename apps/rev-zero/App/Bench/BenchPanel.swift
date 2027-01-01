@@ -38,7 +38,7 @@ struct BenchPanel: View {
         }
         .surface(.page)
         #if os(macOS)
-        .listStyle(.plain)
+        .plainRows(underBar: false)
         #endif
         // Beside the model it lies on the same paper as the head above it. A list has a grey of the system's.
         .scrollContentBackground(isPanelBeside ? .hidden : .automatic)
@@ -97,12 +97,12 @@ private struct BoardRow: View {
 
     var body: some View {
         let sign = desk.shown.sign
-        HStack(spacing: Theme.gap) {
+        MarkedRow {
             Group {
-                if sign.isBusy { ProgressView().controlSize(.small) } else if sign.isProblem { Image(systemName: sign.symbol).warningSign(beside: .name) } else { Image(systemName: sign.symbol).styled(.name) }
+                if sign.isBusy { Wheel(size: .small, role: .name) } else if sign.isProblem { Image(systemName: sign.symbol).warningSign(beside: .name) } else { Image(systemName: sign.symbol).styled(.name) }
             }
-            .frame(minWidth: Theme.chip)
             .accessibilityHidden(true)
+        } words: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(sign.words).styled(.name)
                 if let more = sign.more { Text(more).styled(.detail) }
@@ -135,12 +135,12 @@ private struct WiringRows: View {
 
     var body: some View {
         let sign = page.stands
-        HStack(spacing: Theme.gap) {
+        MarkedRow {
             Group {
                 if sign == .failed { Image(systemName: sign.symbol).warningSign(beside: .name) } else { Image(systemName: sign.symbol).styled(.name) }
             }
-            .frame(minWidth: Theme.chip)
             .accessibilityHidden(true)
+        } words: {
             Text(sign.verdict).styled(.name)
         }
         .frame(minHeight: Theme.target)

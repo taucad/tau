@@ -32,7 +32,7 @@ struct SpeedPage: View {
             }
             Section {
                 if measurements.fieldTask != nil {
-                    LabeledContent("Timing an analysis") { ProgressView() } // NATIVE
+                    LabeledContent("Timing an analysis") { Wheel() } // NATIVE
                     Button("Stop") { measurements.stopFieldTrial() }
                 } else if let renderer = app.renderer {
                     Button("Time an analysis") { measurements.startFieldTrial(renderer: renderer) }.disabled(measurements.trial != nil)

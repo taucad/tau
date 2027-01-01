@@ -225,8 +225,9 @@ said() {
       [[ "$(grep -Fxc 'parts: offered: ["Plain washer"], not built: [], updated: nothing' "$log")" == 2 ]]
       ;;
     parts-projects | parts-theirs | parts-clash)
+      # A view that came before on the same device left its project there.
       grep '^parts: ' "$log" || true
-      grep -Fxq 'parts: Foot: there' "$log" && grep -Fxq 'parts: theirs: Cable clip new, Foot held' "$log" && grep -Fxq 'parts: projects: Cable holder 2 parts' "$log" || return 1
+      grep -Fxq 'parts: Foot: there' "$log" && grep -Fxq 'parts: theirs: Cable clip new, Foot held' "$log" && grep -Eq '^parts: projects: Cable holder 2 parts(, Cable holder 2 parts)*$' "$log" || return 1
       [[ "$1" != parts-clash ]] || grep -Eq '^parts: clash: “Cable clip” needs .*\[Open “Cable holder”, opens\] \[Keep both, adds\]$' "$log" || return 1
       ! grep -Eq '^parts: .*(\.usda|\.json|own/|sha256|tau:)' "$log"
       ;;
@@ -870,7 +871,7 @@ if wants phone; then views light preview-list preview-landed tapped list-tapped 
 if wants dark; then views dark analysis analysis-cut analysis-heat analysis-results analysis-live; fi
 if wants dark; then views dark preview-list preview-landed list-tapped turning; fi
 # Every check of a model, and the signs in its list of parts.
-if wants phone; then views light checks checks-real checks-part checks-test checks-held checks-parts checks-ran checks-shown checks-shared checks-none; fi
+if wants phone; then views light checks checks-real checks-part checks-test checks-held checks-parts checks-ran checks-shown checks-shared checks-none one-piece-parts one-piece-conversation; fi
 if wants dark; then views dark checks checks-test checks-held checks-parts; fi
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things things-open things-turning real-things real-things-page; fi
@@ -951,7 +952,7 @@ if wants text; then
   prefix=large-text- views light composer-projects
   prefix=large-text- views light trial trial-menu
   prefix=large-text- views light analysis analysis-cut analysis-results analysis-live
-  prefix=large-text- views light checks checks-test checks-parts
+  prefix=large-text- views light checks checks-test checks-parts checks-ran one-piece-parts
   prefix=large-text- views light bench bench-refused bench-moving bench-over bench-install bench-choose
   xcrun simctl ui "$device" content_size large
   # Button Shapes, where the system draws a shape of its own behind a button that has no style.

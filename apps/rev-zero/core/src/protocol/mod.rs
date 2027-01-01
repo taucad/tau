@@ -97,6 +97,7 @@ mod offer;
 mod opens;
 mod owning;
 mod pack;
+mod page_rows;
 mod pages;
 // The parts warehouse. Proved by `scripts/warehouse.sh`.
 mod part_bom;
@@ -252,6 +253,7 @@ pub use offer::*;
 pub use opens::*;
 pub use owning::*;
 pub use pack::*;
+pub use page_rows::*;
 pub use pages::*;
 pub use part_bom::*;
 pub use part_datasheet::*;

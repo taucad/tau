@@ -54,7 +54,6 @@ struct CataloguePage: View {
             .page("Catalogue")
             .scrollDismissesKeyboard(.immediately)
             .closes { dismiss() }
-            .overlay { if kinds?.isEmpty == true { ContentUnavailableView("No parts here", systemImage: "shippingbox", description: Text("Install the app again to get its catalogue.")) } }
             .navigationDestination(for: Place.self) { place in
                 switch place {
                 case .variety(let id): variety(id)
@@ -103,6 +102,10 @@ struct CataloguePage: View {
                 }
             }
             .listRowBackground(Theme.card)
+        }
+        // The row above is always there, so this is a row as well and no page of its own.
+        if kinds?.isEmpty == true {
+            Text("The catalogue is not in this app. Install the app again to get it.").styled(.words, .back).listRowBackground(Color.clear)
         }
         ForEach(kinds ?? [], id: \.id) { kind in
             Section {
@@ -169,7 +172,7 @@ struct CataloguePage: View {
             .accessibilityHint("Shows what it comes in")
             Button { bring(pick) } label: {
                 ZStack {
-                    if coming == pick { ProgressView() } else { Image(systemName: "plus.circle.fill").mark(beside: .heading) }
+                    if coming == pick { Wheel() } else { Image(systemName: "plus.circle.fill").mark(beside: .heading) }
                 }
                 .frame(width: Theme.target, height: Theme.target)
                 .contentShape(.rect)

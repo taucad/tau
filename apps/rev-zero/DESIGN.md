@@ -408,7 +408,18 @@ Names on one arc belong together, so 4 points lie between them (`SESSIONS_BETWEE
 | A number in a table is never broken                      | Only the widest columns give way, none below its longest word (`table.rs`). 16 between columns        |
 | Folding is worth a tap                                   | Six lines of the person's words, four of a message between sessions, and at least two more            |
 
-In CI every photographed conversation is measured on screen, and the job fails when a part stands elsewhere (`App/App/Ruler.swift`).
+`core/src/protocol/page_rows.rs` has the same for a page of rows (D790):
+
+| Rule                                                    | Measure                                                                             |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The top of a page is as open as the room between groups | 24 are seen above the first words, and above each heading (`.plainRows(underBar:)`) |
+| A heading belongs to what is below it                   | 16 are seen between it and its first row, and between two rows                      |
+| A mark is level with the first line of its row          | `MarkedRow` places it, however many lines follow                                    |
+| What is at the end of a row is in its middle            | A wheel, a sign and the system's arrow are level there (`MarkedRow`)                |
+| A wheel among words is in the middle of their line      | `Wheel`. The system's own would stand on the line, and too high                     |
+| A card over the bar has one edge                        | 16 inside it all round, 12 from its words to its buttons (`NoticeCard`)             |
+
+In CI every photographed conversation and every `MarkedRow` is measured on screen, and the job fails when a part stands elsewhere (`App/App/Ruler.swift`).
 
 ### The room
 
@@ -428,7 +439,7 @@ In CI every photographed conversation is measured on screen, and the job fails w
 
 ### Empty, waiting and wrong
 
-- **Empty**: say what will be here and how to begin, in one line, with the control for it in reach.
+- **Empty**: say what will be here and how to begin, in one line, with the control for it in reach. Such words are a `Vacancy`, and `Filled` draws them in place of the rows, never over them (D790). Count every row of the page, not only those it is named for.
 - **Waiting**: under a second, show nothing. After that, say what is happening. Keep the last good model on screen.
 - **Wrong**: say what happened and what to do next, beside the thing it is about. Keep what the person typed. An alert is only for something that concerns the whole app.
 

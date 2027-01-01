@@ -42,7 +42,7 @@ struct ThingsPage: View {
                     Spacer(minLength: 0)
                     ZStack {
                         if coming == thing.id {
-                            ProgressView().controlSize(ThisDevice.isMac ? .small : .regular)
+                            Wheel(size: ThisDevice.isMac ? .small : .regular)
                         } else {
                             // A button on a Mac draws its symbols a step smaller.
                             Image(systemName: "plus.circle.fill").mark(beside: .heading).imageScale(ThisDevice.isMac ? .large : .medium)

@@ -17,7 +17,7 @@ struct AssemblyPanel: View {
                 PartRows(document: document, shown: $shown)
                 AddThingRow(document: document)
             }
-                .listStyle(.plain)
+                .plainRows(underBar: false)
                 .finds(partsOf: document, shown: $shown, in: reader)
                 .weighs(document)
         }

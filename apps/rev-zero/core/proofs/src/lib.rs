@@ -206,6 +206,7 @@ mod offer;
 mod opens;
 mod owning;
 mod pack;
+mod page_rows;
 mod pages;
 #[cfg(feature = "warehouse")]
 mod part_bom;

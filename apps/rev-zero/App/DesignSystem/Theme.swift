@@ -45,6 +45,8 @@ enum Theme {
     nonisolated static let talk = spacing()
     /// The same for a page and a window.
     nonisolated static let page = measures()
+    /// And for a page of rows.
+    nonisolated static let rows = rowSpacing()
     /// Screen margin.
     static let pad = CGFloat(page.margin)
     /// Between neighbouring things.

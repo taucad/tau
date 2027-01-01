@@ -13,28 +13,35 @@ struct PartsPanel: View {
     @ScaledMetric private var symbolWidth = 24.0
 
     var body: some View {
+        let shows = rows
         ScrollViewReader { reader in
-            List { // NATIVE
-                PartNews(document: document)
-                ThingRows(document: document)
-                if document.hasModel {
-                    WeightRow(document: document)
-                    NeededRow(document: document)
-                    ChecksRow(desk: document.checks)
+            Filled(shows.fill, or: Vacancy("No parts yet", symbol: "square.stack.3d.up", words: "Say what you want to make.")) {
+                List { // NATIVE
+                    if shows.news { PartNews(document: document) }
+                    ThingRows(document: document)
+                    if shows.weight {
+                        WeightRow(document: document)
+                        NeededRow(document: document)
+                        ChecksRow(desk: document.checks)
+                    }
+                    if hasCopies {
+                        Section {
+                            if !hidesParts { PartRows(document: document, shown: $shown) }
+                        } header: { partsHeader }
+                    }
+                    // A heading over nothing would be as empty as a page.
+                    if shows.steps, hasCopies || document.items.count > 1 {
+                        Section { steps } header: { Text("Steps").systemWords(on: .page, as: .detail) }
+                    } else {
+                        steps
+                    }
+                    if shows.saysOnePiece {
+                        Text("It is in one piece. Change it with its parameters, or say what should be different.").styled(.detail).frame(minHeight: Theme.target)
+                    }
+                    AddThingRow(document: document)
                 }
-                if hasCopies {
-                    Section {
-                        if !hidesParts { PartRows(document: document, shown: $shown) }
-                    } header: { partsHeader }
-                    Section { steps } header: { Text("Steps").systemWords(on: .page, as: .detail) }
-                } else if document.items.count > 1 {
-                    Section { steps } header: { Text("Steps").systemWords(on: .page, as: .detail) }
-                } else {
-                    steps
-                }
-                AddThingRow(document: document)
+                .plainRows(underBar: false)
             }
-            .listStyle(.plain)
             .finds(partsOf: document, shown: $shown, in: reader)
             .weighs(document)
             .onChange(of: document.selection, initial: true) {
@@ -46,15 +53,16 @@ struct PartsPanel: View {
                 }
             }
         }
-        .overlay {
-            if document.outline.isEmpty {
-                if document.about.hasOutline {
-                    ContentUnavailableView("No parts yet", systemImage: "square.stack.3d.up", description: Text("Say what you want to make."))
-                } else {
-                    ContentUnavailableView("Nothing to take apart", systemImage: "square.stack.3d.up", description: Text("Change this model with its parameters, or say what should be different."))
-                }
-            }
-        }
+    }
+
+    /// Which rows there are is decided in one place, so that the page is only called empty when it has none.
+    private var rows: PartsRows {
+        let state = document.partsState
+        return partsRows(facts: PartsFacts(
+            hasNews: !state.troubles.isEmpty || !state.offers.isEmpty || document.updatedPart != nil,
+            things: UInt32(clamping: document.items.count), isEmpty: document.isEmpty, hasModel: document.hasModel, listsParts: hasCopies,
+            steps: UInt32(clamping: document.outline.count), canHaveSteps: document.about.hasOutline
+        ))
     }
 
     private var hasCopies: Bool { document.scene?.build.parts.contains { $0.names.count > 1 } == true }

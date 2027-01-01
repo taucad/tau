@@ -1,3 +1,4 @@
+import RevZeroCore
 import SwiftUI
 #if os(iOS)
 import UIKit.UIGestureRecognizerSubclass
@@ -29,15 +30,23 @@ nonisolated enum Piece: Identifiable, Hashable, Sendable {
 
 /// A page of pictures, and one place to ask for something new.
 struct PiecePage<Tiles: View, Bar: View>: View {
+    let isEmpty: Bool
+    let vacancy: Vacancy
     @ViewBuilder let tiles: Tiles
     @ViewBuilder let bar: Bar
     @Environment(AppModel.self) private var app
 
+    init(isEmpty: Bool, or vacancy: Vacancy, @ViewBuilder tiles: () -> Tiles, @ViewBuilder bar: () -> Bar) {
+        (self.isEmpty, self.vacancy, self.tiles, self.bar) = (isEmpty, vacancy, tiles(), bar())
+    }
+
     private let columns = [GridItem(.adaptive(minimum: Theme.tile, maximum: 280), spacing: Theme.gap, alignment: .top)]
 
     var body: some View {
-        ScrollView {
-            LazyVGrid(columns: columns, spacing: Theme.gap) { tiles }.padding(Theme.pad)
+        Filled(pageFill(rows: isEmpty ? 0 : 1, isLooking: false), or: vacancy, pulls: true) {
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: Theme.gap) { tiles }.padding(Theme.pad)
+            }
         }
         .scrollDismissesKeyboard(.interactively)
         .onScrollPhaseChange { app.spinner.isPageMoving = $1 == .interacting || $1 == .decelerating || $1 == .animating }
@@ -56,7 +65,8 @@ struct PiecePage<Tiles: View, Bar: View>: View {
 }
 
 extension PiecePage where Bar == PageBar {
-    init(@ViewBuilder tiles: () -> Tiles) { self.init(tiles: tiles, bar: { PageBar() }) }
+    /// One that always has something, such as that of the examples.
+    init(@ViewBuilder tiles: () -> Tiles) { self.init(isEmpty: false, or: Vacancy(""), tiles: tiles, bar: { PageBar() }) }
 }
 
 /// The bar to ask in, where what is asked for is something new.
@@ -177,7 +187,7 @@ struct PieceCaption: View {
                 case .project(let project):
                     if let activity = app.activity(in: project.id) {
                         HStack(spacing: 4) {
-                            ProgressView().controlSize(.mini).accessibilityHidden(true)
+                            Wheel(size: .mini).accessibilityHidden(true)
                             Text(activity.words).lineLimit(textSize.isAccessibilitySize ? nil : 1).contentTransition(.opacity)
                         }
                         .animation(Theme.quick, value: activity)

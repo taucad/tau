@@ -243,7 +243,7 @@ struct CheckPicturesRow: View {
                     .accessibilityLabel(picture.caption)
                     .accessibilityHint("Opens the pictures")
                 }
-                if desk.isPicturing { ProgressView().frame(width: Self.side, height: Self.side) }
+                if desk.isPicturing { Wheel().frame(width: Self.side, height: Self.side) }
             }
         }
         .scrollIndicators(.hidden)

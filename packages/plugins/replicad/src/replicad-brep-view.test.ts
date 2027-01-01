@@ -247,7 +247,7 @@ const meshComponents = (glb: Uint8Array<ArrayBuffer>): Array<{ id: string; selec
 const meshMechanism = async (glb: Uint8Array<ArrayBuffer>): Promise<Mechanism | undefined> => {
   const read = await registerTauGltfExtensions(new NodeIO()).readBinary(glb);
   const payload = read.getRoot().getExtension<TauCadTopologyRoot>(tauCadTopologyExtension)!.getPayload();
-  return (payload as TauCadTopologyPayload).mechanism;
+  return (payload as unknown as TauCadTopologyPayload).mechanism;
 };
 
 /** Numbers to a millionth of a unit, as the two views round on their own ways to one frame. */
@@ -263,7 +263,7 @@ describe('Replicad brep view mechanism (W42)', () => {
     await withDocument('mechanism.ts', async (document) => {
       const bytes = new Uint8Array(await tableOf(document, { parametric }));
       const artifact = readParametricArtifact(bytes);
-      const read = artifact.ok ? { ok: true as const, value: artifact.value.table } : readFaceTable(bytes);
+      const read = artifact.ok ? { ok: artifact.ok, value: artifact.value.table } : readFaceTable(bytes);
       if (!read.ok) {
         expect.fail(read.issues[0].message);
       }

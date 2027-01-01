@@ -238,5 +238,45 @@
     "find": "mul(sqrt(max(least, term(0))), radius)",
     "replace": "sqrt(max(least, term(0)))",
     "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "wall-by-chance",
+    "drift": "a wall of its own solid that goes through a vertex by chance places it",
+    "file": "src/owner.ts",
+    "find": "({ isOwn, isReplaced }) => isOwn && isReplaced",
+    "replace": "({ isOwn }) => isOwn",
+    "test": "src/owner.differential.test.ts"
+  },
+  {
+    "id": "wall-of-another",
+    "drift": "the wall of another solid that a blend replaced places a vertex",
+    "file": "src/owner.ts",
+    "find": "({ isOwn, isReplaced }) => isOwn && isReplaced",
+    "replace": "({ isReplaced }) => isReplaced",
+    "test": "src/owner.differential.test.ts"
+  },
+  {
+    "id": "chamfer-reaches-the-axis",
+    "drift": "a chamfer about an axis may leave no flat face inside it",
+    "file": "src/room.ts",
+    "find": "  return sub(radius, 0.01);",
+    "replace": "  return radius;",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "corner-of-a-blend",
+    "drift": "the edges that the blends of two walls leave are taken to end at the corner of the walls",
+    "file": "src/rules/booleans.ts",
+    "find": "      const past = sharp ? vadd(q, vmul(kv(t), mul(radius, end === 0 ? -1 : 1))) : q;",
+    "replace": "      const past = q;",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "edge-of-a-chamfer",
+    "drift": "the plane of a blend may come to hold an edge of a chamfer",
+    "file": "src/rules/booleans.ts",
+    "find": "        demand(Math.abs(height.v - places[0]!.v) > radius.v + leastGap, 'a blend of an edge that a chamfer made');",
+    "replace": "        demand(Math.abs(height.v - places[0]!.v) >= 0, 'a blend of an edge that a chamfer made');",
+    "test": "src/rules/booleans.test.ts"
   }
 ]

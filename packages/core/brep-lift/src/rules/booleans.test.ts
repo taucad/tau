@@ -572,14 +572,9 @@ describe('guardBooleans', () => {
       ],
     ],
     [
-      'a fillet of some edges in a plane',
-      'a fillet of other edges than all those in one named plane',
-      [
-        ...solid(op('drawing.circle', 20), 15),
-        op('solid.fillet', 2),
-        op('edges.inPlane', 'XY', 15),
-        op('edges.inBox', [-30, -30, 0], [30, 30, 30]),
-      ],
+      'a fillet of upright edges',
+      'a fillet of other edges than those in one named plane',
+      [...solid(op('drawing.rectangle', 40, 40), 15), op('solid.fillet', 2), op('edges.inDirection', 'Z')],
     ],
     [
       'a shell that is open at both ends',
@@ -1627,6 +1622,60 @@ describe('finders of edges on extrusions', () => {
     // The post, 6 wide, has its foot in the plane: a radius for it, and one for the side of the block.
     expect(found.failed({ x: 14.9 })).toEqual([]);
     expect(found.failed({ x: 15.1 })).toContainEqual(expect.stringContaining('room for a fillet'));
+  });
+
+  it('should keep room for where the edges of two blends cross, past the corner of their walls', () => {
+    // The corner of the pocket is at `x` + 4, and with `r` on both walls the crossing is at `x` + 5.
+    const pocket: Model = (p) => [
+      ...solid(op('drawing.circle', 20), p['h']!),
+      ...solid(op('drawing.rectangle', 8, 8), 30, [p['x']!, p['x']!, -5]),
+      cut,
+    ];
+    const limit = 19 / Math.SQRT2 - 5;
+    const found = rounded({ x: 0 }, pocket, (p) => [op('edges.inPlane', 'XY', p['h'])]);
+    expect(found.finders).toEqual([]);
+    expect(found.failed({ x: limit - 0.01 })).toEqual([]);
+    expect(found.failed({ x: limit + 0.01 })).toContainEqual(expect.stringContaining('room for a fillet'));
+    // So does a cut beside the blend.
+    const beside = guard({ x: 0 }, (p) => [
+      ...solid(op('drawing.rectangle', 60, 60), 10),
+      ...solid(op('drawing.rectangle', 20, 20), 30, [0, 0, -5]),
+      cut,
+      op('solid.chamfer', 3),
+      op('edges.inPlane', 'XY', 10),
+      ...solid(op('drawing.circle', 3), 30, [add(p['x']!, 18), add(p['x']!, 18), -5]),
+      cut,
+    ]);
+    const nearest = 13 + 3 / Math.SQRT2 - 18;
+    expect(beside.failed({ x: nearest + 0.9 })).toEqual([]);
+    expect(beside.failed({ x: nearest - 0.01 })).toContainEqual(expect.stringContaining('stay apart'));
+  });
+
+  it('should tell straight edges from arcs', () => {
+    const plate: Model = (p) => solid(op('drawing.roundedRectangle', p['w'], p['l'], 4), p['h']!);
+    const model: Model = (p) => [...plate(p), ...solid(op('drawing.circle', 5), 30, [0, 0, -5]), cut];
+    const at = (type: string): Guarded =>
+      rounded({}, model, (p) => [op('edges.ofCurveType', type), op('edges.inPlane', 'XY', p['h'])]);
+    // The kernel carries a straight edge on along the corners, and leaves the hole out: one radius
+    // between the two, and not two.
+    expect(at('LINE').failed({ l: 12.1 })).toEqual([]);
+    expect(at('LINE').failed({ l: 11.9 })).toContainEqual(expect.stringContaining('room for a fillet'));
+    expect(at('CIRCLE').failed({ l: 14.1 })).toEqual([]);
+    expect(at('CIRCLE').failed({ l: 13.9 })).toContainEqual(expect.stringContaining('room for a fillet'));
+    expect(at('ELLIPSE').finders[0]!.refused).toMatch(/type ELLIPSE/u);
+  });
+
+  it('should keep the plane of a blend clear of a chamfer', () => {
+    const cutTop: Model = (p) => [...block(p), op('solid.chamfer', p['r']!), op('edges.inPlane', 'XY', p['h'])];
+    const next = (...clauses: readonly TracedOperation[]): Guarded =>
+      guard({ w, l, h, r }, (p) => [...cutTop(p), op('solid.chamfer', 0.5), ...clauses]);
+    const below = next(op('edges.inPlane', 'XY', 0));
+    expect(below.finders).toEqual([]);
+    expect(below.failed({ r: 3 })).toEqual([]);
+    expect(below.failed({ r: 10.1 })).not.toEqual([]);
+    expect(next(op('edges.inPlane', 'XY', 9)).finders[0]!.refused).toMatch(/nearly|chamfer made/u);
+    expect(next(op('edges.inPlane', 'XY', 10)).finders[0]!.refused).toMatch(/an edge that a chamfer made/u);
+    expect(next(op('edges.parallelTo', 'XY')).finders[0]!.refused).toMatch(/may take an edge of a chamfer/u);
   });
 
   it('should keep that room round a corner the kernel carries the fillet over', () => {

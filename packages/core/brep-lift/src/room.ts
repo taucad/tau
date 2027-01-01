@@ -41,6 +41,16 @@ export function wallRoom({ sub, add, term }: Arithmetic, length: Term, trims: re
 }
 
 /**
+ * How much of a flat face is left inside a chamfer about an axis: with 0.01 mm the kernel still has a circle there.
+ * @param math - The arithmetic.
+ * @param radius - The radius of the chamfer's rim on that face.
+ * @returns The radius past the least one.
+ */
+export function capRoom({ sub }: Arithmetic, radius: Term): Term {
+  return sub(radius, 0.01);
+}
+
+/**
  * How long a side of a hollow is along the side of the outline it is moved from.
  * @param math - The arithmetic.
  * @param side - The side of the outline, by its ends.

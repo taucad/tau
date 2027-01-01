@@ -14,7 +14,7 @@ import type { SlotResolver } from '#expression.js';
 import { loadModel } from '#fixtures.test-support.js';
 import { finish } from '#lift.js';
 import { committedTrace, fractionOf, goldensOf, isUpdating, randomOf } from '#oracle.test-support.js';
-import { aheadOf, betweenRoom, boxRoom, rimRoom, trimOf, wallRoom } from '#room.js';
+import { aheadOf, betweenRoom, boxRoom, capRoom, rimRoom, trimOf, wallRoom } from '#room.js';
 import { guardBooleans } from '#rules/booleans.js';
 import { interpret } from '#rules/interpret.js';
 import { liftInterpreter } from '#rules/interpreter.js';
@@ -122,6 +122,7 @@ const generate = (seed: number, count: number): Asked[] => {
         return wallRoom(math, term(length), taken).v;
       }),
       asked('RIM', [shift], () => rimRoom(math, term(shift)).v),
+      asked('CAP', [length], () => capRoom(math, term(length)).v),
       asked('BETWEEN', [distance, squares], () => betweenRoom(math, term(distance), term(squares)).v),
       asked('BOX', [size, farthest], () => boxRoom(math, term(size), term(farthest)).v),
       {

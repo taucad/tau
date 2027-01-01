@@ -96,6 +96,7 @@ export const replicadLiftRules: ReadonlyMap<string, LiftRuleName> = new Map<stri
   ['Sketch.revolve', 'solid.revolve'],
   ['Shape.shell', 'solid.shell'],
   ['Shape.fillet', 'solid.fillet'],
+  ['Shape.chamfer', 'solid.chamfer'],
   ['Shape.translate', 'solid.translate'],
   ['Shape.rotate', 'solid.rotate'],
   ['Shape.mirror', 'solid.mirror'],
@@ -112,6 +113,7 @@ export const replicadLiftRules: ReadonlyMap<string, LiftRuleName> = new Map<stri
   ['EdgeFinder.parallelTo', 'edges.parallelTo'],
   ['EdgeFinder.inBox', 'edges.inBox'],
   ['EdgeFinder.ofLength', 'edges.ofLength'],
+  ['EdgeFinder.ofCurveType', 'edges.ofCurveType'],
   ['EdgeFinder.when', 'edges.when'],
 ]);
 
@@ -182,6 +184,7 @@ const clauseFilters: Readonly<Record<string, number>> = {
   parallelTo: 1,
   inBox: 1,
   ofLength: 1,
+  ofCurveType: 1,
   when: 1,
 };
 const planeNames = new Set(['XY', 'XZ', 'YZ', 'ZX', 'YX', 'ZY']);
@@ -204,6 +207,9 @@ const clauseIsCovered = (name: string, args: readonly unknown[]): boolean => {
     }
     case 'ofLength': {
       return isValue(args[0]) && trailing(args, 1);
+    }
+    case 'ofCurveType': {
+      return typeof args[0] === 'string' && trailing(args, 1);
     }
     default: {
       return false;
@@ -398,7 +404,9 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
         ? { inputs: [receiver], writes: [{ op, args: [args[0]] }, ...clausesOf(operation, 'FaceFinder')] }
         : undefined;
     }
-    case 'Shape.fillet': {
+    case 'Shape.fillet':
+    case 'Shape.chamfer': {
+      // An object, two distances or a distance and an angle with the face they are of, has no rule.
       if (!isValue(args[0]) || !(args[1] === undefined || typeof args[1] === 'function') || !trailing(args, 2)) {
         return undefined;
       }

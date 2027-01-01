@@ -61,7 +61,7 @@ const transformOps = new Set([
 ]);
 
 /** Operations whose callback selects faces or edges with a finder the lift may certify. */
-const finderOps = new Set(['Shape.shell', 'Shape.fillet']);
+const finderOps = new Set(['Shape.shell', 'Shape.fillet', 'Shape.chamfer']);
 
 /** Reasons in the order one is reported when a parameter has several (the first explains the most). */
 const reasonOrder: readonly ScalarReason[] = [
@@ -1244,7 +1244,7 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
       onSettled(operation) {
         const asks = operation.clauses.filter(({ op }) => op === 'Finder.when').length;
         answers.settle(operation, (isAll) => {
-          operation.asked = asking.settle(isAll && asks === 1 && operation.op === 'Shape.fillet');
+          operation.asked = asking.settle(isAll && asks === 1 && /^Shape\.(?:fillet|chamfer)$/.test(operation.op));
           return operation.asked !== undefined;
         });
       },

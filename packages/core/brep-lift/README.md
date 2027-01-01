@@ -36,7 +36,9 @@ numbers; it never predicts topology.
   profile is computed from that corner, so it is right however far a drag goes. Any other root is refused when it is
   not the crossing the base has.
 - **A vertex follows its own shape.** Where its faces leave a vertex free, the extrusion or revolution that made one of
-  them places it: by a point of its outline, or else by the diameter of its circle. Whatever else goes through the vertex
+  them places it: by a point of its outline, or else by the diameter of its circle, or else by a wall of its own that a
+  fillet or a chamfer took away there. The end of an edge that was cut is such a vertex: it stays on the floor beside the
+  blend. Two such walls that part are `equality`. Whatever else goes through the vertex
   at the base is then ignored. With neither, the planes that go through it at the base place it by chance, whichever
   solid or part they are of, and each parameter that moves one is `equality`. `specs/lean/VertexOwner.lean` proves this
   rule, and `specs/lean/Room.lean` the guards that keep room for blends and hollows.
@@ -75,6 +77,12 @@ numbers; it never predicts topology.
   group each member is one: the faces that hang together are of a member with a surface on every one of them. Of two
   shells each answers for its own offsets, and the second guards the rims of the first one's hollow as it does those of
   the solid.
+- **A chamfer is one distance along both faces of an edge.** Between planes it is a plane, and a smaller one where three
+  edges that stand out meet; between a plane and a cylinder or a cone about one axis it is a cone. The kernel carries it
+  on along a smooth chain of edges, and the guards keep room for it as for a fillet. Two distances or an angle have no
+  rule, and the faces the kernel makes between two walls of which neither is flat, or in other corners of three edges,
+  have none either. A chamfer leaves sharp edges: a second blend needs a plane for its edges that is clear of the first,
+  and a shell of a chamfer has no `exact` parameters.
 - **The hollow of a shell does not cross itself.** It is an outline too, with every wall but an opened one moved in by the
   thickness, and its sides stay apart as those of any outline do. Its arcs keep a sweep, and a side beside a corner of
   less than about 11 degrees keeps a length: the kernel joins the corners of a shorter one. An arc of the hollow that
@@ -94,14 +102,15 @@ numbers; it never predicts topology.
   joins a cut circle across its seam only where the gap is wide enough, and may lose a ring that is in two halves: a
   solid with a whole ring has no `exact` parameters in a boolean.
 - **A shell or a fillet may take part in a boolean** where the shell opens one end of an extrusion and nothing else, and
-  the fillet is on the edges in the plane of an end. What comes near one stays 0.003 mm farther off, for the kernel's
+  the fillet or the chamfer is on edges in the plane of an end, or on both ends of whole circles. What comes near one stays 0.003 mm farther off, for the kernel's
   vertices are less exact there, and out of the space of the blends, those of a hole too.
 - **Guards grow with the faces.** A separation that other guards imply has none of its own (a row of holes is kept apart
   by neighbours), and past a fixed count of face pairs both operands are `program-too-large`.
 - **A finder on extrusions finds the same edges.** Each clause of a finder of edges is decided for every wall and every
   end of the extrusions, along one axis, that a solid or a boolean is made of, and each keeps its side of what the
-  clause names. A fillet there also keeps room for its blends. A box that takes part of a wall, a plane across a circle,
-  `ofLength`, a direction that turns, a sharp corner or extrusions along two axes leave the fillet to the kernel, and so
+  clause names. A fillet or a chamfer there also keeps room for its blends, and for
+  where the edges of two of them cross, which is farther from a corner than either is wide. A box that takes part of a wall, a plane across a circle,
+  `ofLength`, a type of edge other than a line or a circle, a direction that turns, a sharp corner or extrusions along two axes leave the fillet to the kernel, and so
   does the point where the blends of two level edges meet at a sharp outer corner.
 - **A callback that picks edges by their middles is held too.** Where the script tests the middle of each edge (Replicad's
   `edge.pointAt(0.5)`), the middle of a circle is written with the circle's own centre, radius and height, and every

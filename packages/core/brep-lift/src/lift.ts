@@ -493,10 +493,12 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         const [u0, u1, v0, v1] = face.box;
         return [u0, u1].flatMap((u) => [v0, v1].map((v) => evaluateRecordPoint(kernel, u, v)));
       };
-      if (kernel.kind === 'plane' && hits.length > 1) {
-        // One plane may hold faces far from one another: those that end before this one starts are others.
+      if ((kernel.kind === 'plane' || kernel.kind === 'cone') && hits.length > 1) {
+        // One plane may hold faces far from one another: those that end before this one starts are others. So may one
+        // cone, along its axis.
         const box = corners();
-        const near = hits.filter(({ surface }) => mayOverlap(surface.bounds, box, frame));
+        const ways = kernel.kind === 'plane' ? frame : ([kernel.z, kernel.z] as const);
+        const near = hits.filter(({ surface }) => mayOverlap(surface.bounds, box, ways));
         hits.splice(0, hits.length, ...(near.length > 0 ? near : hits));
       }
       let best = hits.sort((a, b) => a.fit - b.fit || a.error - b.error)[0];
@@ -569,14 +571,14 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
 
     // ---- 4. topology
     const auxPlanes: PlainPlane[] = [];
-    const auxScalar: Array<{ n: Vec; p: Vec; maker: symbol | undefined }> = [];
+    const auxScalar: Array<{ n: Vec; p: Vec; maker: symbol | undefined; surface: RuleSurface }> = [];
     for (const surface of auxSurfaces) {
       if (surface.shape.kind !== 'plane') {
         continue;
       }
       const n = math.vunit(surface.shape.n);
       auxPlanes.push({ point: valuesOf(surface.shape.p), normal: valuesOf(n) });
-      auxScalar.push({ n, p: surface.shape.p, maker: surface.maker });
+      auxScalar.push({ n, p: surface.shape.p, maker: surface.maker, surface });
     }
     const topology = yield* readTopology(part, plain, auxPlanes);
     if (topology.open !== undefined) {
@@ -635,6 +637,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       auxScalar,
       corners,
       makers,
+      surfaces: possible,
       identical,
       guard,
       coincidence: (value, detail) => coincidences.push({ value, detail, isLocal: true }),

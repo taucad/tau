@@ -139,10 +139,12 @@ describe('edge finder clauses on a solid of revolution', () => {
     expect(fails(0.4).length).toBeGreaterThan(0);
   });
 
-  it('edges.inDirection never selects a circle and edges.parallelTo selects every circle of the axis', () => {
+  it('edges.inDirection never selects a circle, edges.parallelTo every one of the axis and edges.ofCurveType by its type', () => {
     for (const [op, args] of [
       ['EdgeFinder.inDirection', ['Z']],
       ['EdgeFinder.parallelTo', ['XY']],
+      ['EdgeFinder.ofCurveType', ['CIRCLE']],
+      ['EdgeFinder.ofCurveType', ['LINE']],
     ] as const) {
       const result = lift(liftInputOf(glass, withOperation(glassTrace, rimFinder, { op, args: [...args] })));
       expect(result.demoted).toEqual([]);

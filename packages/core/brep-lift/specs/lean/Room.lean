@@ -6,7 +6,9 @@ Room — the guards that keep apart what the kernel makes (`packages/core/brep-l
 Each value mirrors a function of the code; a guard passes while its value is above its margin, which is above zero.
 Proved: a blend touches both walls of its corner at the length `trim` (`blend_touches`), and while `wall` is above zero
 the blends at its two ends stay apart and on it (`wall_room`); two hollows, or a blend and what comes near it, stay
-apart by the room asked for (`hollows_apart`, `blend_apart`); a rim is moved by more than the shell's tolerance or by
+apart by the room asked for (`hollows_apart`, `blend_apart`); a chamfer leans evenly (`bevel_even`), its edges cross in a square at each
+corner (`corner_within`), one about an axis does not reach it (`cap_open`) and a plane kept clear of
+one holds none of its edges (`chamfer_clear`); a rim is moved by more than the shell's tolerance or by
 nothing the kernel can see (`rim_sure`); the middle of an arc keeps ten times the distance at which the library's circle
 opens the outline (`between_kept`); the ends of a face's trims, rounded to 32 bits, differ by less than the table allows
 (`box_held`); a hollow has room just where its side goes the way of the side it is moved from (`hollow_room`); the solid
@@ -66,6 +68,62 @@ theorem wall_room_one {length a : Rat} (guard : 0 < wall length [a]) : a < lengt
 
 /-- A ring 9 mm wide with a blend of 4.6 mm at each rim: no room, though each blend alone has some. -/
 theorem fault_six : wall 9 [trim (46/10) 1 0, trim (46/10) 1 0] < 0 ∧ 0 < wall 9 [trim (46/10) 1 0] := by decide +kernel
+
+/-! ## Chamfers
+
+The distance `d` of a chamfer is measured along each wall from its edge. Across the edge, with the edge at the origin and
+the walls along the unit vectors `(a, b)` and `(u, v)`, it goes from `d (a, b)` to `d (u, v)`. -/
+
+/-- It leans as far from one wall as from the other, by which the code tells whose chamfer a plane is: its normal
+`(a + u, b + v)` is square to it and makes the same product with both. -/
+theorem bevel_even {a b u v d : Rat} (one : a * a + b * b = 1) (two : u * u + v * v = 1) :
+    (a + u) * (d * a - d * u) + (b + v) * (d * b - d * v) = 0 ∧
+      (a + u) * a + (b + v) * b = (a + u) * u + (b + v) * v := by
+  constructor <;> grind
+
+/-- On the flat face the edges that the chamfers of two walls leave are `d` from each wall, and go on to cross past the
+corner: along the wall by `trim`, as a circle of radius `d` that touches both walls says (`blend_touches`), so the same
+holds of a fillet. Where the outline turns by a right angle or less that is no more than `d`: the crossing is in the
+square that the code adds at each end of such a wall. -/
+theorem corner_within {d s c : Rat} (distance : 0 ≤ d) (unit : s * s + c * c = 1) (left : 0 ≤ s) (square : 0 ≤ c) :
+    trim d s c ≤ d := by
+  have small : s ≤ 1 := by
+    apply Classical.byContradiction
+    intro h
+    have big : 1 < s := by grind
+    have := Rat.mul_le_mul_of_nonneg_left (Rat.le_of_lt big) left
+    have := Rat.mul_nonneg square square
+    grind
+  have pos : 0 < 1 + c := by grind
+  have bound : d * s ≤ d * (1 + c) := Rat.mul_le_mul_of_nonneg_left (by grind) distance
+  unfold trim
+  rw [ite_eq_left left, Rat.div_def]
+  have inv : 0 ≤ (1 + c)⁻¹ := Rat.le_of_lt (Rat.inv_pos.mpr pos)
+  have := Rat.mul_le_mul_of_nonneg_right bound inv
+  have ne : 1 + c ≠ 0 := by grind
+  have : d * (1 + c) * (1 + c)⁻¹ = d := by rw [Rat.mul_assoc, Rat.mul_inv_cancel _ ne, Rat.mul_one]
+  grind
+
+/-- The crossing at a square corner is `d` along one wall and `d` along the other, which is farther from the corner than
+`d`: a disc there does not hold it. -/
+theorem corner_fault : trim 1 1 0 = 1 ∧ 1 < trim 1 1 0 * trim 1 1 0 + 1 * 1 := by decide +kernel
+
+/-- What is left of a flat face inside a chamfer about an axis, by the radius of its rim. -/
+def cap (radius : Rat) : Rat := radius - 1/100
+
+/-- While both rims have a radius, so has every circle of the chamfer between them: it does not reach the axis. -/
+theorem cap_open {inner outer t : Rat} (guard : 0 < cap inner) (wall : 0 < outer) (low : 0 ≤ t) (high : t ≤ 1) :
+    0 < inner + t * (outer - inner) := by
+  unfold cap at guard
+  have a : 0 ≤ t * outer := Rat.mul_nonneg low (Rat.le_of_lt wall)
+  have b : 0 ≤ (1 - t) * inner := Rat.mul_nonneg (by grind) (by grind)
+  rcases Classical.em (t = 1) with rfl | ne
+  · grind
+  · have : 0 < (1 - t) * inner := Rat.mul_pos (by grind) (by grind)
+    grind
+
+/-- A chamfer of 3 mm round a pin of radius 2 mm, and one of 1 mm. -/
+theorem cap_fault : cap (2 - 3) < 0 ∧ 0 < cap (2 - 1) := by decide +kernel
 
 /-! ## Two hollows, and a blend beside what is cut (faults 2 and 5) -/
 
@@ -127,6 +185,13 @@ theorem blend_apart {edge over : List Rat} {radius room x y : Rat} (guard : 0 < 
   refine hollows_apart guard ⟨a - radius, ?_, b + radius, ?_, by grind, by grind⟩ hy
   · exact List.mem_flatMap.mpr ⟨a, ma, by simp⟩
   · exact List.mem_flatMap.mpr ⟨b, mb, by simp⟩
+
+/-- The plane `p` of a clause keeps clear of a chamfer of `d` at the height `h`: none of the edges that it has, all of
+them within `d` of that height, is in the plane. -/
+theorem chamfer_clear {h d p x : Rat} (guard : 0 < gap (swell [h] d) [p] 0) (on : h - d ≤ x ∧ x ≤ h + d) : x ≠ p := by
+  have h1 := blend_apart (x := x) (y := p) guard ⟨h, ⟨h, by simp, h, by simp, by grind, by grind⟩, on⟩
+    ⟨p, by simp, p, by simp, by grind, by grind⟩
+  grind
 
 /-- A cut 3 mm from an edge clears the edge and not its blend of 4 mm. -/
 theorem fault_five : 0 < gap [0] [3, 8] 0 ∧ gap (swell [0] 4) [3, 8] 0 < 0 := by decide +kernel
@@ -287,10 +352,16 @@ end VertexOwner
 #print axioms VertexOwner.wall_room
 #print axioms VertexOwner.wall_room_one
 #print axioms VertexOwner.fault_six
+#print axioms VertexOwner.bevel_even
+#print axioms VertexOwner.corner_within
+#print axioms VertexOwner.corner_fault
+#print axioms VertexOwner.cap_open
+#print axioms VertexOwner.cap_fault
 #print axioms VertexOwner.least_le
 #print axioms VertexOwner.le_most
 #print axioms VertexOwner.hollows_apart
 #print axioms VertexOwner.blend_apart
+#print axioms VertexOwner.chamfer_clear
 #print axioms VertexOwner.fault_five
 #print axioms VertexOwner.larger_pos
 #print axioms VertexOwner.rim_sure

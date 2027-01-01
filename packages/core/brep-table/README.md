@@ -184,6 +184,7 @@ A parameter has rates when its level is `exact` or `pose`, or its reason is `at-
 | `/rates`: `massRates`                                                      | Rates of volume, mass and balance by parameter             |
 | `tableIssueCodes`, `hostTableIssueCodes`, `sortIssues`, `toRead`           | Issue codes and the ordered result type                    |
 | `writeFaceTable`, `normalizeFrames`, `identityTransform`, `transformBox`   | Write from neutral part input                              |
+| `mechanismReference`                                                       | The header's `mechanism`, `{ ref, value }`, of a build     |
 | `structureSignature`, `structurePreimage`                                  | Structure signature (`sha256:`) and its exact preimage     |
 | `writeParametricArtifact`, `readParametricArtifact`, `artifactIssueCodes`  | The `TPA0` parametric artifact (`TracedArtifact` and kin)  |
 | `writeParametricArtifactSteps`                                             | The same writer in small steps                             |

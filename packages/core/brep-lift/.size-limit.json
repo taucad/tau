@@ -5,8 +5,8 @@
     "limit": "20.8 kB"
   },
   {
-    "name": "rule families (`/rules`): the interpreter, finder guards and boolean guards — measured 21.85 kB brotli on 2026-12-31, up from 16.94 kB on 2026-12-29 with the guards that let outlines cut in 2D, arcs, and booleans of turned, shelled and filleted solids drive a drag, with room for the fillets of a turned solid, and with room for the hollow of a shell; raised from 17 kB, as approved by the operator on 2026-12-26 and again for the merge that brings both sides together",
+    "name": "rule families (`/rules`): the interpreter, finder guards and boolean guards — measured 21.85 kB brotli on 2026-12-31, up from 16.94 kB on 2026-12-29 with the guards that let outlines cut in 2D, arcs, and booleans of turned, shelled and filleted solids drive a drag, with room for the fillets of a turned solid, and with room for the hollow of a shell; raised from 17 kB, as approved by the operator on 2026-12-26 and again for the merge that brings both sides together; 23.4 kB (2027-01-01, inside the npm-policy § 7 band): the room past a corner for the blends of a fillet, measured 23.12 kB beside the guards of thin shells (#4520, 22.63 kB)",
     "path": "dist/rules/**/*.mjs",
-    "limit": "22.7 kB"
+    "limit": "23.4 kB"
   }
 ]

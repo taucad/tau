@@ -3,7 +3,8 @@ ReleaseCheck — what the count of release checks makes of a number, and how oft
 (`apps/ui/app/utils/release-check-rules.ts`).
 
 A value is put in a bucket by the number of edges it is over. Values and edges are compared by size only, so whole numbers
-stand for them, and the doubles of the TypeScript compare the same; `none` stands for a value that is no number. An
+stand for them, and the doubles of the TypeScript compare the same; `none` stands for a value that is no number. A
+difference between tables whose faces do not pair off has no size, and is named instead. An
 allowance is a start and how many events were sent since. Times are whole milliseconds here; the TypeScript only
 subtracts and compares them. It is checked against this model through the goldens `TableWaitOracle.lean` writes
 (`release-check-rules.differential.test.ts`). That the clock does not run backwards is assumed, and that the check's
@@ -69,6 +70,44 @@ theorem bucket_exact (edges : List Nat) (sorted : edges.Pairwise (· < ·)) (v k
         simp only [List.getElem_cons_succ]
         omega
 
+/-- What a comparison found. -/
+inductive Outcome where
+  | noClaim | agrees | differs
+  deriving DecidableEq, Repr
+
+/-- What is sent of a difference: nothing, faces that do not pair off, or the bucket of its size. -/
+inductive Difference where
+  | none | faces | size (bucket : Nat)
+  deriving DecidableEq, Repr
+
+/-- What is sent for an outcome; `least` is the smallest line a compared value has to pass. -/
+def differenceOf (edges : List Nat) (least : Nat) (o : Outcome) (otherFaces : Bool) (v : Option Nat) : Difference :=
+  match o with
+  | .noClaim => .none
+  | .agrees => .size (bucketOf edges v)
+  | .differs => if otherFaces || !isOver v least then .faces else .size (bucketOf edges v)
+
+/-- A missing or extra face is never sent as a size, however near the other faces are. -/
+theorem other_faces_named (edges : List Nat) (least : Nat) (v : Option Nat) :
+    differenceOf edges least .differs true v = .faces := by
+  simp [differenceOf]
+
+/-- A `differs` that is sent as a size has a value over the least line, and that is the value's bucket. -/
+theorem size_is_of_a_value (edges : List Nat) (least : Nat) (otherFaces : Bool) (v : Option Nat) (k : Nat)
+    (h : differenceOf edges least .differs otherFaces v = .size k) :
+    otherFaces = false ∧ isOver v least = true ∧ k = bucketOf edges v := by
+  cases otherFaces <;> cases hv : isOver v least <;> simp_all [differenceOf]
+
+/-- Only a `differs` is sent as `faces`, and only an outcome that claims nothing is sent as `none`. -/
+theorem faces_only_differs (edges : List Nat) (least : Nat) (o : Outcome) (otherFaces : Bool) (v : Option Nat)
+    (h : differenceOf edges least o otherFaces v = .faces) : o = .differs := by
+  cases o <;> simp_all [differenceOf]
+
+theorem none_only_no_claim (edges : List Nat) (least : Nat) (o : Outcome) (otherFaces : Bool) (v : Option Nat) :
+    differenceOf edges least o otherFaces v = .none ↔ o = .noClaim := by
+  cases o <;> simp [differenceOf]
+  split <;> simp
+
 /-- What has been sent since `since`. -/
 structure Allowance where
   since : Nat
@@ -130,6 +169,10 @@ end TableWait
 #print axioms TableWait.no_number_is_last
 #print axioms TableWait.bucket_monotone
 #print axioms TableWait.bucket_exact
+#print axioms TableWait.other_faces_named
+#print axioms TableWait.size_is_of_a_value
+#print axioms TableWait.faces_only_differs
+#print axioms TableWait.none_only_no_claim
 #print axioms TableWait.first_is_sent
 #print axioms TableWait.starts_anew
 #print axioms TableWait.sent_while_it_lasts

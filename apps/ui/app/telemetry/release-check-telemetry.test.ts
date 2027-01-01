@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { liftRuleFamilies, liftRuleNames } from '@taucad/brep-lift-core/rules';
+import { checkArrivedTable, liftAngleTolerance } from '@taucad/brep-lift-core/check';
 import { readParametricArtifact } from '@taucad/brep-table-core';
 import type { TracedArtifact } from '@taucad/brep-table-core';
 import type { Analytics } from '#hooks/use-analytics.js';
 import { allowanceLimit, allowanceWindow } from '#utils/release-check-rules.js';
 import {
+  angleTolerance,
   countedRulesOf,
   recordReleaseCheck,
   releaseCheckEventName,
@@ -36,6 +38,7 @@ const paths = [
 ];
 
 const agrees = { outcome: 'agrees', maxError: 2e-7 } as const;
+const source = 'drag';
 
 describe('release check count', () => {
   // One clock for every test: a new one would start again, before the allowances that earlier tests drew on.
@@ -52,20 +55,25 @@ describe('release check count', () => {
     vi.advanceTimersByTime(allowanceWindow);
   });
 
-  it('should send six closed fields and nothing of the model', () => {
+  it('should send eight closed fields and nothing of the model', () => {
     const capture = vi.fn<Analytics['capture']>();
     const glass = programOf(`${examples}drinking-glass`);
     const program = { ...glass, producer: { ...glass.producer, kernelVersion: '1.12.0', lift: 'brep-lift/0' } };
-    recordReleaseCheck({ capture }, { check: { outcome: 'differs', maxError: 0.02 }, program, slowestStep: 9 });
+    recordReleaseCheck(
+      { capture },
+      { source, check: { outcome: 'differs', maxError: 0.02 }, program, slowestStep: 40, slowestWarmStep: 9 },
+    );
     /* eslint-disable @typescript-eslint/naming-convention -- the expected properties are analytics wire names. */
     expect(capture.mock.calls).toEqual([
       [
         releaseCheckEventName,
         {
           outcome: 'differs',
+          source: 'drag',
           rules: ['profile', 'revolve', 'shell', 'fillet-revolved', 'finder', 'faces.inPlane', 'edges.inPlane'],
           difference: 'to-0.1',
-          slowest_step_ms: 'to-16',
+          slowest_step_ms: 'over-33',
+          slowest_step_after_30_ms: 'to-16',
           kernel_version: '1.12.0',
           lift_version: 'brep-lift/0',
         },
@@ -118,6 +126,7 @@ describe('release check count', () => {
   it('should send a version only where it looks like one', () => {
     const versionsOf = (kernelVersion: string, lift?: string) => {
       const sent = releaseCheckProperties({
+        source,
         program: {
           guards: [],
           producer: { kernel: 'replicad', kernelVersion, ...(lift === undefined ? {} : { lift }) },
@@ -133,36 +142,55 @@ describe('release check count', () => {
   it('should say what was not compared and what was not drawn', () => {
     /* eslint-disable @typescript-eslint/naming-convention -- the expected properties are analytics wire names. */
     const none = {
+      source: 'typed',
       rules: [],
       difference: 'none',
       slowest_step_ms: 'none',
+      slowest_step_after_30_ms: 'none',
       kernel_version: 'none',
       lift_version: 'none',
     };
     /* eslint-enable @typescript-eslint/naming-convention -- restore application naming rules. */
-    expect(releaseCheckProperties({})).toEqual({ outcome: 'unchecked', ...none });
-    expect(releaseCheckProperties({ check: { outcome: 'no-claim', maxError: 0 } })).toEqual({
+    expect(releaseCheckProperties({ source: 'typed' })).toEqual({ outcome: 'unchecked', ...none });
+    expect(releaseCheckProperties({ source: 'typed', check: { outcome: 'no-claim', maxError: 0 } })).toEqual({
       outcome: 'no-claim',
       ...none,
     });
-    expect(releaseCheckProperties({ check: { outcome: 'differs', maxError: Number.POSITIVE_INFINITY } })).toMatchObject(
-      {
-        difference: 'over-1',
-      },
-    );
+  });
+
+  it('should name faces that do not pair off, and never give them a size', () => {
+    const differenceOf = (maxError: number, hasOtherFaces?: boolean) =>
+      releaseCheckProperties({
+        source,
+        check: { outcome: 'differs', maxError },
+        ...(hasOtherFaces === undefined ? {} : { hasOtherFaces }),
+      }).difference;
+    // The program of a bracket against a table of another solid, as where a hole appears that it does not know.
+    const bracket = programOf(`${core}l-bracket`);
+    const { table } = programOf(`${examples}hollow-box`);
+    const check = checkArrivedTable(bracket, { '/w': 45 }, table);
+    expect(check).toMatchObject({ outcome: 'differs', maxError: 0 });
+    expect(releaseCheckProperties({ source, check }).difference).toBe('faces');
+    // The faces that do pair off may be a little off themselves, or much.
+    expect([differenceOf(5e-5, true), differenceOf(3, true)]).toEqual(['faces', 'faces']);
+    // An angle over its line has a size, if a small one.
+    expect(angleTolerance).toBe(liftAngleTolerance);
+    expect([differenceOf(5e-6), differenceOf(5e-4, false)]).toEqual(['to-0.0001', 'to-0.001']);
+    expect(differenceOf(Number.POSITIVE_INFINITY)).toBe('over-1');
+    expect(releaseCheckProperties({ source, check: agrees, hasOtherFaces: true }).difference).toBe('to-0.0001');
   });
 
   it('should limit the events of a page that loops, and hold back no difference for the others', () => {
     const capture = vi.fn<Analytics['capture']>();
     for (let index = 0; index < 100; index++) {
-      recordReleaseCheck({ capture }, { check: agrees });
+      recordReleaseCheck({ capture }, { source, check: agrees });
     }
     expect(capture).toHaveBeenCalledTimes(allowanceLimit);
-    recordReleaseCheck({ capture }, { check: { outcome: 'differs', maxError: 1 } });
+    recordReleaseCheck({ capture }, { source, check: { outcome: 'differs', maxError: 1 } });
     expect(capture).toHaveBeenCalledTimes(allowanceLimit + 1);
     expect(capture.mock.lastCall?.[1]).toMatchObject({ outcome: 'differs' });
     vi.advanceTimersByTime(allowanceWindow);
-    recordReleaseCheck({ capture }, { check: agrees });
+    recordReleaseCheck({ capture }, { source, check: agrees });
     expect(capture).toHaveBeenCalledTimes(allowanceLimit + 2);
   });
 
@@ -171,7 +199,7 @@ describe('release check count', () => {
       throw new Error('analytics down');
     };
     expect(() => {
-      recordReleaseCheck({ capture }, { check: agrees });
+      recordReleaseCheck({ capture }, { source, check: agrees });
     }).not.toThrow();
   });
 });

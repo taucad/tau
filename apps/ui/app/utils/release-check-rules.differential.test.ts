@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Differential test of the count's buckets and its allowance against the Lean model `specs/lean/ReleaseCheck.lean`.
+ * Differential test of the count's buckets, its differences and its allowance against the Lean model `specs/lean/ReleaseCheck.lean`.
  *
  * The corpus is regenerated from its seed and compared with the committed `specs/lean/corpus/release-checks.trace`; the
  * TypeScript then answers every question, and its lines must equal the Lean goldens `release-checks.expected`.
@@ -11,8 +11,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { allowanceLimit, allowanceWindow, bucketOf, spendAllowance } from '#utils/release-check-rules.js';
-import type { SendAllowance } from '#utils/release-check-rules.js';
+import { allowanceLimit, allowanceWindow, bucketOf, differenceOf, spendAllowance } from '#utils/release-check-rules.js';
+import type { ComparedSize, SendAllowance } from '#utils/release-check-rules.js';
 
 const corpusFile = (extension: string): string =>
   fileURLToPath(new URL(`../../specs/lean/corpus/release-checks.${extension}`, import.meta.url));
@@ -48,7 +48,12 @@ const generate = (seed: number): string[] => {
     });
     return `A ${times.join(' ')}`;
   });
-  return ['T values', ...values, 'T events', ...events];
+  const differences = Array.from({ length: 300 }, () => {
+    const edges = [...new Set(Array.from({ length: 1 + whole(5) }, () => whole(30)))].sort((a, b) => a - b);
+    const value = random() < 0.05 ? '-' : whole(32);
+    return `D ${['n', 'a', 'd', 'd'][whole(4)]!} ${whole(2)} ${value} ${whole(12)} ${edges.join(',')}`;
+  });
+  return ['T values', ...values, 'T events', ...events, 'T differences', ...differences];
 };
 
 const answerTo = (line: string): string => {
@@ -56,6 +61,15 @@ const answerTo = (line: string): string => {
   if (kind === 'B') {
     const [value, edges] = rest;
     return `B ${bucketOf(edges === '-' ? [] : edges!.split(',').map(Number), value === '-' ? Number.NaN : Number(value))}`;
+  }
+  if (kind === 'D') {
+    const [outcome, other, value, least, edges] = rest;
+    const outcomes: Record<string, ComparedSize['outcome']> = { n: 'no-claim', a: 'agrees', d: 'differs' };
+    return `D ${differenceOf(edges!.split(',').map(Number), Number(least), {
+      outcome: outcomes[outcome!]!,
+      hasOtherFaces: other === '1',
+      maxError: value === '-' ? Number.NaN : Number(value),
+    })}`;
   }
   if (kind === 'A') {
     let allowance: SendAllowance;

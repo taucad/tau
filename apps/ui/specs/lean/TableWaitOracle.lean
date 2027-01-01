@@ -16,6 +16,8 @@ Commands:
 - `S <parameter> <value> <changed> <value>:<structure> …` is a sample, and the drag's answers, newest first. Prints
   `S <answers that go together> <0|1>` (`1` = it may be estimated).
 - `B <value> <edges>` is a value to put in a bucket, `-` for one that is no number. Prints `B <bucket>`.
+- `D <n|a|d> <0|1> <value> <least> <edges>` is what a comparison found: no claim, agrees or differs, whether the faces
+  are others, the largest difference and the least line. Prints `D none`, `D faces` or `D <bucket>`.
 - `A <now> …` are the times of events that draw on one allowance. Prints `A <0|1> …` (`1` = it is sent).
 
 A list is `1,2`, or `-` for none. A wait is `idle`, `over` or the time it began.
@@ -47,6 +49,13 @@ def sends (a : Option Allowance) : List Nat → List Bool
     let (next, isSent) := spend allowanceWindow allowanceLimit a t
     isSent :: sends (some next) ts
 
+def outcomeOf (s : String) : Outcome := if s = "n" then .noClaim else if s = "a" then .agrees else .differs
+
+def showDifference : Difference → String
+  | .none => "none"
+  | .faces => "faces"
+  | .size bucket => toString bucket
+
 def runLine (w : Wait) (line : String) : Wait × List String :=
   match (line.splitOn " ").filter (· ≠ "") with
   | [] => (w, [])
@@ -67,6 +76,9 @@ def runLine (w : Wait) (line : String) : Wait × List String :=
     (w, [s!"S {answersTogether answers} {if allowed then 1 else 0}"])
   | ["B", value, edges] =>
     (w, [s!"B {bucketOf (listOf edges) (if value = "-" then none else some value.toNat!)}"])
+  | ["D", outcome, other, value, least, edges] =>
+    let v := if value = "-" then none else some value.toNat!
+    (w, [s!"D {showDifference (differenceOf (listOf edges) least.toNat! (outcomeOf outcome) (other = "1") v)}"])
   | "A" :: times =>
     (w, [String.intercalate " " ("A" :: (sends none (times.map String.toNat!)).map (fun b => if b then "1" else "0"))])
   | _ => (w, [s!"ERROR {line}"])

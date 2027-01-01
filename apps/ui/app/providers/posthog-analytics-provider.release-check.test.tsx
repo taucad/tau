@@ -33,21 +33,21 @@ describe('the count of release checks follows the decision for analytics', () =>
     const check = { outcome: 'agrees', maxError: 0 } as const;
 
     const view = render(tree(undefined), { wrapper: MemoryRouter });
-    recordReleaseCheck(admittedAnalytics, { check });
+    recordReleaseCheck(admittedAnalytics, { source: 'drag', check });
     view.rerender(tree(false));
-    recordReleaseCheck(admittedAnalytics, { check });
+    recordReleaseCheck(admittedAnalytics, { source: 'drag', check });
     expect(sent()).toBe(0);
 
     await act(async () => {
       view.rerender(tree(true));
     });
     await waitFor(() => {
-      recordReleaseCheck(admittedAnalytics, { check });
+      recordReleaseCheck(admittedAnalytics, { source: 'drag', check });
       expect(sent()).toBe(1);
     });
 
     view.rerender(tree(false));
-    recordReleaseCheck(admittedAnalytics, { check });
+    recordReleaseCheck(admittedAnalytics, { source: 'drag', check });
     expect(sent()).toBe(1);
   });
 });

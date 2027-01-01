@@ -15,6 +15,35 @@
 export const bucketOf = (edges: readonly number[], value: number): number =>
   edges.filter((edge) => !(value <= edge)).length;
 
+/** What a comparison found, as far as the size of the difference depends on it. */
+export type ComparedSize = Readonly<{
+  outcome: 'no-claim' | 'agrees' | 'differs';
+  /** Whether the kernel's table has other faces than the program's: one missing, one more, or one of another kind. */
+  hasOtherFaces: boolean;
+  /** The largest difference of two values that were compared. */
+  maxError: number;
+}>;
+
+/**
+ * The size of a difference: a bucket, or `faces` for one that has no size. Where faces do not pair off, their values are
+ * not compared, and the largest difference is that of the faces that did: nothing, for the worst a program can do.
+ *
+ * @param edges - The upper edges of the buckets, in rising order.
+ * @param least - The smallest line a compared value has to pass: a `differs` with nothing over it is of no value.
+ * @param found - What the comparison found.
+ * @returns The bucket, `faces`, or `none` where the program promised nothing.
+ */
+export const differenceOf = (
+  edges: readonly number[],
+  least: number,
+  { outcome, hasOtherFaces, maxError }: ComparedSize,
+): number | 'faces' | 'none' => {
+  if (outcome === 'no-claim') {
+    return 'none';
+  }
+  return outcome === 'differs' && (hasOtherFaces || maxError <= least) ? 'faces' : bucketOf(edges, maxError);
+};
+
 /** What has been sent in the minute that began at `since`; `undefined` before the first event. */
 export type SendAllowance = Readonly<{ since: number; sent: number }> | undefined;
 

@@ -341,13 +341,23 @@ static void mesh(RzMesh& out, const RzShape* const* shapes, size_t count, double
   // are remembered, so they take no memory there and no later step can depend on them.
   Standard_Transient::NextOrder() = Standard_Transient::NextShapeOrder() = 0;  // the same triangles every time
   whole = BRepBuilderAPI_Copy(whole, false, false).Shape();
+  // Joining and cutting can leave walls inside a solid, which bound nothing. Their edges count as inner ones, and
+  // OpenCascade then fills such a wall again for each piece of its rim: minutes to hours for one wall with holes.
+  auto bounds = [](const TopoDS_Shape& face) { return face.Orientation() == TopAbs_FORWARD || face.Orientation() == TopAbs_REVERSED; };
+  TopoDS_Shape skin = whole;
+  for (TopExp_Explorer f(whole, TopAbs_FACE); f.More(); f.Next()) if (!bounds(f.Current())) {
+    BRep_Builder make; TopoDS_Compound only; make.MakeCompound(only);
+    for (f.ReInit(); f.More(); f.Next()) if (bounds(f.Current())) make.Add(only, f.Current());
+    skin = only; break;
+  }
   IMeshTools_Parameters how; how.Deflection = tolerance; how.Angle = angle; how.InParallel = true;
   opencascade::handle<Watch> second = new Watch;
-  BRepMesh_IncrementalMesh(whole, how, second->Start()); check();
+  BRepMesh_IncrementalMesh(skin, how, second->Start()); check();
   uint32_t number = 0;
   for (TopExp_Explorer f(whole, TopAbs_FACE); f.More(); f.Next(), number++) {
     const TopoDS_Face& face = TopoDS::Face(f.Current());
     out.surfaces.push_back(surface(face));
+    if (!bounds(face)) continue;
     TopLoc_Location at; auto t = BRep_Tool::Triangulation(face, at);
     if (t.IsNull()) continue;
     uint32_t base = static_cast<uint32_t>(out.points.size() / 3) - 1; gp_Trsf move = at.Transformation();

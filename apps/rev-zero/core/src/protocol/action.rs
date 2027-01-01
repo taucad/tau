@@ -41,7 +41,6 @@ pub enum Act {
     Gravity,
     /// Works out what the project asks of its model, such as how hot it gets.
     Check,
-    Rename,
     ProjectSettings,
     Share,
     ResetParameters,
@@ -58,12 +57,11 @@ pub enum Act {
 }
 
 /// In the order of the menus.
-pub const ACTS: [Act; 36] = [
+pub const ACTS: [Act; 35] = [
     Act::NewProject,
     Act::Projects,
     Act::Examples,
     Act::Artifacts,
-    Act::Rename,
     Act::ProjectSettings,
     Act::Share,
     Act::Settings,
@@ -238,7 +236,7 @@ pub fn act_stands(act: Act, facts: ActFacts) -> ActStands {
         Act::Projects | Act::FindProject => lacks(&[(f.has_projects, NoProjects)]),
         Act::List => lacks(&[(f.fits_list, NoRoomForList)]),
 
-        Act::Rename | Act::ProjectSettings | Act::Conversation | Act::History | Act::Parts => lacks(&[(f.has_project, NoProject)]),
+        Act::ProjectSettings | Act::Conversation | Act::History | Act::Parts => lacks(&[(f.has_project, NoProject)]),
         Act::Parameters => lacks(&[(f.has_project, NoProject), (f.has_parameters, NoParameters)]),
         Act::Bench => lacks(&[(f.has_project, NoProject), (f.has_circuit, NoCircuit)]),
         Act::ResetParameters => {
@@ -289,7 +287,7 @@ pub fn act_menu(act: Act) -> ActMenu {
     use Act::*;
     match act {
         Settings => ActMenu::App,
-        NewProject | Projects | Examples | Artifacts | Rename | ProjectSettings | Share => ActMenu::File,
+        NewProject | Projects | Examples | Artifacts | ProjectSettings | Share => ActMenu::File,
         Undo | Redo | FindProject | Catalogue => ActMenu::Edit,
         List | Parameters | Parts | Conversation | History | Checks | Bench | Check | Room | Fit | Whole | Lines | Grid | Gravity | ResetParameters => ActMenu::View,
         Write | Photos | Files | Dictate | Talk | Stop | Model | Kernel | Team => ActMenu::Assistant,
@@ -332,7 +330,7 @@ pub fn act_shortcut(act: Act) -> Option<Shortcut> {
         Act::Stop => plain(b'.'),
         Act::Model => shift(b'm'),
         Act::Kernel => shift(b'k'),
-        Act::Examples | Act::Artifacts | Act::Rename | Act::Gravity | Act::Check | Act::ResetParameters | Act::Team => None,
+        Act::Examples | Act::Artifacts | Act::Gravity | Act::Check | Act::ResetParameters | Act::Team => None,
     }
 }
 
@@ -362,7 +360,6 @@ pub fn act_of(command: Command) -> Option<Act> {
         Command::Projects => Some(Act::Projects),
         Command::Settings => Some(Act::Settings),
         Command::Examples => Some(Act::Examples),
-        Command::Rename => Some(Act::Rename),
         Command::Whole => Some(Act::Whole),
         _ => None,
     }
@@ -402,7 +399,6 @@ pub fn act_title(act: Act) -> String {
         Act::Grid => "Grid",
         Act::Gravity => "Turn on physics",
         Act::Check => "Check the model",
-        Act::Rename => "Rename",
         Act::ProjectSettings => "Project settings",
         Act::Share => "Share",
         Act::ResetParameters => "Reset all parameters",

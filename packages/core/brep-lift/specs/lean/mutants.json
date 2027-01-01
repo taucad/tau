@@ -104,6 +104,30 @@
     "test": "src/room.differential.test.ts"
   },
   {
+    "id": "arc-met-twice",
+    "drift": "an arc may reach the face it touched at both crossings (a tie to the kernel)",
+    "file": "src/room.ts",
+    "find": "sub(past, mul(rest, 0.1))",
+    "replace": "sub(past, mul(rest, 0))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "arc-met-from-behind",
+    "drift": "the other crossing may be on the far end of an arc of almost a whole turn",
+    "file": "src/room.ts",
+    "find": "sub(mul(rest, 0.9), past)",
+    "replace": "sub(rest, past)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "ring-first-tube",
+    "drift": "only the last torus has to be a ring, and not those that it is the offset of",
+    "file": "src/room.ts",
+    "find": "widest = max(widest, minor)",
+    "replace": "widest = widest.v > 0 ? widest : minor",
+    "test": "src/room.differential.test.ts"
+  },
+  {
     "id": "box-looser",
     "drift": "a face may be a tenth as wide as its 32 bits need (fault 4)",
     "file": "src/room.ts",
@@ -264,12 +288,68 @@
     "test": "src/room.differential.test.ts"
   },
   {
+    "id": "crossing-at-the-radius",
+    "drift": "the edges of two blends are taken to cross no farther past a corner than half of it",
+    "file": "src/room.ts",
+    "find": "Math.abs(sine) / (1 + cosine)",
+    "replace": "Math.abs(sine) / (2 + cosine)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "run-out-at-the-corner",
+    "drift": "a blend is taken to end at its corner where the next wall has none",
+    "file": "src/room.ts",
+    "find": "Math.max(0, cosine) / Math.abs(sine)",
+    "replace": "0",
+    "test": "src/room.differential.test.ts"
+  },
+  {
     "id": "corner-of-a-blend",
     "drift": "the edges that the blends of two walls leave are taken to end at the corner of the walls",
     "file": "src/rules/booleans.ts",
-    "find": "      const past = sharp ? vadd(q, vmul(kv(t), mul(radius, end === 0 ? -1 : 1))) : q;",
-    "replace": "      const past = q;",
+    "find": "      return [vadd(vadd(corner, vmul(kv(out), pastOf(math, radius, [sine, cosine], isBoth))), vmul(kv(side), radius))];",
+    "replace": "      return [vadd(corner, vmul(kv(side), radius))];",
     "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "side-of-a-crossing",
+    "drift": "the tip of a blend is looked for on the side of the corner where it is not",
+    "file": "src/rules/booleans.ts",
+    "find": "Math.sign(sine) * (isBoth ? -1 : 1)",
+    "replace": "Math.sign(sine) * (isBoth ? 1 : -1)",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "tips-of-a-round-corner",
+    "drift": "a corner whose upright edge has a blend keeps the room of a sharp one",
+    "file": "src/rules/booleans.ts",
+    "find": "!(upright.has(wall) && upright.has(next) && level.has(next))",
+    "replace": "level.has(next) || !level.has(next)",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "seam-without-the-tolerance",
+    "drift": "a cut may end within the tolerance of a shell of the seam of its hollow",
+    "file": "src/room.ts",
+    "find": "sub(min(past, sub(quarter, past)), div(shellTolerance, radius))",
+    "replace": "min(past, sub(quarter, past))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "seam-of-one-side",
+    "drift": "only the quarter point before the end is kept off",
+    "file": "src/room.ts",
+    "find": "sub(min(past, sub(quarter, past)), div(shellTolerance, radius))",
+    "replace": "sub(past, div(shellTolerance, radius))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "flat-whatever-the-length",
+    "drift": "a long cone may be as good as flat",
+    "file": "src/room.ts",
+    "find": "sub(rise, mul(length, 2e-7))",
+    "replace": "rise",
+    "test": "src/room.differential.test.ts"
   },
   {
     "id": "edge-of-a-chamfer",

@@ -417,7 +417,8 @@ const wholeAt = (newest: Read, outputs: readonly ArtifactOutput[]): ((values: Fl
  * // Into a copy: the answers stay as they are, to be combined again.
  * const drawn = readFaceTable(Uint8Array.from(newest.table.bytes));
  * if (words !== undefined && outputs !== undefined && drawn.ok) {
- *   applyOutputs(drawn.value, words.outputs, { lane: 'program', slots: new Float64Array(0), outputs, moved: [] });
+ *   const values = { lane: 'program', slots: new Float64Array(0), outputs, moved: [] } as const;
+ *   applyOutputs({ table: drawn.value, outputs: words.outputs, values });
  * }
  * ```
  */

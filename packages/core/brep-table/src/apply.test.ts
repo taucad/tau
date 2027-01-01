@@ -55,7 +55,7 @@ describe('applyOutputs', () => {
     if (plan.lane !== 'program') {
       throw new Error('the cube is inside its guards');
     }
-    const applied = applyOutputs(table, outputs, plan);
+    const applied = applyOutputs({ table, outputs, values: plan });
 
     expect(table.floats(0, 'faces')[8]).toBe(Math.fround(12.3));
     expect(table.floats(0, 'surfaces')[14]).toBe(Math.fround(12.3));
@@ -80,9 +80,9 @@ describe('applyOutputs', () => {
     if (plan.lane !== 'program') {
       throw new Error('the cube is inside its guards');
     }
-    applyOutputs(byPlan.table, byPlan.outputs, plan);
+    applyOutputs({ table: byPlan.table, outputs: byPlan.outputs, values: plan });
     const { registers } = createScalarEvaluator({ program: byRegisters.program, slots: [7] });
-    applyOutputs(byRegisters.table, byRegisters.outputs, registers);
+    applyOutputs({ table: byRegisters.table, outputs: byRegisters.outputs, values: registers });
     expect(byRegisters.table.bytes).toEqual(byPlan.table.bytes);
   });
 
@@ -90,12 +90,16 @@ describe('applyOutputs', () => {
     const { table, outputs, program } = tracedCube();
     const evaluator = createScalarEvaluator({ program, slots: [10] });
     const base = Uint32Array.from(table.surfaceBlock);
-    expect(applyOutputs(table, outputs, evaluator.registers)).toEqual({ ranges: [], faces: [], instances: [] });
+    expect(applyOutputs({ table, outputs, values: evaluator.registers })).toEqual({
+      ranges: [],
+      faces: [],
+      instances: [],
+    });
     evaluator.evaluate([14]);
-    applyOutputs(table, outputs, evaluator.registers);
+    applyOutputs({ table, outputs, values: evaluator.registers });
     expect(table.surfaceBlock).not.toEqual(base);
     evaluator.evaluate([10]);
-    applyOutputs(table, outputs, evaluator.registers);
+    applyOutputs({ table, outputs, values: evaluator.registers });
     const words = (section: 'faces' | 'surfaces') => table.words(0, section);
     const original = tracedCube().table;
     expect(words('faces')).toEqual(original.words(0, 'faces'));
@@ -108,7 +112,7 @@ describe('applyOutputs', () => {
     const before = Uint8Array.from(table.bytes);
     for (const width of [Number.NaN, 1e39]) {
       const { registers } = createScalarEvaluator({ program, slots: [width] });
-      expect(() => applyOutputs(table, outputs, registers)).toThrow(/not a finite f32/);
+      expect(() => applyOutputs({ table, outputs, values: registers })).toThrow(/not a finite f32/);
     }
     expect(table.bytes).toEqual(before);
   });
@@ -126,7 +130,7 @@ describe('applyOutputs', () => {
         return Reflect.get(target, key) as unknown;
       },
     });
-    applyOutputs(table, outputs, once);
+    applyOutputs({ table, outputs, values: once });
     for (const [register, count] of reads) {
       expect(count).toBe(outputs.filter(({ reg }) => reg === register).length);
     }
@@ -135,9 +139,9 @@ describe('applyOutputs', () => {
   it('refuses values and outputs that belong to another artifact', () => {
     const { table, outputs, program } = tracedCube();
     const { registers } = createScalarEvaluator({ program, slots: [10] });
-    expect(() => applyOutputs(table, outputs, registers.slice(0, 1))).toThrow(/registers were given/);
+    expect(() => applyOutputs({ table, outputs, values: registers.slice(0, 1) })).toThrow(/registers were given/);
     const plan = { lane: 'program', slots: new Float64Array(1), outputs: new Float64Array(2), moved: [] } as const;
-    expect(() => applyOutputs(table, outputs, plan)).toThrow(/plan holds 2 outputs/);
+    expect(() => applyOutputs({ table, outputs, values: plan })).toThrow(/plan holds 2 outputs/);
     const outside: ArtifactOutput[][] = [
       [{ reg: 0, part: 0, section: 'surfaces', word: 9999 }],
       [{ reg: 0, part: 4, section: 'faces', word: 8 }],
@@ -145,7 +149,7 @@ describe('applyOutputs', () => {
       [{ reg: 0, instance: 0, component: 12 }],
     ];
     for (const wrong of outside) {
-      expect(() => applyOutputs(table, wrong, registers)).toThrow(RangeError);
+      expect(() => applyOutputs({ table, outputs: wrong, values: registers })).toThrow(RangeError);
     }
   });
 
@@ -183,7 +187,7 @@ describe('applyOutputs', () => {
       { reg: 0, part: 1, section: 'curves', word: 3 },
       { reg: 2, part: 0, section: 'curves', word: 3 * 4 * 8 + 3 },
     ];
-    const applied = applyOutputs(table, outputs, [6, -6, 11]);
+    const applied = applyOutputs({ table, outputs, values: [6, -6, 11] });
     expect(applied.faces).toEqual([
       [0, 3],
       [1, 0],
@@ -207,7 +211,11 @@ describe('applyOutputs', () => {
     const table = tableOf(
       encode(tableInput([partOf('shell', sectionsOf([base, offset], undefined), { closed: false })])),
     );
-    const applied = applyOutputs(table, [{ reg: 0, part: 0, section: 'surfaces', word: 12 }], [20]);
+    const applied = applyOutputs({
+      table,
+      outputs: [{ reg: 0, part: 0, section: 'surfaces', word: 12 }],
+      values: [20],
+    });
     expect(applied.faces).toEqual([
       [0, 0],
       [0, 1],
@@ -228,7 +236,7 @@ describe('applyOutputs', () => {
       }),
     );
     const before = Uint32Array.from(table.surfaceBlock);
-    const applied = applyOutputs(table, [{ reg: 0, instance: 1, component: 10 }], [3]);
+    const applied = applyOutputs({ table, outputs: [{ reg: 0, instance: 1, component: 10 }], values: [3] });
     expect(applied).toMatchObject({ faces: [], instances: [1] });
     expect(applied.ranges.map(({ words }) => words.length)).toEqual([1]);
     expect(uploaded(before, applied)).toEqual(table.surfaceBlock);
@@ -242,7 +250,7 @@ describe('applyOutputs', () => {
       section: 'faces',
       word: face * 16 + 7,
     }));
-    const { ranges } = applyOutputs(table, outputs, [-1]);
+    const { ranges } = applyOutputs({ table, outputs, values: [-1] });
     // Six face words 16 apart; the boxes that follow the last one join its range.
     expect(ranges).toHaveLength(6);
     for (const [index, { start }] of ranges.entries()) {
@@ -257,14 +265,14 @@ describe('applyOutputs', () => {
     const kernel = planPreview({ outputs, ...subject }, { '/width': 0 });
     expect(kernel.lane).toBe('kernel');
     // @ts-expect-error -- a kernel plan has no outputs: it is not a step of the program.
-    expect(() => applyOutputs(table, outputs, kernel)).toThrow(RangeError);
+    expect(() => applyOutputs({ table, outputs, values: kernel })).toThrow(RangeError);
     const slots = subject.slots.map((slot) => ({ ...slot, level: 'first-order', reason: 'check-failed' }) as const);
     const anchors = planPreview({ outputs, ...subject, slots }, { '/width': 12 });
     if (anchors.lane !== 'anchors') {
       throw new Error('the cube is inside its guards');
     }
     // @ts-expect-error -- an anchors plan promises no picture.
-    expect(() => applyOutputs(table, outputs, anchors)).toThrow(/anchors lane is not drawn/);
+    expect(() => applyOutputs({ table, outputs, values: anchors })).toThrow(/anchors lane is not drawn/);
     expect(table.bytes).toEqual(before);
   });
 
@@ -308,18 +316,18 @@ describe('applyOutputs', () => {
     ] as const)('refuses %s and leaves every word as it was', (_, values, message) => {
       const table = shell();
       const before = Uint8Array.from(table.bytes);
-      expect(() => applyOutputs(table, outputs, values)).toThrow(message);
-      expect(() => applyOutputs(table, outputs, values)).toThrow(RangeError);
+      expect(() => applyOutputs({ table, outputs, values })).toThrow(message);
+      expect(() => applyOutputs({ table, outputs, values })).toThrow(RangeError);
       expect(table.bytes).toEqual(before);
       // The next step is whole.
-      expect(applyOutputs(table, outputs, [1, 12, 6]).faces).toHaveLength(3);
+      expect(applyOutputs({ table, outputs, values: [1, 12, 6] }).faces).toHaveLength(3);
       expect(boxViolations(table).violations).toEqual([]);
     });
 
     it('ends on an angle too large to step from, with a box that holds the whole turn', () => {
       const table = shell();
       const angles: ArtifactOutput[] = [7, 8].map((word) => ({ reg: 0, part: 0, section: 'faces', word }));
-      applyOutputs(table, angles, [1e17]);
+      applyOutputs({ table, outputs: angles, values: [1e17] });
       const box = table.floats(0, 'faceBoxes');
       expect(box[0]).toBeLessThanOrEqual(-10);
       expect(box[4]).toBeGreaterThanOrEqual(10);

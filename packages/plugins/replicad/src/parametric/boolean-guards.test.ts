@@ -212,6 +212,57 @@ const moved: Record<string, string> = {
     .sketchOnPlane('XZ').extrude(30).shell(1, (f) => f.inPlane('XY', 0))`,
   'arc-rim-base.ts': `draw([0, 0]).hLine(20).tangentArc(5, 8).lineTo([0, 8]).close().sketchOnPlane('XZ').extrude(30)
     .shell(p.x + 2.5, (f) => f.inPlane('XY', 8))`,
+  // An arc that touches the opened face. Its offset crosses that one at two circles as far from the old rim: where the
+  // kernel meets both, rounding chooses, and it builds no valid solid round the wrong one.
+  'thin-rim.ts': `draw([0, 0]).hLineTo(p.y + 13.756706).tangentArc(5, 5).vLineTo(15).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve().shell(-(p.x + 1.243283), (f) => f.parallelTo('XY'))`,
+  'thin-rim-base.ts': `draw([0, 0]).hLineTo(p.x + 20).tangentArc(5, 5).vLineTo(15).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve().shell(-0.25, (f) => f.parallelTo('XY'))`,
+  'thin-rim-fillet.ts': `makeCylinder(39.529896, 15.943388).fillet(9.01934, (e) => e.inPlane('XY'))
+    .shell(-(p.x + 4.396897), (f) => f.parallelTo('XY'))`,
+  // The same in a hollow under an arc, which the other circle is on however thick the wall is.
+  'thin-rim-under.ts': `draw([0, 0]).hLineTo(22).vLineTo(20).hLineTo(p.x + 17)
+    .threePointsArcTo([p.x + 12, 15], [p.x + 12 + 5 * Math.SQRT1_2, 20 - 5 * Math.SQRT1_2]).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve().shell(0.2, (f) => f.inPlane('XY', 15))`,
+  // The kernel cuts a torus in exact circles while it is a ring: here until the wall is 2 mm.
+  'cut-blend.ts': `makeCylinder(12, 22).fillet(5, (e) => e.inPlane('XY')).shell(-(p.x + 1.5), (f) => f.parallelTo('XY'))`,
+  'cut-blend-base.ts': `makeCylinder(12, 22).fillet(5, (e) => e.inPlane('XY')).shell(-(p.x + 9), (f) => f.parallelTo('XY'))`,
+  'cut-arc.ts': `draw([0, 0]).hLineTo(7).tangentArc(5, 5).vLineTo(22).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(-(p.x + 1.5), (f) => f.parallelTo('XY'))`,
+  'cut-arc-base.ts': `draw([0, 0]).hLineTo(7).tangentArc(5, 5).vLineTo(22).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(-(p.x + 9), (f) => f.parallelTo('XY'))`,
+  'cut-belt.ts': `draw([0, 0]).hLineTo(9).threePointsArcTo([9, 8], [11, 4]).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(-(p.x + 0.5), (f) => f.parallelTo('XY'))`,
+  // Nothing cuts this blend, which touches both walls beside it: the kernel sweeps its borders, ring or none. The same of
+  // an arc is right too, but is left to the kernel.
+  'swept-blend.ts': `makeCylinder(12, 22).fillet(5, (e) => e.inPlane('XY')).shell(-(p.x + 1.5), (f) => f.inPlane('XY', 22))`,
+  'swept-arc.ts': `draw([0, 0]).hLineTo(7).tangentArc(5, 5).vLineTo(22).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(-(p.x + 1.5), (f) => f.inPlane('XY', 22))`,
+  // An arc of the bore that bulges to the axis, with nothing to cut it: past a wall of 2 mm the kernel's own solid
+  // crosses its axis.
+  'bulge-arc.ts': `draw([6, 0]).hLineTo(18).tangentArc(4, 4).vLineTo(18).hLineTo(14).vLineTo(8).hLineTo(6).tangentArc(0, -8).close()
+    .sketchOnPlane('XZ').revolve().shell(-(p.x + 1), (f) => f.inPlane('XY', 18))`,
+  'bulge-wall.ts': `draw([6, 0]).hLineTo(18).tangentArc(4, 4).vLineTo(18).hLineTo(2).vLineTo(4).tangentArcTo([6, 0]).close()
+    .sketchOnPlane('XZ').revolve().shell(-(p.x + 1), (f) => f.inPlane('XY', 18))`,
+  // The kernel joins the corner of a cut to the end of a seam within 0.001 mm, the tolerance of the shell.
+  'hollow-seam.ts': `drawCircle(0.45).sketchOnPlane('XY').extrude(0.3).shell(0.05, (f) => f.inPlane('XY'))
+    .cut(makeBox([-1, -1, -1], [0.05, p.x + 0.2, 1]))`,
+  // Less than 1e-7 of its length high, a cone is a free-form face to the kernel.
+  'flat-cone.ts': `draw([0, 30]).hLineTo(1760).lineTo([300, 510 - p.x]).hLineTo(0).close().sketchOnPlane('XZ').revolve()`,
+  // The kernel rounds the hollow's corner about (8, 8), and the hole has all of that arc: of its two ends, one leaves first.
+  'hidden-join.ts': `draw([0, 0]).hLineTo(20).vLineTo(8).hLineTo(8).vLineTo(20).hLineTo(0).close().sketchOnPlane('XY')
+    .extrude(10).shell(p.x + 1.6, (f) => f.inPlane('XY', 10)).cut(makeCylinder(2.85, 30).translate([6.5, 8.6, -5]))`,
+  // The hole has the whole of that arc and the sharp corner past it too, which no face has: when that leaves, the drag
+  // goes to the kernel as well.
+  'hidden-corner.ts': `draw([0, 0]).hLineTo(20).vLineTo(8).hLineTo(8).vLineTo(20).hLineTo(0).close().sketchOnPlane('XY')
+    .extrude(10).shell(2, (f) => f.inPlane('XY', 10)).cut(makeCylinder(p.x + 3.1, 30).translate([8, 8.1, -5]))`,
+  // Its tool starts level with the bottom: once it cuts, the kernel writes that plane from the other side.
+  'level-cut.ts': `drawRectangle(30, 20).sketchOnPlane('XY').extrude(10).cut(makeBaseBox(50, 50, 10).translateZ(p.x - 10))`,
+  // A ball and a cone are cut in exact circles of any size, until the wall comes to the centre, or the hollow to the tip.
+  'cut-ball.ts': `draw([0, 0]).hLineTo(9).threePointsArcTo([9, 8], [Math.sqrt(97), 4]).hLineTo(0).close().sketchOnPlane('XZ')
+    .revolve().shell(p.x + 1, (f) => f.parallelTo('XY'))`,
+  'cut-cone.ts': `draw([0, 0]).hLineTo(4).lineTo([12, 20]).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(p.x + 1, (f) => f.parallelTo('XY'))`,
   // An edge shorter than the kernel may keep, which the depth has nothing to do with.
   'short-edge.ts': `draw([0, 0]).hLine(20).vLine(10).line(-p.y - 0.005, p.y + 0.005).hLineTo(0).close().sketchOnPlane()
     .extrude(p.x + 30)`,
@@ -370,6 +421,10 @@ const moved: Record<string, string> = {
     .chamfer(2, (e) => e.inPlane('XY', 10))`,
   'chamfer-beside.ts': `drawRectangle(60, 60).sketchOnPlane().extrude(10).cut(drawRectangle(20, 20).sketchOnPlane('XY', -5).extrude(40))
     .chamfer(3, (e) => e.inPlane('XY', 10)).cut(drawCircle(3).translate(p.x + 18, p.x + 18).sketchOnPlane('XY', -5).extrude(40))`,
+  // One that ends on a wall at an angle runs on past the corner, to where it meets that wall.
+  'chamfer-run-out.ts': `draw([-20, -20]).hLine(30).line(38.7, 10.1).vLineTo(50).hLineTo(-20).close().sketchOnPlane()
+    .extrude(10).cut(drawCircle(0.6).translate(13.7, p.x - 14.6).sketchOnPlane('XY', -5).extrude(40))
+    .chamfer(3, (e) => e.inPlane('XY', 10).inPlane('XZ', 20))`,
   // Blends of a solid that is moved after: the table has their faces where the moves leave them.
   'chamfer-moved.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(10).chamfer(2, (e) => e.inPlane('XY', 10))
     .rotate(30, [1, 2, 3], [0, 0, 1]).translate([p.x, 5, 3])`,
@@ -383,6 +438,13 @@ const moved: Record<string, string> = {
   'chamfer-then-plane.ts': `drawRectangle(40, 30).sketchOnPlane().extrude(20).chamfer(p.x + 2, (e) => e.inPlane('XY', 20))
     .fuse(makeCylinder(4, 12, [40, 0, 0])).chamfer(0.5, (e) => e.inPlane('XY', 12))`,
   'chamfer-shell.ts': `makeCylinder(20, p.x + 20).chamfer(2, (e) => e.inPlane('XY')).shell(1, (f) => f.inPlane('XY', p.x + 20))`,
+  // The edges that two fillets leave cross farther from a corner than the radius, and one runs out on a wall at an angle.
+  'fillet-corner.ts': `drawCircle(20).sketchOnPlane().extrude(10)
+    .cut(drawRectangle(8, 8).translate(p.x, p.x).sketchOnPlane('XY', -1).extrude(20))
+    .fillet(2, (e) => e.inPlane('XY', 10))`,
+  'fillet-run-out.ts': `draw([-20, -20]).hLine(30).line(38.7, 10.1).vLineTo(50).hLineTo(-20).close().sketchOnPlane()
+    .extrude(10).cut(drawCircle(0.6).translate(p.x + 18.3, p.y - 14.6).sketchOnPlane('XY', -5).extrude(40))
+    .fillet(3, (e) => e.inPlane('XY', 10).inPlane('XZ', 20))`,
   // Nothing says where the middle of a straight edge is.
   'fillet-when-box.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(20)
     .fillet(1, (e) => e.when(({ element }) => element.pointAt(0.5).z > p.y + 19))`,
@@ -748,6 +810,32 @@ describe('boolean guards', () => {
     ['arc-rim.ts', 'the kernel does not lengthen an arc to the opened face', 1.9],
     ['arc-rim-wall.ts', 'an arc of a thicker wall does not reach the opened face', 1.5],
     ['arc-rim-turned.ts', 'a turned arc does not reach the opened face', 1.5],
+    ['thin-rim.ts', 'a thin wall meets the face its arc touches at two circles', -0.978],
+    ['thin-rim.ts', 'the same with the thinnest wall', -1.218],
+    ['thin-rim.ts', 'the same just within the reach of the kernel', -0.6318],
+    ['thin-rim-base.ts', 'the wall meets that face twice at the base', -6.243294],
+    ['thin-rim-fillet.ts', 'the wall round a fillet meets the face beside it twice', -3.67535],
+    ['thin-rim-under.ts', 'a hollow under an arc meets the face beside it twice', 3],
+    ['cut-blend.ts', 'the opened face cuts the offset of a fillet that is just no ring', 0.5001],
+    ['cut-blend.ts', 'the same with a thick wall', 7.5],
+    ['cut-blend-base.ts', 'the offset of a fillet is cut and no ring at the base', -7.6],
+    ['cut-arc.ts', 'the opened face cuts the offset of an arc that is no ring', 1],
+    ['cut-arc-base.ts', 'the offset of an arc is cut and no ring at the base', 1],
+    ['cut-belt.ts', 'two opened faces cut the offset of an arc that is no ring', 0.6],
+    ['swept-arc.ts', 'the offset of an arc is no ring, though nothing cuts it', 0.5],
+    ['swept-arc.ts', 'the same with a thick wall', 7.5],
+    ['bulge-arc.ts', 'the offset of an arc just comes to its axis', 1],
+    ['bulge-arc.ts', 'the offset of an arc goes past its axis', 1.01],
+    ['bulge-arc.ts', 'the same with a thick wall', 4],
+    ['bulge-wall.ts', 'the wall beside an arc comes to the axis', 1.01],
+    ['hollow-seam.ts', 'a cut comes to the seam of a hollow', -0.1991],
+    ['hollow-seam.ts', 'the same just out of reach of the table', -0.19985],
+    ['flat-cone.ts', 'a cone gets as good as flat', 479.9998999],
+    ['hidden-join.ts', 'a round corner of a hollow comes out of a hole that had it', 0.23],
+    ['hidden-join.ts', 'the same with more of it out', 0.5],
+    ['hidden-corner.ts', 'the sharp corner of a hollow comes out of a hole that had it', -0.25],
+    ['cut-ball.ts', 'a wall comes near the centre of a ball', 4],
+    ['cut-cone.ts', 'the hollow of a cone comes to its tip', 2.8],
     ['arc-rim-below.ts', 'an arc of an outline drawn clockwise does not reach the opened face', 1.15],
     ['arc-top.ts', 'an arc hardly reaches the opened face', 0.7995],
     ['arc-top-turned.ts', 'an arc meets the opened face at a slight angle', 4.93],
@@ -792,6 +880,7 @@ describe('boolean guards', () => {
     ['chamfer-step.ts', 'the chamfer at the foot of a step comes to the one round it', 5.01],
     ['chamfer-corner.ts', 'the edges of a chamfer cross on the edge of another', 6.73],
     ['chamfer-beside.ts', 'a hole comes to where the edges of a chamfer cross', -2.01],
+    ['chamfer-run-out.ts', 'a hole comes to where a chamfer runs out on a wall at an angle', -1.81],
     ['chamfer-again.ts', 'no guard says what a chamfer of a chamfer does', 1],
     ['chamfer-then-plane.ts', 'a chamfer grows past the plane of the next one', 6.01],
     ['chamfer-shell.ts', 'no guard says what a shell of a chamfer does', 1],
@@ -941,6 +1030,25 @@ describe('boolean guards', () => {
     ['arc-rim.ts', 1],
     ['arc-rim-wall.ts', 0.7],
     ['arc-rim-turned.ts', 0.7],
+    ['thin-rim.ts', -0.631],
+    ['thin-rim.ts', 2],
+    ['thin-rim-fillet.ts', -3.29],
+    ['cut-blend.ts', 0.499],
+    ['cut-arc.ts', 0.499],
+    ['cut-belt.ts', 0.49],
+    ['swept-blend.ts', 0.5],
+    ['swept-blend.ts', 7.5],
+    ['swept-arc.ts', 0.499],
+    ['bulge-arc.ts', 0.99],
+    ['bulge-wall.ts', 0.98],
+    ['hollow-seam.ts', -0.1988],
+    ['flat-cone.ts', 479.999],
+    ['hidden-join.ts', 0.21],
+    ['hidden-corner.ts', -0.19],
+    ['level-cut.ts', 1],
+    ['level-cut.ts', 9.9],
+    ['cut-ball.ts', 3.5],
+    ['cut-cone.ts', 2.6],
     ['arc-rim-below.ts', 1],
     ['short-edge.ts', 5],
     ['arc-top.ts', 0.755],
@@ -978,6 +1086,8 @@ describe('boolean guards', () => {
     ['chamfer-corner.ts', 6.72],
     ['chamfer-corner.ts', -6.72],
     ['chamfer-beside.ts', -1.9],
+    ['chamfer-run-out.ts', -1.79],
+    ['chamfer-run-out.ts', 9],
     ['chamfer-moved.ts', -25],
     ['chamfer-moved.ts', 40],
     ['chamfer-moved-tool.ts', -9],
@@ -1123,6 +1233,33 @@ describe('boolean guards', () => {
     expect(causes).toEqual(
       expect.arrayContaining([expect.objectContaining({ name: 'shell: a corner keeps its rim' })]),
     );
+  });
+
+  it.each<{ what: string; path: string; within: Record<string, number>; beyond: Record<string, number> }>([
+    {
+      what: 'the edges of two fillets cross on the rim',
+      path: 'fillet-corner.ts',
+      within: { x: 6.72 },
+      beyond: { x: 6.74 },
+    },
+    {
+      what: 'a fillet runs out on a hole',
+      path: 'fillet-run-out.ts',
+      within: { x: -4.6, y: -1.5 },
+      beyond: { x: -4.6, y: -2.9 },
+    },
+  ])('should have no room where $what, and the kernel fails', async ({ path, within, beyond }) => {
+    // These corners have trims with no rule, so neither is drawn: inside its guards a drag waits for other builds.
+    const artifact = await artifactOf(path);
+    expect(planPreview(artifact, changedOf(within)).lane).toBe('anchors');
+    await expect(contentOf(path, within, false)).resolves.toBeDefined();
+    expect(planPreview(artifact, changedOf(beyond))).toMatchObject({
+      lane: 'kernel',
+      causes: expect.arrayContaining([
+        expect.objectContaining({ name: expect.stringContaining('room for a fillet') as string }),
+      ]) as unknown,
+    });
+    await expect(contentOf(path, beyond, false)).rejects.toThrow();
   });
 
   it('should say that two fillets have no room at the base', async () => {

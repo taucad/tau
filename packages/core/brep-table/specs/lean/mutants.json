@@ -150,5 +150,21 @@
     "find": "corners, other)) <= bound",
     "replace": "corners, other)) < bound",
     "test": "src/anchor-rules.differential.test.ts"
+  },
+  {
+    "id": "normal-turned-alone",
+    "drift": "a plane from behind is the same face with the same flag too",
+    "file": "src/writings.ts",
+    "find": "(reversed !== twin) === sense < 0;",
+    "replace": "reversed === twin || sense < 0;",
+    "test": "src/writings.differential.test.ts"
+  },
+  {
+    "id": "flag-turned-alone",
+    "drift": "the two sides of a plane are one face",
+    "file": "src/writings.ts",
+    "find": "(reversed !== twin) === sense < 0;",
+    "replace": "reversed !== twin || sense > 0;",
+    "test": "src/writings.differential.test.ts"
   }
 ]

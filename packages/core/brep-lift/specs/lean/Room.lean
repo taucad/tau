@@ -6,12 +6,16 @@ Room — the guards that keep apart what the kernel makes (`packages/core/brep-l
 Each value mirrors a function of the code; a guard passes while its value is above its margin, which is above zero.
 Proved: a blend touches both walls of its corner at the length `trim` (`blend_touches`), and while `wall` is above zero
 the blends at its two ends stay apart and on it (`wall_room`); two hollows, or a blend and what comes near it, stay
-apart by the room asked for (`hollows_apart`, `blend_apart`); a chamfer leans evenly (`bevel_even`), its edges cross in a square at each
-corner (`corner_within`), one about an axis does not reach it (`cap_open`) and a plane kept clear of
-one holds none of its edges (`chamfer_clear`); a rim is moved by more than the shell's tolerance or by
+apart by the room asked for (`hollows_apart`, `blend_apart`); past a corner the edges of two blends cross, and one blend
+runs out, at the length `past` (`edges_cross`, `edge_runs_out`), and what keeps clear of that tip keeps clear of all
+that the blend has there (`tip_holds`); a chamfer leans evenly (`bevel_even`), one about an axis does not reach it (`cap_open`) and a plane kept
+clear of one holds none of its edges (`chamfer_clear`); a rim is moved by more than the shell's tolerance or by
 nothing the kernel can see (`rim_sure`); the middle of an arc keeps ten times the distance at which the library's circle
 opens the outline (`between_kept`); the ends of a face's trims, rounded to 32 bits, differ by less than the table allows
-(`box_held`); a hollow has room just where its side goes the way of the side it is moved from (`hollow_room`); the solid
+(`box_held`); a hollow has room just where its side goes the way of the side it is moved from (`hollow_room`); an arc that touched an
+opened face meets it at one place within the kernel's reach (`once_met`), where else it is a tie (`crossings_tie`); a
+torus and each that it is the offset of keep off their axis (`ring_clear`), where else they reach it (`ring_met`); what ends on a circle keeps off its quarter points by more than
+the tolerance of a shell (`quarter_kept`); a line about an axis rises enough to make a cone (`rise_kept`); the solid
 that a face is of is among those it may be of, and what the face says holds for each of them (`owner_among`,
 `said_own`); and what is said of a wall depends on the faces of its own shell alone (`credit_own`). What was wrong before
 is a `decide` theorem of each kind.
@@ -19,7 +23,8 @@ is a `decide` theorem of each kind.
 The namespace is that of the package's first module, which the runner's audit asks for.
 
 Assumptions. The limits are measured on the kernel and not proved: 0.001 mm for a shell, 1e-10 of the squares for an
-arc through a point, 1e-4 of a box for the table's writer. OpenCascade is not modelled: that it draws what has room is
+arc through a point, 1e-4 of a box for the table's writer, a tenth of the rest of its circle for an arc, 1e-7 of its
+length for a cone. OpenCascade is not modelled: that it draws what has room is
 what the tests against the kernel say. Numbers here are exact, those of the code are doubles, and lengths come as
 numbers, for their square roots are not modelled. `hollow_room` is of a wall between two square corners. That faces which
 hang together through edges of two trims are of one solid is assumed, and that a solid has a surface by rule on each of
@@ -81,12 +86,34 @@ theorem bevel_even {a b u v d : Rat} (one : a * a + b * b = 1) (two : u * u + v 
       (a + u) * a + (b + v) * b = (a + u) * u + (b + v) * v := by
   constructor <;> grind
 
-/-- On the flat face the edges that the chamfers of two walls leave are `d` from each wall, and go on to cross past the
-corner: along the wall by `trim`, as a circle of radius `d` that touches both walls says (`blend_touches`), so the same
-holds of a fillet. Where the outline turns by a right angle or less that is no more than `d`: the crossing is in the
-square that the code adds at each end of such a wall. -/
-theorem corner_within {d s c : Rat} (distance : 0 ≤ d) (unit : s * s + c * c = 1) (left : 0 ≤ s) (square : 0 ≤ c) :
-    trim d s c ≤ d := by
+/-! ## Past a corner
+
+The edges that blends leave on the flat face are `d` from their walls. One wall comes along `(1, 0)` to the corner at the
+origin and the next leaves along `(c, s)`; for a corner that turns the other way, all is seen in a mirror. -/
+
+/-- How far past its corner a blend goes along its wall: to where it crosses the blend of the next wall, or, where that
+has none, to where it runs out on that wall. -/
+def past (d s c : Rat) (both : Bool) : Rat :=
+  if both then trim d s c else d * ((if 0 ≤ c then c else 0) / (if 0 ≤ s then s else -s))
+
+/-- On the side the corner turns away from, the point at `past` is `d` from both walls: the two edges cross there. The
+square of its distance from the corner is `2 d² / (1 + c)`. -/
+theorem edges_cross {d s c : Rat} (unit : s * s + c * c = 1) (left : 0 ≤ s) (turns : 0 < 1 + c) :
+    s * past d s c true - c * (-d) = d ∧
+      (past d s c true * past d s c true + d * d) * (1 + c) = 2 * (d * d) := by
+  have t : past d s c true * (1 + c) = d * s := by simp only [past, trim, ite_true, ite_eq_left left]; grind
+  have ne : 1 + c ≠ 0 := by grind
+  have cancel : ∀ x y : Rat, (1 + c) * x = (1 + c) * y → x = y := by
+    intro x y h
+    have : (1 + c)⁻¹ * ((1 + c) * x) = (1 + c)⁻¹ * ((1 + c) * y) := by rw [h]
+    grind
+  constructor
+  · apply cancel; grind
+  · apply cancel; grind
+
+/-- Up to a square corner that is no more than `d` along the wall, so the crossing is within `d √2` of the corner. -/
+theorem past_square {d s c : Rat} (distance : 0 ≤ d) (unit : s * s + c * c = 1) (left : 0 ≤ s) (square : 0 ≤ c) :
+    past d s c true ≤ d := by
   have small : s ≤ 1 := by
     apply Classical.byContradiction
     intro h
@@ -96,17 +123,41 @@ theorem corner_within {d s c : Rat} (distance : 0 ≤ d) (unit : s * s + c * c =
     grind
   have pos : 0 < 1 + c := by grind
   have bound : d * s ≤ d * (1 + c) := Rat.mul_le_mul_of_nonneg_left (by grind) distance
-  unfold trim
-  rw [ite_eq_left left, Rat.div_def]
-  have inv : 0 ≤ (1 + c)⁻¹ := Rat.le_of_lt (Rat.inv_pos.mpr pos)
-  have := Rat.mul_le_mul_of_nonneg_right bound inv
+  simp only [past, trim, ite_true, ite_eq_left left]
+  rw [Rat.div_def]
+  have := Rat.mul_le_mul_of_nonneg_right bound (Rat.le_of_lt (Rat.inv_pos.mpr pos))
   have ne : 1 + c ≠ 0 := by grind
   have : d * (1 + c) * (1 + c)⁻¹ = d := by rw [Rat.mul_assoc, Rat.mul_inv_cancel _ ne, Rat.mul_one]
   grind
 
-/-- The crossing at a square corner is `d` along one wall and `d` along the other, which is farther from the corner than
-`d`: a disc there does not hold it. -/
-theorem corner_fault : trim 1 1 0 = 1 ∧ 1 < trim 1 1 0 * trim 1 1 0 + 1 * 1 := by decide +kernel
+/-- On the side the corner turns to, the point at `past` is on the next wall, `d` from the first. -/
+theorem edge_runs_out {d s c : Rat} (left : 0 < s) (ahead : 0 ≤ c) : s * past d s c false - c * d = 0 := by
+  have ne : s ≠ 0 := by grind
+  simp only [past, Bool.false_eq_true, ite_false, ite_eq_left ahead, ite_eq_left (Rat.le_of_lt left)]
+  grind
+
+/-- All that a blend has past its corner is in the triangle of the corner, the point `d` beside it and the tip: a
+direction `(p, q)` that has those three on one side of `m` has all of it there. So a guard that looks at them is
+enough. -/
+theorem tip_holds {d t p q m x z : Rat} (distance : 0 < d) (corner : 0 ≤ m) (beside : q * d ≤ m)
+    (tip : p * t + q * d ≤ m) (ahead : 0 ≤ x) (low : 0 ≤ z) (high : z ≤ d) (within : x * d ≤ t * z) :
+    p * x + q * z ≤ m := by
+  have scaled : d * (p * x + q * z) ≤ d * m := by
+    have bound : z * m ≤ d * m := Rat.mul_le_mul_of_nonneg_right high corner
+    rcases Classical.em (0 ≤ p) with up | down
+    · have := Rat.mul_le_mul_of_nonneg_left within up
+      have := Rat.mul_le_mul_of_nonneg_left tip low
+      grind
+    · have := Rat.mul_le_mul_of_nonneg_left beside low
+      have : 0 ≤ d * (-p * x) := Rat.mul_nonneg (Rat.le_of_lt distance) (Rat.mul_nonneg (by grind) ahead)
+      grind
+  exact Rat.le_of_mul_le_mul_left scaled distance
+
+/-- At a square corner the crossing is at `(1, 1)` for `d` = 1, and at one of sine 3/5 a blend runs out at `(4/3, 1)`:
+both farther from the corner than `d`, so a disc of that radius holds neither. Past a square corner there is no bound:
+at the cosine -4/5 two edges cross 3 mm on. -/
+theorem corner_fault : past 1 1 0 true = 1 ∧ past 1 (3/5) (4/5) false = 4/3 ∧ past 1 (3/5) (-4/5) true = 3 := by
+  decide +kernel
 
 /-- What is left of a flat face inside a chamfer about an axis, by the radius of its rim. -/
 def cap (radius : Rat) : Rat := radius - 1/100
@@ -345,6 +396,131 @@ theorem hollow_room {w t : Rat} (width : 0 < w) :
 theorem fault_nine_side : ahead (20, 0) (20 - 12 - 12, 0) < 0 ∧ (20 - 12 - 12 : Rat) * (20 - 12 - 12) = 4 * 4 := by
   decide +kernel
 
+/-! ## An arc that touches an opened face (fault of the sealed run, 2027-01-01) -/
+
+def smaller (a b : Rat) : Rat := if a ≤ b then a else b
+/-- Angles go on from the end of the arc where it touched the face: `past` is that of the crossing that is no corner. -/
+def once (past rest : Rat) : Rat := smaller (past - rest / 10) (rest * (9/10) - past)
+
+theorem smaller_pos {a b : Rat} (h : 0 < smaller a b) : 0 < a ∧ 0 < b := by
+  unfold smaller at h; split at h <;> constructor <;> grind
+
+/-- The moved arc meets the face as far to either side of the old edge `q`: the nearer one is a tie. -/
+theorem crossings_tie (q s : Rat) : (q + s - q) * (q + s - q) = (q - s - q) * (q - s - q) := by grind
+
+/-- The arc runs back over `sweep` from its end, and the kernel lengthens it by a tenth of `rest` at both ends. While the
+guard holds, the other crossing is not on it, however many turns are counted: the kernel meets the corner alone. -/
+theorem once_met {past rest sweep : Rat} (hr : 0 ≤ rest) (hs : 0 ≤ sweep) (guard : 0 < once past rest) (k : Int) :
+    ¬(-sweep - rest / 10 ≤ past + k * (rest + sweep) ∧ past + k * (rest + sweep) ≤ rest / 10) := by
+  obtain ⟨low, high⟩ := smaller_pos guard
+  have turn : 0 ≤ rest + sweep := by grind
+  rintro ⟨above, below⟩
+  rcases Int.lt_or_le k 0 with h | h
+  · have whole : (k : Rat) + 1 ≤ 0 := by exact_mod_cast (show k + 1 ≤ 0 by omega)
+    have back : 0 ≤ (-((k : Rat) + 1)) * (rest + sweep) := Rat.mul_nonneg (by grind) turn
+    grind
+  · have whole : (0 : Rat) ≤ k := by exact_mod_cast h
+    have on := Rat.mul_nonneg whole turn
+    grind
+
+/-- In a hollow under the arc the other crossing is on the arc, and the guard never holds. -/
+theorem once_under {past rest : Rat} (hr : 0 ≤ rest) (under : past ≤ 0) : ¬0 < once past rest := by
+  intro guard
+  have := smaller_pos guard
+  grind
+
+/-- A quarter of 5 mm with a wall of 0.265 mm: 0.3183 radians on, of the 0.4712 that the kernel adds. With a wall of
+0.7154 mm, which it draws right, 0.5053. -/
+theorem fault_tied : once (3183/10000) (47124/10000) < 0 ∧ 0 < once (5053/10000) (47124/10000) := by decide +kernel
+
+/-! ## A torus that is cut is a ring (fault of the sealed run's second kind, 2027-01-01) -/
+
+def widest : List Rat → Rat := List.foldl larger 0
+/-- `major` is how far the tube's middle is from the axis, and `minors` are the radii of the tube and of those it is the
+offset of. -/
+def ring (major : Rat) (minors : List Rat) : Rat := major - widest minors
+
+theorem fold_least (l : List Rat) : ∀ a, a ≤ l.foldl larger a ∧ ∀ m ∈ l, m ≤ l.foldl larger a := by
+  induction l with
+  | nil => intro a; exact ⟨Rat.le_refl, by simp⟩
+  | cons x l ih =>
+    intro a
+    obtain ⟨first, others⟩ := ih (larger a x)
+    have both : a ≤ larger a x ∧ x ≤ larger a x := by unfold larger; split <;> constructor <;> grind
+    refine ⟨Rat.le_trans both.1 first, fun m hm => ?_⟩
+    rcases List.mem_cons.mp hm with rfl | h
+    · exact Rat.le_trans both.2 first
+    · exact others m h
+
+/-- While the guard holds each of the tubes is less wide than it is far from the axis: what the kernel asks. -/
+theorem ring_held {major : Rat} {minors : List Rat} (guard : 0 < ring major minors) : ∀ m ∈ minors, m < major := by
+  intro m hm
+  have := (fold_least minors 0).2 m hm
+  unfold ring widest at guard
+  grind
+
+/-- And no point of any of them is on the axis: `c` is the cosine of where on the tube the point is. -/
+theorem ring_clear {major : Rat} {minors : List Rat} (guard : 0 < ring major minors) {m c : Rat} (hm : m ∈ minors)
+    (positive : 0 ≤ m) (least : -1 ≤ c) : 0 < major + m * c := by
+  have narrow := ring_held guard m hm
+  have := Rat.mul_nonneg positive (show 0 ≤ c + 1 by grind)
+  grind
+
+/-- A tube as wide as it is far from the axis, or wider, reaches it. -/
+theorem ring_met {major m : Rat} (positive : 0 < major) (wide : major ≤ m) :
+    ∃ c : Rat, -1 ≤ c ∧ c ≤ 0 ∧ major + m * c = 0 := by
+  have hm : 0 < m := by grind
+  have back : major / m * m = major := Rat.div_mul_cancel (by grind)
+  have low : 0 ≤ major / m := by
+    by_cases h : 0 ≤ major / m
+    · exact h
+    · have := Rat.mul_nonneg (show 0 ≤ m by grind) (show 0 ≤ -(major / m) by grind)
+      grind
+  have high : major / m ≤ 1 := by
+    by_cases h : major / m ≤ 1
+    · exact h
+    · have := Rat.mul_pos hm (show 0 < major / m - 1 by grind)
+      grind
+  exact ⟨-(major / m), by grind, by grind, by grind⟩
+
+/-- A disc of 34.955709 mm with a fillet of 10.78779 mm and a wall of 16.440841 mm: the fillet is a ring, and its offset
+is none. -/
+theorem fault_cut : 0 < ring (24167919/1000000) [10787790/1000000]
+    ∧ ring (24167919/1000000) [27228631/1000000, 10787790/1000000] < 0 := by decide +kernel
+
+/-! ## A cut beside the seam of a hollow (review of 2027-01-01) -/
+
+/-- `past` is how far an end is past a quarter point, of `quarter` to the next: angles on a circle of `radius`. -/
+def quarterRoom (past quarter radius : Rat) : Rat := smaller past (quarter - past) - 1/1000 / radius
+
+/-- The end is over 0.001 mm of the circle from both. -/
+theorem quarter_kept {past quarter radius : Rat} (positive : 0 < radius) (guard : 0 < quarterRoom past quarter radius) :
+    1/1000 < radius * past ∧ 1/1000 < radius * (quarter - past) := by
+  have both : 0 < smaller (past - 1/1000 / radius) (quarter - past - 1/1000 / radius) := by
+    unfold quarterRoom at guard; unfold smaller at *; split at guard <;> split <;> grind
+  obtain ⟨low, high⟩ := smaller_pos both
+  have back : 1/1000 / radius * radius = 1/1000 := Rat.div_mul_cancel (by grind)
+  have := Rat.mul_pos positive low
+  have := Rat.mul_pos positive high
+  constructor <;> grind
+
+/-- Half a thousandth past the seam of a circle of 0.4 mm: 0.00125 radians, which the table could hold. -/
+theorem fault_seam : quarterRoom (125/100000) (15707/10000) (4/10) < 0 ∧ (1/10000 : Rat) < 125/100000 := by
+  decide +kernel
+
+/-! ## A cone that is as good as flat (review of 2027-01-01) -/
+
+def riseRoom (rise length : Rat) : Rat := rise - length * (2/10000000)
+
+/-- It rises by more than the 1e-7 of its length that the kernel asks. -/
+theorem rise_kept {rise length : Rat} (positive : 0 ≤ length) (guard : 0 < riseRoom rise length) :
+    length * (1/10000000) < rise := by
+  unfold riseRoom at guard
+  grind
+
+/-- 0.0001 mm on 1,460 mm. -/
+theorem fault_flat : riseRoom (1/10000) 1460 < 0 := by decide +kernel
+
 end VertexOwner
 
 #print axioms VertexOwner.blend_touches
@@ -353,7 +529,10 @@ end VertexOwner
 #print axioms VertexOwner.wall_room_one
 #print axioms VertexOwner.fault_six
 #print axioms VertexOwner.bevel_even
-#print axioms VertexOwner.corner_within
+#print axioms VertexOwner.edges_cross
+#print axioms VertexOwner.past_square
+#print axioms VertexOwner.edge_runs_out
+#print axioms VertexOwner.tip_holds
 #print axioms VertexOwner.corner_fault
 #print axioms VertexOwner.cap_open
 #print axioms VertexOwner.cap_fault
@@ -379,3 +558,17 @@ end VertexOwner
 #print axioms VertexOwner.fault_nine
 #print axioms VertexOwner.hollow_room
 #print axioms VertexOwner.fault_nine_side
+#print axioms VertexOwner.smaller_pos
+#print axioms VertexOwner.crossings_tie
+#print axioms VertexOwner.once_met
+#print axioms VertexOwner.once_under
+#print axioms VertexOwner.fault_tied
+#print axioms VertexOwner.fold_least
+#print axioms VertexOwner.ring_held
+#print axioms VertexOwner.ring_clear
+#print axioms VertexOwner.ring_met
+#print axioms VertexOwner.fault_cut
+#print axioms VertexOwner.quarter_kept
+#print axioms VertexOwner.fault_seam
+#print axioms VertexOwner.rise_kept
+#print axioms VertexOwner.fault_flat

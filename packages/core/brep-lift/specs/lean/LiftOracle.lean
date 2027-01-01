@@ -12,8 +12,10 @@ Commands:
 - `V <one|several|line> <points> <planes>`, each point `<own><holds>` and each plane
   `<own><diameter><replaced>` in bits, prints
   `P <what places the vertex> <its points or planes> <the marked ones>`.
-- `TRIM <radius> <sine> <cosine>`, `WALL <length> <trims>`, `RIM <shift>`, `CAP <radius>`, `BETWEEN <distance> <squares>`,
-  `BOX <size> <farthest>`, `GAP <points> <points> <room>` and `BLEND <points> <radius> <points> <room>` print
+- `TRIM <radius> <sine> <cosine>`, `PAST <radius> <sine> <cosine> <1 where both walls have a blend, else 0>`,
+  `WALL <length> <trims>`, `RIM <shift>`, `CAP <radius>`, `BETWEEN <distance> <squares>`,
+  `ONCE <past> <rest>`, `RING <major> <minors>`, `QUARTER <past> <quarter> <radius>`,
+  `RISE <rise> <length>`, `BOX <size> <farthest>`, `GAP <points> <points> <room>` and `BLEND <points> <radius> <points> <room>` print
   `R <the value of the guard>`.
 - `AHEAD <side> <hollow>`, each `<x>,<y>`, prints `R <the product>`.
 - `OWN <faces> <solids>`, each a list of lists separated by `;`, prints `O <solids> <what each face says>`: the solids
@@ -81,10 +83,16 @@ def runLine (faces : List VertexOwner.Face) (line : String) : List VertexOwner.F
     let planes := (items planes).map fun s => (⟨(bits s).1, (s.toList.getD 1 '0') = '1', (bits s).2⟩ : VertexOwner.Plane)
     (faces, [s!"P {placedText (VertexOwner.placeVertex (facesOf known) points planes)}"])
   | ["TRIM", r, s, c] => (faces, value (VertexOwner.trim (number r) (number s) (number c)))
+  | ["PAST", r, s, c, both] => (faces, value (VertexOwner.past (number r) (number s) (number c) (number both != 0)))
   | ["WALL", length, trims] => (faces, value (VertexOwner.wall (number length) (numbers trims)))
   | ["RIM", shift] => (faces, value (VertexOwner.rim (number shift)))
   | ["CAP", radius] => (faces, value (VertexOwner.cap (number radius)))
   | ["BETWEEN", distance, squares] => (faces, value (VertexOwner.between (number distance) (number squares)))
+  | ["ONCE", past, rest] => (faces, value (VertexOwner.once (number past) (number rest)))
+  | ["RING", major, minors] => (faces, value (VertexOwner.ring (number major) (numbers minors)))
+  | ["QUARTER", past, quarter, radius] =>
+    (faces, value (VertexOwner.quarterRoom (number past) (number quarter) (number radius)))
+  | ["RISE", rise, length] => (faces, value (VertexOwner.riseRoom (number rise) (number length)))
   | ["BOX", size, farthest] => (faces, value (VertexOwner.box (number size) (number farthest)))
   | ["GAP", under, over, room] => (faces, value (VertexOwner.gap (numbers under) (numbers over) (number room)))
   | ["BLEND", edge, radius, over, room] =>

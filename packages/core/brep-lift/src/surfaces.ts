@@ -47,6 +47,10 @@ export type RuleSurface = Readonly<{
   way?: readonly [Term, Term];
   /** Of a fillet: above zero while the corner it rounds turns as at the base, and enough for the kernel to round it. */
   turn?: Term;
+  /** Of a fillet between walls that turn about one axis: what it leaves of its circle, in radians. */
+  rest?: () => Term;
+  /** Of the offset of such a fillet beside an opened face: above zero while the kernel can meet that face but once. */
+  once?: (() => Term | undefined) | undefined;
   /** Of an offset side: the wall it is made from. */
   of?: RuleSurface;
   /** Of a blend: the walls it is made from, whose edge it takes the place of. */

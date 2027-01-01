@@ -41,7 +41,7 @@ numbers; it never predicts topology.
   blend. Two such walls that part are `equality`. Whatever else goes through the vertex
   at the base is then ignored. With neither, the planes that go through it at the base place it by chance, whichever
   solid or part they are of, and each parameter that moves one is `equality`. `specs/lean/VertexOwner.lean` proves this
-  rule, and `specs/lean/Room.lean` the guards that keep room for blends and hollows.
+  rule, and `specs/lean/Room.lean` the guards that keep room for blends, their corners and hollows.
 - **An outline does not cross itself.** Every outline drawn by hand is looked at, also under a shell and in a solid of
   revolution. One that crosses or touches itself at the base has no `exact` parameters, and one side coming to another
   in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
@@ -51,7 +51,8 @@ numbers; it never predicts topology.
   kernel. No guard describes a tool that has a hole of its own, nor
   such outlines in a shell or about an axis.
 - **A turned face keeps its outside and its kind.** The cone of a sloped line stops where the line comes level, for its
-  outside points the other way after, and where it comes upright: the kernel takes a line that leans by less than 0.0005
+  outside points the other way after and the kernel takes one that rises by less than 1e-7 of its length for another kind
+  of surface, and where it comes upright: the kernel takes a line that leans by less than 0.0005
   for another kind of surface. A drag may pass from one side of upright to the other. The torus of an arc stops where it
   is no ring any more: there the kernel makes another kind of surface of it. A fillet's torus may pass that point,
   unless a shell offsets it.
@@ -87,8 +88,14 @@ numbers; it never predicts topology.
   thickness, and its sides stay apart as those of any outline do. Its arcs keep a sweep, and a side beside a corner of
   less than about 11 degrees keeps a length: the kernel joins the corners of a shorter one. An arc of the hollow that
   ends on the opened face is lengthened to it by no more than a tenth of the rest of its circle, or the kernel loses it. It
-  also crosses that face at more than 0.1 radians: below, the kernel's own corner is off. Two hollows that a second shell
+  also crosses that face at more than 0.1 radians: below, the kernel's own corner is off. An arc or a
+  fillet that touches the opened face crosses it, once offset, as far to either side: the kernel then takes one by
+  rounding, so the crossing that is no corner must be out of the tenth it adds. Two hollows that a second shell
   makes in one wall, from its two sides, stay apart as well.
+- **A torus that is cut is a ring.** The kernel cuts a torus in exact circles only while its tube is narrower than it is
+  far from the axis. Past that it writes a spline that is off by up to 0.001 mm. So the offset of a fillet stays a ring
+  where an opened face or a corner cuts it. Where it only touches its neighbours its borders are swept, and it may be
+  wider. The offset of an arc stays a ring in either case, and so does what a torus is the offset of.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
   extrusion or solid of revolution in one operand against every face of each in the other, faces an earlier boolean hid
   included. Two faces may lie on one surface by an identity of the program, cross at a right angle, keep their order as
@@ -99,17 +106,20 @@ numbers; it never predicts topology.
   parameter of both operands `at-base` at best. The guards are conservative: they may send a drag that keeps the topology to the kernel, and
   `src/rules/booleans.ts` says why they pass none that changes it.
 - **What the kernel does after a boolean is guarded too.** It makes one face of two that come to one plane or one circle,
-  joins a cut circle across its seam only where the gap is wide enough, and may lose a ring that is in two halves: a
+  joins a cut circle across its seam only where the gap is wide enough, takes what ends within 0.001 mm of the seam of a
+  hollow for an end of the seam, and may lose a ring that is in two halves: a
   solid with a whole ring has no `exact` parameters in a boolean.
 - **A shell or a fillet may take part in a boolean** where the shell opens one end of an extrusion and nothing else, and
   the fillet or the chamfer is on edges in the plane of an end, or on both ends of whole circles. What comes near one stays 0.003 mm farther off, for the kernel's
-  vertices are less exact there, and out of the space of the blends, those of a hole too.
+  vertices are less exact there, and out of the space of the blends, those of a hole too. Where the shell grows
+  round a corner the hollow has an arc about it. Each boolean is guarded with that arc as a wall, also when nothing of it
+  is left, and once more with the sharp corner, which reaches farther into the wall.
 - **Guards grow with the faces.** A separation that other guards imply has none of its own (a row of holes is kept apart
   by neighbours), and past a fixed count of face pairs both operands are `program-too-large`.
 - **A finder on extrusions finds the same edges.** Each clause of a finder of edges is decided for every wall and every
   end of the extrusions, along one axis, that a solid or a boolean is made of, and each keeps its side of what the
-  clause names. A fillet or a chamfer there also keeps room for its blends, and for
-  where the edges of two of them cross, which is farther from a corner than either is wide. A box that takes part of a wall, a plane across a circle,
+  clause names. A fillet or a chamfer there also keeps room for its blends, and past a corner for the point where the edges
+  of two blends cross, or where one blend runs out on a wall at an angle. A box that takes part of a wall, a plane across a circle,
   `ofLength`, a type of edge other than a line or a circle, a direction that turns, a sharp corner or extrusions along two axes leave the fillet to the kernel, and so
   does the point where the blends of two level edges meet at a sharp outer corner.
 - **A callback that picks edges by their middles is held too.** Where the script tests the middle of each edge (Replicad's

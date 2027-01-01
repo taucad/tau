@@ -227,11 +227,15 @@ export const createBrepTablePreview = (
   const boundsOf = worldBoundsOf(table);
   const doGridsHold = isEstimate ? () => true : gridCheckOf(pack, outputs);
   // Where every output goes is worked out by the first call: here, with the words there are, and not in the first step.
-  applyOutputs(table, outputs, {
-    lane: 'program',
-    slots: new Float64Array(0),
-    outputs: valuesOf(table, outputs),
-    moved: [],
+  applyOutputs({
+    table,
+    outputs,
+    values: {
+      lane: 'program',
+      slots: new Float64Array(0),
+      outputs: valuesOf(table, outputs),
+      moved: [],
+    },
   });
   // A step whose faces are not sound is refused like one whose guard failed. A pose moves faces whole: nothing to test.
   // Nor is an estimate tested: it is shown as one, and made in the middle of a drag, where a check takes too long to make.
@@ -265,7 +269,7 @@ export const createBrepTablePreview = (
       }
       let applied: ReturnType<typeof applyOutputs>;
       try {
-        applied = applyOutputs(table, outputs, plan, check);
+        applied = applyOutputs({ table, outputs, values: plan, check });
       } catch (error) {
         // A value past `f32`, a face that is not sound, or a plan of another artifact: nothing is written.
         if (error instanceof RangeError) {

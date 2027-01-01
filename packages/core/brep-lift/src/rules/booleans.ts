@@ -57,12 +57,14 @@
  * solid can have lies on a wall at a height of an end (level), or where two walls meet (upright). A clause is decided
  * for each wall and each height, those a boolean hides included, and guarded there, so the selection is the same in
  * every drag the guards admit. A fillet also keeps room for its blends: what a chosen edge touches stays one radius
- * from every other face, two where that one has a chosen edge too. A sharp corner is refused.
+ * from every other face, two where that one has a chosen edge too, and so does the point past a corner where the edges
+ * that two blends leave cross, or where a blend runs out on a wall with none (`tipsOf`). A sharp corner is refused.
  */
 import { add3, arithmetic, cross3, dot3, length3, said, scale3, sub3, unit3, valuesOf } from '#tape.js';
 import type { Tape, Term, Vec, Vec3 } from '#tape.js';
 import { createLowering, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
+import { pastOf } from '#room.js';
 import { clauseReader, insideDepth, Uncertified } from '#rules/finder.js';
 import { leavesOf, numbersOf } from '#rules/interpret.js';
 import type {
@@ -498,25 +500,24 @@ export function* guardBooleans({
       }),
     );
     const directions = [axis(n), axis(x), axis(y), ...walls.flatMap((wall) => wall.directions)];
-    // A fillet changes nothing farther than its radius from an edge in its plane.
+    // A fillet changes nothing farther than its radius from an edge in its plane, but for the tips at its corners.
     const blends = (leaf.rounds ?? []).flatMap(({ at, radius }) =>
       walls.map((wall): Face => {
         const { p, r, across, directions: ways, hull: own } = wall;
-        const ends = cornered(wall, n, radius, () => true);
+        const level = (q: Vec, by: Term): Vec => vadd(q, vmul(kv(n), add(sub(along(at, n), along(q, n)), by)));
+        const tips = tipsOf(wall, n, radius, () => true);
         return {
           n,
           p,
           across,
           bore: r && sub(r, radius),
-          hull: own.flatMap(({ p: q, circle }, index) =>
-            [neg(radius), radius].flatMap((by) => {
-              const moved = vadd(q, vmul(kv(n), add(sub(along(at, n), along(q, n)), by)));
-              return [
-                { p: moved, circle: { axis: n, r: circle ? add(circle.r, radius) : radius } },
-                ...(ends?.[index < 2 ? 0 : 1]!(moved) ?? []),
-              ];
-            }),
-          ),
+          hull: [neg(radius), radius].flatMap((by) => [
+            ...own.map(({ p: q, circle }) => ({
+              p: level(q, by),
+              circle: { axis: n, r: circle ? add(circle.r, radius) : radius },
+            })),
+            ...tips.map((tip) => ({ p: level(tip, by) })),
+          ]),
           directions: [oriented(n), ...ways],
           turns: true,
           neighbours: new Set(),
@@ -589,45 +590,46 @@ export function* guardBooleans({
 
   // ---- what a blend adds to its wall
   /**
-   * The ends of a side with a blend on it. Where two straight sides meet, the edges that the blends of both leave on the
-   * flat face run on, to cross at the corner of a square on the radius: farther from the corner of the walls than the
-   * radius is. Undefined for a side that has no such end: it stays within the radius.
+   * The points past the ends of a straight side to which its blend goes, farther from the corner than the radius: where
+   * it crosses the blend of the next side, or runs out on a side that has none. They are on the plane of the outline.
+   * An end that goes on smoothly has none. Neither has one at an arc, or on a side that turns: a blend there has no rule.
    * @param wall - The side.
    * @param n - The depth.
-   * @param radius - The radius, or the distance of a chamfer.
+   * @param radius - The radius.
    * @param isBlended - Whether another side has a blend too.
+   * @param isSharp - Whether the edge between it and another side has none.
    */
-  // oxlint-disable-next-line max-params -- a side, the depth, a radius and which others count.
-  const cornered = (
+  // oxlint-disable-next-line max-params -- a side, the depth, a radius and what is at its ends.
+  const tipsOf = (
     wall: Wall,
     n: Vec3,
     radius: Term,
     isBlended: (other: Wall) => boolean,
-  ): ReadonlyArray<(q: Vec) => Bound[]> | undefined => {
-    if (wall.turn) {
-      return undefined;
+    isSharp: (other: Wall) => boolean = () => true,
+  ): Vec[] => {
+    const wayOut = ({ ends }: Wall, end: number): Vec3 =>
+      snapped(scale3(sub3(valuesOf(ends[1]), valuesOf(ends[0])), end === 1 ? 1 : -1));
+    const isFlat = ({ turn, turns }: Wall): boolean => !turn && !turns;
+    if (!isFlat(wall)) {
+      return [];
     }
-    const way = sub3(valuesOf(wall.ends[1]), valuesOf(wall.ends[0]));
-    const across = snapped(cross3(n, way));
-    const t = snapped(way);
-    const others = [...wall.neighbours].filter((face): face is Wall => 'ends' in face);
-    const isSharp = [0, 1].map((end) =>
-      others.some(
-        (other) =>
-          !other.turn &&
-          isBlended(other) &&
-          length3(sub3(valuesOf(other.ends[end === 0 ? 1 : 0]), valuesOf(wall.ends[end]!))) < contact,
-      ),
-    );
-    if (!isSharp.includes(true)) {
-      return undefined;
-    }
-    return isSharp.map((sharp, end) => (q: Vec): Bound[] => {
-      if (wall.turns) {
-        return [{ p: q, circle: { axis: n, r: mul(radius, Math.SQRT2) } }];
+    return wall.ends.flatMap((corner, end) => {
+      const next = [...wall.neighbours].find(
+        (face): face is Wall =>
+          'ends' in face && length3(sub3(valuesOf((face as Wall).ends[1 - end]!), valuesOf(corner))) < contact,
+      );
+      if (!next || !isFlat(next) || !isSharp(next)) {
+        return [];
       }
-      const past = sharp ? vadd(q, vmul(kv(t), mul(radius, end === 0 ? -1 : 1))) : q;
-      return [1, -1].map((side) => ({ p: vadd(past, vmul(kv(across), mul(radius, side))) }));
+      const [out, on] = [wayOut(wall, end), wayOut(next, end)];
+      const [sine, cosine] = [dot3(n, cross3(out, on)), dot3(out, on)];
+      const isBoth = isBlended(next);
+      if (Math.abs(sine) < 1e-9 || cosine < -1 + 1e-9 || (!isBoth && cosine < 1e-9)) {
+        return [];
+      }
+      // Two blends cross on the side the corner turns away from; one alone runs out on the side it turns to.
+      const side = scale3(snapped(cross3(n, out)), Math.sign(sine) * (isBoth ? -1 : 1));
+      return [vadd(vadd(corner, vmul(kv(out), pastOf(math, radius, [sine, cosine], isBoth))), vmul(kv(side), radius))];
     });
   };
 
@@ -917,8 +919,10 @@ export function* guardBooleans({
   };
   /** Every face of the two operands that are compared. */
   let faces: readonly Face[] = [];
-  /** Where walls cross a whole circle, from its centre. */
-  const crossings = new Map<Face, Vec[]>();
+  /** Which of the two shapes of a hollow is compared, where there are two: its own walls, or those the kernel joins. */
+  let shape: 'sharp' | 'round' | undefined;
+  /** Where walls cross a whole circle, from its centre, and in which of those. */
+  const crossings = new Map<Face, Array<Readonly<{ at: Vec; of: typeof shape }>>>();
   /**
    * Let a wall cross a plane at an angle, or end on it by an identity: the ends of its side keep to their sides of the
    * plane, and no third face comes to where the two meet but one across both.
@@ -963,8 +967,10 @@ export function* guardBooleans({
         if (ease && !firm(math.vlen(vsub(at, seam)))) {
           return false;
         }
-        const isApart = known.every((other) => firm(sub(math.vlen(vsub(at, other)), mul(g.r!, leastSpan))));
-        known.push(at);
+        const isApart = known
+          .filter(({ of }) => !of || !shape || of === shape)
+          .every((other) => firm(sub(math.vlen(vsub(at, other.at)), mul(g.r!, leastSpan))));
+        known.push({ at, of: shape });
         return isApart && firm(sub(math.held(by), g.r!));
       });
       if (!isCrossed) {
@@ -1447,6 +1453,8 @@ export function* guardBooleans({
     }
     /** The walls and the heights with a chosen edge. */
     const chosen = new Set<Wall>();
+    const level = new Set<Wall>();
+    const upright = new Set<Wall>();
     const levels = new Set<Term>();
     for (const wall of walls) {
       yield;
@@ -1455,40 +1463,62 @@ export function* guardBooleans({
         if (
           height.v > low - contact &&
           height.v < high + contact &&
-          choices.every(({ level }) => level(wall, height))
+          choices.every((choice) => choice.level(wall, height))
         ) {
           chosen.add(wall);
+          level.add(wall);
           levels.add(height);
         }
       }
-      if (choices.every(({ upright }) => upright(wall))) {
+      if (choices.every((choice) => choice.upright(wall))) {
         chosen.add(wall);
+        upright.add(wall);
       }
     }
     if (use.radius) {
-      yield* guardRoom({ name, n, radius: use.radius, solids, chosen, heights: [...heights.values()], levels });
+      const all = [...heights.values()];
+      yield* guardRoom({
+        name,
+        n,
+        radius: use.radius,
+        isFlat: use.isFlat,
+        solids,
+        chosen,
+        level,
+        upright,
+        heights: all,
+        levels,
+      });
     }
   };
 
   /**
    * Room for a fillet: a blend reaches one radius from its edge, so two faces keep a radius between them for each of
    * them that has a chosen edge. Faces that meet do so squarely or smoothly, and what lies past their edge is another
-   * pair.
+   * pair. At a corner whose upright edge stays sharp a blend goes farther, to its tips.
    */
   const guardRoom = function* ({
     name,
     n,
     radius,
+    isFlat,
     solids,
     chosen,
+    level,
+    upright,
     heights,
     levels,
   }: Readonly<{
     name: string;
     n: Vec3;
     radius: Term;
+    /** Whether it is a chamfer. */
+    isFlat: boolean | undefined;
     solids: readonly Body[];
+    /** The walls with a chosen edge, then those with a level one and those with an upright one. */
     chosen: Set<Wall>;
+    level: Set<Wall>;
+    upright: ReadonlySet<Wall>;
     heights: readonly Term[];
     levels: ReadonlySet<Term>;
   }>): Generator<undefined, void> {
@@ -1513,8 +1543,14 @@ export function* guardBooleans({
     for (const wall of chosen) {
       yield;
       for (const other of walls) {
-        if (!chosen.has(other) && (wall.neighbours.has(other) ? isSmooth(wall, other) : share(wall, other))) {
+        const isNew = !chosen.has(other) || (level.has(wall) && !level.has(other));
+        if (isNew && (wall.neighbours.has(other) ? isSmooth(wall, other) : share(wall, other))) {
+          // A wall that gets a level edge now hands it on, so it is met once more.
+          chosen.delete(other);
           chosen.add(other);
+          if (level.has(wall)) {
+            level.add(other);
+          }
         }
       }
     }
@@ -1534,46 +1570,50 @@ export function* guardBooleans({
         }
       }
     }
-    /** The chosen walls that end at a corner with another, as far as the blends of both reach. */
-    const wide = new Map<Wall, Wall>();
-    for (const wall of chosen) {
-      const ends = cornered(wall, n, radius, (other) => chosen.has(other));
-      if (ends) {
-        const [low, high] = extentOf(wall.hull, n);
-        const hull = wall.hull.flatMap(({ p }, index) => {
-          const isLow = Math.abs(along(p, n).v - low) < Math.abs(along(p, n).v - high);
-          return ends[index < 2 ? 0 : 1]!(vadd(p, vmul(kv(n), mul(radius, isLow ? -1 : 1))));
-        });
-        wide.set(wall, { ...wall, hull });
+    /** The walls whose blends have tips, with a hull that holds those and all within the radius: they need no more room. */
+    const tipped = new Map<Wall, Wall>();
+    for (const wall of level) {
+      // Where the upright edge has a fillet too the three meet in one round face, within the radius. Chamfers stay flat.
+      const isSharp = (next: Wall): boolean =>
+        isFlat === true || !(upright.has(wall) && upright.has(next) && level.has(next));
+      const tips = tipsOf(wall, n, radius, (next) => level.has(next), isSharp);
+      if (tips.length > 0) {
+        const ends = wall.hull.map(({ p }) => along(p, n)).toSorted((a, b) => a.v - b.v);
+        const [first, last] = [sub(ends[0]!, radius), add(ends.at(-1)!, radius)];
+        const lifted = (q: Vec, height: Term): Vec => vadd(q, vmul(kv(n), sub(height, along(q, n))));
+        const hull = [first, last].flatMap((height) => [
+          ...wall.ends.map((p) => ({ p: lifted(p, height), circle: { axis: n, r: radius } })),
+          ...tips.map((p) => ({ p: lifted(p, height) })),
+        ]);
+        tipped.set(wall, { ...wall, hull });
       }
     }
-    const isNarrow = (wall: Wall): boolean => chosen.has(wall) && !wide.has(wall);
-    /** A body with its wide walls; undefined where some of its chosen walls are wide and some are not. */
+    const isPlain = (wall: Wall): boolean => chosen.has(wall) && !tipped.has(wall);
+    /** A body with its tips; undefined where other blends of it need room too, and each wall is looked at alone. */
     const reaching = (body: Body): Pick<Body, 'hull' | 'directions'> | undefined => {
-      const own = body.sides.flatMap((wall) => wide.get(wall)?.hull ?? []);
-      if (own.length === 0) {
+      const tips = body.sides.flatMap((wall) => tipped.get(wall)?.hull ?? []);
+      if (tips.length === 0) {
         return body;
       }
-      return body.sides.some((wall) => isNarrow(wall))
+      return body.sides.some((wall) => isPlain(wall))
         ? undefined
-        : { directions: body.directions, hull: [...body.hull, ...own] };
+        : { hull: [...body.hull, ...tips], directions: body.directions };
     };
     const reached = solids.map((body) => reaching(body));
     for (const [i, first] of solids.entries()) {
       for (const [j, second] of solids.entries()) {
         const isAny = [first, second].some(({ sides }) => sides.some((wall) => chosen.has(wall)));
         const all = roomOf(
-          first.sides.some((wall) => isNarrow(wall)),
-          second.sides.some((wall) => isNarrow(wall)),
+          first.sides.some((wall) => isPlain(wall)),
+          second.sides.some((wall) => isPlain(wall)),
         );
-        const [f, g] = [reached[i], reached[j]];
-        if (j < i || !isAny || (i !== j && f && g && apart(f, g, label, undefined, all))) {
+        const [a, b] = [reached[i], reached[j]];
+        if (j < i || !isAny || (i !== j && a && b && apart(a, b, label, undefined, all))) {
           continue;
         }
         for (const [k, f] of first.sides.entries()) {
           yield;
           for (const g of i === j ? second.sides.slice(k + 1) : second.sides) {
-            const room = roomOf(isNarrow(f), isNarrow(g));
             count();
             if (!(chosen.has(f) || chosen.has(g)) || share(f, g)) {
               continue;
@@ -1585,7 +1625,8 @@ export function* guardBooleans({
             // Two square walls may cross; short of that, one ends at a wall that is not square to the other.
             const isAcross = !f.turn && !g.turn && perpendicular(f.n, g.n);
             demand(
-              isAcross || apart(wide.get(f) ?? f, wide.get(g) ?? g, label, undefined, room),
+              isAcross ||
+                apart(tipped.get(f) ?? f, tipped.get(g) ?? g, label, undefined, roomOf(isPlain(f), isPlain(g))),
               () => `a fillet with no room: ${said(radius.v)} mm each between ${nameOf(f)} and ${nameOf(g)}`,
             );
           }
@@ -1637,7 +1678,38 @@ export function* guardBooleans({
     return true;
   };
 
-  for (const [index, { operation, cut, common, operands, profiles, hollows }] of booleans.entries()) {
+  const rounded = new Map<Leaf, Leaf>();
+  /**
+   * The regions to guard for one: itself, and with the hollows of its shells as the kernel joins their sides. Both, for
+   * a cut that leaves the sharp corner of one may reach the arc of the other.
+   */
+  const shapesOf = (region: Region): readonly Region[] => {
+    const roundOf = (leaf: Leaf): Leaf => {
+      const { joined, source, outline } = leaf;
+      const known =
+        rounded.get(leaf) ??
+        (joined
+          ? { ...leaf, outline: { ...outline, segments: joined }, joined: undefined, source: source && roundOf(source) }
+          : leaf);
+      rounded.set(leaf, known);
+      return known;
+    };
+    const round = (part: Region): Region =>
+      'parts' in part ? { ...part, parts: [round(part.parts[0]), round(part.parts[1])] } : roundOf(part);
+    return leavesOf(region).some(({ joined }) => joined) ? [region, round(region)] : [region];
+  };
+  const uses: Array<BooleanUse & Readonly<{ index: number; of?: typeof shape }>> = [];
+  for (const [index, use] of booleans.entries()) {
+    const regions = use.operands.map(({ region }) => region && shapesOf(region));
+    if (regions.some((shapes) => shapes && shapes.length > 1)) {
+      const operands = use.operands.map((solid, at) => ({ ...solid, region: regions[at]?.at(-1) }));
+      uses.push({ ...use, index, of: 'sharp' }, { ...use, index, operands, of: 'round' });
+    } else {
+      uses.push({ ...use, index });
+    }
+  }
+  for (const { index, operation, cut, common, operands, profiles, hollows, of } of uses) {
+    shape = of;
     const name = `${operation} ${String(index)}`;
     ease = undefined;
     try {
@@ -1736,11 +1808,13 @@ export function* guardBooleans({
     const touched: Finding[] = [];
     try {
       demand(!opaque, 'beside an operation with no rule');
-      const solids: Body[] = [];
-      for (const leaf of new Set(leavesOf(region))) {
-        solids.push(yield* keep(leaf));
+      for (const each of shapesOf(region)) {
+        const solids: Body[] = [];
+        for (const leaf of new Set(leavesOf(each))) {
+          solids.push(yield* keep(leaf));
+        }
+        yield* guardEdges(use, solids, touched);
       }
-      yield* guardEdges(use, solids, touched);
       for (const item of touched) {
         coincidences.set(item.value.r, item);
       }

@@ -6,7 +6,19 @@
  */
 import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { aheadOf, betweenRoom, capRoom, onceRoom, rimRoom, riseRoom, shellTolerance } from '#room.js';
+import {
+  aheadOf,
+  betweenRoom,
+  capRoom,
+  leastOffset,
+  onceRoom,
+  rimRoom,
+  riseRoom,
+  shellTolerance,
+  trimOf,
+  turnRoom,
+  wayRoom,
+} from '#room.js';
 import type { BaseRecord } from '#base.js';
 import { add3, arithmetic, cross3, dot3, isNear, length3, said, scale3, sub3, unit3, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec2, Vec3, Tape } from '#tape.js';
@@ -47,6 +59,7 @@ export const liftRuleFamilies: Readonly<
       'drawing.mirrorInLine',
       'drawing.translate',
       'drawing.scale',
+      'drawing.offset',
       'drawing.fuse',
       'drawing.cut',
       'drawing.roundedRectangle',
@@ -99,8 +112,8 @@ export const liftRuleNames: readonly LiftRuleName[] = Object.values(liftRuleFami
 type P2 = Vec2;
 /** `turn` is the way an arc runs from `a` to `b`: 1 anticlockwise, −1 clockwise. A whole circle ends where it starts. */
 type Arc = Readonly<{ kind: 'arc'; c: P2; r: Term; a: P2; b: P2; turn: number }>;
-/** A side of an outline. */
-export type Segment = Readonly<{ kind: 'line'; a: P2; b: P2 }> | Arc;
+/** A side of an outline. A line may start past its end: `from` is where the kernel's line does, cut off after. */
+export type Segment = Readonly<{ kind: 'line'; a: P2; b: P2; from?: P2 | undefined }> | Arc;
 /**
  * One closed outline; `simple` when its own guards keep it from touching itself (a circle, a rectangle), `isCut` when it
  * is cut out of those before it.
@@ -531,7 +544,7 @@ export function* interpret(
   };
   const mapSegment = (segment: Segment, f: (q: P2) => P2): Segment => ({
     ...segment,
-    ...(segment.kind === 'arc' ? { c: f(segment.c) } : {}),
+    ...(segment.kind === 'arc' ? { c: f(segment.c) } : segment.from && { from: f(segment.from) }),
     a: f(segment.a),
     b: f(segment.b),
   });
@@ -587,6 +600,106 @@ export function* interpret(
     const [u, w] = [directionAt(before, 'b'), directionAt(after, 'a')];
     return [cross2(u, w), dot2(u, w)];
   };
+  /**
+   * A drawing with every side moved out by a distance, or in where that is under zero, as the library draws it: an arc
+   * about each corner that this opens, and the crossing of the two sides at each that it closes.
+   *
+   * The library moves the sides one by one, and only where the moved ones cross does it look for what is too near the
+   * outline. While both outlines keep from crossing themselves and every side keeps some length, none is: on the way
+   * from one to the other each side moves to one hand alone, so it passes no place twice, and it would have to pass a
+   * place beside the first outline twice to come back to it.
+   */
+  const offsetOf = ({ outlines, splines, construction }: Drawing, distance: Term): Drawing => {
+    const [outline] = outlines;
+    if (splines ?? (!outline || outlines.length > 1)) {
+      throw new NoRule('an offset of more than one outline, or of a free-form side, has no rule');
+    }
+    /** Hold a room that the base has. */
+    const need = (name: string, room: Term): void => {
+      if (room.v <= 0) {
+        throw new NoRule(`offset: ${name}`);
+      }
+      guard(`offset: ${name}`, room);
+    };
+    const size = held(distance);
+    need('some distance', sub(size, leastOffset));
+    const drawn = drawnOf(outline);
+    const isWhole = drawn.length === 1;
+    let area = term(0);
+    const arcs: Array<readonly [Term, Term]> = [];
+    for (const segment of drawn) {
+      area = add(area, cross2(segment.a, segment.b));
+      if (segment.kind === 'arc') {
+        arcs.push([math.hypot(...sub2(segment.b, segment.a)), segment.r]);
+      }
+    }
+    if (!isWhole) {
+      need('the way the outline runs', wayRoom(math, held(area), arcs));
+    }
+    const way = isWhole ? (drawn[0] as Arc).turn : Math.sign(area.v);
+    /** How far each side moves to its left. */
+    const by = mul(distance, -way);
+    /**
+     * Whether a side keeps a coordinate all along. So does the one it is moved to, by one number for both its ends: what
+     * it makes as it turns about an axis depends on that.
+     */
+    const keeps = ({ kind, a, b }: Segment, at: number): boolean => kind === 'line' && a[at]!.r === b[at]!.r;
+    const beside = (segment: Segment, at: 'a' | 'b'): P2 => {
+      const [u, v] = directionAt(segment, at);
+      const normal = [neg(v), u].map((value, k) =>
+        keeps(segment, k) ? term(Math.sign(value.v)) : keeps(segment, 1 - k) ? term(0) : value,
+      );
+      return along2(segment[at], normal as [Term, Term], by);
+    };
+    type Ends = { a: P2; b: P2; from: P2 | undefined };
+    const ends = drawn.map((segment): Ends => ({ a: beside(segment, 'a'), b: beside(segment, 'b'), from: undefined }));
+    const joints = drawn.map((segment, index): Arc | undefined => {
+      const before = drawn.at(index - 1)!;
+      const [sine, bend] = turnBetween(before, segment);
+      if (isWhole) {
+        return undefined;
+      }
+      if (Math.abs(sine.v) < 1e-11 && bend.v > 0) {
+        identities.push({ value: sine, detail: 'offset: two sides that go on smoothly' });
+        return undefined;
+      }
+      need('a corner keeps its turn', turnRoom(math, held(sine), size));
+      const [last, next] = [ends.at(index - 1)!, ends[index]!];
+      if (sine.v * by.v < 0) {
+        return { kind: 'arc', c: segment.a, r: size, a: last.b, b: next.a, turn: Math.sign(sine.v) };
+      }
+      if (before.kind === 'arc' || segment.kind === 'arc') {
+        throw new NoRule('an offset that closes a corner beside an arc has no rule');
+      }
+      const met = along2(last.b, directionAt(before, 'b'), neg(trimOf(math, size, [sine, bend]))).map((value, k) =>
+        keeps(before, k) ? last.b[k]! : keeps(segment, k) ? next.a[k]! : value,
+      ) as [Term, Term];
+      next.from = next.a;
+      last.b = met;
+      next.a = met;
+      return undefined;
+    });
+    const segments = drawn.flatMap((segment, index): Segment[] => {
+      const moved = { ...segment, ...ends[index]! };
+      if (moved.kind === 'arc') {
+        moved.r = sub(moved.r, mul(by, moved.turn));
+      }
+      need('each side stays', sub(moved.kind === 'arc' ? moved.r : aheadOf(math, segment, moved), leastOffset));
+      return [...(joints[index] ? [joints[index]] : []), moved];
+    });
+    if (!outline.simple) {
+      // No solid has the outline as it was, so it is looked at here, on a plane of no sketch.
+      const page: SketchPlane = { origin: kv([0, 0, 0]), x: kv([1, 0, 0]), y: kv([0, 1, 0]), n: kv([0, 0, 1]) };
+      const points = segments.flatMap(({ a, b }) => [a, b]).map((q) => ({ at: lift2(page, q), weight: 1 }));
+      const leaf = { outline, plane: page, depth: term(0), loose: true } as const;
+      booleans.push({
+        operation: 'an offset',
+        operands: [{ surfaces: [], nets: [{ label: 'offset', poles: points }], aux: [], ...noOutline }],
+        profiles: [leaf],
+      });
+    }
+    return { segments, construction, outlines: [{ segments, simple: outline.simple }] };
+  };
   const cornersOf = (outline: Outline, plane: SketchPlane, isTurned: boolean): Corner[] => {
     const drawn = drawnOf(outline);
     return drawn.map((segment, index) => {
@@ -640,20 +753,22 @@ export function* interpret(
     const { plane } = sketch;
     const step = vmul(plane.n, depth);
     const surfaces: RuleSurface[] = [];
-    const side = (label: string, a: Vec, b: Vec): RuleSurface => {
+    /** A flat side from one point to another, and where its line starts if that is not the first. */
+    const side = (label: string, [a, b, ...from]: readonly [Vec, Vec, ...Vec[]]): RuleSurface => {
       const direction = math.vsub(b, a);
       return {
         family: 'extrude',
         label,
         shape: { kind: 'plane', p: a, n: math.vcross(direction, plane.n) },
-        anchors: [a, b, vadd(a, step), vadd(b, step)],
+        anchors: [a, b, vadd(a, step), vadd(b, step), ...from.flatMap((q) => [q, vadd(q, step)])],
         bounds: [a, b].flatMap((q) => [valuesOf(q), add3(valuesOf(q), valuesOf(step))]),
         xdirs: [direction, plane.n],
       };
     };
     for (const [index, segment] of drawnOf(sketch.drawing).entries()) {
       if (segment.kind === 'line') {
-        surfaces.push(side(`extrude side ${String(index)}`, lift2(plane, segment.a), lift2(plane, segment.b)));
+        const ends = [segment.a, segment.b, ...(segment.from ? [segment.from] : [])].map((q) => lift2(plane, q));
+        surfaces.push(side(`extrude side ${String(index)}`, ends as [Vec, Vec, ...Vec[]]));
       } else {
         const centre = lift2(plane, segment.c);
         surfaces.push({
@@ -700,7 +815,7 @@ export function* interpret(
       };
     });
     const aux = sketch.drawing.construction.map(([a, b], index) =>
-      side(`extrude line ${String(index)}`, lift2(plane, a), lift2(plane, b)),
+      side(`extrude line ${String(index)}`, [lift2(plane, a), lift2(plane, b)]),
     );
     const { outlines, why } = sketch.drawing;
     const isOne = outlines.length === 1;
@@ -801,10 +916,11 @@ export function* interpret(
         );
       } else if (Math.abs(ra.v) >= 1e-12 || Math.abs(rb.v) >= 1e-12) {
         const p = at(a[1]);
+        const ends = [b, ...(segment.from ? [meridian(segment.from)] : [])].map((q) => at(q[1]));
         if (same(a[1], b[1])) {
           put({ kind: 'plane', p, n: zAxis });
         } else if (same(ra, rb)) {
-          put({ kind: 'cylinder', p, a: zAxis, r: ra }, [at(b[1])]);
+          put({ kind: 'cylinder', p, a: zAxis, r: ra }, ends);
         } else {
           const rise = sub(b[1], a[1]);
           const slope = div(sub(rb, ra), rise);
@@ -815,7 +931,7 @@ export function* interpret(
           // first counts for a line under 0.1 mm long, the second for others: each is kept twice over or more.
           const longer = sub(long, abs(rise));
           guard(`${label}: leans`, math.min(mul(abs(slope), 0.05), mul(longer, 500)));
-          put({ kind: 'cone', p, a: zAxis, r: ra, slope }, [at(b[1])]);
+          put({ kind: 'cone', p, a: zAxis, r: ra, slope }, ends);
         }
       }
     }
@@ -2050,6 +2166,10 @@ export function* interpret(
             throw new NoRule('a scale that turns a drawing over has no rule');
           }
           drawings.push(mapDrawing(take(drawings), (q) => along2(centre, sub2(q, centre), factor), factor));
+          break;
+        }
+        case 'drawing.offset': {
+          drawings.push(offsetOf(take(drawings), scalar(args[0])));
           break;
         }
         case 'drawing.fuse':

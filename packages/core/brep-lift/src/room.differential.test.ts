@@ -26,7 +26,9 @@ import {
   ringRoom,
   riseRoom,
   trimOf,
+  turnRoom,
   wallRoom,
+  wayRoom,
 } from '#room.js';
 import { guardBooleans } from '#rules/booleans.js';
 import { interpret } from '#rules/interpret.js';
@@ -262,11 +264,33 @@ const reviewedOf = (seed: number, count: number): Asked[] => {
     return { line: line('RISE', rise, length), size: 4000, answer: () => riseRoom(math, term(rise), term(length)).v };
   });
 };
+/** A corner of an offset; an outline with arcs, which the library reads by a point of each. */
+const offsetsOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const between = (low: number, high: number, step = 1024): number =>
+    Math.round((low + random() * (high - low)) * step) / step;
+  return Array.from({ length: count }, (_, index) => {
+    if (index % 2 === 0) {
+      const [sine, distance] = [between(-0.01, 0.05, 2 ** 20), between(0, 0.02, 2 ** 20)];
+      const line = `TURN ${fractionOf(sine)} ${fractionOf(distance)}`;
+      return { line, size: 1, answer: () => turnRoom(math, term(sine), term(distance)).v };
+    }
+    const area = between(0, 4000);
+    const arcs = Array.from({ length: index % 4 }, () => [between(1, 30), between(1, 60)] as const);
+    const [chords, radii] = [0, 1].map((at) => arcs.map((arc) => fractionOf(arc[at]!)).join(','));
+    const answer = (): number => {
+      const terms = arcs.map(([chord, radius]) => [term(chord), term(radius)] as const);
+      return wayRoom(math, term(area), terms).v;
+    };
+    return { line: `WAY ${fractionOf(area)} ${chords!} ${radii!}`, size: 12_000, answer };
+  });
+};
 const questions = [
   ...generate(20_261_231, 120),
   ...arcsOf(20_270_101, 120),
   ...ringsOf(20_270_102, 120),
   ...reviewedOf(20_270_103, 240),
+  ...offsetsOf(20_270_104, 240),
 ];
 const builds = facesOf(20_261_232, 120);
 const shells = [0, 1, 2];

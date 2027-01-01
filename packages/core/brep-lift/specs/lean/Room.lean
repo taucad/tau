@@ -15,7 +15,10 @@ opens the outline (`between_kept`); the ends of a face's trims, rounded to 32 bi
 (`box_held`); a hollow has room just where its side goes the way of the side it is moved from (`hollow_room`); an arc that touched an
 opened face meets it at one place within the kernel's reach (`once_met`), where else it is a tie (`crossings_tie`); a
 torus and each that it is the offset of keep off their axis (`ring_clear`), where else they reach it (`ring_met`); what ends on a circle keeps off its quarter points by more than
-the tolerance of a shell (`quarter_kept`); a line about an axis rises enough to make a cone (`rise_kept`); the solid
+the tolerance of a shell (`quarter_kept`); a line about an axis rises enough to make a cone (`rise_kept`); an offset
+joins what its corners open and cuts what they close (`joint_gap`), its sides have a length all the way (`side_between`),
+its corners turn by more than the library loses (`turn_kept`), and the outline runs the way the library takes it to
+(`way_kept`, `point_adds`); the solid
 that a face is of is among those it may be of, and what the face says holds for each of them (`owner_among`,
 `said_own`); and what is said of a wall depends on the faces of its own shell alone (`credit_own`). What was wrong before
 is a `decide` theorem of each kind.
@@ -23,12 +26,14 @@ is a `decide` theorem of each kind.
 The namespace is that of the package's first module, which the runner's audit asks for.
 
 Assumptions. The limits are measured on the kernel and not proved: 0.001 mm for a shell, 1e-10 of the squares for an
-arc through a point, 1e-4 of a box for the table's writer, a tenth of the rest of its circle for an arc, 1e-7 of its
+arc through a point, 1.3e-5 mm for a corner of an offset, 1e-4 of a box for the table's writer, a tenth of the rest of its circle for an arc, 1e-7 of its
 length for a cone. OpenCascade is not modelled: that it draws what has room is
 what the tests against the kernel say. Numbers here are exact, those of the code are doubles, and lengths come as
 numbers, for their square roots are not modelled. `hollow_room` is of a wall between two square corners. That faces which
 hang together through edges of two trims are of one solid is assumed, and that a solid has a surface by rule on each of
 its faces: a build where one has none is not `exact`. The blend of a wall that is an arc is not modelled: no rule draws it.
+That an offset whose sides all keep a length does not meet the outline it came from is argued in `offsetOf` and not
+proved; that neither crosses itself are guards of their own.
 The TypeScript is checked against this model through the goldens `LiftOracle.lean` writes
 (`src/room.differential.test.ts`).
 -/
@@ -521,6 +526,66 @@ theorem rise_kept {rise length : Rat} (positive : 0 ≤ length) (guard : 0 < ris
 /-- 0.0001 mm on 1,460 mm. -/
 theorem fault_flat : riseRoom (1/10000) 1460 < 0 := by decide +kernel
 
+/-! ## An offset outline
+
+Each side of an outline is moved to its left by `t`, or to its right where that is under zero. One side comes along
+`(1, 0)` to the corner at the origin and the next leaves along `(c, s)`; the first then ends at `(0, t)` and the next
+starts at `(-s t, c t)`. Where the two lines cross after a corner that closes is the centre of a blend of that radius,
+`blend_touches`. -/
+
+/-- The next side starts ahead of the end of the first where the turn and the move are to different hands, and an arc
+about the corner joins them; where they are to the same, the sides have passed each other, and end at their crossing. -/
+theorem joint_gap (s t : Rat) : (0 < (-s * t) - 0 ↔ s * t < 0) ∧ ((-s * t) - 0 < 0 ↔ 0 < s * t) := by
+  constructor <;> constructor <;> intro h <;> grind
+
+/-- A moved side is as long as the side, and by the same again for each step longer or shorter. While it keeps 0.01 mm
+at the end, it has a length on all the way there; so has the radius of an arc. -/
+theorem side_between {first last t : Rat} (drawn : 0 < first) (guard : 0 < last - 1/100) (low : 0 ≤ t) (high : t ≤ 1) :
+    0 < last + t * (first - last) := cap_open (by unfold cap; exact guard) drawn low high
+
+/-- A corner that turns by `sine`, offset by `distance`. -/
+def turnRoom (sine distance : Rat) : Rat := smaller (sine - 2/1000) (sine * distance - 1/10000)
+
+/-- It turns by more than five times what the library loses, 1.3e-5 mm by the distance. -/
+theorem turn_kept {sine distance : Rat} (guard : 0 < turnRoom sine distance) :
+    2/1000 < sine ∧ 13/1000000 * 5 < sine * distance := by
+  obtain ⟨low, high⟩ := smaller_pos guard
+  constructor <;> grind
+
+/-- A corner of 1.7 degrees, offset by 0.003 mm: 0.00009 mm. -/
+theorem fault_turn : turnRoom (3/100) (3/1000) < 0 ∧ 0 < (3/100 : Rat) - 2/1000 := by decide +kernel
+
+/-- Twice the area of the corners of an outline, and the chord and the radius of each of its arcs. -/
+def wayRoom (area : Rat) : List (Rat × Rat) → Rat
+  | [] => area
+  | (chord, radius) :: arcs => wayRoom (area - chord * radius * 2) arcs
+
+/-- A point `(p, q)` from the start of a chord `(u, v)` adds no more to twice the area than the product of the lengths
+of both; on the circle of the arc the second is a diameter at most. -/
+theorem point_adds (u v p q : Rat) :
+    (u * q - v * p) * (u * q - v * p) ≤ (u * u + v * v) * (p * p + q * q) := by
+  have : 0 ≤ (u * p + v * q) * (u * p + v * q) := by
+    rcases Classical.em (0 ≤ u * p + v * q) with h | h
+    · exact Rat.mul_nonneg h h
+    · have := Rat.mul_nonneg (show 0 ≤ -(u * p + v * q) by grind) (show 0 ≤ -(u * p + v * q) by grind)
+      grind
+  grind
+
+/-- Whatever point of its circle the library takes for each arc, the sum has the sign of the area. -/
+theorem way_kept {area : Rat} {arcs : List (Rat × Rat)} (adds : Rat × Rat → Rat)
+    (bound : ∀ a ∈ arcs, -(a.1 * a.2 * 2) ≤ adds a) (guard : 0 < wayRoom area arcs) :
+    0 < area + (arcs.map adds).sum := by
+  induction arcs generalizing area with
+  | nil => simp only [wayRoom, List.map_nil, List.sum_nil] at *; grind
+  | cons a l ih =>
+    have rest := ih (area := area - a.1 * a.2 * 2) (fun b m => bound b (List.mem_cons_of_mem a m)) guard
+    have := bound a (List.mem_cons_self)
+    simp only [List.map_cons, List.sum_cons]
+    grind
+
+/-- A box of 30 by 50 with a flat arc of radius 100 for one end: its corners alone do not tell which way it runs. -/
+theorem fault_way : wayRoom 3000 [(30, 100)] < 0 ∧ 0 < wayRoom 3000 [(30, 40)] := by decide +kernel
+
 end VertexOwner
 
 #print axioms VertexOwner.blend_touches
@@ -572,3 +637,10 @@ end VertexOwner
 #print axioms VertexOwner.fault_seam
 #print axioms VertexOwner.rise_kept
 #print axioms VertexOwner.fault_flat
+#print axioms VertexOwner.joint_gap
+#print axioms VertexOwner.side_between
+#print axioms VertexOwner.turn_kept
+#print axioms VertexOwner.fault_turn
+#print axioms VertexOwner.point_adds
+#print axioms VertexOwner.way_kept
+#print axioms VertexOwner.fault_way

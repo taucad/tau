@@ -88,6 +88,7 @@ export const replicadLiftRules: ReadonlyMap<string, LiftRuleName> = new Map<stri
   ['Drawing.fuse', 'drawing.fuse'],
   ['Drawing.cut', 'drawing.cut'],
   ['Drawing.scale', 'drawing.scale'],
+  ['Drawing.offset', 'drawing.offset'],
   ['drawRectangle', 'drawing.rectangle'],
   ['drawRoundedRectangle', 'drawing.roundedRectangle'],
   ['drawCircle', 'drawing.circle'],
@@ -366,6 +367,13 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
     }
     case 'Drawing.scale': {
       return isValue(args[0]) && isPoint(args[1], 2) && trailing(args, 2) ? keep(receiver) : undefined;
+    }
+    case 'Drawing.offset': {
+      // A corner it opens gets an arc, as is the default: a sharp or a cut one has no rule.
+      const { lineJoinType = 'round', ...others } = (args[1] ?? {}) as { lineJoinType?: unknown };
+      return isValue(args[0]) && lineJoinType === 'round' && Object.keys(others).length === 0 && trailing(args, 2)
+        ? { inputs: [receiver], writes: [{ op, args: [args[0]] }] }
+        : undefined;
     }
     case 'Drawing.fuse':
     case 'Drawing.cut': {

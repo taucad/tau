@@ -180,3 +180,36 @@ export function quarterRoom(
 export function riseRoom({ sub, mul }: Arithmetic, rise: Term, length: Term): Term {
   return sub(rise, mul(length, 2e-7));
 }
+
+/** The shortest side and the least radius of an offset, and the least distance of one, in mm. */
+export const leastOffset = 0.01;
+
+/**
+ * Whether the library still sees a corner where it offsets an outline. It takes the ends of two moved sides for one
+ * where they are less than 1e-7 mm apart, and loses a corner whose sides cross at a distance times a sine of up to
+ * 1.3e-5 mm (measured: 20,000 offsets).
+ * @param math - The arithmetic.
+ * @param sine - The sine of the turn at the corner, above zero the way it turns at the base.
+ * @param distance - The distance of the offset, above zero.
+ * @returns A value above zero while the corner is one.
+ */
+export function turnRoom({ min, sub, mul }: Arithmetic, sine: Term, distance: Term): Term {
+  return min(sub(sine, 0.002), sub(mul(sine, distance), 1e-4));
+}
+
+/**
+ * Whether the library is right about which way an outline runs. It adds up a polygon of the outline's corners and of one
+ * more point for each arc, which is on the arc's circle, but anywhere on it. Such a point adds at most the chord times
+ * the diameter to twice the area.
+ * @param math - The arithmetic.
+ * @param area - Twice the area of the polygon of the corners, above zero the way it runs at the base.
+ * @param arcs - The chord and the radius of each arc.
+ * @returns A value above zero while no such points turn the sum over.
+ */
+export function wayRoom({ sub, mul }: Arithmetic, area: Term, arcs: ReadonlyArray<readonly [Term, Term]>): Term {
+  let room = area;
+  for (const [chord, radius] of arcs) {
+    room = sub(room, mul(mul(chord, radius), 2));
+  }
+  return room;
+}

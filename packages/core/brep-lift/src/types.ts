@@ -81,6 +81,7 @@ export type LiftRuleName =
   | 'drawing.fuse'
   | 'drawing.cut'
   | 'drawing.scale'
+  | 'drawing.offset'
   | 'drawing.roundedRectangle'
   | 'drawing.rectangle'
   | 'drawing.circle'

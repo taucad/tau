@@ -15,7 +15,7 @@ Commands:
 - `TRIM <radius> <sine> <cosine>`, `PAST <radius> <sine> <cosine> <1 where both walls have a blend, else 0>`,
   `WALL <length> <trims>`, `RIM <shift>`, `CAP <radius>`, `BETWEEN <distance> <squares>`,
   `ONCE <past> <rest>`, `RING <major> <minors>`, `QUARTER <past> <quarter> <radius>`,
-  `RISE <rise> <length>`, `BOX <size> <farthest>`, `GAP <points> <points> <room>` and `BLEND <points> <radius> <points> <room>` print
+  `RISE <rise> <length>`, `TURN <sine> <distance>`, `WAY <area> <chords> <radii>`, `BOX <size> <farthest>`, `GAP <points> <points> <room>` and `BLEND <points> <radius> <points> <room>` print
   `R <the value of the guard>`.
 - `AHEAD <side> <hollow>`, each `<x>,<y>`, prints `R <the product>`.
 - `OWN <faces> <solids>`, each a list of lists separated by `;`, prints `O <solids> <what each face says>`: the solids
@@ -93,6 +93,9 @@ def runLine (faces : List VertexOwner.Face) (line : String) : List VertexOwner.F
   | ["QUARTER", past, quarter, radius] =>
     (faces, value (VertexOwner.quarterRoom (number past) (number quarter) (number radius)))
   | ["RISE", rise, length] => (faces, value (VertexOwner.riseRoom (number rise) (number length)))
+  | ["TURN", sine, distance] => (faces, value (VertexOwner.turnRoom (number sine) (number distance)))
+  | ["WAY", area, chords, radii] =>
+    (faces, value (VertexOwner.wayRoom (number area) ((numbers chords).zip (numbers radii))))
   | ["BOX", size, farthest] => (faces, value (VertexOwner.box (number size) (number farthest)))
   | ["GAP", under, over, room] => (faces, value (VertexOwner.gap (numbers under) (numbers over) (number room)))
   | ["BLEND", edge, radius, over, room] =>

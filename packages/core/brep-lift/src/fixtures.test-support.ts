@@ -243,6 +243,7 @@ export const replicadRules: ReadonlyMap<string, LiftRuleName> = new Map<string, 
   ['EdgeFinder.parallelTo', 'edges.parallelTo'],
   ['EdgeFinder.inBox', 'edges.inBox'],
   ['EdgeFinder.ofLength', 'edges.ofLength'],
+  ['EdgeFinder.ofCurveType', 'edges.ofCurveType'],
 ]);
 
 const traceOps: Readonly<Record<string, string>> = {

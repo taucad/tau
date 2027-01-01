@@ -139,13 +139,13 @@ export function plainEquations(
 
 function plainContact(a: BaseRecord, b: BaseRecord): PlainEquation | undefined {
   const pair = (p: BaseRecord, q: BaseRecord): PlainEquation | undefined => {
-    if (p.kind === 'cylinder' && q.kind === 'plane') {
+    if ((p.kind === 'cylinder' || p.kind === 'cone') && q.kind === 'plane') {
       return planeEquation({
         point: p.origin,
         normal: unit3(cross3(p.z, q.z)),
       });
     }
-    if (p.kind === 'cylinder' && q.kind === 'cylinder') {
+    if (p.kind === q.kind && (p.kind === 'cylinder' || p.kind === 'cone')) {
       return planeEquation({
         point: p.origin,
         normal: unit3(cross3(p.z, sub3(q.origin, p.origin))),

@@ -148,7 +148,10 @@ describe('liftStream', () => {
   it('writes an operation without a rule under a name the rules do not hold, with every parameter behind it', () => {
     const { solid, records } = box('body', a);
     const result = item('result');
-    const operations = [...records, record('Shape.chamfer', { receiver: solid, args: [b], result })];
+    const operations = [
+      ...records,
+      record('Shape.chamfer', { receiver: solid, args: [{ distance: b, angle: 30 }], result }),
+    ];
     const last = streamOf(operations, [result]).operations.at(-1)!;
     expect(replicadLiftRules.has(last.op)).toBe(false);
     expect(labelsOf(last.args)).toEqual([0, 1]);
@@ -254,6 +257,30 @@ describe('liftStream', () => {
     // A third filter: a predicate or a clause the seam did not show.
     expect(clause(3).args[0]).toBe('no rule for this selection');
     expect(labelsOf(clause(3).args.slice(1))).toEqual([0]);
+  });
+
+  it('should hand over a chamfer of one distance, and its edges by their type', () => {
+    const { solid, records } = box('body', 5);
+    const result = item('result');
+    const chamfer = (type: unknown) =>
+      streamOf(
+        [
+          ...records,
+          record('Shape.chamfer', {
+            receiver: solid,
+            args: [b, () => undefined],
+            clauses: [{ op: 'Finder.ofCurveType', args: [type] }],
+            filters: 1,
+            result,
+          }),
+        ],
+        [result],
+      ).operations.slice(-2);
+    expect(chamfer('LINE')).toEqual([
+      { op: 'Shape.chamfer', args: [nodeB] },
+      { op: 'EdgeFinder.ofCurveType', args: ['LINE'] },
+    ]);
+    expect(chamfer(3)[1]!.args[0]).toBe('no rule for this selection');
   });
 
   it('should hand a callback over with what it was asked, or not at all', () => {

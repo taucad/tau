@@ -89,6 +89,7 @@ export type LiftRuleName =
   | 'solid.revolve'
   | 'solid.shell'
   | 'solid.fillet'
+  | 'solid.chamfer'
   | 'solid.sphere'
   | 'solid.translate'
   /** Turned by degrees about the line through a point along a direction. */
@@ -108,6 +109,7 @@ export type LiftRuleName =
   | 'edges.parallelTo'
   | 'edges.inBox'
   | 'edges.ofLength'
+  | 'edges.ofCurveType'
   /** A callback of the script: each edge it was asked about, as an {@link AskedEdge}. */
   | 'edges.when';
 
@@ -243,6 +245,7 @@ export type LiftFamilyName =
   | 'revolve'
   | 'shell'
   | 'fillet-revolved'
+  | 'chamfer'
   | 'sphere'
   | 'translate'
   | 'turn'

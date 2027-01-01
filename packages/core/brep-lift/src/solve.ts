@@ -109,10 +109,11 @@ export function equations(math: Arithmetic) {
   /** The contact construction of two tangent records, or `undefined` when the pair has none. */
   const tangent = (a: ScalarRecord, b: ScalarRecord): Equation | undefined => {
     const pair = (p: ScalarRecord, q: ScalarRecord): Equation | undefined => {
-      if (p.kind === 'cylinder' && q.kind === 'plane') {
+      // The line where a cone, or a cylinder, touches a plane is in a plane with its axis.
+      if ((p.kind === 'cylinder' || p.kind === 'cone') && q.kind === 'plane') {
         return plane(vunit(vcross(p.z, q.z)), p.origin);
       }
-      if (p.kind === 'cylinder' && q.kind === 'cylinder') {
+      if (p.kind === q.kind && (p.kind === 'cylinder' || p.kind === 'cone')) {
         return plane(vunit(vcross(p.z, vsub(q.origin, p.origin))), p.origin);
       }
       if (p.kind === 'torus' && q.kind === 'plane') {

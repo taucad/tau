@@ -18,7 +18,9 @@ import {
   aheadOf,
   betweenRoom,
   boxRoom,
+  capRoom,
   onceRoom,
+  pastOf,
   quarterRoom,
   rimRoom,
   ringRoom,
@@ -118,7 +120,7 @@ const generate = (seed: number, count: number): Asked[] => {
     size: Math.max(...args.flat().map((item) => Math.abs(item))),
     answer,
   });
-  return Array.from({ length: count }, () => {
+  return Array.from({ length: count }, (_, index) => {
     const [radius, sine, cosine] = [between(0, 9), between(-1, 1), between(-0.9, 1)];
     const [length, trims] = [between(0, 20), [between(0, 9), between(0, 9)].slice(0, random() < 0.3 ? 1 : 2)];
     const shift = random() < 0.5 ? between(0, 2 ** -8, 2 ** -16) : between(0, 2 ** -31, 2 ** -40);
@@ -126,13 +128,21 @@ const generate = (seed: number, count: number): Asked[] => {
     const [size, farthest] = [between(0, 2, 2 ** -10), between(0, 2000)];
     const [x, r] = [between(12, 60), between(0.5, 8)];
     const a = between(0.25, 3);
+    const isBlended = index % 2 === 0;
     return [
       asked('TRIM', [radius, sine, cosine], () => trimOf(math, term(radius), [term(sine), term(cosine)]).v),
+      // A turn with no sine is smooth, and has no corner.
+      asked(
+        'PAST',
+        [radius, sine || 1, cosine, Number(isBlended)],
+        () => pastOf(math, term(radius), [sine || 1, cosine], isBlended).v,
+      ),
       asked('WALL', [length, trims], () => {
         const taken = trims.map((item) => term(item));
         return wallRoom(math, term(length), taken).v;
       }),
       asked('RIM', [shift], () => rimRoom(math, term(shift)).v),
+      asked('CAP', [length], () => capRoom(math, term(length)).v),
       asked('BETWEEN', [distance, squares], () => betweenRoom(math, term(distance), term(squares)).v),
       asked('BOX', [size, farthest], () => boxRoom(math, term(size), term(farthest)).v),
       {

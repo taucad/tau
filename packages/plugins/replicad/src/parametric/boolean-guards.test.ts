@@ -358,6 +358,9 @@ const moved: Record<string, string> = {
   'fillet-when.ts': `drawCircle(30).sketchOnPlane().extrude(20)
     .cut(drawCircle(p.y + 12).sketchOnPlane().extrude(30).translate([0, 0, p.x + 9]))
     .fillet(1, (e) => e.when(({ element }) => element.pointAt(0.5).z > 16))`,
+  'chamfer-when.ts': `drawCircle(30).sketchOnPlane().extrude(20)
+    .cut(drawCircle(p.y + 12).sketchOnPlane().extrude(30).translate([0, 0, p.x + 9]))
+    .chamfer(1, (e) => e.when(({ element }) => element.pointAt(0.5).z > 16))`,
   // What a test asks of an edge, where the kernel's middle and the program's may differ in their last bits.
   ...Object.fromEntries(
     Object.entries({
@@ -396,6 +399,56 @@ const moved: Record<string, string> = {
     .fillet(1, (e) => e.inPlane('XY', 0))`,
   'fillet-shell.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(20).fillet(3, (e) => e.inDirection('Z'))
     .shell(1, (f) => f.inPlane('XY', 20))`,
+  // A reentrant corner, and edges round a hole; and two chamfers that lie in one plane, far apart.
+  'chamfer-plate.ts': `draw([0, 0]).hLine(50).vLine(20).hLine(-30).vLine(20).hLineTo(0).close().sketchOnPlane()
+    .extrude(p.y + 10).cut(drawCircle(4).translate(p.x + 10, 10).sketchOnPlane().extrude(30))
+    .chamfer(2, (e) => e.inPlane('XY', p.y + 10))`,
+  // A triangle where three edges stand out: 2 mm along each.
+  'chamfer-all.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(p.y + 20).chamfer(2)`,
+  'chamfer-twice.ts': `drawRectangle(40, 30).sketchOnPlane().extrude(p.x + 20).chamfer(1, (e) => e.inPlane('XY', p.x + 20))
+    .chamfer(1.5, (e) => e.inPlane('XY'))`,
+  // The kernel carries the chamfer of a straight edge on along the arcs, as cones.
+  'chamfer-round.ts': `drawRoundedRectangle(p.x + 40, 30, 6).sketchOnPlane().extrude(10)
+    .chamfer(2, (e) => e.ofCurveType('LINE'))`,
+  'chamfer-lean.ts': `draw([0, 0]).hLineTo(p.x + 6).lineTo([8, 12]).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .chamfer(2, (e) => e.inPlane('XY'))`,
+  'chamfer-tube.ts': `makeCylinder(20, 10).cut(makeCylinder(p.x + 8, 10)).chamfer(2)`,
+  'chamfer-step.ts': `draw([0, 0]).hLineTo(16).vLineTo(6).hLineTo(p.x + 9).vLineTo(14).hLineTo(0).close().sketchOnPlane('XZ')
+    .revolve().chamfer(1, (e) => e.ofCurveType('CIRCLE'))`,
+  // Two edges of a chamfer, or of a fillet, cross farther from a corner than it is wide.
+  'chamfer-corner.ts': `drawCircle(20).sketchOnPlane().extrude(10)
+    .cut(drawRectangle(8, 8).translate(p.x, p.x).sketchOnPlane('XY', -1).extrude(20))
+    .chamfer(2, (e) => e.inPlane('XY', 10))`,
+  'chamfer-beside.ts': `drawRectangle(60, 60).sketchOnPlane().extrude(10).cut(drawRectangle(20, 20).sketchOnPlane('XY', -5).extrude(40))
+    .chamfer(3, (e) => e.inPlane('XY', 10)).cut(drawCircle(3).translate(p.x + 18, p.x + 18).sketchOnPlane('XY', -5).extrude(40))`,
+  // One that ends on a wall at an angle runs on past the corner, to where it meets that wall.
+  'chamfer-run-out.ts': `draw([-20, -20]).hLine(30).line(38.7, 10.1).vLineTo(50).hLineTo(-20).close().sketchOnPlane()
+    .extrude(10).cut(drawCircle(0.6).translate(13.7, p.x - 14.6).sketchOnPlane('XY', -5).extrude(40))
+    .chamfer(3, (e) => e.inPlane('XY', 10).inPlane('XZ', 20))`,
+  // A slot out through that wall, whose sides are square to the chosen edge: the edge between the two holds it.
+  'chamfer-run-out-slot.ts': `draw([-20, -20]).hLine(30).line(38.7, 10.1).vLineTo(50).hLineTo(-20).close().sketchOnPlane()
+    .extrude(10).cut(drawRectangle(1, 30).translate(p.x + 24, -25).sketchOnPlane('XY', -5).extrude(40))
+    .chamfer(3, (e) => e.inPlane('XY', 10).inPlane('XZ', 20))`,
+  // Blends of a solid that is moved after: the table has their faces where the moves leave them.
+  'chamfer-moved.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(10).chamfer(2, (e) => e.inPlane('XY', 10))
+    .rotate(30, [1, 2, 3], [0, 0, 1]).translate([p.x, 5, 3])`,
+  'chamfer-moved-tool.ts': `drawRectangle(90, 90).sketchOnPlane().extrude(10).fuse(drawRectangle(p.x + 20, 30).sketchOnPlane()
+    .extrude(20).chamfer(2, (e) => e.inPlane('XY', 20)).translate([p.x, 5, 3])).mirror('YZ', [p.x + 9, 0, 0])`,
+  'fillet-moved.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(10).fillet(3, (e) => e.inDirection('Z'))
+    .translate([p.x, 5, 3]).mirror('XY')`,
+  // The second takes an edge of the first, and its plane comes to hold one.
+  'chamfer-again.ts': `drawRectangle(40, 30).sketchOnPlane().extrude(p.x + 20).chamfer(2, (e) => e.inPlane('XY'))
+    .chamfer(1, (e) => e.inPlane('XY'))`,
+  'chamfer-then-plane.ts': `drawRectangle(40, 30).sketchOnPlane().extrude(20).chamfer(p.x + 2, (e) => e.inPlane('XY', 20))
+    .fuse(makeCylinder(4, 12, [40, 0, 0])).chamfer(0.5, (e) => e.inPlane('XY', 12))`,
+  'chamfer-shell.ts': `makeCylinder(20, p.x + 20).chamfer(2, (e) => e.inPlane('XY')).shell(1, (f) => f.inPlane('XY', p.x + 20))`,
+  // The edges that two fillets leave cross farther from a corner than the radius, and one runs out on a wall at an angle.
+  'fillet-corner.ts': `drawCircle(20).sketchOnPlane().extrude(10)
+    .cut(drawRectangle(8, 8).translate(p.x, p.x).sketchOnPlane('XY', -1).extrude(20))
+    .fillet(2, (e) => e.inPlane('XY', 10))`,
+  'fillet-run-out.ts': `draw([-20, -20]).hLine(30).line(38.7, 10.1).vLineTo(50).hLineTo(-20).close().sketchOnPlane()
+    .extrude(10).cut(drawCircle(0.6).translate(p.x + 18.3, p.y - 14.6).sketchOnPlane('XY', -5).extrude(40))
+    .fillet(3, (e) => e.inPlane('XY', 10).inPlane('XZ', 20))`,
   // Nothing says where the middle of a straight edge is.
   'fillet-when-box.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(20)
     .fillet(1, (e) => e.when(({ element }) => element.pointAt(0.5).z > p.y + 19))`,
@@ -814,7 +867,7 @@ describe('boolean guards', () => {
     ['finder-max.ts', 'a finder loses the face it found', -9.4],
     ['level-parts.ts', 'the surface of two parts becomes two', -9.4],
     ['across-circle.ts', 'a finder may find a circle through a plane across it', -2],
-    ['fillet-box.ts', 'only the wall of a slot says where an edge it cuts ends below a blend', 1],
+    ['fillet-box.ts', 'an edge comes into the box of a finder', 5.01],
     ['fillet-box-pocket.ts', 'an edge comes into the box of a finder', 5.01],
     ['box-depth.ts', 'an edge is in a box, but nearly on its side', 4.9995],
     ['box-depth-across.ts', 'a wall is in a box, but nearly on its side', 4.9995],
@@ -824,9 +877,22 @@ describe('boolean guards', () => {
     ['slight-side.ts', 'an edge gets too short for the kernel', 4.9995],
     ['fillet-side.ts', 'a blend comes to have no room', -7.51],
     ['fillet-twice.ts', 'no guard says what a second fillet does', 3],
+    ['chamfer-all.ts', 'two chamfers of one wall meet', -36.01],
+    ['chamfer-twice.ts', 'a chamfer comes to the next one', -17.5],
+    ['chamfer-lean.ts', 'a chamfer comes to the axis', -3.995],
+    ['chamfer-tube.ts', 'the chamfers of two walls meet on a ring', 8.01],
+    ['chamfer-step.ts', 'the chamfer at the foot of a step comes to the one round it', 5.01],
+    ['chamfer-corner.ts', 'the edges of a chamfer cross on the edge of another', 6.73],
+    ['chamfer-beside.ts', 'a hole comes to where the edges of a chamfer cross', -2.01],
+    ['chamfer-run-out.ts', 'a hole comes to where a chamfer runs out on a wall at an angle', -1.81],
+    ['chamfer-run-out-slot.ts', 'a slot comes to where a chamfer runs out', -2.02],
+    ['chamfer-again.ts', 'no guard says what a chamfer of a chamfer does', 1],
+    ['chamfer-then-plane.ts', 'a chamfer grows past the plane of the next one', 6.01],
+    ['chamfer-shell.ts', 'no guard says what a shell of a chamfer does', 1],
     ['fillet-shell.ts', 'no guard says what a shell of a rounded solid does', 3],
     ['fillet-when-box.ts', 'the lift has no rule for what a callback asks', 3],
     ['fillet-when.ts', 'a callback comes to keep another edge', 3.01],
+    ['chamfer-when.ts', 'a callback comes to keep another edge', 3.01],
     ['when-point.ts', 'a callback asks for another point of an edge too', 1],
     ['when-times.ts', 'a callback multiplies the last bits of a middle', 1],
     ['when-times-hypot.ts', 'a callback multiplies the last bits of a length', 1e-11],
@@ -1006,6 +1072,36 @@ describe('boolean guards', () => {
     ['slot-revolved.ts', 9],
     ['finder-max.ts', -8.8],
     ['level-parts.ts', -8.8],
+    ['fillet-box.ts', 4.99],
+    ['fillet-box.ts', -9],
+    ['chamfer-plate.ts', 1.9],
+    ['chamfer-plate.ts', -1.9],
+    ['chamfer-all.ts', -35.9],
+    ['chamfer-all.ts', 60],
+    ['chamfer-twice.ts', -17.4],
+    ['chamfer-twice.ts', 9],
+    ['chamfer-round.ts', 9],
+    ['chamfer-round.ts', -23.9],
+    ['chamfer-lean.ts', -3.98],
+    ['chamfer-lean.ts', 5],
+    ['chamfer-tube.ts', 7.9],
+    ['chamfer-tube.ts', -7.9],
+    ['chamfer-step.ts', 4.9],
+    ['chamfer-step.ts', -7.9],
+    ['chamfer-corner.ts', 6.72],
+    ['chamfer-corner.ts', -6.72],
+    ['chamfer-beside.ts', -1.9],
+    ['chamfer-run-out.ts', -1.79],
+    ['chamfer-run-out.ts', 9],
+    ['chamfer-run-out-slot.ts', -1.95],
+    ['chamfer-run-out-slot.ts', 9],
+    ['chamfer-moved.ts', -25],
+    ['chamfer-moved.ts', 40],
+    ['chamfer-moved-tool.ts', -9],
+    ['chamfer-moved-tool.ts', 15],
+    ['fillet-moved.ts', -25],
+    ['fillet-moved.ts', 40],
+    ['chamfer-then-plane.ts', 5.9],
     ['fillet-box-pocket.ts', 4.99],
     ['fillet-side.ts', 9],
     ['box-depth.ts', 4.998],
@@ -1018,6 +1114,7 @@ describe('boolean guards', () => {
     ['fillet-all.ts', 60],
     ['fillet-side.ts', -7.48],
     ['fillet-when.ts', 2.99],
+    ['chamfer-when.ts', 2.99],
     ['when-radius.ts', 5],
     ['when-rest.ts', 2.9],
     ['when-angle.ts', -0.9],
@@ -1143,6 +1240,33 @@ describe('boolean guards', () => {
     expect(causes).toEqual(
       expect.arrayContaining([expect.objectContaining({ name: 'shell: a corner keeps its rim' })]),
     );
+  });
+
+  it.each<{ what: string; path: string; within: Record<string, number>; beyond: Record<string, number> }>([
+    {
+      what: 'the edges of two fillets cross on the rim',
+      path: 'fillet-corner.ts',
+      within: { x: 6.72 },
+      beyond: { x: 6.74 },
+    },
+    {
+      what: 'a fillet runs out on a hole',
+      path: 'fillet-run-out.ts',
+      within: { x: -4.6, y: -1.5 },
+      beyond: { x: -4.6, y: -2.9 },
+    },
+  ])('should have no room where $what, and the kernel fails', async ({ path, within, beyond }) => {
+    // These corners have trims with no rule, so neither is drawn: inside its guards a drag waits for other builds.
+    const artifact = await artifactOf(path);
+    expect(planPreview(artifact, changedOf(within)).lane).toBe('anchors');
+    await expect(contentOf(path, within, false)).resolves.toBeDefined();
+    expect(planPreview(artifact, changedOf(beyond))).toMatchObject({
+      lane: 'kernel',
+      causes: expect.arrayContaining([
+        expect.objectContaining({ name: expect.stringContaining('room for a fillet') as string }),
+      ]) as unknown,
+    });
+    await expect(contentOf(path, beyond, false)).rejects.toThrow();
   });
 
   it('should say that two fillets have no room at the base', async () => {

@@ -1,10 +1,12 @@
 /-!
 VertexOwner — what may place a vertex that its faces leave free along a line (`packages/core/brep-lift/src/owner.ts`).
 
-`placeVertex` mirrors the function of that name. A place is a number along the free line, as a function of the
+`placeVertex` mirrors the function of that name. A wall is `replaced` where a fillet or a chamfer at the vertex was made
+from it: the vertex is an end of the edge that the blend took away, and the wall is no face there any more. A place is a number along the free line, as a function of the
 parameters (`Slots`). Proved: a parameter that moves none of a vertex's own shapes does not move the vertex, or is
 marked (`owner`); while no marked parameter moves, the points of its outlines that met at the base stay one
-(`points_stay_one`) and a plane that places it without being its own stays where it was (`planes_stay`). The rule before
+(`points_stay_one`) a plane that places it without being its own stays where it was (`planes_stay`); and the walls of its own that place it
+stay one where a blend replaced more than one of them (`walls_stay_one`). The rule before
 this one took the first plane that went through the vertex, and breaks the first of these (`fault_three`, a border that
 followed the construction line of a hole).
 
@@ -38,12 +40,14 @@ structure Point where
 structure Plane where
   own : Bool
   diameter : Bool
+  replaced : Bool
 
 inductive Placement where
   | faces
   | nothing
   | point (at_ : Nat) (marks : List Nat)
   | diameter (planes : List Nat)
+  | wall (planes : List Nat)
   | marked (planes marks : List Nat)
   deriving DecidableEq
 
@@ -61,9 +65,11 @@ def placeVertex (faces : Faces) (points : List Point) (planes : List Plane) : Pl
       if faces = .several then .faces
       else match indicesOf (fun p => p.own && p.diameter) planes with
         | i :: more => .diameter (i :: more)
-        | [] => match indicesOf (fun _ => true) planes with
-          | [] => .nothing
-          | all => .marked all all
+        | [] => match indicesOf (fun p => p.own && p.replaced) planes with
+          | i :: more => .wall (i :: more)
+          | [] => match indicesOf (fun _ => true) planes with
+            | [] => .nothing
+            | all => .marked all all
 
 /-- Where the faces, each point and each plane meet the free line. -/
 structure Geometry where
@@ -77,11 +83,13 @@ def Gives (g : Geometry) : Placement → Place → Prop
   | .nothing, _ => False
   | .point i _, x => x = g.point i
   | .diameter planes, x => ∃ i ∈ planes, x = g.plane i
+  | .wall planes, x => ∃ i ∈ planes, x = g.plane i
   | .marked planes _, x => ∃ i ∈ planes, x = g.plane i
 
-/-- The parameters a placement takes from every drag: those that part two points, or move a plane. -/
+/-- The parameters a placement takes from every drag: those that part two points or two walls, or move a plane. -/
 def Marked (g : Geometry) (s : Nat) : Placement → Prop
   | .point i marks => ∃ j ∈ marks, Moves s fun v => g.point j v - g.point i v
+  | .wall planes => ∃ i ∈ planes, ∃ j ∈ planes, Moves s fun v => g.plane j v - g.plane i v
   | .marked _ marks => ∃ j ∈ marks, Moves s (g.plane j)
   | _ => False
 
@@ -141,11 +149,19 @@ theorem owner (g : Geometry) (faces : Faces) (points : List Point) (planes : Lis
           simp only [Bool.and_eq_true] at own
           exact sq j p at_ own.1
         · split at gives
-          · exact gives.elim
-          · obtain ⟨j, mem, rfl⟩ := gives
-            by_cases m : Moves s (g.plane j)
-            · right; simp only [*, ite_false]; exact ⟨j, mem, m⟩
-            · exact Or.inl m
+          · rename_i i more e
+            left
+            obtain ⟨j, mem, rfl⟩ := gives
+            rw [← e] at mem
+            obtain ⟨p, at_, own⟩ := mem_indicesOf mem
+            simp only [Bool.and_eq_true] at own
+            exact sq j p at_ own.1
+          · split at gives
+            · exact gives.elim
+            · obtain ⟨j, mem, rfl⟩ := gives
+              by_cases m : Moves s (g.plane j)
+              · right; simp only [*, ite_false]; exact ⟨j, mem, m⟩
+              · exact Or.inl m
 
 /-- Values that a drag comes to from others by parameters that a placement has not marked. -/
 inductive Drag (g : Geometry) (p : Placement) (base : Slots) : Slots → Prop where
@@ -176,6 +192,34 @@ theorem planes_stay {g : Geometry} {planes marks : List Nat} {base v : Slots}
     rw [← ih]
     exact Classical.byContradiction fun ne => this ⟨v, x, ne⟩
 
+/-- Two walls of a vertex's own that are one at the base stay one. -/
+theorem walls_stay_one {g : Geometry} {planes : List Nat} {base v : Slots} (drag : Drag g (.wall planes) base v)
+    {i j : Nat} (mi : i ∈ planes) (mj : j ∈ planes) (met : g.plane j base = g.plane i base) :
+    g.plane j v = g.plane i v := by
+  induction drag with
+  | start => exact met
+  | step s x _ free ih =>
+    rename_i v _
+    have : ¬ Moves s fun v => g.plane j v - g.plane i v := fun m => free ⟨i, mi, j, mj, m⟩
+    have same : g.plane j (set v s x) - g.plane i (set v s x) = g.plane j v - g.plane i v :=
+      Classical.byContradiction fun ne => this ⟨v, x, ne⟩
+    grind
+
+/-- Every wall that places a vertex is of its own solid and was replaced by a blend there. -/
+theorem wall_own {faces : Faces} {points : List Point} {planes : List Plane} {walls : List Nat}
+    (h : placeVertex faces points planes = .wall walls) :
+    ∀ i ∈ walls, ∃ p, planes[i]? = some p ∧ p.own = true ∧ p.replaced = true := by
+  unfold placeVertex at h
+  repeat' split at h
+  all_goals try (cases h; done)
+  rename_i e
+  injection h with h
+  intro i mem
+  rw [← h, ← e] at mem
+  obtain ⟨p, at_, both⟩ := mem_indicesOf mem
+  simp only [Bool.and_eq_true] at both
+  exact ⟨p, at_, both.1, both.2⟩
+
 /-- Every plane that places a vertex by a mark has one. -/
 theorem marks_all {faces : Faces} {points : List Point} {planes : List Plane} {used marks : List Nat}
     (h : placeVertex faces points planes = .marked used marks) : used = marks := by
@@ -195,22 +239,29 @@ def placeAt (g : Geometry) (v : Slots) : Placement → Option Rat
   | .nothing => none
   | .point i _ => some (g.point i v)
   | .diameter planes => planes.head?.map (g.plane · v)
+  | .wall planes => planes.head?.map (g.plane · v)
   | .marked planes _ => planes.head?.map (g.plane · v)
 
 /-- At 13 the kernel keeps the border at 10. The rule before drew it at 13; this one draws it at 10. -/
 theorem fault_three :
-    placeAt holeAt (fun _ => 13) (before [⟨true, false⟩]) = some 13 ∧
-      placeAt holeAt (fun _ => 13) (placeVertex .line [⟨true, true⟩] [⟨true, false⟩]) = some 10 := by
+    placeAt holeAt (fun _ => 13) (before [⟨true, false, false⟩]) = some 13 ∧
+      placeAt holeAt (fun _ => 13) (placeVertex .line [⟨true, true⟩] [⟨true, false, false⟩]) = some 10 := by
   decide
 
 /-- The line of another part with no point to hold the vertex: the parameter is marked. -/
-theorem fault_three_marked : placeVertex .line [⟨false, true⟩] [⟨false, true⟩] = .marked [0] [0] := by decide
+theorem fault_three_marked : placeVertex .line [⟨false, true⟩] [⟨false, true, false⟩] = .marked [0] [0] := by decide
+
+/-- A wall of its own that goes through the vertex by chance, as that of a step elsewhere, is marked; the one that a
+blend there replaced places it. -/
+theorem wall_by_chance :
+    placeVertex .line [] [⟨true, false, false⟩] = .marked [0] [0] ∧
+      placeVertex .line [] [⟨true, false, false⟩, ⟨true, false, true⟩] = .wall [1] := by decide
 
 theorem before_breaks_owner :
     ¬ ∀ (g : Geometry) (points : List Point) (planes : List Plane) (s : Nat) (x : Place),
       Still g points planes s → Gives g (before planes) x → ¬ Moves s x ∨ Marked g s (before planes) := by
   intro h
-  have still : Still holeAt [⟨true, true⟩] [⟨false, false⟩] 0 := by
+  have still : Still holeAt [⟨true, true⟩] [⟨false, false, false⟩] 0 := by
     refine ⟨?_, ?_, ?_⟩
     · rintro ⟨v, x, ne⟩; exact ne rfl
     · rintro i p _ _ ⟨v, x, ne⟩; exact ne rfl
@@ -229,7 +280,10 @@ end VertexOwner
 #print axioms VertexOwner.owner
 #print axioms VertexOwner.points_stay_one
 #print axioms VertexOwner.planes_stay
+#print axioms VertexOwner.walls_stay_one
+#print axioms VertexOwner.wall_own
 #print axioms VertexOwner.marks_all
 #print axioms VertexOwner.fault_three
 #print axioms VertexOwner.fault_three_marked
+#print axioms VertexOwner.wall_by_chance
 #print axioms VertexOwner.before_breaks_owner

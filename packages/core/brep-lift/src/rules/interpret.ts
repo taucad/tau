@@ -6,9 +6,9 @@
  */
 import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { aheadOf, betweenRoom, onceRoom, rimRoom, riseRoom, shellTolerance } from '#room.js';
+import { aheadOf, betweenRoom, capRoom, onceRoom, rimRoom, riseRoom, shellTolerance } from '#room.js';
 import type { BaseRecord } from '#base.js';
-import { add3, arithmetic, cross3, dot3, isNear, said, scale3, sub3, valuesOf } from '#tape.js';
+import { add3, arithmetic, cross3, dot3, isNear, length3, said, scale3, sub3, unit3, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec2, Vec3, Tape } from '#tape.js';
 import { axisOf, leastSweep, meridianIn, offsetSurface, revolvesAbout } from '#surfaces.js';
 import type { Axis, RuleShape, RuleSurface } from '#surfaces.js';
@@ -60,6 +60,9 @@ export const liftRuleFamilies: Readonly<
   revolve: { guards: 'complete', rules: ['solid.revolve'] },
   shell: { guards: 'complete', rules: ['solid.shell'] },
   'fillet-revolved': { guards: 'complete', rules: ['solid.fillet'] },
+  // One distance, along both faces of an edge. With a face that is no plane on each side, and where the edges that meet in
+  // a corner do not all stand out, the kernel makes faces that no rule names.
+  chamfer: { guards: 'complete', rules: ['solid.chamfer'] },
   translate: { guards: 'complete', rules: ['solid.translate'] },
   // Of extrusions and solids of revolution, the booleans guard those a constant angle turns; a mirrored one they do not
   // describe.
@@ -79,6 +82,7 @@ export const liftRuleFamilies: Readonly<
       'edges.parallelTo',
       'edges.inBox',
       'edges.ofLength',
+      'edges.ofCurveType',
       'edges.when',
     ],
   },
@@ -134,7 +138,7 @@ export type Leaf = Readonly<{
    * The fillets of its solid: a point of the plane across the depth that their edges are in, and the radius. None, but
    * not undefined, for the hollow of a shell: either says that the kernel's vertices are less exact here.
    */
-  rounds?: ReadonlyArray<Readonly<{ at: Vec; radius: Term }>>;
+  rounds?: ReadonlyArray<Readonly<{ at: Vec; radius: Term; isFlat?: boolean }>>;
   /** Of the hollow of a shell with sharp corners: its sides with the arcs that the kernel has there. */
   joined?: readonly Segment[] | undefined;
   /** Of the hollow of a shell, whose sides need not meet: how far apart the kernel tells two of them. */
@@ -175,10 +179,12 @@ export type Rim = Readonly<{ centre: Vec; axis: Vec; radius: Term; turn: () => V
 /** A straight side of such an outline, between two of its rims, by its ends across the axis and along it. */
 export type RimWall = Readonly<{ ends: readonly [Vec2, Vec2]; rims: readonly [string, string] }>;
 
-/** One fillet of a solid of revolution, on the outlines as they were: their rims, each by a name it keeps. */
+/** One fillet or chamfer of a solid of revolution, on the outlines as they were: their rims, each by a name it keeps. */
 export type Blended = Readonly<{
   operation: string;
+  /** The radius of a fillet, or how far along each wall a chamfer starts. */
   radius: Term;
+  isFlat: boolean;
   clauses: readonly FinderClause[];
   operand: RuleSolid;
   rims: ReadonlyMap<string, Rim>;
@@ -250,8 +256,10 @@ export type FinderUse = Readonly<{
   operand: RuleSolid;
   /** The consuming operation's numeric arguments. */
   consumes: readonly Term[];
-  /** The radius of a fillet on extrusions, which needs room between their faces. */
+  /** The radius of a blend on extrusions, which needs room between their faces. */
   radius?: Term | undefined;
+  /** Whether it is the distance of a chamfer. */
+  isFlat?: boolean;
   /** The mark of the operation on the surfaces it made. */
   offer: RuleSurface['offer'];
   /** Why no guard holds what a finder on extrusions chooses. */
@@ -1205,18 +1213,36 @@ export function* interpret(
     return { cut: true, parts: [region, hollow] };
   };
 
-  /** A solid with a fillet on its edges in the plane of an end; undefined for any other choice of edges. */
-  const rounded = ({ region, why }: RuleSolid, radius: Term, clauses: readonly FinderClause[]): Region | string => {
-    const [clause, ...others] = clauses;
-    const [name, by = 0] = clause?.args ?? [];
+  /**
+   * A solid with a fillet or a chamfer on edges in the plane of an end, or at both ends of whole circles; a reason for any
+   * other choice of edges. Further clauses only leave some of those edges out.
+   */
+  // oxlint-disable-next-line max-params -- the solid, the radius, the clauses and which of the two it is.
+  const rounded = (
+    { region, why }: RuleSolid,
+    radius: Term,
+    clauses: readonly FinderClause[],
+    isFlat: boolean,
+  ): Region | string => {
+    const inPlane = clauses.find(({ rule }) => rule === 'edges.inPlane');
+    const [name, by = 0] = inPlane?.args ?? [];
     const normal = planeNormal(name);
+    const verb = isFlat ? 'chamfer' : 'fillet';
     if (!region) {
-      return why ?? 'a fillet of such a solid';
-    }
-    if (others.length > 0 || clause?.rule !== 'edges.inPlane' || !normal || !isLiftExpression(by)) {
-      return 'a fillet of other edges than all those in one named plane';
+      return why ?? `a ${verb} of such a solid`;
     }
     const leaves = leavesOf(region);
+    if (clauses.length === 0 && leaves.every(({ outline, isTurned }) => !isTurned && outline.segments.length === 1)) {
+      const ends = leaves.flatMap((leaf) => endsOf(leaf)).map((at) => ({ at, radius, isFlat }));
+      const whole = (part: Region): Region =>
+        'parts' in part
+          ? { ...part, parts: [whole(part.parts[0]), whole(part.parts[1])] }
+          : { ...part, rounds: [...(part.rounds ?? []), ...ends] };
+      return whole(region);
+    }
+    if (!normal || !isLiftExpression(by)) {
+      return `a ${verb} of other edges than those in one named plane`;
+    }
     const at = leaves
       .flatMap((leaf) => endsOf(leaf))
       .find((p) => Math.abs(dot3(valuesOf(p), normal) - lower(by).v) < 1e-6);
@@ -1226,26 +1252,37 @@ export function* interpret(
     const round = (part: Region): Region =>
       'parts' in part
         ? { ...part, parts: [round(part.parts[0]), round(part.parts[1])] }
-        : { ...part, rounds: [...(part.rounds ?? []), { at: at!, radius }] };
-    return at && isAcross ? round(region) : 'a fillet of edges in a plane that is no end of an extrusion';
+        : { ...part, rounds: [...(part.rounds ?? []), { at: at!, radius, isFlat }] };
+    return at && isAcross ? round(region) : `a ${verb} of edges in a plane that is no end of an extrusion`;
+  };
+
+  /** The planes among some surfaces, each once: its unit normal, its place along that and every surface on it. */
+  const planesOf = (surfaces: readonly RuleSurface[]) => {
+    const planes = new Map<string, { n: Vec; d: Term; walls: RuleSurface[] }>();
+    for (const surface of surfaces) {
+      const { shape } = surface;
+      if (shape.kind === 'plane') {
+        const n = math.vunit(shape.n);
+        const d = math.vdot(n, shape.p);
+        const key = [...n, d].map(({ r }) => r).join(' ');
+        const known = planes.get(key);
+        if (known) {
+          known.walls.push(surface);
+        } else {
+          planes.set(key, { n, d, walls: [surface] });
+        }
+      }
+    }
+    return [...planes.values()];
   };
 
   /**
    * The blends between planes, each made for a face the kernel has: a cylinder along an edge, a sphere where three
    * edges meet, and a torus about an upright edge, round its blend (two radii) or round the sharp edge (one).
    */
-  const blends = (surfaces: readonly RuleSurface[], radius: Term): RuleSurface[] => {
+  const blends = (surfaces: readonly RuleSurface[], radius: Term, faces: readonly BaseRecord[]): RuleSurface[] => {
     const out: RuleSurface[] = [];
-    const planes = new Map(
-      surfaces.flatMap(({ shape }) => {
-        if (shape.kind !== 'plane') {
-          return [];
-        }
-        const n = math.vunit(shape.n);
-        const d = math.vdot(n, shape.p);
-        return [[[...n, d].map(({ r }) => r).join(' '), { n, d }] as const];
-      }),
-    );
+    const planes = planesOf(surfaces);
     for (const { kind, origin, z, radius: round, major, minor } of faces) {
       const turns = kind === 'torus' ? Math.round(major / radius.v) : 0;
       if (
@@ -1257,14 +1294,14 @@ export function* interpret(
         continue;
       }
       // The planes this face is tangent to, or whose crossing it turns about, moved to its centre.
-      const near: Array<Readonly<{ n: Vec; d: Term; isEnd: boolean }>> = [];
-      for (const { n, d } of planes.values()) {
+      const near: Array<Readonly<{ n: Vec; d: Term; isEnd: boolean; walls: readonly RuleSurface[] }>> = [];
+      for (const { n, d, walls } of planes) {
         const off = dot3(valuesOf(n), origin) - d.v;
         const lean = Math.abs(dot3(valuesOf(n), z));
         const isEnd = kind === 'torus' && lean > 1 - 1e-9;
         const by = turns === 1 && !isEnd ? 0 : Math.sign(off);
         if ((kind === 'sphere' || isEnd || lean < 1e-9) && Math.abs(off - by * radius.v) < 1e-6) {
-          near.push({ n, d: add(d, mul(radius, by)), isEnd });
+          near.push({ n, d: add(d, mul(radius, by)), isEnd, walls });
         }
       }
       for (const [i, f] of near.entries()) {
@@ -1290,6 +1327,7 @@ export function* interpret(
               family: 'fillet-revolved',
               label: 'fillet between planes',
               isPieced: true,
+              from: [...f.walls, ...g.walls],
               shape:
                 kind === 'cylinder'
                   ? { kind, p: c, a, r: radius }
@@ -1306,27 +1344,180 @@ export function* interpret(
     return out;
   };
 
+  /**
+   * The chamfers between planes, each made for a face the kernel has: a plane along an edge, through the two lines that
+   * are one distance from it along its walls, and one where three edges that stand out meet, through the three points
+   * where those lines cross.
+   */
+  const bevels = function* (
+    surfaces: readonly RuleSurface[],
+    distance: Term,
+    faces: readonly BaseRecord[],
+  ): Generator<undefined, RuleSurface[]> {
+    const out: RuleSurface[] = [];
+    const planes = planesOf(surfaces).map((plane) => ({ ...plane, n0: valuesOf(plane.n) }));
+    type Wall = (typeof planes)[number];
+    /** The point a distance from each of three planes. */
+    const where = (...places: ReadonlyArray<readonly [Wall, Term]>): Vec => {
+      const [[f, a], [g, b], [h, c]] = places as readonly [
+        readonly [Wall, Term],
+        readonly [Wall, Term],
+        readonly [Wall, Term],
+      ];
+      const across = math.vcross(f.n, g.n);
+      return vmul(
+        vadd(
+          vadd(vmul(math.vcross(g.n, h.n), add(f.d, a)), vmul(math.vcross(h.n, f.n), add(g.d, b))),
+          vmul(across, add(h.d, c)),
+        ),
+        div(1, math.vdot(across, h.n)),
+      );
+    };
+    /** Where some walls start and end along an edge at the base; undefined when nothing is known of one. */
+    const extentOf = ({ walls }: Wall, way: Vec3): readonly [number, number] | undefined => {
+      const points = walls.map(({ bounds }) => bounds);
+      const known = points.flatMap((list) => list ?? []).map((q) => dot3(q, way));
+      return points.includes(undefined) ? undefined : [Math.min(...known), Math.max(...known)];
+    };
+    // oxlint-disable-next-line max-params -- a plane, its walls, the directions in it and what its face is in.
+    const offer = (
+      p: Vec,
+      n: Vec,
+      walls: readonly Wall[],
+      xdirs: readonly Vec[],
+      bounds: readonly Vec3[] | undefined,
+    ): void => {
+      const from = walls.flatMap((wall) => wall.walls);
+      const label = `chamfer between ${walls.map((wall) => wall.walls[0]!.label).join(', ')}`;
+      out.push({
+        family: 'chamfer',
+        label,
+        isPieced: true,
+        isFlat: true,
+        from,
+        shape: { kind: 'plane', p, n },
+        anchors: [],
+        xdirs,
+        bounds,
+      });
+    };
+    for (const { kind, origin, z } of faces) {
+      if (kind !== 'plane') {
+        continue;
+      }
+      yield;
+      const isIn = (p: Vec, n: Vec): boolean =>
+        length3(cross3(unit3(valuesOf(n)), z)) < 1e-9 && Math.abs(dot3(sub3(valuesOf(p), origin), z)) < 1e-6;
+      for (const [i, f] of planes.entries()) {
+        for (const g of planes.slice(i + 1)) {
+          // It leans as far from one wall as from the other, and runs along their edge.
+          const lean = Math.abs(dot3(f.n0, z));
+          const way = cross3(f.n0, g.n0);
+          if (
+            lean > 1 - 1e-9 ||
+            Math.abs(lean - Math.abs(dot3(g.n0, z))) > 1e-9 ||
+            length3(way) < 1e-6 ||
+            Math.abs(dot3(way, z)) > 1e-9
+          ) {
+            continue;
+          }
+          const a = math.vcross(f.n, g.n);
+          const along = math.vunit(a);
+          const [onF, onG] = [math.vcross(along, f.n), math.vcross(along, g.n)];
+          const edge = vmul(
+            vadd(vmul(math.vcross(g.n, a), f.d), vmul(math.vcross(a, f.n), g.d)),
+            div(1, math.vdot(a, a)),
+          );
+          for (const [s, t] of [
+            [1, 1],
+            [1, -1],
+            [-1, 1],
+            [-1, -1],
+          ] as const) {
+            const n = math.vcross(a, math.vsub(vmul(onF, s), vmul(onG, t)));
+            const p = vadd(edge, vmul(onF, mul(distance, s)));
+            if (isIn(p, n)) {
+              // Level with its edge, and no longer than either wall but for the corner it may have at each end.
+              const way = valuesOf(along);
+              const spans = [extentOf(f, way), extentOf(g, way)];
+              const [one, other] = spans;
+              const ends = one &&
+                other && [Math.max(one[0], other[0]) - distance.v, Math.min(one[1], other[1]) + distance.v];
+              const sides = [p, vadd(edge, vmul(onG, mul(distance, t)))].map((q) => valuesOf(q));
+              offer(
+                p,
+                n,
+                [f, g],
+                [a],
+                ends?.flatMap((at) => sides.map((q) => add3(q, scale3(way, at - dot3(q, way))))),
+              );
+            }
+          }
+        }
+      }
+      // The kernel puts the corner's origin on one of its three points.
+      const off = (wall: Wall): number => dot3(wall.n0, origin) - wall.d.v;
+      for (const f of planes.filter((wall) => Math.abs(off(wall)) < 1e-6)) {
+        const near = planes.filter((wall) => {
+          const sine = length3(cross3(f.n0, wall.n0));
+          return sine > 1e-6 && Math.abs(Math.abs(off(wall)) - distance.v * sine) < 1e-6;
+        });
+        for (const [i, g] of near.entries()) {
+          for (const h of near.slice(i + 1)) {
+            if (Math.abs(dot3(cross3(f.n0, g.n0), h.n0)) < 1e-6) {
+              continue;
+            }
+            const [inG, inH] = [Math.sign(off(g)), Math.sign(off(h))];
+            const sineOf = (a: Wall, b: Wall): Term => mul(distance, math.vlen(math.vcross(a.n, b.n)));
+            const [fg, fh, gh] = [sineOf(f, g), sineOf(f, h), sineOf(g, h)];
+            const first = where([f, term(0)], [g, mul(fg, inG)], [h, mul(fh, inH)]);
+            for (const inF of [1, -1]) {
+              const second = where([f, mul(fg, inF)], [g, term(0)], [h, mul(gh, inH)]);
+              const third = where([f, mul(fh, inF)], [g, mul(gh, inG)], [h, term(0)]);
+              const n = math.vcross(math.vsub(second, first), math.vsub(third, first));
+              if (isIn(first, n)) {
+                offer(
+                  first,
+                  n,
+                  [f, g, h],
+                  [math.vsub(second, first), math.vsub(third, first)],
+                  [first, second, third].map((q) => valuesOf(q)),
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+    return out;
+  };
+
   /** Whether a solid is made of extrusions alone. */
   const isPrism = ({ region }: RuleSolid): boolean =>
     region !== undefined && !leavesOf(region).some(({ isTurned }) => isTurned);
 
-  const fillet = function* (
+  /** A fillet, or a chamfer: what a blend makes of each edge it may be on. */
+  // oxlint-disable-next-line max-params -- the solid, the radius or the distance, the clauses, which of the two it is and where its operation is.
+  const blend = function* (
     operand: RuleSolid,
     radius: Term,
     clauses: readonly FinderClause[],
+    isFlat: boolean,
+    index: number,
   ): Generator<undefined, RuleSolid> {
-    guard('fillet: radius > 0', radius);
+    const verb = isFlat ? 'chamfer' : 'fillet';
+    guard(`${verb}: ${isFlat ? 'distance' : 'radius'} > 0`, radius);
     for (const { turn } of operand.corners) {
       const [sine] = turn();
       if (Math.abs(sine.v) > 1e-9 && Math.abs(sine.v) < smoothTurn.round) {
         mark(
           [sine],
           'no-guard',
-          `fillet: a corner that turns by a sine of ${said(Math.abs(sine.v))}, which the kernel may take for smooth`,
+          `${verb}: a corner that turns by a sine of ${said(Math.abs(sine.v))}, which the kernel may take for smooth`,
         );
       }
     }
-    const tori: RuleSurface[] = [];
+    const made: RuleSurface[] = [];
     const axes: Axis[] = [];
     for (const surface of operand.surfaces) {
       const axis = axisOf(math, surface.shape);
@@ -1339,7 +1530,12 @@ export function* interpret(
       for (let i = 0; i < members.length; i += 1) {
         for (let j = i + 1; j < members.length; j += 1) {
           yield;
-          const [first, second] = [members[i]!, members[j]!].map(({ shape, way }) => {
+          const from = [members[i]!, members[j]!] as const;
+          if (isFlat && (from[0].shape.kind === 'plane') === (from[1].shape.kind === 'plane')) {
+            // The kernel makes no cone between two walls of which neither is flat.
+            continue;
+          }
+          const [first, second] = from.map(({ shape, way }) => {
             const line = meridianIn(math, shape, axis);
             // The way the outline runs, which a wall that comes to lean the other way keeps: a cone's own does not.
             return line.kind === 'line' ? { ...line, direction: way ?? line.direction } : undefined;
@@ -1351,10 +1547,50 @@ export function* interpret(
           if (Math.abs(across.v) < 1e-12) {
             continue;
           }
-          const turn = sub(
-            div(held(across), mul(math.hypot(...first.direction), math.hypot(...second.direction))),
-            smoothTurn.round,
-          );
+          const lengths = [math.hypot(...first.direction), math.hypot(...second.direction)] as const;
+          const turn = sub(div(held(across), mul(...lengths)), smoothTurn.round);
+          const common = {
+            turn,
+            from,
+            isPieced: isPrism(operand) || undefined,
+            xdirs: [],
+          };
+          if (isFlat) {
+            const t = div(cross2(sub2(second.point, first.point), second.direction), across);
+            const corner = along2(first.point, first.direction, t);
+            const isFirst = from[0].shape.kind === 'plane';
+            const [flat, wall] = isFirst ? [first, second] : [second, first];
+            const [flatLength, wallLength] = isFirst ? lengths : [lengths[1], lengths[0]];
+            for (const s1 of [1, -1]) {
+              const rim = along2(corner, flat.direction, div(mul(radius, s1), flatLength));
+              const left = capRoom(math, rim[0]);
+              if (left.v <= 0) {
+                continue;
+              }
+              for (const s2 of [1, -1]) {
+                const foot = along2(corner, wall.direction, div(mul(radius, s2), wallLength));
+                const centres = [foot, rim].map(([, z]) => vadd(axis.point, vmul(axis.direction, z))) as [Vec, Vec];
+                made.push({
+                  ...common,
+                  family: 'chamfer',
+                  label: `chamfer ${from[0].label} / ${from[1].label} (${String(s1)}, ${String(s2)})`,
+                  isFlat: true,
+                  // The kernel makes no chamfer that goes past the axis.
+                  turn: math.min(turn, left),
+                  shape: {
+                    kind: 'cone',
+                    p: centres[0],
+                    a: axis.direction,
+                    r: foot[0],
+                    slope: div(sub(rim[0], foot[0]), sub(rim[1], foot[1])),
+                  },
+                  anchors: [centres[1]],
+                  bounds: centres.map((q) => valuesOf(q)),
+                });
+              }
+            }
+            continue;
+          }
           const offset = (line: typeof first, sign: number): P2 => {
             const [dx, dy] = line.direction;
             return along2(line.point, [dy, neg(dx)], div(mul(radius, sign), math.hypot(dx, dy)));
@@ -1368,14 +1604,13 @@ export function* interpret(
               if (centre[0].v <= 0) {
                 continue;
               }
-              tori.push({
+              made.push({
+                ...common,
                 family: 'fillet-revolved',
-                label: `fillet ${members[i]!.label} / ${members[j]!.label} (${String(s1)}, ${String(s2)})`,
-                turn,
+                label: `fillet ${from[0].label} / ${from[1].label} (${String(s1)}, ${String(s2)})`,
                 // Between the sides it touches, each taken the way that has the blend on one hand.
                 rest: () =>
                   sub(2 * Math.PI, math.atan2(abs(across), mul(dot2(first.direction, second.direction), s1 * s2))),
-                ...(isPrism(operand) ? { isPieced: true } : {}),
                 shape: {
                   kind: 'torus',
                   c: vadd(axis.point, vmul(axis.direction, centre[1])),
@@ -1384,20 +1619,23 @@ export function* interpret(
                   minor: radius,
                 },
                 anchors: [],
-                xdirs: [],
               });
             }
           }
         }
       }
     }
-    const flat = isPrism(operand) ? blends(operand.surfaces, radius) : [];
+    const flat = isPrism(operand)
+      ? isFlat
+        ? yield* bevels(operand.surfaces, radius, facesAfter(index))
+        : blends(operand.surfaces, radius, facesAfter(index))
+      : [];
     return {
       ...operand,
-      surfaces: [...operand.surfaces, ...tori, ...flat],
-      ...described(rounded(operand, radius, clauses)),
+      surfaces: [...operand.surfaces, ...made, ...flat],
+      ...described(rounded(operand, radius, clauses, isFlat)),
       // No guard says what an offset or a blend of these does.
-      joined: flat.length > 0 ? 'fillet' : operand.joined,
+      joined: flat.length > 0 ? verb : operand.joined,
     };
   };
 
@@ -1491,6 +1729,9 @@ export function* interpret(
     };
     const moved = (region: Region): Region =>
       'parts' in region ? { ...region, parts: [moved(region.parts[0]), moved(region.parts[1])] } : movedLeaf(region);
+    for (const surface of surfaces.values()) {
+      (surface as { from?: RuleSurface['from'] }).from = surface.from?.map((wall) => surfaces.get(wall)!);
+    }
     return {
       ...operand,
       surfaces: [...surfaces.values()],
@@ -1510,11 +1751,14 @@ export function* interpret(
     };
   };
 
-  const translate = (operand: RuleSolid, d: Vec): RuleSolid =>
-    place(operand, { family: 'translate', at: (q) => vadd(q, d), atBase: (q) => add3(q, valuesOf(d)) });
+  const translate = (d: Vec): Move => ({
+    family: 'translate',
+    at: (q) => vadd(q, d),
+    atBase: (q) => add3(q, valuesOf(d)),
+  });
 
-  // oxlint-disable-next-line max-params -- the solid, the angle in degrees, and a point and the direction of its axis.
-  const rotate = (operand: RuleSolid, angle: Term, from: Vec, direction: Vec): RuleSolid => {
+  /** A turn by an angle in degrees, about an axis given by a point and a direction. */
+  const rotate = (angle: Term, from: Vec, direction: Vec): Move => {
     const turn = tape.live(angle) ? undefined : quarterTurns.get(((angle.v % 360) + 360) % 360);
     const radians = mul(angle, Math.PI / 180);
     const [s, c] = turn ? [term(turn[0]), term(turn[1])] : [math.sin(radians), math.cos(radians)];
@@ -1523,7 +1767,7 @@ export function* interpret(
     // Rodrigues' formula.
     const turned = (d: Vec): Vec =>
       vadd(vadd(vmul(d, c), vmul(math.vcross(k, d), s)), vmul(k, mul(math.vdot(k, d), sub(1, c))));
-    return place(operand, {
+    return {
       family: 'turn',
       at: (q) => vadd(from, turned(math.vsub(q, from))),
       turned,
@@ -1532,7 +1776,96 @@ export function* interpret(
         const across = add3(scale3(d, c.v), scale3(cross3(axis, d), s.v));
         return add3(start, add3(across, scale3(axis, dot3(axis, d) * (1 - c.v))));
       },
-    });
+    };
+  };
+
+  /** What an operation moves the last solid by; undefined when it moves none. */
+  const moveOf = (rule: LiftRuleName | undefined, args: TracedOperation['args']): Move | undefined => {
+    switch (rule) {
+      case 'solid.translate': {
+        return translate(vector(args[0]));
+      }
+      case 'solid.rotate': {
+        return rotate(scalar(args[0]), vector(args[1] ?? [0, 0, 0]), vector(args[2] ?? [0, 0, 1]));
+      }
+      case 'solid.mirror': {
+        const n = planeNormal(args[0]);
+        if (!n) {
+          throw new NoRule(`plane ${quoted(args[0])} has no rule`);
+        }
+        const from = vector(args[1] ?? [0, 0, 0]);
+        const turned = (d: Vec): Vec => math.vsub(d, vmul(kv(n), mul(math.vdot(d, kv(n)), 2)));
+        return {
+          family: 'turn',
+          at: (q) => vadd(from, turned(math.vsub(q, from))),
+          turned,
+          atBase: (q) => sub3(q, scale3(n, 2 * dot3(sub3(q, valuesOf(from)), n))),
+          isMirror: true,
+        };
+      }
+      default: {
+        return undefined;
+      }
+    }
+  };
+
+  /**
+   * The kernel's faces as they lie about the last solid right after an operation: the table has each face where the
+   * moves that follow leave it. Those moves are undone, last first.
+   */
+  const facesAfter = (index: number): readonly BaseRecord[] => {
+    const moves: Move[] = [];
+    // How many solids are on the stack above this one, or above the one it became a part of.
+    let above = 0;
+    for (const { op, args } of input.operations.slice(index + 1)) {
+      const rule = input.rules.get(op);
+      if (rule === undefined) {
+        // From here on the stacks are opaque.
+        break;
+      }
+      if (rule === 'solid.extrude' || rule === 'solid.revolve' || rule === 'solid.sphere') {
+        above += 1;
+      } else if (
+        rule === 'solid.group' ||
+        rule === 'solid.fuse' ||
+        rule === 'solid.cut' ||
+        rule === 'solid.intersect'
+      ) {
+        above = Math.max(above - 1, 0);
+      } else if (above === 0) {
+        const move = moveOf(rule, args);
+        if (move) {
+          moves.push(move);
+        }
+      }
+    }
+    if (moves.length === 0) {
+      return faces;
+    }
+    // A move keeps lengths: where it takes the origin and the axes is all of it, and its inverse is the transpose.
+    const to = (q: Vec3): Vec3 => {
+      let at = q;
+      for (const { atBase } of moves) {
+        at = atBase(at);
+      }
+      return at;
+    };
+    const origin = to([0, 0, 0]);
+    const axes = (
+      [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ] as const
+    ).map((axis) => sub3(to([...axis]), origin));
+    const turnedBack = (d: Vec3): Vec3 => [dot3(axes[0]!, d), dot3(axes[1]!, d), dot3(axes[2]!, d)];
+    return faces.map((face) => ({
+      ...face,
+      origin: turnedBack(sub3(face.origin, origin)),
+      x: turnedBack(face.x),
+      y: turnedBack(face.y),
+      z: turnedBack(face.z),
+    }));
   };
 
   // Every number on the interpreter's stacks: what an operation with no rule may act on.
@@ -1818,10 +2151,11 @@ export function* interpret(
           break;
         }
         case 'solid.shell':
-        case 'solid.fillet': {
+        case 'solid.fillet':
+        case 'solid.chamfer': {
           const operand = take(solids);
           if (operand.nets) {
-            throw new NoRule('a shell or a fillet of a free-form side has no rule');
+            throw new NoRule('a shell or a blend of a free-form side has no rule');
           }
           const amount = scalar(args[0]);
           const clauses: FinderClause[] = [];
@@ -1835,7 +2169,9 @@ export function* interpret(
             clauses.push({ rule: next, args: operations[index + 1]!.args });
             index += 1;
           }
-          const radius = rule === 'solid.fillet' && isPrism(operand) ? amount : undefined;
+          const isBlend = rule !== 'solid.shell';
+          const isFlat = rule === 'solid.chamfer';
+          const radius = isBlend && isPrism(operand) ? amount : undefined;
           const numbers = [amount, ...numbersOf(operand)];
           // The same again of a solid that is the same comes out the same: one name for both.
           const name = [
@@ -1853,6 +2189,7 @@ export function* interpret(
               operand,
               consumes: [amount],
               radius,
+              isFlat,
               offer,
             });
           }
@@ -1860,15 +2197,20 @@ export function* interpret(
             // The rules offset and blend what one feature made; over a boolean their guards are not complete.
             mark(offer, 'no-guard', `boolean:${operand.joined}`);
           }
-          const made =
-            rule === 'solid.shell' ? shell(operand, amount, clauses) : yield* fillet(operand, amount, clauses);
+          if (!isBlend && operand.surfaces.some((surface) => surface.isFlat)) {
+            // Moved into the wall, a chamfer gets narrower until the walls beside it meet: no guard says when.
+            mark(offer, 'no-guard', 'a shell of a chamfer');
+          }
+          const made = isBlend
+            ? yield* blend(operand, amount, clauses, isFlat, index)
+            : shell(operand, amount, clauses);
           const fillets = [...(operand.blended ?? [])];
-          if (rule === 'solid.fillet' && operand.profiles.some(({ isTurned }) => isTurned)) {
-            fillets.push({ operation: operation.op, radius: amount, clauses, operand, ...rimsOf(operand) });
+          if (isBlend && operand.profiles.some(({ isTurned }) => isTurned)) {
+            fillets.push({ operation: operation.op, radius: amount, isFlat, clauses, operand, ...rimsOf(operand) });
             blended.push(fillets);
           }
           if (made.surfaces.length === operand.surfaces.length) {
-            mark(offer, 'no-guard', 'a fillet that made no face');
+            mark(offer, 'no-guard', `a ${isFlat ? 'chamfer' : 'fillet'} that made no face`);
           }
           solids.push({
             ...made,
@@ -1879,8 +2221,11 @@ export function* interpret(
           });
           break;
         }
-        case 'solid.translate': {
-          solids.push(translate(take(solids), vector(args[0])));
+        case 'solid.translate':
+        case 'solid.rotate':
+        case 'solid.mirror': {
+          const operand = take(solids);
+          solids.push(place(operand, moveOf(rule, args)!));
           break;
         }
         case 'solid.sphere': {
@@ -1889,30 +2234,6 @@ export function* interpret(
           const shape: RuleShape = { kind: 'sphere', c: kv([0, 0, 0]), r };
           const surface: RuleSurface = { family: 'sphere', label: 'sphere', shape, anchors: [], xdirs: [] };
           solids.push({ surfaces: [surface], aux: [], ...noOutline, why: 'a sphere' });
-          break;
-        }
-        case 'solid.rotate': {
-          solids.push(
-            rotate(take(solids), scalar(args[0]), vector(args[1] ?? [0, 0, 0]), vector(args[2] ?? [0, 0, 1])),
-          );
-          break;
-        }
-        case 'solid.mirror': {
-          const n = planeNormal(args[0]);
-          if (!n) {
-            throw new NoRule(`plane ${quoted(args[0])} has no rule`);
-          }
-          const from = vector(args[1] ?? [0, 0, 0]);
-          const turned = (d: Vec): Vec => math.vsub(d, vmul(kv(n), mul(math.vdot(d, kv(n)), 2)));
-          solids.push(
-            place(take(solids), {
-              family: 'turn',
-              at: (q) => vadd(from, turned(math.vsub(q, from))),
-              turned,
-              atBase: (q) => sub3(q, scale3(n, 2 * dot3(sub3(q, valuesOf(from)), n))),
-              isMirror: true,
-            }),
-          );
           break;
         }
         case 'solid.group': {

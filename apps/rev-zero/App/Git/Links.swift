@@ -101,7 +101,7 @@ final class Links {
         if let finding = reader.tree()?.findings.first { throw LinkError.obstructed(finding: finding) }
         let start = try reader.start(picked: nil)
         guard let entry = start.entry else { throw LinkError.noModel }
-        var project = Project(name: start.name ?? link.folder.split(separator: "/").last.map(String.init) ?? name)
+        var project = Project(name: start.name ?? link.folder.split(separator: "/").last.map(String.init) ?? name, with: .now)
         project.start = entry
         project.overrides = start.overrides
         return LinkedProject(project: project, files: try reader.files())

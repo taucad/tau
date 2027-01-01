@@ -301,7 +301,15 @@ final class AgentSession {
     }
 
     /// Whose choice of a model counts: this session's project, also while another one is on screen.
-    private var own: Project? { self.document?.about }
+    /// The defaults as they were when the request under way began, where it began without a project. The one that it makes gets them,
+    /// whatever the person picks for others meanwhile.
+    @ObservationIgnored private var begun: ProjectSeed?
+    /// What a project that is made here now begins with.
+    var seed: ProjectSeed { isWorking ? begun ?? .now : .now }
+    /// The defaults were changed for this request.
+    func beginWithDefaults() { begun = self.document == nil ? .now : nil }
+    /// The project that says how the work goes: the open one, or the one that this request is going to make.
+    var own: Project? { self.document?.about ?? (isWorking ? begun.map { Project(name: "", with: $0) } : nil) }
 
     /// Whether the person can have it read at once. The project's agents would all have to stop for a message that may not
     /// go to them, and that is for the stop button.
@@ -781,6 +789,7 @@ final class AgentSession {
         objection = nil
         heard = []
         if request.team == .new { asking = nil }
+        beginWithDefaults()
         chosen = app.models.choice(app.content.pack, in: own)
         count += 1
         let staysHere = request.standIn != nil || app.models.isPrivate(app.content.pack, in: own) ? true : nil
@@ -808,12 +817,12 @@ final class AgentSession {
             progress = isDone ? "" : "Thinking"
             if !isDone, !isGoingOn, !Task.isCancelled { findProject(for: request) }
             let pack = app.content.pack
-            let (design, isNewKernel) = (app.design(in: self.document).rule, app.awaitsKernel(in: self.document))
+            let (design, isNewKernel) = (app.design(of: own).rule, app.awaitsKernel(in: self.document))
             // Beside the choice of a model, so that the two wait once. A picture has to be understood, which the words
             // do not show.
             let kernel = !isDone && !isGoingOn && request.pictures.isEmpty && isNewKernel && designLeavesKernelOpen(design: design) ? Task { await KernelChoice.making(of: request.words, measurements: app.measurements) } : nil
             let isAuto = app.models.choice(pack, in: own) == nil && request.standIn == nil
-            let demand = (isAuto || app.team(in: self.document) == .auto) && !isDone && !isGoingOn ? await Router.demand(of: request.words, pictures: request.pictures.count, in: self.document, measurements: app.measurements) : .standard
+            let demand = (isAuto || app.team(of: own) == .auto) && !isDone && !isGoingOn ? await Router.demand(of: request.words, pictures: request.pictures.count, in: self.document, measurements: app.measurements) : .standard
             var pick = request.standIn.map { ModelPick(model: $0, effort: app.models.effort(in: pack, for: $0, of: own)) } ?? app.models.pick(for: demand, pack, in: own)
             let likely = await kernel?.value ?? .either
             making = isNewKernel ? makingFor(design: design, likely: likely) : .either
@@ -827,7 +836,7 @@ final class AgentSession {
                     let trouble = app.models.trouble(with: pick.model, pack) ?? "\(app.models.name(of: pick.model)) cannot answer now."
                     throw DeviceModelError.cannotAnswer("\(trouble) Pick another model to go on.")
                 }
-                let topology = app.team(in: self.document).topology ?? AgentTopology(for: demand)
+                let topology = app.team(of: own).topology ?? AgentTopology(for: demand)
                 let isLeading = isLeading(topology, request)
                 @MainActor func next() -> ModelPick {
                     guard isLeading else { return app.models.pick(for: demand, pack, in: own) }
@@ -1104,7 +1113,7 @@ final class AgentSession {
             case .held: try await team.goOn()
             case .woken: try await team.coordinatorEnds()
             case .new:
-                team.adopt(topology, chose: app.team(in: self.document).topology != nil)
+                team.adopt(topology, chose: app.team(of: own).topology != nil)
                 let words: JSONValue = ["type": "text", "text": .string(ChatEntry.told(request.words, number: request.number))]
                 let pick = team.pick(for: .coordinator)
                 let said = heard.flatMap(\.blocks) + join(pick.model)
@@ -1124,7 +1133,7 @@ final class AgentSession {
         let joined = join(moved.pick.model)
         if !joined.isEmpty { messages.add(joined) }
         do {
-            team.adopt(topology, chose: app.team(in: self.document).topology != nil)
+            team.adopt(topology, chose: app.team(of: own).topology != nil)
             try await team.take(messages, with: moved.pick)
         } catch let again as TeamMoved {
             try await share(again, topology)
@@ -1585,7 +1594,7 @@ final class AgentSession {
         let tools = AgentTool.offered(to: member.role, in: topology, sees: app.models.canSee(member.pick.model), others: team?.hasOthers == true, tests: app.tests != nil, circuit: hasCircuit(in: member.id == 0 ? view : member.view))
         if member.added == nil { member.added = await context(of: self.document?.project).blocks }
         let words = words(for: member.role, in: topology, pack)
-        let (variants, isStarter) = (app.makesVariants(in: self.document), member.role.starts(in: topology).contains(.thread))
+        let (variants, isStarter) = (app.makesVariants(in: own), member.role.starts(in: topology).contains(.thread))
         return try await send(
             Self.with(member.added ?? [], member.messages), to: member.pick, as: system(pack, words, for: tools),
             with: .array(tools.map { $0.definition(variants: variants, among: isStarter) } + TeamTool.definitions(of: member.role, in: topology, others: team?.hasThreads == true, variants: variants, naming: app.models.offers(pack, in: own))), by: member.id, onText: onText
@@ -1647,7 +1656,7 @@ final class AgentSession {
         }
         let explained = makingToExplain(decided: making, open: open)
         let ofOneKernel = [AgentTool.lookUpLibrary, .writeExactModel].filter(tools.contains)
-        let design = pack.designs?[app.design(in: self.document).rawValue]
+        let design = pack.designs?[app.design(of: own).rawValue]
         // The rules are of no use to who cannot write a model.
         let writes = tools.contains { [.writeModel, .writeExactModel, .writeAssembly].contains($0) }
         let others = writes ? app.otherWays(in: self.document).compactMap { pack.designs?[$0.rawValue]?.rules } : []

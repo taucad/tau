@@ -350,5 +350,53 @@
     "find": "      shells[lastOf(sides[0]!)] = lastOf(sides[1]!);",
     "replace": "      shells[sides[0]!] = sides[1]!;",
     "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "contact-new-at-a-step",
+    "drift": "solids may come to touch during a drag",
+    "file": "src/drawn-check.ts",
+    "find": "  if (isTouching && contact.has(pairOf(a, b))) {",
+    "replace": "  if (isTouching && step !== baseStep) {",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "contact-of-the-base-forgotten",
+    "drift": "solids that touch in the base are told of at each step",
+    "file": "src/drawn-check.ts",
+    "find": "            contact.add(pairOf(a, b));\n",
+    "replace": "",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "contact-of-the-base-excuses-all",
+    "drift": "two faces that touch in the base may lie over each other any way",
+    "file": "src/drawn-check.ts",
+    "find": "  if (isTouching && contact.has(pairOf(a, b))) {",
+    "replace": "  if (contact.has(pairOf(a, b))) {",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "contact-told-of-in-the-base",
+    "drift": "two solids that touch in the base are told of there",
+    "file": "src/drawn-check.ts",
+    "find": "          return !isRested;",
+    "replace": "          return true;",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "contact-kept-from-a-step",
+    "drift": "a contact that a step had is let pass at the next",
+    "file": "src/drawn-check.ts",
+    "find": "          const isRested = isTouching && step === baseStep;\n          if (isRested) {",
+    "replace": "          const isRested = isTouching && step === baseStep;\n          if (isTouching) {",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "contact-without-area",
+    "drift": "two solids on one plane count as touching in the base wherever they are",
+    "file": "src/drawn-check.ts",
+    "find": "  const { contact } = part.known;\n",
+    "replace": "  const { contact } = part.known;\n  if (isTouching && step === baseStep) {\n    contact.add(pairOf(a, b));\n  }\n",
+    "test": "src/drawn-check.differential.test.ts"
   }
 ]

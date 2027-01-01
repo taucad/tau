@@ -179,7 +179,7 @@
     "id": "residual-of-the-contract",
     "drift": "a root may leave as much as the contract allows, 1e-6 mm (fault 10)",
     "file": "src/solve.ts",
-    "find": "export const rootResidualLimit = 5e-11;",
+    "find": "export const rootResidualLimit = 4e-11;",
     "replace": "export const rootResidualLimit = 1e-6;",
     "test": "src/root.differential.test.ts"
   },
@@ -187,8 +187,16 @@
     "id": "residual-of-tangent-faces",
     "drift": "the limit that only vertices on tangent faces had, for all",
     "file": "src/solve.ts",
-    "find": "export const rootResidualLimit = 5e-11;",
+    "find": "export const rootResidualLimit = 4e-11;",
     "replace": "export const rootResidualLimit = 1e-10;",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "residual-of-six-for-more",
+    "drift": "more than six equations may each leave as much as six",
+    "file": "src/solve.ts",
+    "find": "const limit = rootResidualLimit * Math.min(1, 6 / list.length);",
+    "replace": "const limit = rootResidualLimit;",
     "test": "src/root.differential.test.ts"
   },
   {

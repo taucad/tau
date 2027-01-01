@@ -22,6 +22,9 @@ const baseRows = [
   [0, 0, 1],
   [0.5, 0, 0.5],
   [0, 0.5, 0.25],
+  [0.25, 0, 0],
+  [0, 0, 0.5],
+  [0.25, 0.25, 0],
 ] as const;
 
 /** The guards of a solve of `count` equations, as functions of the gradients, row by row, and of the residuals. */
@@ -42,7 +45,7 @@ const guardsOf = (count: number, radius: number): ((values: readonly number[]) =
 };
 
 const radii = [0.25, 1, 90.5] as const;
-const solves = [3, 4, 5].flatMap((count) =>
+const solves = [3, 4, 5, 6, 8].flatMap((count) =>
   radii.map((radius) => ({ count, radius, guards: guardsOf(count, radius) })),
 );
 
@@ -58,8 +61,8 @@ const cases = (() => {
     while (rows.length === 0 || sideOf(rows) === 0) {
       rows = Array.from({ length: count * 3 }, () => between(-1, 1, 1 / 16));
     }
-    // In steps of 2^-40 mm, from nothing to three times the limit, and sometimes as far as the contract allows.
-    const most = random() < 0.2 ? 1e-6 : 1.5e-10;
+    // In steps of 2^-40 mm, from nothing to half over the limit, and sometimes as far as the contract allows.
+    const most = random() < 0.2 ? 1e-6 : 6e-11;
     const residuals = Array.from({ length: count }, () => between(-most, most, 2 ** -40));
     return { count, radius, rows, residuals, answer: () => guards([...rows, ...residuals]) };
   });
@@ -84,7 +87,7 @@ describe('the guards of a Gauss-Newton root (Lean goldens)', () => {
     const wrong = cases.flatMap(({ radius, residuals, answer }, index) => {
       const { left, apart } = answer();
       const [modelLeft, modelApart] = goldens.slice(index * 2, index * 2 + 2) as [number, number];
-      const isLeft = Math.abs(left - modelLeft) <= 1e-15 * Math.max(5e-11, ...residuals.map((x) => Math.abs(x)));
+      const isLeft = Math.abs(left - modelLeft) <= 1e-15 * Math.max(4e-11, ...residuals.map((x) => Math.abs(x)));
       // The guard is a square root, so its own square has lost a few digits of what it is made of.
       const isApart = Math.abs(apart * Math.abs(apart) - modelApart) <= 1e-12 * radius * radius;
       return isLeft && isApart

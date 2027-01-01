@@ -653,7 +653,7 @@ describe('boolean guards', () => {
       lane: 'kernel',
       causes: [11, 16].map((vertex) => ({
         source: 'solve',
-        name: `part 0 vertex ${String(vertex)}: Gauss-Newton residual < 5e-11 mm`,
+        name: `part 0 vertex ${String(vertex)}: Gauss-Newton residual < 4e-11 mm`,
       })),
     });
     expect(planPreview(artifact, { '/b': 0.5596 }).lane).toBe('program');

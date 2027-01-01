@@ -8,10 +8,10 @@ of `g gᵀ` over the gradients `g` of the equations, with the sign of the gradie
 
 Proved: for `n` equations, while both guards pass with a limit `l` and a margin `m`, the error `e` of the point has
 `m² |e|² ≤ n l² r²` (`root_near`), which for three is `3 l² r²` (`root_near_three`). With the limit and the margin of
-the code that is under 8.7e-7 of `r` for three equations (`root_held_three`), at most 1e-6 of it for four
-(`root_held_four`), which is the angle by which the check at release lets a frame turn, and under 1.23e-6 for six
-(`root_held_six`), the most that was seen. The limit before, 1e-6 mm, let a point be off by more than 1 % of `r`
-(`fault_ten`).
+the code that is under 7e-7 of `r` for three equations (`root_held_three`), at most 8e-7 for four (`root_held_four`),
+under 9e-7 for five (`root_held_five`), and under 9.8e-7 for six and for any number (`root_held`), for the limit of more
+than six falls as their number grows. The check at release lets a frame turn by 1e-6. The limit before, 1e-6 mm, let a
+point be off by more than 1 % of `r` (`fault_ten`).
 
 The namespace is that of the package's first module, which the runner's audit asks for.
 
@@ -70,12 +70,12 @@ def worst : List Rat → Rat
   | [] => 0
   | a :: rest => if worst rest ≤ size a then size a else worst rest
 
-/-- The most a root may leave of its equations, in mm, and the margin of its isolation (`scalar-core`). -/
-def limit : Rat := 5 / 100000000000
+/-- The most a root of `n` equations may leave of each, in mm, and the margin of its isolation (`scalar-core`). -/
+def limit (n : Nat) : Rat := if n ≤ 6 then 4 / 100000000000 else 4 / 100000000000 * (6 / n)
 def margin : Rat := 1 / 10000
 
 /-- The residual guard's value. -/
-def residual (values : List Rat) : Rat := limit - worst values
+def residual (values : List Rat) : Rat := limit values.length - worst values
 
 /-! ## Sums over the equations -/
 
@@ -275,46 +275,77 @@ theorem worst_le (values : List Rat) : ∀ v ∈ values, -worst values ≤ v ∧
 
 /-- What the residual guard says of each equation. -/
 theorem residual_held {values : List Rat} (passes : 0 < residual values) :
-    ∀ v ∈ values, -limit ≤ v ∧ v ≤ limit := by
+    ∀ v ∈ values, -limit values.length ≤ v ∧ v ≤ limit values.length := by
   intro v among
   have := worst_le values v among
   simp only [residual] at passes
   grind
 
-/-- Both guards of the code pass: the error is at most `n` times 2.5e-13 of `r`, squared. -/
+/-- `n` equations together leave at most what six do. -/
+theorem limit_most (n : Nat) : (n : Rat) * (limit n * limit n) ≤ 96 / 10000000000000000000000 := by
+  unfold limit
+  split
+  · next few =>
+    have count : (n : Rat) ≤ 6 := by exact_mod_cast few
+    grind
+  · next many =>
+    have count : (6 : Rat) < n := by exact_mod_cast Nat.lt_of_not_le many
+    have some : (n : Rat) ≠ 0 := by grind
+    have share : (6 / n : Rat) * n = 6 := Rat.div_mul_cancel some
+    have pos : (0 : Rat) ≤ 6 / n := by
+      rw [Rat.div_def]
+      exact Rat.mul_nonneg (by grind) (Rat.le_of_lt (Rat.inv_pos.mpr (by grind)))
+    generalize (6 / n : Rat) = q at *
+    have less : q ≤ 1 := by
+      refine Rat.le_of_mul_le_mul_right (c := (n : Rat)) ?_ (by grind)
+      grind
+    have : (n : Rat) * (4 / 100000000000 * q * (4 / 100000000000 * q)) = 96 / 10000000000000000000000 * q := by grind
+    rw [this]
+    grind
+
+/-- Both guards of the code pass, for so many equations. -/
+theorem root_held_by {rows : List Row} {e : Row} {r : Rat}
+    (passes : 0 < residual (rows.map fun g => dot g e)) (apart : margin * margin < isolation rows r) :
+    margin * margin * dot e e ≤ rows.length * (limit rows.length * limit rows.length) * (r * r) := by
+  have held := residual_held passes
+  rw [List.length_map] at held
+  exact root_near (fun g among => held _ (List.mem_map_of_mem among)) apart
+
+/-- Any number of equations: under 9.8e-7 of `r`. -/
 theorem root_held {rows : List Row} {e : Row} {r : Rat}
     (passes : 0 < residual (rows.map fun g => dot g e)) (apart : margin * margin < isolation rows r) :
-    dot e e ≤ rows.length * (25 / 100000000000000) * (r * r) := by
-  have near := root_near (l := limit) (fun g among => residual_held passes _ (List.mem_map_of_mem among)) apart
-  simp only [margin, limit] at near
+    dot e e ≤ (98 / 100000000 * r) * (98 / 100000000 * r) := by
+  have near := root_held_by passes apart
+  have most := Rat.mul_le_mul_of_nonneg_right (limit_most rows.length) (square_nonneg r)
+  have radius := square_nonneg r
+  simp only [margin] at near
   grind
 
-/-- Three equations: under 8.7e-7 of `r`. -/
+/-- Three: under 7e-7 of it. -/
 theorem root_held_three {rows : List Row} {e : Row} {r : Rat} (three : rows.length = 3)
     (passes : 0 < residual (rows.map fun g => dot g e)) (apart : margin * margin < isolation rows r) :
-    dot e e ≤ (87 / 100000000 * r) * (87 / 100000000 * r) := by
-  have near := root_held passes apart
+    dot e e ≤ (7 / 10000000 * r) * (7 / 10000000 * r) := by
+  have near := root_held_by passes apart
   have radius := square_nonneg r
-  rw [three] at near
+  simp [three, margin, limit] at near
   grind
 
-/-- Four: at most 1e-6 of it. -/
-theorem root_held_four {rows : List Row} {e : Row} {r : Rat} (four : rows.length ≤ 4)
+/-- Four: at most 8e-7 of it. -/
+theorem root_held_four {rows : List Row} {e : Row} {r : Rat} (four : rows.length = 4)
     (passes : 0 < residual (rows.map fun g => dot g e)) (apart : margin * margin < isolation rows r) :
-    dot e e ≤ (1 / 1000000 * r) * (1 / 1000000 * r) := by
-  have near := root_held passes apart
+    dot e e ≤ (8 / 10000000 * r) * (8 / 10000000 * r) := by
+  have near := root_held_by passes apart
   have radius := square_nonneg r
-  have count : (rows.length : Rat) ≤ 4 := by exact_mod_cast four
-  have most := Rat.mul_le_mul_of_nonneg_right count radius
+  simp [four, margin, limit] at near
   grind
 
-/-- Six, which faces tangent at the base bring: under 1.23e-6 of it. -/
-theorem root_held_six {rows : List Row} {e : Row} {r : Rat} (six : rows.length = 6)
+/-- Five: under 9e-7 of it. -/
+theorem root_held_five {rows : List Row} {e : Row} {r : Rat} (five : rows.length = 5)
     (passes : 0 < residual (rows.map fun g => dot g e)) (apart : margin * margin < isolation rows r) :
-    dot e e ≤ (123 / 100000000 * r) * (123 / 100000000 * r) := by
-  have near := root_held passes apart
+    dot e e ≤ (9 / 10000000 * r) * (9 / 10000000 * r) := by
+  have near := root_held_by passes apart
   have radius := square_nonneg r
-  rw [six] at near
+  simp [five, margin, limit] at near
   grind
 
 /-- Two circles of radius 1 that nearly touch, in a plane: unit gradients that lean 1/13750 to either
@@ -347,8 +378,10 @@ end VertexOwner
 #print axioms VertexOwner.root_near_three
 #print axioms VertexOwner.worst_le
 #print axioms VertexOwner.residual_held
+#print axioms VertexOwner.limit_most
+#print axioms VertexOwner.root_held_by
 #print axioms VertexOwner.root_held
 #print axioms VertexOwner.root_held_three
 #print axioms VertexOwner.root_held_four
-#print axioms VertexOwner.root_held_six
+#print axioms VertexOwner.root_held_five
 #print axioms VertexOwner.fault_ten

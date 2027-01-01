@@ -24,10 +24,11 @@ export const newtonIterations = 9;
 
 /**
  * The most a Gauss-Newton root may leave of its equations, in mm. Less than the contract's `solveResidualLimit`, for the
- * error of a point is its residual over the root's isolation: beside that guard this holds it, to first order, to 8.7e-7
- * of the vertex's least curvature radius for three equations and 1.23e-6 for six (`specs/lean/Root.lean`).
+ * error of a point is its residual over the root's isolation: beside that guard this holds it, to first order, to 7e-7 of
+ * the vertex's least curvature radius for three equations and 9.8e-7 for six (`specs/lean/Root.lean`). The check at release
+ * allows a turn of 1e-6. More than six have to leave less: see `newton`.
  */
-export const rootResidualLimit = 5e-11;
+export const rootResidualLimit = 4e-11;
 
 /**
  * Equation helpers bound to one tape.
@@ -228,7 +229,7 @@ export function equations(math: Arithmetic) {
   };
 
   /**
-   * Gauss-Newton from the base vertex, unrolled. Two guards. The residual (`rootResidualLimit − max |f|`, source
+   * Gauss-Newton from the base vertex, unrolled. Two guards. The residual (`limit − max |f|`, source
    * `solve`) says that it found a root. The root's isolation (source `topology`) says that it is near no other, and
    * which one it is: `± radius · √λ`.
    *
@@ -291,11 +292,9 @@ export function equations(math: Arithmetic) {
         }
       }
     }
-    guard(
-      `${label}: Gauss-Newton residual < ${String(rootResidualLimit)} mm`,
-      sub(rootResidualLimit, residual),
-      'solve',
-    );
+    // The bound grows with the number of equations, and from six on the limit falls with it instead.
+    const limit = rootResidualLimit * Math.min(1, 6 / list.length);
+    guard(`${label}: Gauss-Newton residual < ${String(limit)} mm`, sub(limit, residual), 'solve');
     const minor = (i: number, j: number): Term =>
       sub(mul(normal[i]![i]!, normal[j]![j]!), mul(normal[i]![j]!, normal[j]![i]!));
     const least = div(det3(normal), add(add(minor(0, 1), minor(0, 2)), minor(1, 2)));

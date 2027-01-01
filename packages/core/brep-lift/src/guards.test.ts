@@ -259,7 +259,7 @@ describe('vertex solves: synthetic constructions past their break', () => {
     expect(has(run.at([6]).failing, 'residual')).toBe(true);
   });
 
-  it('Gauss-Newton: a residual over 5e-11 mm fails, though the contract would allow 1e-6', () => {
+  it('Gauss-Newton: a residual over 4e-11 mm fails, though the contract would allow 1e-6', () => {
     // Two planes `gap` apart: the solve ends halfway between them.
     const run = synthetic((slot, math, sink) => {
       const eqs = equations(math);
@@ -272,9 +272,9 @@ describe('vertex solves: synthetic constructions past their break', () => {
       ];
       return eqs.newton(list, [0, 0, 0], sink, 'planes', 1);
     });
-    expect(run.at([2 * 4.9e-11]).failing).toEqual([]);
-    for (const residual of [5.1e-11, 1e-10, 1e-8, 9e-7]) {
-      expect(run.at([2 * residual]).failing).toEqual(['planes: Gauss-Newton residual < 5e-11 mm']);
+    expect(run.at([2 * 3.9e-11]).failing).toEqual([]);
+    for (const residual of [4.1e-11, 1e-10, 1e-8, 9e-7]) {
+      expect(run.at([2 * residual]).failing).toEqual(['planes: Gauss-Newton residual < 4e-11 mm']);
     }
   });
 

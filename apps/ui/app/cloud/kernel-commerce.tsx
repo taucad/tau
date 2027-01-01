@@ -1,4 +1,3 @@
-import type { KernelProvider } from '@taucad/runtime';
 import type { KernelId } from '@taucad/types/constants';
 import { getKernelRequiredTier } from '@taucad/billing/kernel-tier-requirements';
 import { FundedSurface } from '#cloud/cloud-surface.js';
@@ -7,7 +6,7 @@ import type { CloudPlanFacts } from '#cloud/plan-facts.types.js';
 import { KernelCommercialBadge as SelfHostKernelBadge } from '#cloud/kernel-commerce.unfunded.js';
 
 /** The adaptive facade of `kernel-commerce` (adaptive app deployment mode charter D6, C6, C8). */
-export function KernelCommercialBadge(props: { readonly kernelId: KernelProvider }): React.JSX.Element | undefined {
+export function KernelCommercialBadge(props: { readonly kernelId: KernelId }): React.JSX.Element | undefined {
   return (
     <FundedSurface
       fallback={<SelfHostKernelBadge {...props} />}

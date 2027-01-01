@@ -37,7 +37,7 @@ describe('kernel routing facets', () => {
 
   it('should mark exactly the analytic-STEP kernels as exact geometry (D5 rule 4)', () => {
     expect([...exactGeometryKernelIds].sort()).toEqual(
-      ['build123d', 'opencascadejs', 'replicad', 'smlib', 'smlibpy', 'zoo'].sort(),
+      ['build123d', 'opencascadejs', 'replicad', 'smlib', 'smlibpy', 'solidcraft', 'zoo'].sort(),
     );
   });
 

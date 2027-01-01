@@ -1,5 +1,5 @@
-import type { KernelProvider } from '@taucad/runtime';
+import type { KernelId } from '@taucad/types/constants';
 
-export function KernelCommercialBadge(_props: { readonly kernelId: KernelProvider }): React.JSX.Element | undefined {
+export function KernelCommercialBadge(_props: { readonly kernelId: KernelId }): React.JSX.Element | undefined {
   return undefined;
 }

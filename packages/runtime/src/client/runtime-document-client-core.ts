@@ -4,6 +4,7 @@ import { Topic } from '@taucad/events';
 import type { ExportFile, LogEntry } from '@taucad/types';
 import type { MachineClient } from '#machines/machine-client.js';
 import type {
+  CollectKernelIds,
   CollectTranscodeRoutes,
   KernelPlugin,
   MiddlewarePlugin,
@@ -159,7 +160,7 @@ export type RuntimeClient<
     source: RuntimeSource<Files>;
     resolution?: ParameterResolutionOptions;
     signal?: AbortSignal;
-  }): Promise<Description>;
+  }): Promise<Description<CollectKernelIds<ClientKernels<Runtime>>>>;
   setOperationTimeout(milliseconds: number): void;
   setTranscodeTimeout(milliseconds: number): void;
   routesFor<const Format extends string>(
@@ -174,7 +175,7 @@ export type RuntimeClient<
   >;
   bestRouteFor<const Format extends string>(
     format: Format,
-    options?: { kernelId?: string; content?: RuntimeContentInput },
+    options?: { kernelId?: CollectKernelIds<ClientKernels<Runtime>>; content?: RuntimeContentInput },
   ):
     | ExportRoute<
         ClientKernels<Runtime>,
@@ -187,7 +188,7 @@ export type RuntimeClient<
     source: RuntimeSource<Files>;
     additionalPaths?: ReadonlyArray<{ path: string; required: boolean }>;
     signal?: AbortSignal;
-  }): Promise<RuntimeSourceSnapshotResult>;
+  }): Promise<RuntimeSourceSnapshotResult<CollectKernelIds<ClientKernels<Runtime>>>>;
   transcode(input: RuntimeTranscodeInput<ClientTranscoders<Runtime>>): Promise<TranscodeResult>;
   on<
     const Event extends keyof ClientEventHandlers<

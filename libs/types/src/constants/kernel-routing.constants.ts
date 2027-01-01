@@ -114,6 +114,11 @@ export const kernelRoutingCopy = {
     useWhen: 'Circuit boards: schematics, PCB layouts, netlists, BOM and fabrication files',
     avoidWhen: 'Anything that is not electronics; an enclosure for a board is a separate model',
   },
+  solidcraft: {
+    useWhen: 'SolidCraft Code is asked for, or a SolidCraft part is reused',
+    avoidWhen: 'A part is wanted without SolidCraft being named: the engine and its Tau integration are in beta',
+    imports: 'solidcraft',
+  },
   wgsl: {
     useWhen:
       'WGSL or WESL is asked for, or a `.wgsl` or `.wesl` field is reused: a signed distance field drawn on the GPU',
@@ -128,11 +133,11 @@ export const exactGeometryKernelIds: readonly KernelId[] = /* @__PURE__ */ (() =
 
 /**
  * Kernels in no zone: the agent uses them only when the request names them (D5, "JSCAD is reached only by name").
- * WGSL joins them while a field cannot export or mesh.
+ * WGSL joins them while a field cannot export or mesh, and SolidCraft Code while it is in beta.
  *
  * @public
  */
-export const kernelsReachedByNameOnly = ['jscad', 'wgsl'] as const satisfies readonly KernelId[];
+export const kernelsReachedByNameOnly = ['jscad', 'solidcraft', 'wgsl'] as const satisfies readonly KernelId[];
 
 /**
  * The implicit kernels a rule routes to (signed distance fields, voxelised for evaluation), in catalog order. A kernel

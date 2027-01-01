@@ -243,6 +243,7 @@ describe('desktop runtime kernels', () => {
       // The observation hook beside the recycling hook, which stays as it was.
       opencascade: ['observedHeapBytes', 'heapBytes'],
       replicad: ['observedHeapBytes', 'heapBytes'],
+      solidcraft: ['observedHeapBytes', 'heapBytes'],
       // The native worker's process tree.
       build123d: ['observedChildResidentBytes'],
       picogk: ['observedChildResidentBytes'],

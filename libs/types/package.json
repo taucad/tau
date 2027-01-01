@@ -3,6 +3,7 @@
   "version": "0.1.0-beta.1",
   "description": "Tau shared TypeScript types (API, project, CAD, file, graphics)",
   "type": "module",
+  "sideEffects": false,
   "private": true,
   "repository": {
     "type": "git",

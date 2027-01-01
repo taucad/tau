@@ -137,6 +137,8 @@ export const standaloneRows: Readonly<Record<string, StandaloneRow>> = {
  * named here, never neither; the oracle runs no deferred kernel.
  */
 export const deferredKernels: Readonly<Record<string, string>> = {
+  solidcraft:
+    'SolidCraft Code is a beta that runs in the UI and desktop runtimes only; its native CLI has no Tau-comparable export yet.',
   wgsl: 'A WGSL field draws only in the viewer: it exports no geometry to compare until field export lands (WP-11, WP-12).',
 };
 

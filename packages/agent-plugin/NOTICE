@@ -85,6 +85,18 @@ tscircuit (@tscircuit/core, @tscircuit/props, @tscircuit/footprinter)
   `@tscircuit/footprinter` declare ISC; their LICENSE files grant the MIT
   License, which this attribution follows.
 
+SolidCraft (engine and TypeScript client)
+  Copyright (c) 2026 SolidCraft contributors
+  Licensed under the MIT License or the Apache License, Version 2.0, at your option.
+  https://github.com/tangency-labs/solidcraft
+  Used through `@taucad/solidcraft-wasm`, Tau's build of the modelling engine to
+  WebAssembly with the TypeScript client bundled to JavaScript. The engine is modified:
+  the patches in https://github.com/taucad/solidcraft-wasm leave out commands and file
+  formats Tau does not use. It contains solidcore, Copyright (c) 2026 The solidcore
+  contributors, a Rust port of USD BRep, Copyright (c) 2020-2026 NVIDIA CORPORATION &
+  AFFILIATES, under the Apache License, Version 2.0. Upstream's own NOTICE and
+  third-party licences ship in that package's `dist/licenses`.
+
 picovoxel
   Copyright (c) 2025-2026 the picovoxel contributors
   Licensed under the Apache License, Version 2.0.

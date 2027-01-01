@@ -23,6 +23,7 @@
     ".react-router/types/**/*",
     "package.json",
     "picogk-browser-assets.vite-plugin.ts",
+    "served-solidcraft-engine.vite-plugin.ts",
     "picogk-browser-assets-cache-key.ts"
   ],
   "compilerOptions": {

@@ -1,5 +1,5 @@
+import type { KernelId } from '@taucad/types/constants';
 import { describe, expect, it } from 'vitest';
-import type { KernelProvider } from '@taucad/runtime';
 import { createInitialProject } from '#constants/project.constants.js';
 import type { CreateInitialProjectResult } from '#constants/project.constants.js';
 import {
@@ -108,7 +108,7 @@ describe('createInitialProject', () => {
 
   const decode = (content: Uint8Array<ArrayBuffer> | undefined): string => new TextDecoder().decode(content);
 
-  const createForKernel = async (kernel: KernelProvider, projectName = 'Plate'): Promise<CreateInitialProjectResult> =>
+  const createForKernel = async (kernel: KernelId, projectName = 'Plate'): Promise<CreateInitialProjectResult> =>
     createInitialProject({
       projectName,
       mainFileName: getMainFile(kernel),
@@ -118,7 +118,7 @@ describe('createInitialProject', () => {
       template: await getKernelProjectTemplate(kernel),
     });
 
-  it.each<[KernelProvider, string[]]>([
+  it.each<[KernelId, string[]]>([
     ['openscad', ['main.scad']],
     ['zoo', ['main.kcl', 'project.toml']],
     ['build123d', ['main.py', 'pylock.toml', 'pyproject.toml', 'uv.lock']],

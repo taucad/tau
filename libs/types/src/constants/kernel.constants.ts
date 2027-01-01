@@ -15,6 +15,7 @@ export type KernelBackend =
   | 'build123d'
   | 'picogk'
   | 'smlib'
+  | 'solidcraft'
   | 'tscircuit'
   | 'webgpu';
 
@@ -393,6 +394,35 @@ export default function main(p = defaultParams) {}
     exactGeometry: false,
   },
   {
+    id: 'solidcraft',
+    name: 'SolidCraft Code (Beta)',
+    dimensions: [3],
+    language: 'tsx',
+    ecosystem: 'npm',
+    description: 'SolidCraft parts written as TSX (beta)',
+    mainFile: 'main.tsx',
+    backendProvider: 'solidcraft',
+    longDescription:
+      "SolidCraft Code TSX parts with typed parameters and PBR materials, built by SolidCraft's own engine (beta).",
+    emptyCode: `import { defineParams, type ParamValues } from 'solidcraft';
+
+export const params = defineParams({ size: { type: 'number', default: 40, unit: 'mm' } });
+
+export default function Part({ size }: ParamValues<typeof params>) {
+  return (
+    <part material="Aluminum">
+      <box size={[size, size, 6]} />
+    </part>
+  );
+}
+`,
+    recommended: 'SolidCraft Parts in TSX',
+    tags: ['SolidCraft', 'TSX', 'Beta'],
+    features: ['TSX parts', 'PBR materials'],
+    representation: 'brep',
+    exactGeometry: true,
+  },
+  {
     id: 'wgsl',
     name: 'WGSL',
     dimensions: [3],
@@ -502,10 +532,27 @@ export const kernelPreferences = ['auto', ...kernelProviders] as const satisfies
 export const isKernelPreference = (v: unknown): v is KernelPreference => v === 'auto' || isKernelId(v);
 
 /** Runtime kernel ids that differ from their catalog id. Every other authoring kernel shares its id. */
-const catalogKernelIdByRuntimeKernelId: Readonly<Record<string, KernelId>> = {
+const catalogKernelIdByRuntimeKernelId = {
   openrscad: 'openscad',
   opencascade: 'opencascadejs',
-};
+} as const satisfies Readonly<Record<string, KernelId>>;
+
+type CatalogKernelIdByRuntimeKernelId = typeof catalogKernelIdByRuntimeKernelId;
+
+/**
+ * The catalog id of a runtime kernel id. A literal id, such as one inferred from a runtime's plugins with
+ * `CollectKernelIds`, resolves to its own catalog id (`undefined` for an import-only kernel); a plain `string` resolves
+ * to any catalog id or `undefined`.
+ *
+ * @public
+ */
+export type CatalogKernelIdOf<RuntimeKernelId extends string> = string extends RuntimeKernelId
+  ? KernelId | undefined
+  : RuntimeKernelId extends keyof CatalogKernelIdByRuntimeKernelId
+    ? CatalogKernelIdByRuntimeKernelId[RuntimeKernelId]
+    : RuntimeKernelId extends KernelId
+      ? RuntimeKernelId
+      : undefined;
 
 /**
  * The catalog kernel a runtime kernel authors: the id a binding (`describe`'s `kernelId`) maps to in
@@ -515,8 +562,14 @@ const catalogKernelIdByRuntimeKernelId: Readonly<Record<string, KernelId>> = {
  * @returns Its catalog id.
  * @public
  */
-export const catalogKernelOfRuntimeKernel = (runtimeKernelId: string): KernelId | undefined =>
-  catalogKernelIdByRuntimeKernelId[runtimeKernelId] ?? (isKernelId(runtimeKernelId) ? runtimeKernelId : undefined);
+export const catalogKernelOfRuntimeKernel = <const RuntimeKernelId extends string>(
+  runtimeKernelId: RuntimeKernelId,
+): CatalogKernelIdOf<RuntimeKernelId> => {
+  const renamed: Readonly<Record<string, KernelId>> = catalogKernelIdByRuntimeKernelId;
+  // SAFETY: the conditional type states the same two lookups; TypeScript does not evaluate it for a generic id.
+  return (renamed[runtimeKernelId] ??
+    (isKernelId(runtimeKernelId) ? runtimeKernelId : undefined)) as CatalogKernelIdOf<RuntimeKernelId>;
+};
 
 /** @public */
 // oxlint-disable-next-line unicorn/no-array-reduce -- we know the keys are unique

@@ -1,3 +1,5 @@
+import { isKernelId } from '@taucad/types/constants';
+import type { KernelId } from '@taucad/types/constants';
 import { Heading } from '@taucad/ui/components/heading';
 import { useState, useCallback } from 'react';
 import type { RefCallback } from 'react';
@@ -5,7 +7,6 @@ import type { MetaFunction } from 'react-router';
 import { PageContent } from '#components/layout/page-content.js';
 import { PageHeader } from '#components/layout/page-header.js';
 import { useNavigate } from 'react-router';
-import type { KernelProvider } from '@taucad/runtime';
 import { availableKernelConfigurations } from '#constants/available-kernel-configurations.js';
 import { Button } from '@taucad/ui/components/button';
 import { ControlSurface } from '@taucad/ui/components/control-surface';
@@ -51,7 +52,7 @@ export const handle: Handle = {
 };
 
 // Reusable component for kernel details content
-function KernelDetailsContent({ kernelId }: { readonly kernelId: KernelProvider }): React.JSX.Element {
+function KernelDetailsContent({ kernelId }: { readonly kernelId: KernelId }): React.JSX.Element {
   const selectedOption = getKernelOption(kernelId);
   return (
     <div className='space-y-4'>
@@ -109,12 +110,7 @@ function useProjectCreation() {
   const projectManager = useProjectManager();
 
   const createProject = useCallback(
-    async (projectData: {
-      name: string;
-      description: string;
-      kernel: KernelProvider;
-      location: ProjectCreationLocation;
-    }) => {
+    async (projectData: { name: string; description: string; kernel: KernelId; location: ProjectCreationLocation }) => {
       setIsCreating(true);
       try {
         const selectedOption = getKernelOption(projectData.kernel);
@@ -307,15 +303,17 @@ export default function ProjectsNew(): React.JSX.Element {
                 <RadioGroup
                   value={kernel}
                   onValueChange={(value) => {
-                    setSelectedKernel(value as KernelProvider);
+                    if (isKernelId(value)) {
+                      setSelectedKernel(value);
+                    }
                   }}
                 >
                   <Accordion
                     type='single'
                     value={kernel}
                     onValueChange={(value) => {
-                      if (value) {
-                        setSelectedKernel(value as KernelProvider);
+                      if (isKernelId(value)) {
+                        setSelectedKernel(value);
                       }
                     }}
                   >
@@ -384,7 +382,9 @@ export default function ProjectsNew(): React.JSX.Element {
                       value={kernel}
                       className='gap-0'
                       onValueChange={(value) => {
-                        setSelectedKernel(value as KernelProvider);
+                        if (isKernelId(value)) {
+                          setSelectedKernel(value);
+                        }
                       }}
                     >
                       {availableKernelConfigurations().map((option) => (

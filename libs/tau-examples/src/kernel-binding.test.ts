@@ -32,11 +32,12 @@ describe('bindEntryFirstPass', () => {
         return { id, bound: binding.kind === 'bound' ? binding.kernel : binding.kind };
       });
     expect(bindings.filter(({ id, bound }) => id !== bound)).toEqual([]);
-    // The workspace runtime lists every catalog kernel but Zoo and WGSL (a field renders no example until WP-12).
+    // The workspace runtime lists every catalog kernel but Zoo, WGSL (a field renders no example until WP-12) and
+    // SolidCraft Code, which runs in the UI and desktop runtimes only while it is in beta.
     expect(bindings.map(({ id }) => id).sort()).toEqual(
       kernelConfigurations
         .map(({ id }) => id)
-        .filter((id) => id !== 'zoo' && id !== 'wgsl')
+        .filter((id) => id !== 'zoo' && id !== 'wgsl' && id !== 'solidcraft')
         .sort(),
     );
   });

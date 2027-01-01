@@ -1,10 +1,6 @@
-import type { KernelProvider } from '@taucad/runtime';
+import type { KernelId } from '@taucad/types/constants';
 import { KernelTierBadge } from '@taucad/billing-ui/components/tier-badge';
 
-export function KernelCommercialBadge({
-  kernelId,
-}: {
-  readonly kernelId: KernelProvider;
-}): React.JSX.Element | undefined {
+export function KernelCommercialBadge({ kernelId }: { readonly kernelId: KernelId }): React.JSX.Element | undefined {
   return <KernelTierBadge kernelId={kernelId} />;
 }

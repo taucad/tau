@@ -27,6 +27,7 @@ describe('converterRuntime', () => {
         smlib: importOnly,
         smlibpy: importOnly,
         tscircuit: importOnly,
+        solidcraft: importOnly,
         wgsl: importOnly,
       },
     });

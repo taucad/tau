@@ -125,7 +125,7 @@ mod run {
                 Some(at) => format!("{path}, line {}: {}", line_of(&read(files, &path).unwrap_or_default(), at), fault.reason),
                 None => format!("{path}: {}", fault.reason),
             },
-            Error::Failed(reason) => reason,
+            Error::Failed(reason) | Error::Unfinished(reason) => reason,
             Error::Stopped => "The script was stopped.".to_owned(),
             Error::OutOfMemory => "There was not enough memory.".to_owned(),
         })

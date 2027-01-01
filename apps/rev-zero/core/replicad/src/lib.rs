@@ -33,13 +33,15 @@ const MODULES: [(&str, &str); 2] =
 const ASKS: &str = ":ask.ts";
 
 /// Why a model gave nothing.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Error {
     Script { path: String, fault: Fault },
     Failed(String),
     Stopped,
     /// Says nothing about the model. The next run may do better.
     OutOfMemory,
+    /// Nor does this: it is not done, and why. The same can be asked again.
+    Unfinished(String),
 }
 
 /// Asked between steps, from any thread. `true` ends the work.
@@ -81,6 +83,34 @@ pub struct Model {
     pub parts: Vec<Part>,
     pub echoes: Vec<String>,
     flat: String,
+}
+
+impl Model {
+    /// The same for somebody else, with the same shapes.
+    pub fn shared(&self) -> Result<Self, Error> {
+        let parts = self.parts.iter().map(Part::shared).collect::<Result<_, _>>()?;
+        Ok(Self { parts, echoes: self.echoes.clone(), flat: self.flat.clone() })
+    }
+}
+
+impl Part {
+    pub fn shared(&self) -> Result<Self, Error> {
+        Ok(Self {
+            shape: self.shape.shared()?,
+            title: self.title.clone(),
+            material: self.material.clone(),
+            made: self.made.clone(),
+            whole: self.whole.shared()?,
+            pieces: self.pieces.iter().map(Piece::shared).collect::<Result<_, _>>()?,
+            ..*self
+        })
+    }
+}
+
+impl Piece {
+    fn shared(&self) -> Result<Self, Error> {
+        Ok(Self { shape: self.shape.shared()?, ..*self })
+    }
 }
 
 /// A model's modules, ready to run.
@@ -152,6 +182,11 @@ impl Program {
             format!("./{about}")
         );
         Self::load(ASKS, &|path| if path == ASKS { Some(ask.clone()) } else { read(path) })
+    }
+
+    /// All that a run reads besides the values: where it starts, and each module's name and script.
+    pub fn texts(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(&*self.entry).chain(self.modules.iter().flat_map(|(path, script)| [path.as_str(), script.code.as_str()]))
     }
 
     /// The files it is made of, by path.
@@ -300,7 +335,18 @@ impl Engine {
         self.0.step(parts, stop)
     }
 
-    /// Lets go of the work that is worth least until about `bytes` are left. Returns what is.
+    /// A call that never ends and never looks whether it is to stop, to check what the rest does then.
+    pub fn stall(&self) -> Result<(), Error> {
+        self.0.stall()
+    }
+
+    /// Goes on without the call that runs, which does not end. Shapes that were made before are of no more use.
+    pub fn leave(&self) {
+        self.0.leave();
+    }
+
+    /// Lets go of the work that is worth least until about `bytes` are left, at once or when the call that runs has ended.
+    /// Returns what there is now.
     pub fn trim(&self, bytes: usize) -> usize {
         self.0.trim(bytes)
     }

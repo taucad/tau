@@ -23,6 +23,8 @@
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
 #include <Message_ProgressIndicator.hxx>
+#include <OSD_Parallel.hxx>
+#include <OSD_ThreadPool.hxx>
 #include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangulation.hxx>
 #include <STEPControl_Controller.hxx>
@@ -43,6 +45,7 @@
 #include <cmath>
 #include <mutex>
 #include <sstream>
+#include <thread>
 
 using namespace js;
 
@@ -56,7 +59,8 @@ struct RzEngine {
   JSContextGroupRef group = JSContextGroupCreate();
   JSStringRef library;
   RzSolids solids;
-  size_t most = size_t(256) << 20;
+  std::atomic<size_t> most = size_t(256) << 20;
+  std::atomic<bool> forgets = false;  // everything, as soon as nobody is in here
 };
 struct RzShape { Ref<State> state; };
 struct Piece { RzShape shape; gp_Trsf move; };
@@ -75,24 +79,56 @@ struct RzFile { RzError error = RzFine; std::string message, text; };
 
 static RzText view(const std::string& s) { return {s.data(), s.size()}; }
 static std::string copy(RzText t) { return std::string(t.at, t.length); }
-// The bindings are shared by every engine, so one call runs at a time.
-struct Turn {
-  static std::recursive_mutex& lock() { static std::recursive_mutex m; return m; }
-  std::lock_guard<std::recursive_mutex> held{lock()};
-  RzEngine* engine;
-  Turn(RzEngine* e, RzStop stop) : engine(e) {
-    static bool once = (declare(), true); (void)once;
-    runtime() = &e->runtime; e->runtime.asked = stop.asked; e->runtime.who = stop.who;
+// The bindings are shared by every engine, so one call runs at a time. A call can also never end: then its engine is left
+// behind with the lock it holds (`rz_leave`), and everybody else goes on with another lock.
+struct Door {
+  using Lock = std::recursive_timed_mutex;
+  std::mutex small;  // for what is below, and never held while OpenCascade works
+  std::shared_ptr<Lock> lock = std::make_shared<Lock>();
+  std::vector<std::function<void()>> waiting;  // what was let go of while somebody was in there
+
+  static Door& one() { static Door& door = *new Door; return door; }  // it outlives every thread
+  std::shared_ptr<Lock> now() { std::lock_guard<std::mutex> l(small); return lock; }
+  // Null when it was told to stop before its turn came.
+  std::shared_ptr<Lock> enter(RzStop stop) {
+    for (;;) {
+      auto mine = now();
+      if (mine->try_lock_for(std::chrono::milliseconds(50))) { if (mine == now()) { empty(); return mine; } mine->unlock(); }
+      else if (stop.asked && stop.asked(stop.who)) return nullptr;
+    }
   }
-  ~Turn() { engine->runtime.asked = nullptr; runtime() = nullptr; }
+  // Never waits, or whoever lets go of a shape would wait for the work of somebody else.
+  void soon(std::function<void()> what) {
+    if (auto mine = now(); mine->try_lock()) { empty(); what(); mine->unlock(); return; }
+    std::lock_guard<std::mutex> l(small); waiting.push_back(std::move(what));
+  }
+  void leave() {
+    std::lock_guard<std::mutex> l(small); lock = std::make_shared<Lock>();
+    new auto(std::move(waiting)); waiting.clear();  // it can share something with the thread that is left
+  }
+ private:
+  void empty() { std::vector<std::function<void()>> all; { std::lock_guard<std::mutex> l(small); all.swap(waiting); } for (auto& what : all) what(); }
+};
+struct Turn {
+  std::shared_ptr<Door::Lock> held;
+  RzEngine* engine;
+  Turn(RzEngine* e, RzStop stop) : held(Door::one().enter(stop)), engine(e) {
+    if (!held) throw Stopped();
+    static bool once = (declare(), true); (void)once;
+    // An app that is closed takes the pool apart and waits for its threads. One that never ends would keep it open.
+    static auto& kept = *new opencascade::handle<OSD_ThreadPool>(OSD_ThreadPool::DefaultPool()); (void)kept;
+    runtime() = &e->runtime; e->runtime.asked = stop.asked; e->runtime.who = stop.who; leftBehind = &e->runtime.left; mine() = this;
+  }
+  ~Turn() { mine() = nullptr; leftBehind = nullptr; engine->runtime.asked = nullptr; runtime() = nullptr; held->unlock(); }
+  static Turn*& mine() { static thread_local Turn* t = nullptr; return t; }
 };
 
 // While another kernel works, nothing here is in use, and its step can take long. Without this every other model would wait
 // for it. The turn that this one interrupts goes on as it was.
 struct Aside {
-  std::remove_reference_t<decltype(runtime())> mine = runtime(); decltype(RzStop::asked) asked = mine->asked; decltype(RzStop::who) who = mine->who;
-  Aside() { runtime() = nullptr; Turn::lock().unlock(); }
-  ~Aside() { Turn::lock().lock(); runtime() = mine; mine->asked = asked; mine->who = who; }
+  Turn* turn = Turn::mine(); Runtime* own = runtime(); RzStop stop{own->asked, own->who};
+  Aside() { runtime() = nullptr; leftBehind = nullptr; turn->held->unlock(); }
+  ~Aside() { turn->held = Door::one().enter({}); runtime() = own; own->asked = stop.asked; own->who = stop.who; leftBehind = &own->left; Turn::mine() = turn; }
 };
 
 static JSObjectRef object(Ctx c, Val v) { return JSValueIsObject(c, v) ? const_cast<JSObjectRef>(v) : nullptr; }
@@ -260,7 +296,8 @@ static void execute(RzEngine* e, RzPlan* p, const RzModule* modules, size_t coun
 
 namespace {
 struct Watch : Message_ProgressIndicator {
-  bool UserBreak() override { return runtime()->stop(); }
+  const Runtime* own = runtime();  // it is asked on threads that have none
+  bool UserBreak() override { return own->stop(); }
   void Show(const Message_ProgressScope&, const bool) override {}
 };
 }
@@ -389,8 +426,8 @@ static void step(RzFile& out, const RzShape* const* shapes, const RzText* titles
 
 // Runs what may fail, and keeps why it did.
 template <class T, class F> static T* tried(RzEngine* e, RzStop stop, F work) {
-  auto* o = new T; Turn t(e, stop);
-  try { guarded([&] { work(*o, [] { if (runtime()->stop()) throw Stopped(); }); }); }
+  auto* o = new T;
+  try { Turn t(e, stop); guarded([&] { work(*o, [] { if (runtime()->stop()) throw Stopped(); }); }); }
   catch (const Stopped&) { o->error = RzStopped; }
   catch (const Standard_OutOfMemory&) { o->error = RzMemory; }
   catch (const std::bad_alloc&) { o->error = RzMemory; }
@@ -401,18 +438,34 @@ template <class T, class F> static T* tried(RzEngine* e, RzStop stop, F work) {
 
 extern "C" {
 RzEngine* rz_open(RzText library, RzSolids solids) { auto* e = new RzEngine; e->solids = solids; e->library = JSStringCreateWithUTF8CString(copy(library).c_str()); return e; }
-void rz_close(RzEngine* e) { { Turn t(e, {}); e->runtime.memory.steps.clear(); JSStringRelease(e->library); JSContextGroupRelease(e->group); } delete e; }
-size_t rz_kept(RzEngine* e) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); return *e->runtime.memory.kept; }
-void rz_trim(RzEngine* e, size_t bytes) { Turn t(e, {}); if (bytes) e->most = bytes; e->runtime.memory.forget(bytes); }
+void rz_close(RzEngine* e) { Door::one().soon([e] { e->runtime.memory.steps.clear(); JSStringRelease(e->library); JSContextGroupRelease(e->group); delete e; }); }
+size_t rz_kept(RzEngine* e) { return *e->runtime.memory.kept; }
+void rz_stall(RzEngine* e) {
+  Turn t(e, {});
+  guarded([] { OSD_Parallel::For(0, 2 * OSD_ThreadPool::DefaultPool()->NbThreads(), [](int) { for (;;) std::this_thread::sleep_for(std::chrono::hours(1)); }, false); });
+}
+void rz_leave(RzEngine* e) { e->runtime.left = true; Door::one().leave(); }
+// While a call runs, that call does it when it ends.
+void rz_trim(RzEngine* e, size_t bytes) {
+  if (bytes) e->most = bytes; else e->forgets = true;
+  auto lock = Door::one().now();
+  if (!lock->try_lock()) return;
+  if (!e->runtime.left) e->runtime.memory.forget(e->forgets.exchange(false) ? 0 : e->most.load());
+  lock->unlock();
+}
 RzPlan* rz_run(RzEngine* e, const RzModule* modules, size_t count, RzText entry, RzText values, RzText font, RzWant want, RzStop stop) {
-  auto* p = new RzPlan; Turn t(e, stop);
-  e->runtime.ranShort = false;
-  try { execute(e, p, modules, count, entry, values, font, want); }
-  catch (const std::bad_alloc&) { p->error = RzMemory; p->message = "Out of memory"; p->parts.clear(); }
-  catch (const std::exception& x) { p->error = RzFailed; p->message = x.what(); p->parts.clear(); }
-  e->runtime.memory.finish();
-  // A model of many files is held to its room after each of them.
-  e->runtime.memory.forget(e->most);
+  auto* p = new RzPlan;
+  try {
+    Turn t(e, stop);
+    e->runtime.ranShort = false;
+    try { execute(e, p, modules, count, entry, values, font, want); }
+    catch (const std::bad_alloc&) { p->error = RzMemory; p->message = "Out of memory"; p->parts.clear(); }
+    catch (const std::exception& x) { p->error = RzFailed; p->message = x.what(); p->parts.clear(); }
+    e->runtime.memory.finish();
+    // A model of many files is held to its room after each of them.
+    e->runtime.memory.forget(e->forgets.exchange(false) ? 0 : e->most.load());
+  }
+  catch (const Stopped&) { p->error = RzStopped; p->message = "Stopped"; }
   return p;
 }
 RzError rz_plan_error(const RzPlan* p, RzText* m, RzText* t) { *m = view(p->message); *t = view(p->trace); return p->error; }
@@ -431,9 +484,9 @@ RzPiece rz_plan_piece(const RzPlan* p, size_t i, size_t n) { return view(p->part
 size_t rz_plan_echoes(const RzPlan* p) { return p->echoes.size(); }
 RzText rz_plan_echo(const RzPlan* p, size_t i) { return view(p->echoes[i]); }
 RzText rz_plan_flat(const RzPlan* p) { return view(p->flat); }
-void rz_plan_free(RzPlan* p) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); delete p; }
+void rz_plan_free(RzPlan* p) { Door::one().soon([p] { delete p; }); }
 RzShape* rz_shape_share(const RzShape* s) { return new RzShape(*s); }
-void rz_shape_free(RzShape* s) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); delete s; }
+void rz_shape_free(RzShape* s) { Door::one().soon([s] { delete s; }); }
 RzError rz_size(RzEngine* e, const RzShape* const* shapes, size_t count, double* size) {
   Turn t(e, {}); *size = 0;
   try {
@@ -450,8 +503,8 @@ RzError rz_size(RzEngine* e, const RzShape* const* shapes, size_t count, double*
   catch (const std::exception&) { return RzFailed; }
 }
 RzMesh* rz_mesh(RzEngine* e, const RzShape* const* shapes, size_t count, double tolerance, double angle, bool edges, RzStop stop) {
-  auto* m = new RzMesh; Turn t(e, stop);
-  try { guarded([&] { mesh(*m, shapes, count, tolerance, angle, edges); }); }
+  auto* m = new RzMesh;
+  try { Turn t(e, stop); guarded([&] { mesh(*m, shapes, count, tolerance, angle, edges); }); }
   catch (const Stopped&) { m->error = RzStopped; }
   catch (const Standard_OutOfMemory&) { m->error = RzMemory; }
   catch (const std::bad_alloc&) { m->error = RzMemory; }
@@ -472,7 +525,7 @@ RzCorners* rz_corners(RzEngine* e, const RzShape* shape, const double* points, c
 }
 RzError rz_corners_error(const RzCorners* c, RzText* t) { *t = view(c->message); return c->error; }
 const double* rz_corners_areas(const RzCorners* c) { return c->found.areas.data(); }
-void rz_corners_free(RzCorners* c) { std::lock_guard<std::recursive_mutex> l(Turn::lock()); delete c; }
+void rz_corners_free(RzCorners* c) { Door::one().soon([c] { delete c; }); }
 RzGaps* rz_gaps(RzEngine* e, const RzCorners* from, const RzShape* to, RzStop stop) {
   return tried<RzGaps>(e, stop, [&](RzGaps& o, auto check) { o.found = gaps(from->found, shapeOf(to), check); });
 }
@@ -496,8 +549,8 @@ RzError rz_volume(RzEngine* e, const RzShape* shape, double accuracy, double vol
   catch (const std::exception&) { return RzFailed; }
 }
 RzFile* rz_step(RzEngine* e, const RzShape* const* shapes, const RzText* titles, size_t count, RzStop stop) {
-  auto* f = new RzFile; Turn t(e, stop);
-  try { guarded([&] { step(*f, shapes, titles, count); }); }
+  auto* f = new RzFile;
+  try { Turn t(e, stop); guarded([&] { step(*f, shapes, titles, count); }); }
   catch (const Stopped&) { f->error = RzStopped; }
   catch (const Standard_OutOfMemory&) { f->error = RzMemory; }
   catch (const std::bad_alloc&) { f->error = RzMemory; }

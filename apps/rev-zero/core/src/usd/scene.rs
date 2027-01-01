@@ -71,7 +71,7 @@ impl Files for With {
 
 fn of_item(name: &str) -> impl Fn(EngineError) -> EngineError {
     move |error| match error {
-        EngineError::Cancelled | EngineError::Internal { .. } => error,
+        EngineError::Cancelled | EngineError::Unfinished { .. } | EngineError::Internal { .. } => error,
         error => EngineError::Geometry { reason: format!("“{name}”: {error}") },
     }
 }

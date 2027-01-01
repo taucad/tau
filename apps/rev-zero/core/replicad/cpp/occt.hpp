@@ -53,7 +53,8 @@ void declareShapes();
 using namespace js;
 // Lets a long operation be stopped part-way. OpenCascade asks between its steps, from any thread.
 struct Watch : Message_ProgressIndicator {
-  bool UserBreak() override { return runtime()->stop(); }
+  const Runtime* own = runtime();  // it is asked on threads that have none
+  bool UserBreak() override { return own->stop(); }
   void Show(const Message_ProgressScope&, const bool) override {}
 };
 template <class F> inline void watched(F f) { H<Watch> w = new Watch; f(w->Start()); if (runtime()->stop()) throw Stopped(); }

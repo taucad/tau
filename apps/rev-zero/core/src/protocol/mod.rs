@@ -70,6 +70,7 @@ mod keep;
 mod kernel;
 mod knowing;
 mod landings;
+pub mod lane;
 mod fine;
 mod legend;
 mod letting_go;

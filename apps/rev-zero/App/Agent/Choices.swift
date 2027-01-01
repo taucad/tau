@@ -71,16 +71,17 @@ struct ModelPick {
 final class ModelCatalog {
     /// Those whose wire this app speaks.
     private(set) var models: [AssistantModel]
-    private var chosen = UserDefaults.standard.string(forKey: ModelCatalog.key) {
-        didSet { UserDefaults.standard.set(chosen, forKey: Self.key) }
+    /// For new projects.
+    private var chosen = UserDefaults.standard.string(forKey: ProjectSeed.modelKey) {
+        didSet { UserDefaults.standard.set(chosen, forKey: ProjectSeed.modelKey) }
     }
     /// The model that answered last.
     private(set) var last: String?
     /// Models that failed, and when Auto may try them again.
     @ObservationIgnored private var resting: [String: Date] = [:]
-    /// `nil` follows the content pack.
-    private var chosenEffort = UserDefaults.standard.string(forKey: "effort").flatMap(Effort.init(rawValue:)) {
-        didSet { UserDefaults.standard.set(chosenEffort?.rawValue, forKey: "effort") }
+    /// For new projects, and `nil` follows the content pack.
+    private var chosenEffort = UserDefaults.standard.string(forKey: ProjectSeed.effortKey).flatMap(Effort.init(rawValue:)) {
+        didSet { UserDefaults.standard.set(chosenEffort?.rawValue, forKey: ProjectSeed.effortKey) }
     }
     @ObservationIgnored private var checkedAt: Date?
     /// The companies that the person allowed to receive a request.
@@ -91,7 +92,6 @@ final class ModelCatalog {
     @ObservationIgnored private var providers: Providers?
     @ObservationIgnored private var content: ContentLibrary?
 
-    private static let key = TauService.current.key("assistant-model")
     private static let saved: URL = .applicationSupportDirectory.appending(path: "\(TauService.current.key("models")).json")
 
     init() {
@@ -152,31 +152,28 @@ final class ModelCatalog {
     /// The person's own choice, whether or not it can answer now. `nil` is Auto. Nothing takes its place behind their back:
     /// work on a model that cannot answer ends, and the card asks them for another.
     ///
-    /// “Only this” comes first, then the project's own choice, the one in the settings, and Auto.
+    /// “Only this” comes first, then the project's own. Without a project it is the one that new projects begin with.
     func choice(_ pack: ContentPack, in project: Project?) -> String? {
         let model = choiceNow(project: choices(pack, in: project), thread: threadChoiceInitial()).model
         return model.isEmpty ? nil : model
     }
 
-    /// What a project says about models, as the core reads it. Where it has none of its own it follows the settings.
+    /// What a project says about models, as the core reads it. Without one it is what a new one would say.
     func choices(_ pack: ContentPack, in project: Project?) -> ProjectChoice {
         ProjectChoice(
-            usual: usual(in: project) ?? "", usualSince: project?.modelSince ?? 0, only: project?.onlyModel ?? "", onlySince: project?.onlySince ?? 0,
+            usual: usual(in: project) ?? "", usualSince: project?.modelSince ?? 0, started: project?.threadsModel.map { $0 == Self.auto ? "" : $0 },
+            startedSince: project?.threadsSince ?? 0, only: project?.onlyModel ?? "", onlySince: project?.onlySince ?? 0,
             said: project?.said ?? 0
         )
     }
 
     private func usual(in project: Project?) -> String? {
-        func made(_ id: String?) -> MadeChoice {
-            guard let id else { return .nothing }
-            return id == Self.auto ? .auto : .model(isOnDevice: Self.isOnDevice(id))
-        }
-        return switch whoseChoice(project: made(project?.model), settings: made(chosen)) {
-        case .project: project?.model
-        case .settings: chosen
-        case .auto: nil
-        }
+        let word = ProjectSeed.setting(\.model, \.model, of: project, now: chosen ?? Self.auto)
+        return word == Self.auto ? nil : word
     }
+
+    /// How hard the project's agents think, as one that starts now keeps it: a level, or `usual`.
+    func effortKept(in project: Project?) -> String { ProjectSeed.setting(\.effort, \.effort, of: project, now: chosenEffort?.rawValue ?? Self.usual) }
 
     /// What a project keeps when Auto, or the usual effort, was chosen for it alone.
     nonisolated static let auto = "auto", usual = "usual"
@@ -196,7 +193,7 @@ final class ModelCatalog {
     /// The choice, or what Auto takes for ordinary work.
     func inUse(_ pack: ContentPack, in project: Project?) -> String { pick(for: .standard, pack, in: project).model }
 
-    /// For every project without a choice of its own. Pass `nil` for Auto.
+    /// What new projects begin with. Pass `nil` for Auto.
     func choose(_ id: String?) {
         chosen = id
         if id.map(Self.isOnDevice) != true { LanguageHost.shared.rest() }
@@ -217,6 +214,9 @@ final class ModelCatalog {
         _ pack: ContentPack, in project: Project?
     ) -> ModelPick {
         let usual = pack.roles?[role.name]?.effort
+        // It was started while the project left this to the work, and keeps that.
+        var project = project
+        if asked == Self.usual { project?.effort = Self.usual }
         func thinking(_ id: String) -> ModelPick { ModelPick(model: id, effort: effort(in: pack, for: id, of: project, route: usual)) }
         let taken: ModelPick = if !model.isEmpty {
             thinking(model)
@@ -308,12 +308,12 @@ final class ModelCatalog {
     /// What the content pack asks for.
     func usualEffort(_ pack: ContentPack) -> Effort { Effort(rawValue: pack.effort) ?? .medium }
 
-    /// How hard this model is asked to think: the person's choice for the project, the one in the settings, then the
-    /// route's, then the pack's. A model that does not accept it gets the most below it.
+    /// How hard this model is asked to think: the person's choice for the project, or without one their
+    /// default, then the route's, then the pack's. A model that does not accept it gets the most below it.
     func effort(in pack: ContentPack, for id: String, of project: Project?, route: String? = nil) -> Effort {
         // A word that this app does not know, such as “usual”, leaves it to the work.
-        let said = project?.effort.map { word in Effort(rawValue: word).map { SaidEffort.level(step: $0.step) } ?? .usual } ?? .nothing
-        let wanted = wantedEffort(project: said, settings: chosenEffort?.step, route: route.flatMap(Effort.init(rawValue:))?.step, usual: usualEffort(pack).step)
+        let said = Effort(rawValue: effortKept(in: project)).map { SaidEffort.level(step: $0.step) } ?? .usual
+        let wanted = wantedEffort(said: said, route: route.flatMap(Effort.init(rawValue:))?.step, usual: usualEffort(pack).step)
         return accepted(Effort(step: wanted), by: id, pack)
     }
 

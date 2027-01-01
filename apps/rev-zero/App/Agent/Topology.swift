@@ -287,7 +287,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
                 let uses = models.map { "\($0.model) for \($0.suits) work" }.joined(separator: ", ")
                 properties["model"] = [
                     "type": "string", "enum": .array(models.map { .string($0.model) }),
-                    "description": .string("Which model it uses: \(uses). Leave out for the project's usual. It counts only while the person has chosen no model for the project, unless you give said and quote."),
+                    "description": .string("Which model it uses: \(uses). Leave out for the project's usual. It counts only while the person leaves the choice to the app, unless you give said and quote."),
                 ]
                 let when = "Only with model, when the person asked for that model by name for this work: "
                 (properties["said"], properties["quote"]) = (Self.said(when), Self.quote(when))
@@ -316,14 +316,14 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .switchModel:
             let model = "The model's name, such as Sonnet 5.6. “Auto” lets the app pick one for each request. "
             guard isMain else {
-                return object(["model": ["type": "string", "description": .string(model + "“none”: as in the project.")], "said": said, "quote": quote], ["model", "said", "quote"])
+                return object(["model": ["type": "string", "description": .string(model)], "said": said, "quote": quote], ["model", "said", "quote"])
             }
             return object([
-                "model": ["type": "string", "description": .string(model + "“none” takes a choice back: with agent, that thread follows the project again, and with for “all”, other models may be used again.")],
-                "agent": ["type": "integer", "description": "The number of one thread, when they ask for that thread alone. Leave out for the project, which this conversation and every thread without a choice of its own go by."],
+                "model": ["type": "string", "description": .string(model + "“none” takes a choice back: with for “all”, other models may be used again, and with for “new”, new ones start with yours.")],
+                "agent": ["type": "integer", "description": "The number of one thread, when they ask for that one alone. An agent keeps the model it started with, so when they mean some that there are, call this for each. Leave out for this conversation."],
                 "for": [
-                    "type": "string", "enum": ["project", "all"],
-                    "description": "Only without agent. all: they want this model alone in every thread from now on, such as “use only Sonnet”. project: the project's usual model. Leave out when they just name a model.",
+                    "type": "string", "enum": ["coordinator", "new", "all"],
+                    "description": "Only without agent. all: they want this model alone in every thread from now on, such as “use only Sonnet”. new: what new threads or workers start with, and none that there is changes. coordinator: your own model here, which new ones start with too unless the person chose another for them. Leave out when they just name a model.",
                 ],
                 "said": said, "quote": quote,
             ], ["model", "said", "quote"])

@@ -70,9 +70,17 @@ enum DemoTogether {
         // A model on this device, chosen for one that is off the screen, is that one's alone.
         app.choose(AppleProvider.id, for: ids[0])
         let kept = ids.filter { app.models.isPrivate(app.content.pack, in: app.project($0)) }
-        app.followSettings(ids[0])
+        // The app's defaults change nothing in a project that there is: neither in one with a choice of its own, nor beside it.
+        let was = ids.map { app.settingsInWords(of: $0) }
+        let usual = (ProjectSeed.now, app.models.choice(app.content.pack, in: nil))
+        app.models.choose(usual.1 == "claude-haiku-5-5" ? nil : "claude-haiku-5-5")
+        (app.usualDesign, app.usualTeam, app.usualVariants) = (.woodworking, .flat, !usual.0.variants)
+        let isSame = was == ids.map { app.settingsInWords(of: $0) }
+        app.models.choose(usual.1)
+        (app.usualDesign, app.usualTeam, app.usualVariants) = (usual.0.design, usual.0.team, usual.0.variants)
+        app.choose(nil, for: ids[0])
         let isBack = !app.models.isPrivate(app.content.pack, in: app.project(ids[0]))
-        print("together: kept on the device: \(kept == [ids[0]]), as in the settings again: \(isBack)") // lint: allow read by CI
+        print("together: kept on the device: \(kept == [ids[0]]), back to Auto: \(isBack), the same under other defaults: \(isSame)") // lint: allow read by CI
 
         // Back to one that is at work, and away again.
         weak let copy = app.session(of: ids[0])?.document
@@ -134,6 +142,14 @@ enum DemoTogether {
     /// Wait until a project off the screen is done and put away.
     private static func rest(_ project: UUID, in app: AppModel) async throws {
         for _ in 0..<600 where app.session(of: project)?.document != nil { try await Task.sleep(for: .milliseconds(50)) }
+    }
+}
+
+private extension AppModel {
+    /// Everything that a project begins with, as it is read now.
+    func settingsInWords(of id: UUID) -> String {
+        let (project, pack) = (project(id), content.pack)
+        return "\(models.choice(pack, in: project) ?? "Auto") \(models.effort(in: pack, for: models.inUse(pack, in: project), of: project)) \(design(of: project)) \(team(of: project)) \(makesVariants(in: project))"
     }
 }
 #endif

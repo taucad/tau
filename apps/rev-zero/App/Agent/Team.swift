@@ -1115,13 +1115,21 @@ final class Team {
     /// What the project says about models.
     private var choices: ProjectChoice { app.models.choices(app.content.pack, in: app.about(project)) }
 
-    /// The thread whose choice counts for an agent: itself, or the one above a worker. `nil` is the project's own conversation.
-    private func chooser(of member: TeamMember) -> TeamMember? {
-        member.role == .thread ? member : member.id == 0 ? nil : path(to: member).last { $0.role == .thread }
+    /// Whether an agent of this role has a model of its own from its start (`keeps_own_model`).
+    private func keepsOwn(_ role: AgentRole, startedBy starter: UInt32) -> Bool {
+        keepsOwnModel(isThread: role == .thread, isWorker: role == .worker, byCoordinator: starter == 0)
     }
+    func choosesModel(_ member: TeamMember) -> Bool { member.id != 0 && keepsOwn(member.role, startedBy: member.starter) }
+    /// Every agent with a model of its own.
+    var choosers: [TeamMember] { members.filter(choosesModel) }
+
+    /// The one whose model counts for an agent: itself, or the nearest above it that has one. `nil` is the coordinator.
+    private func chooser(of member: TeamMember) -> TeamMember? { choosesModel(member) ? member : member.id == 0 ? nil : path(to: member).last(where: choosesModel) }
 
     /// The thread whose own or whose worker's work this is. `nil` is the project's own conversation.
-    func surface(of member: TeamMember) -> TeamMember? { chooser(of: member) }
+    func surface(of member: TeamMember) -> TeamMember? {
+        member.role == .thread ? member : member.id == 0 ? nil : path(to: member).last { $0.role == .thread }
+    }
 
     /// The person puts the card of a thread away. What failed stays so, and the card stands in the conversation. What is only
     /// told goes.
@@ -1502,7 +1510,8 @@ final class Team {
             let same = namesake(of: title, role, startedBy: member)
             if let same, same.halt == .fresh { return .failure(Self.halted(same)) }
             var (own, unheard) = (threadChoiceInitial(), "")
-            if role == .thread {
+            let isKept = keepsOwn(role, startedBy: member.id)
+            if isKept {
                 let found = quoted(input)
                 own = choiceAtStart(project: choices, named: asked.model ?? "", asked: found ?? 0, isOffered: offers.contains { $0.model == asked.model })
                 if found == nil, input["quote"]?.string?.isEmpty == false { unheard = " \(Self.notFound)" }
@@ -1517,7 +1526,7 @@ final class Team {
             guard case .started(_, let id) = answer else { return said(answer, "") }
             let new = TeamMember(id: id, role: role, starter: member.id, title: title.isEmpty ? role.title : title, pick: member.pick)
             let wish = asked.model
-            if role == .thread { asked.model = own.chosen.map { $0.isEmpty ? ModelCatalog.auto : $0 } }
+            if isKept { asked.model = own.chosen.map { $0.isEmpty ? ModelCatalog.auto : $0 } }
             (new.asked, new.askedSince) = (asked, own.since)
             new.view = view(of: member)
             if isOwn { new.variant = .init() }
@@ -1529,6 +1538,8 @@ final class Team {
             new.pick = pick(for: new)
             note(for: member) { $0.pass(Passed(kind: .task, isSent: true, other: id, title: new.title, text: task)) }
             let isOther = wish != nil && wish != new.pick.model || asked.effort != nil && asked.effort != new.pick.effort.rawValue
+            // So does how hard it thinks: what the project says later is for others.
+            if isKept, new.asked.effort == nil { new.asked.effort = app.models.effortKept(in: app.about(project)) }
             return ToolResult(text: "Agent \(id) has started\(isOwn ? " and makes its own variant" : "")." + (isOther ? " It uses \(new.pick.model) with \(new.pick.effort.rawValue) effort instead." : "") + unheard
                 + (same.map { " Number \($0.number) has the same title: if this is the same work, resolve this one and write to number \($0.number)." } ?? ""))
         case .messageAgent:
@@ -1704,7 +1715,7 @@ final class Team {
         if let wanted = input["agent"], wanted.number != nil || wanted.string?.isEmpty == false {
             guard let named = addressed(by: wanted) else { return .failure(Denial.noSuchAgent.words) }
             if named.id != 0 {
-                guard named.role == .thread else { return .failure("“\(named.title)” asks the model of the one that started it.") }
+                guard choosesModel(named) else { return .failure("“\(named.title)” asks the model of the one that started it.") }
                 thread = named
             }
         }
@@ -1896,13 +1907,13 @@ final class Team {
         change()
     }
 
-    /// The person picks how hard one session thinks. It counts from its next request. `nil` is as in the project.
-    func choose(_ effort: String?, for member: TeamMember) {
+    /// The person picks how hard one session thinks. It counts from its next request.
+    func choose(_ effort: String, for member: TeamMember) {
         member.asked.effort = effort
         change()
     }
 
-    /// The one place where a thread's own choice of a model is written (`AppModel.switchModel`).
+    /// The one place where a thread's own of a model is written (`AppModel.switchModel`).
     func keep(_ choice: ThreadChoice, of member: TeamMember) {
         guard member.ownChoice != choice else { return }
         member.ownChoice = choice
@@ -1927,12 +1938,16 @@ final class Team {
         look(at: document.project.chat, of: nil)
         for thread in threads { look(at: thread.chat, of: thread) }
         let order = written.indices.sorted { (written[$0].at, $0) < (written[$1].at, $1) }
-        let mended = choicesMended(project: choices, threads: threads.map(\.ownChoice), kept: order.map { written[$0].number })
+        let mended = choicesMended(project: choices, threads: choosers.map(\.ownChoice), kept: order.map { written[$0].number })
         var ofProject: [Int: UInt64] = [:]
         for (index, number) in zip(order, mended.numbers) where written[index].number != number {
             if let thread = written[index].thread { thread.chat[written[index].place].number = number } else { ofProject[written[index].place] = number }
         }
-        for (thread, choice) in zip(threads, mended.threads) { keep(choice, of: thread) }
+        for (member, choice) in zip(choosers, mended.threads) {
+            keep(choice, of: member)
+            // One from an older app went by the project's.
+            if member.asked.effort == nil { choose(app.models.effortKept(in: document.about), for: member) }
+        }
         document.mend(mended.project, numbers: ofProject)
     }
 
@@ -2055,13 +2070,13 @@ final class Team {
     func pick(for member: TeamMember) -> ModelPick {
         app.models.pick(
             for: member.role, startedBy: self.member(member.starter)?.role ?? .coordinator, in: topology, model: modelNow(of: member).model,
-            wished: member.role == .thread ? nil : member.asked.model, effort: member.asked.effort, app.content.pack, in: app.about(project)
+            wished: choosesModel(member) ? nil : member.asked.model, effort: member.asked.effort, app.content.pack, in: app.about(project)
         )
     }
 
     /// The same for one of this role that there is not yet.
     func pick(for role: AgentRole) -> ModelPick {
-        app.models.pick(for: role, startedBy: .coordinator, in: topology, model: modelNow(of: nil).model, app.content.pack, in: app.about(project))
+        app.models.pick(for: role, startedBy: .coordinator, in: topology, model: keepsOwn(role, startedBy: 0) ? choiceForNew(project: choices) : modelNow(of: nil).model, app.content.pack, in: app.about(project))
     }
 
     // MARK: - The coordinator's end

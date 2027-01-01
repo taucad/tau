@@ -27,14 +27,18 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var instructions: String?
     /// What it gets with every request here.
     var context: [ContextItem]?
-    /// How the assistant shares out its work here. Missing means as in the settings.
+    /// How the assistant shares out its work here. Missing only in one from an older app (`ProjectSeed.before`).
     var team: TeamChoice?
-    /// Whether the assistant may make versions beside the model here. Missing means as in the settings.
+    /// Whether the assistant may make versions beside the model here. Missing as for `team`.
     var variants: Bool?
-    /// The model that answers here, or `ModelCatalog.auto`. Missing means as in the settings.
+    /// The model that answers here, which is the coordinator's, or `ModelCatalog.auto`. Missing as for `team`.
     var model: String?
     /// The number of the message or choice of the person's that `model` stands on. Missing means that nobody said.
     var modelSince: UInt64?
+    /// What new threads, or workers, start with, or `ModelCatalog.auto`. Missing means the coordinator's.
+    var threadsModel: String?
+    /// The number that it stands on.
+    var threadsSince: UInt64?
     /// “Use only this model”: it holds over what single threads chose before. Missing means no such limit.
     var onlyModel: String?
     /// The number that the limit stands on, also when that one lifted it.
@@ -43,9 +47,9 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var said: UInt64?
     /// Why the assistant's last answer here did not come, where it works alone.
     var failure: AnswerFailure?
-    /// How hard it thinks here, or `ModelCatalog.usual`. Missing means as in the settings.
+    /// How hard it thinks here, or `ModelCatalog.usual`. Missing as for `team`.
     var effort: String?
-    /// What its models are designed for. Missing means as in the settings.
+    /// What its models are designed for. Missing as for `team`.
     var design: DesignGoal?
     /// How the person wants single parts made, by the names of the parts and in the core's words. Missing means as the model and
     /// the design say.
@@ -55,12 +59,15 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     /// Whether its scene has more than its files say: something beside the model, or a place or finish of its own. Missing means no.
     var isMoreThanFiles: Bool?
 
-    init(name: String, entry: String? = nil) {
+    /// - Parameter seed: What it begins with and keeps. `nil` only for one that nobody works in, such as a picture of an example.
+    init(name: String, entry: String? = nil, with seed: ProjectSeed?) {
         id = UUID()
         self.name = name
         self.entry = entry
         createdAt = .now
         updatedAt = .now
+        guard let seed else { return }
+        (model, effort, design, team, variants) = (seed.model, seed.effort, seed.design, seed.team, seed.variants)
     }
 
     /// The values set over the model's own, as the engine takes them.
@@ -156,9 +163,11 @@ nonisolated extension ChatEntry {
 }
 
 nonisolated extension Project {
-    /// What the core made of the choices here. Without a choice of its own it goes on following the settings.
+    /// What the core made of the choices here.
     mutating func take(_ next: ProjectChoice, after before: ProjectChoice) {
         if (next.usual, next.usualSince) != (before.usual, before.usualSince) { (model, modelSince) = (next.usual.isEmpty ? ModelCatalog.auto : next.usual, next.usualSince) }
+        threadsModel = next.started.map { $0.isEmpty ? ModelCatalog.auto : $0 }
+        threadsSince = next.startedSince == 0 ? nil : next.startedSince
         (onlyModel, onlySince) = (next.only.isEmpty ? nil : next.only, next.onlySince == 0 ? nil : next.onlySince)
         said = next.said == 0 ? nil : next.said
     }
@@ -171,5 +180,51 @@ nonisolated extension [ChatEntry] {
     mutating func sayModel(_ model: String) {
         guard let last else { return }
         if last.modelLine != nil { self[count - 1] = ChatEntry(modelLine: model) } else { append(ChatEntry(modelLine: model)) }
+    }
+}
+
+/// What a project begins with: the app's defaults at the moment it is made. The project has them as its own from then on, so a
+/// later change of the defaults reaches no project (D818).
+nonisolated struct ProjectSeed: Codable, Hashable, Sendable {
+    /// Or `ModelCatalog.auto`.
+    var model: String
+    /// Or `ModelCatalog.usual`.
+    var effort: String
+    var design: DesignGoal
+    var team: TeamChoice
+    var variants: Bool
+
+    /// Where each default is kept.
+    static let modelKey = TauService.current.key("assistant-model")
+    static let (effortKey, designKey, teamKey, variantsKey) = ("effort", "design", "topology", "variants")
+
+    /// The defaults now, as the settings have them.
+    static var now: ProjectSeed {
+        let kept = UserDefaults.standard
+        return ProjectSeed(
+            model: kept.string(forKey: modelKey) ?? ModelCatalog.auto, effort: kept.string(forKey: effortKey) ?? ModelCatalog.usual,
+            design: kept.string(forKey: designKey).flatMap(DesignGoal.init(rawValue:)) ?? .realistic,
+            team: kept.string(forKey: teamKey).flatMap(TeamChoice.init(rawValue:)) ?? .solo, variants: kept.object(forKey: variantsKey) as? Bool ?? true
+        )
+    }
+
+    /// The defaults as they were when this app first kept them apart. A project from before, which followed them, has these
+    /// where it has nothing of its own. They are written down once and never again.
+    static let before: ProjectSeed = {
+        let key = TauService.current.key("defaults-before")
+        if let data = UserDefaults.standard.data(forKey: key), let known = try? JSONDecoder().decode(ProjectSeed.self, from: data) { return known }
+        let first = now
+        UserDefaults.standard.set(try? JSONEncoder().encode(first), forKey: key)
+        return first
+    }()
+
+    /// A setting of a project, or the default for the next one where there is no project. The core says which (`setting_from`).
+    static func setting<Value>(_ own: KeyPath<Project, Value?>, _ kept: KeyPath<ProjectSeed, Value>, of project: Project?, now: Value) -> Value {
+        let mine = project?[keyPath: own]
+        return switch settingFrom(isProject: project != nil, hasOwn: mine != nil) {
+        case .project: mine ?? before[keyPath: kept]
+        case .before: before[keyPath: kept]
+        case .default: now
+        }
     }
 }

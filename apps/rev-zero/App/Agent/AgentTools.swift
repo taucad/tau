@@ -575,6 +575,7 @@ extension AppModel {
                 if let goal = way?.goal, goal != design(in: document), let said = content.pack.designs?[goal.rawValue]?.rules { rules = "\nFor that part alone these rules count now:\n\(said)" }
             }
             let model = models.inUse(content.pack, in: session.document?.about)
+            defer { if session.document == nil { session.beginWithDefaults() } }
             if let effort = input["effort"]?.string.flatMap(Effort.init(rawValue:)) {
                 guard models.levels(of: model).contains(effort) else {
                     return .failure("\(models.name(of: model)) takes \(models.levels(of: model).map(\.rawValue).joined(separator: ", ")).")

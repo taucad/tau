@@ -271,7 +271,8 @@ enum DemoTeam {
         print("demo ready: \(view)") // lint: allow read by CI
     }
 
-    /// The project goes by the settings until it has its own choice (D267), and nothing new is started while they are off.
+    /// Whether variants are offered is the project's (D267), whatever the app's default is by then (D818), and nothing new is
+    /// started while they are off.
     private static func turnOffVariants(of document: ModelDocument, in app: AppModel) async throws {
         let usual = app.usualVariants
         defer { app.usualVariants = usual }
@@ -291,7 +292,7 @@ enum DemoTeam {
                 said.append(await choose(choice))
             }
         }
-        print("variants: offered as in the settings, on, off: \(said.map { $0 ? "yes" : "no" }.joined(separator: " "))") // lint: allow read by CI
+        print("variants: offered in an older project, on, off: \(said.map { $0 ? "yes" : "no" }.joined(separator: " "))") // lint: allow read by CI
         script = ["": [says(start(.thread, "Round foot", isOwn: true)), says("Variants are off here.")]]
         try await play("Try a round foot as well", in: app)
         var work = TurnWork(base: 0)
@@ -767,6 +768,9 @@ enum DemoTeam {
             open("Lid")
             for data in await Demo.photos(of: app, count: 2) { if let picture = await Attachment.make(from: data) { app.session?.draft.pictures.append(picture) } }
             app.session?.draft.words = "On a hinge, like the one here"
+        case "threads-model-new":
+            Demo.prepared = .init(chooser: .model)
+            try await Task.sleep(for: .seconds(2))
         case "threads-writing", "threads-model":
             open("Lid")
             try await Task.sleep(for: .seconds(1))
@@ -903,10 +907,15 @@ enum DemoTeam {
             _ = app.switchModel(model, scope, in: document.id, of: thread)
             return now()
         }
-        tell("models", "one: \(pick(models[0], .one, hands))", "only: \(pick(models[1], .all))", "one again: \(pick(models[2], .one, other))", "lifted: \(pick(nil, .all))", "project: \(pick(models[2], .project))")
+        tell("models", "one: \(pick(models[0], .one, hands))", "only: \(pick(models[1], .all))", "one again: \(pick(models[2], .one, other))", "lifted: \(pick(nil, .all))", "project: \(pick(models[2], .project))", "new: \(pick(models[1], .started))")
+        // The app's default is for new projects, and nobody here asks it.
+        let (usual, before) = (app.models.choice(app.content.pack, in: nil), now())
+        app.models.choose(models[0])
+        tell("default", "changed nobody: \(before == now())", "a new one starts with \(app.models.name(of: team.pick(for: .thread).model))", "a new project with \(app.models.name(of: ProjectSeed.now.model))")
+        app.models.choose(usual)
 
         // The model of one is out. It is asked once, nobody else stops, and another one takes the work up.
-        _ = (pick(nil, .one, hands), pick(models[1], .project))
+        _ = pick(models[1], .one, hands)
         (out, Self.asked) = ([models[1]], [])
         script = ["": [says("")], "Hands": [says("They are green.")]]
         team.say("Make them green", to: hands.id)
@@ -915,7 +924,7 @@ enum DemoTeam {
         let card = Matter.thread(hands, of: team, in: app)
         let steps = [card?.remedy.first, card?.remedy.second].compactMap { $0.map { "\($0)" } }.joined(separator: " and ")
         let isQuiet = !hands.chat.contains { $0.role == .problem }
-        _ = pick(models[2], .project)
+        _ = pick(models[2], .one, hands)
         team.say("Go on.", to: hands.id)
         try await become { rests(team) && hands.chat.last?.text == "They are green." }
         tell("model out", "asked \(times) time", "offers \(steps)", "not in the conversation: \(isQuiet)", "then \(stands(hands))", "by \(hands.chat.last?.author.map { String($0.split(separator: "-")[1]) } ?? "nobody")")

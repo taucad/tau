@@ -5,8 +5,8 @@
 use crate::asking::{holds_quote, is_accent};
 use crate::protocol::{
     AUTO, FlightEvent, ModelFrom, ProjectModels, SaidOnce, SwitchAsk, SwitchMeets, SwitchScope, Switcher, ThreadModel, Unswitched, flight_step,
-    model_from, model_in_force, number_given, project_models_initial, project_models_mended, quote_counts, quote_found, remedy_scope, said_next,
-    scope_meant, start_pick, switch_step, thread_model_initial, thread_model_mended,
+    model_from, model_in_force, number_given, project_models_mended, quote_counts, quote_found, remedy_scope, said_next,
+    scope_meant, start_model, start_pick, switch_step, thread_model_initial, thread_model_mended,
 };
 
 /// The project's record as the app keeps it. An empty name: the app picks.
@@ -14,12 +14,15 @@ use crate::protocol::{
 pub struct ProjectChoice {
     pub usual: String,
     pub usual_since: u64,
+    /// What new threads start with. `None`: as the coordinator.
+    pub started: Option<String>,
+    pub started_since: u64,
     pub only: String,
     pub only_since: u64,
     pub said: u64,
 }
 
-/// A thread's record as the app keeps it. `chosen` is `None` for "As in the project".
+/// A thread's record as the app keeps it. `chosen` is `None` for the project's own conversation.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct ThreadChoice {
     pub chosen: Option<String>,
@@ -68,6 +71,8 @@ impl Names {
         ProjectModels {
             usual: self.number(&project.usual),
             usual_since: project.usual_since,
+            started: project.started.as_deref().map(|name| self.number(name)),
+            started_since: project.started_since,
             only: self.number(&project.only),
             only_since: project.only_since,
             said: project.said,
@@ -86,6 +91,8 @@ impl Names {
         ProjectChoice {
             usual: self.name(project.usual),
             usual_since: project.usual_since,
+            started: project.started.map(|number| self.name(number)),
+            started_since: project.started_since,
             only: self.name(project.only),
             only_since: project.only_since,
             said: project.said,
@@ -97,14 +104,7 @@ impl Names {
     }
 }
 
-/// The project's record before anything was said. `usual`: the project's model as the app has it, or empty.
-#[uniffi::export]
-pub fn project_choice_initial(usual: String) -> ProjectChoice {
-    let names = Names(Vec::new());
-    ProjectChoice { usual, ..names.project_named(project_models_initial()) }
-}
-
-/// The record of a thread that follows the project, and always that of the project's own conversation, which has no choice.
+/// The record of the project's own conversation, which has no choice of its own.
 #[uniffi::export]
 pub fn thread_choice_initial() -> ThreadChoice {
     Names(Vec::new()).thread_named(thread_model_initial())
@@ -134,7 +134,7 @@ pub struct ChoicesMended {
 pub fn choices_mended(project: ProjectChoice, threads: Vec<ThreadChoice>, kept: Vec<u64>) -> ChoicesMended {
     let mut names = Names(Vec::new());
     let (project, threads) = (names.project(&project), threads.iter().map(|one| names.thread(one)).collect::<Vec<_>>());
-    let counted = kept.iter().copied().chain(threads.iter().map(|one| one.since)).chain([project.said, project.usual_since, project.only_since]);
+    let counted = kept.iter().copied().chain(threads.iter().map(|one| one.since)).chain([project.said, project.usual_since, project.started_since, project.only_since]);
     let highest = counted.max().unwrap_or(0);
     let numbers: Vec<u64> = kept.iter().enumerate().map(|(place, &kept)| number_given(place as u64, kept, highest)).collect();
     let project = project_models_mended(project, numbers.iter().copied().max().unwrap_or(0).max(highest));
@@ -192,6 +192,14 @@ pub fn choice_at_start(project: ProjectChoice, named: String, asked: u64, is_off
     let mut names = Names(Vec::new());
     let (project, named) = (names.project(&project), names.number(&named));
     names.thread_named(start_pick(project, named, asked, is_offered))
+}
+
+/// What a thread starts with where nobody names a model for it. Empty: the app picks for each request.
+#[uniffi::export]
+pub fn choice_for_new(project: ProjectChoice) -> String {
+    let mut names = Names(Vec::new());
+    let given = start_model(names.project(&project));
+    names.name(given)
 }
 
 /// What a thread asks now, and why. For the project's own conversation it is asked with [`thread_choice_initial`].
@@ -274,17 +282,22 @@ pub fn switch_told(meets: SwitchMeets, scope: SwitchScope, title: Option<String>
     let what = match (scope, title) {
         (SwitchScope::One, Some(title)) => format!("“{title}”"),
         (SwitchScope::One, None) => "This thread".into(),
-        (SwitchScope::Project, _) => "The project".into(),
+        (SwitchScope::Project, _) => "This conversation".into(),
+        (SwitchScope::Started, _) => "Every new thread".into(),
         (SwitchScope::All, _) => "Every thread".into(),
     };
     let to = match (&model, scope) {
         (Some(model), SwitchScope::All) => format!("only {model}"),
         (Some(model), _) => model.clone(),
-        (None, SwitchScope::One) => "the project's model".into(),
-        (None, SwitchScope::Project) => "the model that the app picks".into(),
+        (None, SwitchScope::One | SwitchScope::Project) => "the model that the app picks".into(),
+        (None, SwitchScope::Started) => "the model of this conversation".into(),
         (None, SwitchScope::All) => "its own model again".into(),
     };
     match meets {
+        SwitchMeets::Switched if scope == SwitchScope::Started => format!("{what} starts with {to}. Those that there are keep theirs."),
+        SwitchMeets::Switched if scope == SwitchScope::Project => {
+            format!("{what} uses {to} from its next request on. Threads that there are keep theirs, and new ones start with it unless the person chose another for them.")
+        }
         SwitchMeets::Switched => format!("{what} uses {to} from its next request on."),
         SwitchMeets::Already => format!("{what} uses {to} already."),
         SwitchMeets::Waits if scope == SwitchScope::All => {

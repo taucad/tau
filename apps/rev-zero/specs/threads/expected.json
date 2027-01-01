@@ -16,7 +16,27 @@
       "tier": "pr",
       "expect": "pass"
     },
+    "Threads.target-seats.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "Threads.target-ends.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "Threads.target-ends-seats.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
     "Threads.mistake-last-arrival-wins.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NewestWins"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "Threads.mistake-newest-match.cfg": {
       "tier": "pr",
       "expect": {
         "violated": "NewestWins"
@@ -55,6 +75,38 @@
       },
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
+    },
+    "Threads.before-nobody-continues.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "SuspendedWorkIsOffered"
+      },
+      "kind": "witness",
+      "ref": "README.md, What the app did before"
+    },
+    "Threads.before-stop-undone.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StopHolds"
+      },
+      "kind": "witness",
+      "ref": "README.md, What the app did before"
+    },
+    "Threads.before-words-dropped.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingWrittenIsDropped"
+      },
+      "kind": "witness",
+      "ref": "README.md, What the app did before"
+    },
+    "Threads.before-never-ends.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "WorkEnds"
+      },
+      "kind": "witness",
+      "ref": "README.md, What the app did before"
     }
   }
 }

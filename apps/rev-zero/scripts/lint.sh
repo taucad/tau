@@ -159,4 +159,20 @@ if ! jq -e '(.instructions | length) as $n | .roles | .coordinator.blocks == [ra
   failed=1
 fi
 
+# A refusal that Tau marks "never" must not be sent again, so the core's table of those names is Tau's own
+# (core/src/refusals.rs, protocol/failing.rs).
+refusals=../../packages/agent-host/src/wire/refusals.ts
+theirs="$(grep -oE "^  [A-Z_0-9]+: \{ owner: '[a-z]+', retry: 'never' \}" "$refusals" | sed -E 's/^  ([A-Z_0-9]+):.*/\1/' | sort)"
+ours="$(sed -n '/^pub const LASTING/,/^];/p' core/src/refusals.rs | grep -oE '"[A-Z_0-9]+"' | tr -d '"' | sort)"
+if [[ -z "$theirs" || "$theirs" != "$ours" ]]; then
+  printf 'core/src/refusals.rs: LASTING is not the names that %s marks retry never.\n%s\n\n' "$refusals" "$(diff <(echo "$theirs") <(echo "$ours") || true)"
+  failed=1
+fi
+for name in $(sed -n '/^pub const MODEL_OUT/,/^];/p' core/src/refusals.rs | grep -oE '"[A-Z_0-9]+"' | tr -d '"'); do
+  if ! grep -qx "$name" <<< "$ours"; then
+    printf 'core/src/refusals.rs: MODEL_OUT has %s, which LASTING does not have.\n\n' "$name"
+    failed=1
+  fi
+done
+
 exit "$failed"

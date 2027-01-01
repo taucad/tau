@@ -31,6 +31,9 @@ pub enum AnswerFault {
     /// Tau paused the model, or the company behind it does not serve Tau's account. The status that came with it does not
     /// count.
     ModelOut,
+    /// Tau says by name that the same request would meet the same answer whichever model is asked: it is too large, or
+    /// the account may not spend. The status that came with it does not count.
+    Refused,
     Other,
 }
 
@@ -63,7 +66,7 @@ pub fn is_out_of_reach(fault: AnswerFault) -> bool {
         | AnswerFault::NotAllowed
         | AnswerFault::NoCredit => true,
         AnswerFault::Status { .. } | AnswerFault::ModelOut => model_failed(fault),
-        AnswerFault::Cancelled | AnswerFault::Unfinished | AnswerFault::Other => false,
+        AnswerFault::Cancelled | AnswerFault::Unfinished | AnswerFault::Refused | AnswerFault::Other => false,
     }
 }
 
@@ -82,36 +85,54 @@ pub fn fault_meets(fault: AnswerFault, is_away: bool, has_answered: bool) -> Fau
     match fault {
         AnswerFault::SignedOut => all(Pause::SignedOut),
         AnswerFault::NoCredit => all(Pause::NoCredit),
-        AnswerFault::NotAllowed => all(Pause::ModelPaused),
+        // Each thread has a model of its own, so a company that the person has not allowed is in the way of the one
+        // that asks it, and of nobody else. Nothing was sent, and nothing is sent again until they allow it or choose
+        // another model.
+        AnswerFault::NotAllowed => one(Failure::Rejected),
         AnswerFault::LineCut | AnswerFault::Line { .. } if is_away => all(Pause::Suspended),
         AnswerFault::Line { is_offline: true } => all(Pause::Offline),
         AnswerFault::Status { code } if !model_failed(fault) || code == 404 && has_answered => one(Failure::Rejected),
         // Asking again changes nothing, however often. Another model may answer, and that is the person's to say.
-        AnswerFault::ModelOut => one(Failure::Rejected),
+        AnswerFault::ModelOut | AnswerFault::Refused => one(Failure::Rejected),
         _ => one(Failure::Transient),
     }
 }
 
-/// What Tau calls a refusal, where the name says more than the status. The app reads the name from the answer and draws
-/// no conclusion from it.
+/// What the name of a refusal of Tau's means, where it gave one. The core has the table of names (`refusals.rs`), which
+/// is Tau's own and is held against it by `scripts/lint.sh`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum RefusalName {
-    /// `PROVIDER_ACCOUNT_EXHAUSTED`: the company behind the model does not serve the account that Tau pays it from.
-    SupplierAccount,
-    /// `MODEL_ROUTE_PAUSED`: Tau paused the model.
-    ModelPaused,
+    /// The name says "never again as it is", and it is about the model: Tau paused it, does not have it, or the company
+    /// behind it does not serve the account that Tau pays it from. Another model may answer.
+    ModelOut,
+    /// The name says "never again as it is", whichever model is asked.
+    Lasting,
     /// Any other name, or none.
     Other,
 }
 
+/// The name of a refusal, from the three places where Tau writes one. Before a stream begins the answer is
+/// `{"error": {"type": NAME}}`. Once it has begun the line is `{"code": NAME, "error": {"type": "tau_gateway", "code":
+/// NAME}}`. Each argument is what the name in that place means, and `Other` where there is none or it is no name of the
+/// table. The first place that says something counts.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn refusal_read(inner_code: RefusalName, outer_code: RefusalName, inner_type: RefusalName) -> RefusalName {
+    match (inner_code, outer_code, inner_type) {
+        (RefusalName::Other, RefusalName::Other, name) | (RefusalName::Other, name, _) | (name, _, _) => name,
+    }
+}
+
 /// The fault of an answer that came with a status and, perhaps, a name. A name that says "never again as it is" counts
-/// before the status, so that a 503 with such a name is not taken for an outage that passes.
+/// before the status, so that a 503 with such a name is not taken for an outage that passes. A line of a stream has no
+/// status: there `code` is 0.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn refusal_fault(code: u16, name: RefusalName) -> AnswerFault {
     match name {
-        RefusalName::SupplierAccount | RefusalName::ModelPaused => AnswerFault::ModelOut,
+        RefusalName::ModelOut => AnswerFault::ModelOut,
+        RefusalName::Lasting => AnswerFault::Refused,
+        RefusalName::Other if code == 0 => AnswerFault::Other,
         RefusalName::Other => AnswerFault::Status { code },
     }
 }

@@ -11,7 +11,8 @@
 //! 4. `shows_dot`, `is_counted` and `status_notice`: what draws the person's eye, and what never does.
 //! 5. `task_sign`: the sign of one task, which follows the status and never decides it.
 //! 6. `resolves_by_itself`: whether a thread that nobody used for a week is put with those that are resolved.
-//! 7. `carried_place` and `old_mark_stands`: what was saved by an older app, and where each old mark went.
+//!
+//! `gathered.rs` reads the place, the question and the standstill from the tree and the project's record.
 
 use crate::protocol::{Notice, Outcome, Pause, Phase, pause_bit};
 
@@ -46,8 +47,9 @@ pub enum Stands {
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Place {
-    /// It is being started in this run of the app, and the tree has no seat for it yet.
-    Starting,
+    /// The person wrote in it while every seat was taken by work. Their words wait in it, and it is seated at the next
+    /// free place without anybody doing anything (`seating.rs`).
+    Queued,
     /// It has a seat in the tree.
     Seated { phase: Phase, outcome: Outcome },
     /// Its seat went to another, and this was kept of it. Only here can it be resolved: a session with a seat never is.
@@ -61,8 +63,9 @@ pub enum Place {
 pub enum Asks {
     Nobody,
     Person,
-    /// Another agent, which the person or the session gave it to. It comes back to the person when that agent rests.
-    Agent,
+    /// Another agent, which the person or the session gave it to. `works`: that agent is at work, so an answer is on
+    /// its way. The question comes back to the person when that agent rests.
+    Agent { works: bool },
 }
 
 /// What it means for those at work that the whole project stands still. The gravest of the reasons that hold.
@@ -74,8 +77,11 @@ pub enum Standstill {
     Moving,
     /// It goes on by itself: the phone is offline, or Tau asked for fewer requests.
     Passing,
-    /// The person stopped it, or left: they paused the project, closed it, or the app was ended. It goes on when they say.
-    Stopped,
+    /// The app was closed or ended in the middle of the work, or the person closed the project. Nobody said to stop. It
+    /// goes on with one tap, or when the person writes.
+    Left,
+    /// The person paused the project. It goes on when they say.
+    Held,
     /// It goes on only after the person has done something: signed in, added credit, or chosen another model.
     Lasting,
 }
@@ -86,10 +92,13 @@ pub fn standstill(why: u16) -> Standstill {
     let holds = |pause| why & pause_bit(pause) != 0;
     if holds(Pause::SignedOut) || holds(Pause::NoCredit) || holds(Pause::ModelPaused) || holds(Pause::NoAnswer) {
         Standstill::Lasting
-    } else if holds(Pause::Held) || holds(Pause::Closed) || holds(Pause::Suspended) {
-        Standstill::Stopped
+    } else if holds(Pause::Held) {
+        Standstill::Held
+    } else if why & !(pause_bit(Pause::Offline) | pause_bit(Pause::Limited)) != 0 {
+        // The app left, the project was closed, and any reason that a newer app wrote and this one does not know: a
+        // reason that nobody here can see pass must not look like work.
+        Standstill::Left
     } else if why != 0 {
-        // Offline, limited, and any reason that a newer app wrote and this one does not know.
         Standstill::Passing
     } else {
         Standstill::Moving
@@ -99,7 +108,7 @@ pub fn standstill(why: u16) -> Standstill {
 /// Whether a session with this place has work under way.
 pub fn is_at_work(place: Place) -> bool {
     match place {
-        Place::Starting => true,
+        Place::Queued => true,
         Place::Seated { phase, .. } => phase != Phase::Resting && phase != Phase::Free,
         Place::Aside { .. } => false,
     }
@@ -111,40 +120,46 @@ pub fn is_at_work(place: Place) -> bool {
 ///
 /// | What is so | It stands |
 /// | --- | --- |
-/// | Set aside, and somebody resolved it | Resolved |
-/// | A worker that is set aside and whose work came to an end that is no failure | Resolved |
 /// | The person has its question | Needs you |
-/// | At rest on a question that nobody else has | Needs you |
+/// | Set aside, and somebody resolved it | Resolved |
+/// | A worker that is set aside and whose work was finished | Resolved |
 /// | At work, and the project cannot go on until the person does something | Failed |
-/// | At work, and the person stopped the project or left | Idle |
-/// | At work | Working |
-/// | At rest, and another agent has its question | Working |
+/// | At work, and the person paused the project or the app was closed | Idle |
+/// | At work, or its words wait for a seat | Working |
 /// | At rest, and its work failed, was given up or was declined | Failed |
+/// | At rest on a question that another agent has, that agent is at work and nothing stands still | Working |
+/// | At rest on a question that another agent has | Idle |
+/// | A thread at rest on a question that nobody has | Needs you |
 /// | At rest | Idle |
+///
+/// A question to the person is never behind "resolved": whoever resolves a thread drops its questions first
+/// (`resolved_asks`), and should one be left all the same, it is shown.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn session_stands(is_thread: bool, place: Place, asks: Asks, still: Standstill) -> Stands {
     let open = |status| Stands::Open { status };
-    let failed = |outcome| matches!(outcome, Outcome::Failed | Outcome::GaveUp | Outcome::Declined);
     let outcome = match place {
-        Place::Aside { is_resolved: true, .. } => return Stands::Resolved,
-        // A worker that has finished is done with, and nobody has to say so. One that failed stays in sight.
-        Place::Aside { outcome, .. } if !is_thread && !failed(outcome) => return Stands::Resolved,
         _ if asks == Asks::Person => return open(Status::NeedsYou),
+        Place::Aside { is_resolved: true, .. } => return Stands::Resolved,
+        // A worker that has finished is done with, and nobody has to say so. One that failed stays in sight, and so
+        // does one that was cut off: its work is not done.
+        Place::Aside { outcome: Outcome::Done | Outcome::Flawed, .. } if !is_thread => return Stands::Resolved,
         _ if is_at_work(place) => {
             return open(match still {
                 Standstill::Lasting => Status::Failed,
-                Standstill::Stopped => Status::Idle,
+                Standstill::Held | Standstill::Left => Status::Idle,
                 Standstill::Passing | Standstill::Moving => Status::Working,
             });
         }
         Place::Seated { outcome, .. } | Place::Aside { outcome, .. } => outcome,
-        Place::Starting => return open(Status::Working),
+        Place::Queued => return open(Status::Working),
     };
-    match (asks, outcome) {
-        (Asks::Agent, _) => open(Status::Working),
+    match (outcome, asks) {
+        (Outcome::Failed | Outcome::GaveUp | Outcome::Declined, _) => open(Status::Failed),
+        // An answer is on its way only while its holder works and the project moves.
+        (Outcome::Asked, Asks::Agent { works: true }) if still <= Standstill::Passing => open(Status::Working),
+        (Outcome::Asked, Asks::Agent { .. }) => open(Status::Idle),
         // A worker has no surface to ask on. What it left open is its starter's to deal with.
-        (_, Outcome::Asked) if is_thread => open(Status::NeedsYou),
-        (_, outcome) if failed(outcome) => open(Status::Failed),
+        (Outcome::Asked, _) if is_thread => open(Status::NeedsYou),
         _ => open(Status::Idle),
     }
 }
@@ -178,16 +193,22 @@ pub enum StatusSays {
     NoAnswer,
     /// "Declined the task"
     Declined,
-    /// "Done, but one thing is not right"
+    /// "Finished, but one thing is not right"
     Flawed,
-    /// "Interrupted"
+    /// "Interrupted": the person stopped it, or it was cut off with the work of its starter.
     Interrupted,
-    /// "Project paused"
-    ProjectPaused,
+    /// "Interrupted when the app closed": nobody said to stop.
+    AppClosed,
+    /// "Project on hold": the person put it on hold in its settings.
+    OnHold,
     /// How its last answer begins.
     FirstLine,
-    /// "Done"
-    Done,
+    /// "Tasks left": its turn is over and not all of its tasks are done. The count stands before it.
+    TasksLeft,
+    /// "Finished"
+    Finished,
+    /// "Waiting for a free place"
+    WaitsForPlace,
     /// "Waiting for the network", or for Tau's limit to pass.
     WaitsForWay,
     /// For which others it waits.
@@ -198,21 +219,20 @@ pub enum StatusSays {
     Progress,
 }
 
-/// `is_held`: the person paused the project. `has_answer`: it has said something.
+/// `has_answer`: it has said something. `has_tasks_left`: not all of its tasks are done.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn status_says(is_thread: bool, place: Place, asks: Asks, still: Standstill, is_held: bool, has_answer: bool) -> StatusSays {
+pub fn status_says(is_thread: bool, place: Place, asks: Asks, still: Standstill, has_answer: bool, has_tasks_left: bool) -> StatusSays {
     let stands = session_stands(is_thread, place, asks, still);
-    match asks {
-        Asks::Person if stands != Stands::Resolved => return StatusSays::Question,
-        Asks::Agent if !is_at_work(place) && stands != Stands::Resolved => return StatusSays::AskedOther,
-        _ => {}
+    if asks == Asks::Person {
+        return StatusSays::Question;
     }
     if is_at_work(place) {
         return match (still, place) {
             (Standstill::Lasting, _) => StatusSays::Remedy,
-            (Standstill::Stopped, _) if is_held => StatusSays::ProjectPaused,
-            (Standstill::Stopped, _) => StatusSays::Interrupted,
+            (Standstill::Held, _) => StatusSays::OnHold,
+            (Standstill::Left, _) => StatusSays::AppClosed,
             (Standstill::Passing, _) => StatusSays::WaitsForWay,
+            (Standstill::Moving, Place::Queued) => StatusSays::WaitsForPlace,
             (Standstill::Moving, Place::Seated { phase: Phase::Waiting, .. }) => StatusSays::WaitsForOthers,
             (Standstill::Moving, Place::Seated { phase: Phase::Backoff, .. }) => StatusSays::TriesAgain,
             (Standstill::Moving, _) => StatusSays::Progress,
@@ -220,9 +240,10 @@ pub fn status_says(is_thread: bool, place: Place, asks: Asks, still: Standstill,
     }
     let outcome = match place {
         Place::Seated { outcome, .. } | Place::Aside { outcome, .. } => outcome,
-        Place::Starting => Outcome::Done,
+        Place::Queued => Outcome::Done,
     };
     match outcome {
+        Outcome::Asked if matches!(asks, Asks::Agent { .. }) && stands != Stands::Resolved => StatusSays::AskedOther,
         Outcome::Asked if stands == (Stands::Open { status: Status::NeedsYou }) => {
             if has_answer { StatusSays::LastWords } else { StatusSays::NeedsYou }
         }
@@ -232,7 +253,9 @@ pub fn status_says(is_thread: bool, place: Place, asks: Asks, still: Standstill,
         Outcome::Declined => StatusSays::Declined,
         Outcome::Stopped => StatusSays::Interrupted,
         Outcome::Done | Outcome::Asked if has_answer => StatusSays::FirstLine,
-        Outcome::Done | Outcome::Asked => StatusSays::Done,
+        // "Finished" would promise more than is so.
+        Outcome::Done | Outcome::Asked if has_tasks_left && stands != Stands::Resolved => StatusSays::TasksLeft,
+        Outcome::Done | Outcome::Asked => StatusSays::Finished,
     }
 }
 
@@ -246,28 +269,37 @@ pub fn status_group(own: Stands, inside: Stands) -> Stands {
     }
 }
 
-/// Whether the row of a session has the dot that says "something here that you have not seen". Only an idle one: every
-/// other status says more than the dot would. `has_news`: it said something since the person last opened it.
+/// Whether the row of a session has the dot that says "something here that you have not seen": whenever there is news
+/// and the status does not ask for the person already. So a thread that works on while its earlier result waits unseen
+/// says so, and the person knows why nobody resolves it. `has_news`: a turn of it ended, it asked, it failed or a change
+/// of it landed since the person last had it open (`news_after`).
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn shows_dot(standing: Stands, has_news: bool) -> bool {
-    has_news && standing == (Stands::Open { status: Status::Idle })
+    has_news && matches!(standing, Stands::Open { status: Status::Idle | Status::Working })
 }
 
 /// Whether a session counts in the number on the button that opens the page of all sessions: one that needs the person,
-/// or that failed. Never an idle or a resolved one.
+/// or a thread that failed. Never an idle or a resolved one, and not a worker that failed: the person cannot write to it,
+/// its starter was told, and what the starter does about it is seen there. Its row still says that it failed, until the
+/// starter is resolved, the person resolves it, or a week has passed.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn is_counted(standing: Stands) -> bool {
-    matches!(standing, Stands::Open { status: Status::NeedsYou | Status::Failed })
+pub fn is_counted(is_thread: bool, standing: Stands) -> bool {
+    match standing {
+        Stands::Open { status: Status::NeedsYou } => true,
+        Stands::Open { status: Status::Failed } => is_thread,
+        Stands::Open { status: Status::Working | Status::Idle } | Stands::Resolved => false,
+    }
 }
 
-/// What the person is told outside the app when a session comes to stand so. Nothing for one that is idle: finished work
-/// waits with its dot. That everybody in a project is done is still said once, for the project and not for a session.
+/// What the person is told outside the app when a session comes to stand so, for the same sessions. Nothing for one that
+/// is idle: finished work waits with its dot. That everybody in a project is done is still said once, for the project
+/// and not for a session.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn status_notice(standing: Stands) -> Option<Notice> {
+pub fn status_notice(is_thread: bool, standing: Stands) -> Option<Notice> {
     match standing {
+        _ if !is_counted(is_thread, standing) => None,
         Stands::Open { status: Status::NeedsYou } => Some(Notice::Asks),
-        Stands::Open { status: Status::Failed } => Some(Notice::Stopped),
-        Stands::Open { status: Status::Working | Status::Idle } | Stands::Resolved => None,
+        _ => Some(Notice::Stopped),
     }
 }
 
@@ -328,65 +360,4 @@ pub const UNUSED_SECONDS: u64 = 7 * 24 * 60 * 60;
 pub fn resolves_by_itself(standing: Stands, is_live: bool, has_news: bool, unused: u64) -> bool {
     let rests = matches!(standing, Stands::Open { status: Status::Idle | Status::Failed });
     rests && !is_live && !has_news && unused >= UNUSED_SECONDS
-}
-
-/// The marks that an older app showed, for the table that says where each went. Nothing shows them any more.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(kani, derive(kani::Arbitrary))]
-pub enum OldMark {
-    Resolved,
-    Done,
-    /// Some tasks were not begun.
-    Open,
-    Paused,
-    Working,
-    Failed,
-    Waiting,
-}
-
-/// Where a session that an older app showed with `mark` stands now. No mark was ever saved, so this moves nothing: it is
-/// the table of the change, and the proofs hold the new statuses against it. `is_at_work`: its agent had work under way,
-/// so that "paused" came from a project that stood still. `still`: as it stands now.
-pub fn old_mark_stands(mark: OldMark, is_at_work: bool, still: Standstill) -> Stands {
-    let open = |status| Stands::Open { status };
-    match mark {
-        OldMark::Resolved => Stands::Resolved,
-        OldMark::Waiting => open(Status::NeedsYou),
-        OldMark::Failed => open(Status::Failed),
-        OldMark::Working => open(Status::Working),
-        // Paused by a project that stood still: by what stands in its way now.
-        OldMark::Paused if is_at_work => open(match still {
-            Standstill::Lasting => Status::Failed,
-            Standstill::Stopped => Status::Idle,
-            Standstill::Passing | Standstill::Moving => Status::Working,
-        }),
-        // Paused because the person or an agent stopped it, or because a task was begun and its turn was over. Done, and
-        // tasks that were not begun: the turn was over.
-        OldMark::Paused | OldMark::Open | OldMark::Done => open(Status::Idle),
-    }
-}
-
-/// What an older app kept of a session that has no seat.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Record))]
-#[cfg_attr(kani, derive(kani::Arbitrary))]
-pub struct OldRecord {
-    /// It has a seat in the tree that was saved with it.
-    pub is_seated: bool,
-    /// How its work ended, if it was set aside.
-    pub aside: Option<Outcome>,
-    pub is_resolved: bool,
-}
-
-/// What a newer app makes of it: a place for every record, whatever was written. A record without a seat and without
-/// anything kept of it was being started when the app was ended, and stands as interrupted. `None`: it has a seat, and
-/// the tree says where it is.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn carried_place(old: OldRecord) -> Option<Place> {
-    match (old.is_seated, old.aside) {
-        // A seat counts before what was kept: nothing that runs is resolved. The app drops what was kept.
-        (true, _) => None,
-        (false, Some(outcome)) => Some(Place::Aside { outcome, is_resolved: old.is_resolved }),
-        (false, None) => Some(Place::Aside { outcome: Outcome::Stopped, is_resolved: old.is_resolved }),
-    }
 }

@@ -23,6 +23,8 @@ pub enum Notice {
 pub struct NoticeState {
     pub is_away: bool,
     pub shown: Option<Notice>,
+    /// The number of the thread that the notice is about. Zero: the project's own conversation, or the project.
+    pub about: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,9 +33,11 @@ pub struct NoticeState {
 pub enum NoticeEvent {
     Left,
     Returned,
-    /// Somebody is at work again.
-    GoesOn,
-    News { notice: Notice },
+    /// This one is at work again. Each thread fails and goes on by itself, so only its own going on takes back what
+    /// was said about it. A question is taken back by nothing but its answer or the person's return.
+    GoesOn { about: u32 },
+    /// News of this one.
+    News { notice: Notice, about: u32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,7 +58,7 @@ pub struct NoticeStep {
 
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn notice_initial(is_away: bool) -> NoticeState {
-    NoticeState { is_away, shown: None }
+    NoticeState { is_away, shown: None, about: 0 }
 }
 
 #[cfg_attr(not(kani), uniffi::export)]
@@ -63,16 +67,17 @@ pub fn notice_step(state: NoticeState, event: NoticeEvent) -> NoticeStep {
     match event {
         NoticeEvent::Left => NoticeStep { next: NoticeState { is_away: true, ..state }, effect: NoticeEffect::Nothing },
         NoticeEvent::Returned => NoticeStep { next: notice_initial(false), effect: taken_back },
-        // A question still waits while others work.
-        NoticeEvent::GoesOn if state.shown != Some(Notice::Asks) => {
+        // A question still waits while others work, and what was said of one thread stays while another works. That
+        // everybody is done is taken back by anybody's work.
+        NoticeEvent::GoesOn { about } if state.shown.is_some() && state.shown != Some(Notice::Asks) && (state.about == about || state.shown == Some(Notice::Done)) => {
             NoticeStep { next: notice_initial(state.is_away), effect: taken_back }
         }
-        // The same is said once, but a second question is another one.
-        NoticeEvent::News { notice }
-            if state.is_away && (notice == Notice::Asks || state.shown != Some(Notice::Asks) && state.shown != Some(notice)) =>
+        // The same is said once of one thread, but a second question is another one, and so is another thread's failure.
+        NoticeEvent::News { notice, about }
+            if state.is_away && (notice == Notice::Asks || state.shown != Some(Notice::Asks) && (state.shown != Some(notice) || state.about != about)) =>
         {
-            NoticeStep { next: NoticeState { shown: Some(notice), ..state }, effect: NoticeEffect::Show { notice } }
+            NoticeStep { next: NoticeState { shown: Some(notice), about, ..state }, effect: NoticeEffect::Show { notice } }
         }
-        NoticeEvent::GoesOn | NoticeEvent::News { .. } => NoticeStep { next: state, effect: NoticeEffect::Nothing },
+        NoticeEvent::GoesOn { .. } | NoticeEvent::News { .. } => NoticeStep { next: state, effect: NoticeEffect::Nothing },
     }
 }

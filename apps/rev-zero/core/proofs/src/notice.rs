@@ -36,7 +36,7 @@ fn the_state_is_what_the_person_sees() {
 #[kani::proof]
 fn a_question_is_never_covered() {
     let (state, event, step) = step();
-    if state.is_away && event == (NoticeEvent::News { notice: Notice::Asks }) {
+    if state.is_away && matches!(event, NoticeEvent::News { notice: Notice::Asks, .. }) {
         assert!(step.effect == NoticeEffect::Show { notice: Notice::Asks });
     }
     if state.shown == Some(Notice::Asks) && event != NoticeEvent::Returned {
@@ -44,14 +44,25 @@ fn a_question_is_never_covered() {
     }
 }
 
-/// Work that goes on is never called done, and its end is told once.
+/// Work that goes on is never called done, and its end is told once. What was said of one thread is taken back only
+/// when that thread goes on: another thread's request does not make a failure unsaid within seconds.
 #[kani::proof]
 fn an_end_is_told_once_and_only_while_it_lasts() {
     let (state, event, step) = step();
-    if event == NoticeEvent::GoesOn {
-        assert!(!matches!(step.next.shown, Some(Notice::Done | Notice::Stopped)));
+    if let NoticeEvent::GoesOn { about } = event {
+        assert!(step.next.shown != Some(Notice::Done), "nobody is called done while somebody works");
+        assert!(step.next.shown != Some(Notice::Stopped) || step.next.about != about, "one that goes on is not said to stand still");
+        if state.shown == Some(Notice::Stopped) && state.about != about {
+            assert!(step.next == state && step.effect == NoticeEffect::Nothing, "another thread's work takes back nothing that was said of this one");
+        }
     }
-    if event == (NoticeEvent::News { notice: Notice::Done }) && state.shown == Some(Notice::Done) {
-        assert!(step.effect == NoticeEffect::Nothing);
+    if let NoticeEvent::News { notice, about } = event {
+        if state.shown == Some(notice) && state.about == about && notice != Notice::Asks {
+            assert!(step.effect == NoticeEffect::Nothing, "the same is said once of one thread");
+        }
+        // A second thread that fails is news of its own.
+        if state.is_away && notice == Notice::Stopped && state.shown == Some(Notice::Stopped) && state.about != about {
+            assert!(step.effect == NoticeEffect::Show { notice } && step.next.about == about);
+        }
     }
 }

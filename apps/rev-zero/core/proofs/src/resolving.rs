@@ -1,68 +1,87 @@
-//! The switch between open and resolved, and the links from a thread to the one that took over. The links are proved by
-//! induction for four threads, however they point at each other; each more repeats the step.
+//! The switch between open and resolved, the one number of a thread, and the links from a thread to the one that took
+//! over. The links are proved by induction for four threads with any numbers, however they point at each other; each more
+//! repeats the step.
 
 use crate::protocol::*;
 
 const ALL: usize = 4;
 
-fn any_kept() -> [Kept; ALL] {
-    let kept: [Kept; ALL] = kani::any();
-    for one in kept {
-        if let Kept::Resolved { next: Some(next) } = one {
-            // A place in the list, or one outside it: a file may say anything.
-            kani::assume(next <= ALL);
+fn any_shelf() -> [Shelved; ALL] {
+    kani::any()
+}
+
+/// The numbers of the four threads, which differ, and a fifth that no thread has: a file may name anything.
+fn numbered(shelf: &[Shelved; ALL]) {
+    for one in 0..ALL {
+        for other in 0..one {
+            kani::assume(shelf[one].number == 0 || shelf[one].number != shelf[other].number);
         }
     }
-    kept
 }
 
-fn a_place() -> usize {
-    let place = kani::any();
-    kani::assume(place < ALL);
-    place
-}
-
-fn any_link_event() -> LinkEvent {
-    let event: LinkEvent = kani::any();
-    match event {
-        LinkEvent::Resolve { one } | LinkEvent::Reopen { one } | LinkEvent::Forget { one } => kani::assume(one <= ALL),
-        LinkEvent::Replace { one, by } => kani::assume(one <= ALL && by <= ALL),
-    }
-    event
-}
-
-/// An agent never resolves what the person has not seen, what asks them something, or what answers them. Time never
-/// does either. Only the person resolves those, and they always can.
+/// Without the person's word an agent never resolves what the person has not seen, what rests on a question, what they
+/// interrupted, or what is at work with their words. Time never does either. The person resolves those, with their hand
+/// or by telling the agent to, and they always can. Work under way with none of that in the way is resolved at once.
 #[kani::proof]
 fn an_unseen_result_is_never_resolved_for_the_person() {
     let (by, of): (Resolver, Resolving) = kani::any();
     let meets = resolve_meets(by, of);
     let needs = of.asks || of.standing == (Stands::Open { status: Status::NeedsYou });
-    if let ResolveMeets::Resolves { ends_work, drops_question } = meets {
-        if by != Resolver::Person {
-            assert!(!of.has_news && !needs && !drops_question);
-            assert!(by != Resolver::Agent || (of.is_thread && !of.is_answering));
+    let persons = matches!(by, Resolver::Person | Resolver::Agent { asked: true });
+    if let ResolveMeets::Resolves { ends_work, drops_questions } = meets {
+        if !persons {
+            assert!(!of.has_news && !needs);
+            assert!(by == Resolver::Time || (of.is_thread && !of.is_answering && !of.is_halted));
             // Time ends no work.
             assert!(by != Resolver::Time || (!ends_work && !of.works && of.unused >= UNUSED_SECONDS));
         }
-        // Whatever ran is ended with it, so nothing resolved runs.
+        // Whatever ran is ended with it, so nothing resolved runs, and no question is left behind.
         assert!(ends_work == of.works || by == Resolver::Time);
+        assert!(drops_questions || by == Resolver::Time);
     }
     // The person is never refused, and a second resolve changes nothing.
     assert!(by != Resolver::Person || !matches!(meets, ResolveMeets::Stays { .. }));
     assert!((meets == ResolveMeets::Already) == (of.standing == Stands::Resolved));
-    if by == Resolver::Agent && of.has_news && of.standing != Stands::Resolved {
-        assert!(matches!(meets, ResolveMeets::Stays { .. }));
+    // Their word through an agent is their own resolve of a thread: unseen news is no obstacle, and nothing else is.
+    if by == (Resolver::Agent { asked: true }) && of.is_thread && of.standing != Stands::Resolved {
+        assert!(meets == ResolveMeets::Resolves { ends_work: of.works, drops_questions: true });
+    }
+    // The reasons, in the order in which they are said.
+    if by == (Resolver::Agent { asked: false }) && of.standing != Stands::Resolved {
+        let expected = if !of.is_thread {
+            ResolveMeets::Stays { why: Unresolved::NotAThread }
+        } else if needs {
+            ResolveMeets::Stays { why: Unresolved::Asks }
+        } else if of.has_news {
+            ResolveMeets::Stays { why: Unresolved::Unseen }
+        } else if of.is_halted {
+            ResolveMeets::Stays { why: Unresolved::Halted }
+        } else if of.is_answering {
+            ResolveMeets::Stays { why: Unresolved::Answering }
+        } else {
+            ResolveMeets::Resolves { ends_work: of.works, drops_questions: true }
+        };
+        assert!(meets == expected);
+        // A thread in the middle of its work, with nothing of the person's in it and nothing unseen, goes at once.
+        kani::cover!(matches!(meets, ResolveMeets::Resolves { ends_work: true, .. }));
     }
 }
 
-/// What the person has seen is settled by what happened last: a turn that ends while they are elsewhere is news, and
-/// opening the thread or writing in it is having seen it.
+/// What the person has not seen is settled by how turns end, not by words on the way: every end of a turn out of their
+/// sight is news, also a quiet one, and so are a question, a failure and a change that landed. Words in the middle of a
+/// turn make none. Opening the thread or writing in it is having seen it.
 #[kani::proof]
 fn news_is_what_ended_out_of_sight() {
-    let (event, is_in_front): (NewsEvent, bool) = kani::any();
-    let news = news_after(event, is_in_front);
-    assert!(news == (event == NewsEvent::Said && !is_in_front));
+    let (had, event, is_in_front): (bool, NewsEvent, bool) = kani::any();
+    let news = news_after(had, event, is_in_front);
+    let ends = matches!(event, NewsEvent::TurnEnded | NewsEvent::Asked | NewsEvent::Failed | NewsEvent::Landed);
+    assert!(!ends || news == !is_in_front);
+    assert!(!matches!(event, NewsEvent::Opened | NewsEvent::Written) || !news);
+    // Words on the way never make news, and they are seen if the thread is in front.
+    assert!(event != NewsEvent::Spoke || (news == (had && !is_in_front)));
+    assert!(!news || !is_in_front);
+    // So a thread that is started and works on has nothing unseen, and an agent's resolve is not refused for that.
+    assert!(!news_after(false, NewsEvent::Spoke, is_in_front));
 }
 
 /// A resolved thread has no seat and runs nothing, whatever it was doing, and it comes back as it was but for a question
@@ -72,7 +91,8 @@ fn a_resolved_thread_runs_nothing() {
     let (place, is_thread, asks, still): (Place, bool, Asks, Standstill) = kani::any();
     let kept = resolved_place(place);
     assert!(matches!(kept, Place::Aside { is_resolved: true, .. }) && !is_at_work(kept));
-    assert!(session_stands(is_thread, kept, asks, still) == Stands::Resolved);
+    // Its questions were dropped with it. Should the person have one all the same, it is shown and not hidden.
+    assert!(session_stands(is_thread, kept, asks, still) == if asks == Asks::Person { Stands::Open { status: Status::NeedsYou } } else { Stands::Resolved });
     let back = reopened_place(kept);
     assert!(matches!(back, Place::Aside { is_resolved: false, .. }) && !is_at_work(back));
     if is_thread && asks == Asks::Nobody {
@@ -85,97 +105,122 @@ fn a_resolved_thread_runs_nothing() {
     }
 }
 
+/// A thread has one number for good. Seating it again, under whatever number the tree gives next, leaves its first
+/// number, the first numbers of all others, and what every first number names. A number that an older app showed, the
+/// one of the seat, still names its thread. No two threads ever answer to one number.
+#[kani::proof]
+#[kani::unwind(6)]
+fn a_thread_keeps_its_number() {
+    let before: [Numbered; ALL] = kani::any();
+    kani::assume(numbers_fit(&before));
+    let (place, id, number): (usize, u32, u32) = kani::any();
+    kani::assume(place < ALL);
+    // The tree gives a number that nobody had (`births` only grows), or none when the thread leaves its seat.
+    kani::assume(id == 0 || before.iter().all(|one| one.first != id && one.now != id));
+    let mut after = before;
+    after[place] = reseated(before[place], id);
+    assert!(numbers_fit(&after));
+    assert!(after[place].first == before[place].first);
+    // What a first number names is the same thread before and after.
+    let named = thread_named(&after, number);
+    if before.iter().any(|one| one.first == number) {
+        assert!(named == thread_named(&before, number));
+        assert!(named.is_some_and(|found| after[found].first == number));
+    }
+    // The new number of the seat names the thread too, for a call that an older conversation still makes.
+    assert!(id == 0 || thread_named(&after, id) == Some(place));
+    assert!(thread_named(&after, 0).is_none());
+    // No number names two threads: whatever is found has it as its first number or sits under it.
+    assert!(named.is_none_or(|found| after[found].first == number || after[found].now == number));
+}
+
 /// The links are sound at the start, when every thread is open.
 #[kani::proof]
 #[kani::unwind(6)]
 fn links_are_sound_at_the_start() {
-    assert!(links_fit(&[Kept::Open; ALL]));
+    let mut shelf = any_shelf();
+    for one in &mut shelf {
+        one.is_resolved = false;
+        one.replaced_by = None;
+    }
+    assert!(shelf_fits(&shelf));
+    assert!((0..ALL).all(|one| taken_over_by(&shelf, shelf[one].number).is_none()));
 }
 
-/// One step from any sound links gives sound links: every thread that points to another is still led to an open one.
-/// So no chain of links ever closes to a circle, ends at a resolved thread or at one that is gone.
+/// Every change keeps the links sound, whatever the event names: a thread that is not there, itself, or one that is
+/// resolved. So a link never leads in a circle, to a thread that is gone, or to one that is not open. A thread that was
+/// resolved first and is said to be replaced afterwards gets its link, and a change that does nothing says so.
 #[kani::proof]
 #[kani::unwind(6)]
 fn links_stay_sound() {
-    let mut kept = any_kept();
-    kani::assume(links_fit(&kept));
-    let before = kept;
-    let event = any_link_event();
-    let changed = links_step(&mut kept, event);
-    assert!(links_fit(&kept));
-    assert!(changed || kept == before);
-    let probe = a_place();
-    match event {
-        LinkEvent::Replace { one, by } if changed => {
-            assert!(kept[one] == Kept::Resolved { next: Some(by) } && kept[by] == Kept::Open);
-            assert!(taken_over_by(&kept, one) == Some(by));
+    let before = any_shelf();
+    numbered(&before);
+    kani::assume(shelf_fits(&before));
+    let event: ShelfEvent = kani::any();
+    let mut after = before;
+    let done = shelf_step(&mut after, event);
+    assert!(shelf_fits(&after));
+    assert!(done || after == before);
+    if let ShelfEvent::Replace { number, by } = event {
+        let (one, other) = ((0..ALL).find(|&at| number != 0 && before[at].number == number), (0..ALL).find(|&at| by != 0 && before[at].number == by));
+        // Taken exactly when both are there, the other is open, and nobody was said to have taken over yet.
+        let expected = match (one, other) {
+            (Some(one), Some(other)) => one != other && !before[other].is_resolved && before[one].replaced_by.is_none(),
+            _ => false,
+        };
+        assert!(done == expected);
+        if done {
+            assert!(taken_over_by(&after, number) == Some(by) && words_meet(&after, number) == WordsMeet::Offer { other: by });
         }
-        LinkEvent::Reopen { one } if changed => assert!(kept[one] == Kept::Open && taken_over_by(&kept, one).is_none()),
-        LinkEvent::Resolve { one } if changed => {
-            assert!(kept[one] == Kept::Resolved { next: None });
-            // Nothing is led to a thread that is resolved for good.
-            assert!(taken_over_by(&kept, probe) != Some(one));
-        }
-        LinkEvent::Forget { one } if changed => assert!(kept[one] == Kept::Gone && taken_over_by(&kept, probe) != Some(one)),
-        _ => {}
+        // "Resolve, then say who goes on" is the same as saying it at once.
+        kani::cover!(done && one.is_some_and(|one| before[one].is_resolved));
     }
-    // A step never resolves or opens a thread that it does not name, and never brings back one that is gone.
-    let named = match event {
-        LinkEvent::Resolve { one } | LinkEvent::Reopen { one } | LinkEvent::Forget { one } | LinkEvent::Replace { one, .. } => one,
-    };
-    if probe != named {
-        assert!((kept[probe] == Kept::Open) == (before[probe] == Kept::Open) && (kept[probe] == Kept::Gone) == (before[probe] == Kept::Gone));
+    if let (true, ShelfEvent::Reopen { number }) = (done, event) {
+        assert!(words_meet(&after, number) == WordsMeet::GoOn && taken_over_by(&after, number).is_none());
     }
 }
 
-/// Where the links lead: always to an open thread other than the one asked about, and from a sound list of links every
-/// link leads somewhere.
-#[kani::proof]
-#[kani::unwind(6)]
-fn a_link_leads_to_an_open_thread() {
-    let kept = any_kept();
-    let one = a_place();
-    if let Some(other) = taken_over_by(&kept, one) {
-        assert!(other < ALL && other != one && kept[other] == Kept::Open);
-        assert!(matches!(kept[one], Kept::Resolved { next: Some(_) }));
-    }
-}
-
-/// Whatever a file says, mending the links makes them sound, takes away no link that led to an open thread, and neither
-/// opens nor resolves anything.
+/// Whatever a file says, mending leaves sound links, and changes nothing where they were sound.
 #[kani::proof]
 #[kani::unwind(6)]
 fn links_from_any_file_are_mended() {
-    let mut kept = any_kept();
-    let before = kept;
-    links_mend(&mut kept);
-    assert!(links_fit(&kept));
-    let probe = a_place();
-    assert!((kept[probe] == Kept::Open) == (before[probe] == Kept::Open) && (kept[probe] == Kept::Gone) == (before[probe] == Kept::Gone));
-    let led = taken_over_by(&before, probe);
-    assert!(led.is_none() || (kept[probe] == before[probe] && taken_over_by(&kept, probe) == led));
-    // Sound links are left as they are.
-    assert!(!links_fit(&before) || kept == before);
+    let before = any_shelf();
+    let mut after = before;
+    shelf_mend(&mut after);
+    assert!(shelf_fits(&after));
+    for one in 0..ALL {
+        assert!(after[one].number == before[one].number && after[one].is_resolved == before[one].is_resolved);
+        assert!(after[one].replaced_by.is_none() || after[one].replaced_by == before[one].replaced_by);
+    }
+    if shelf_fits(&before) {
+        assert!(after == before);
+    }
 }
 
-/// Writing in a thread always goes on. There is no answer that refuses. An open thread takes the words, a resolved one is
-/// opened again, and where another thread took over, the person is offered that one, which is open, or this one. Choosing
-/// this one opens it, after which their words go on here.
+/// Writing in a thread always leads to work going on: in the thread, in the thread after it is opened again, or by the
+/// person's choice between it and the open thread that took over. No answer refuses, and "resume" is words like any.
 #[kani::proof]
 #[kani::unwind(6)]
 fn writing_in_a_thread_always_goes_on() {
-    let mut kept = any_kept();
-    kani::assume(links_fit(&kept));
-    let one = a_place();
-    kani::assume(kept[one] != Kept::Gone);
-    match words_meet(&kept, one) {
-        WordsMeet::GoOn => assert!(kept[one] == Kept::Open),
-        WordsMeet::Reopen => assert!(kept[one] == Kept::Resolved { next: None }),
+    let shelf = any_shelf();
+    numbered(&shelf);
+    kani::assume(shelf_fits(&shelf));
+    let number: u32 = kani::any();
+    let place = (0..ALL).find(|&at| number != 0 && shelf[at].number == number);
+    match words_meet(&shelf, number) {
+        WordsMeet::GoOn => assert!(place.is_none_or(|at| !shelf[at].is_resolved)),
+        WordsMeet::Reopen => {
+            assert!(place.is_some_and(|at| shelf[at].is_resolved));
+            let mut after = shelf;
+            assert!(shelf_step(&mut after, ShelfEvent::Reopen { number }) && words_meet(&after, number) == WordsMeet::GoOn);
+        }
         WordsMeet::Offer { other } => {
-            assert!(other != one && kept[other] == Kept::Open && matches!(kept[one], Kept::Resolved { next: Some(_) }));
+            // The other is open, so words to it go on, and choosing this one opens it again.
+            assert!(other != number && words_meet(&shelf, other) == WordsMeet::GoOn);
+            assert!((0..ALL).any(|at| shelf[at].number == other && !shelf[at].is_resolved));
+            let mut after = shelf;
+            assert!(shelf_step(&mut after, ShelfEvent::Reopen { number }) && words_meet(&after, number) == WordsMeet::GoOn);
+            assert!(shelf_fits(&after));
         }
     }
-    // Either way, opening it leads to going on here.
-    assert!(links_step(&mut kept, LinkEvent::Reopen { one }));
-    assert!(words_meet(&kept, one) == WordsMeet::GoOn && links_fit(&kept));
 }

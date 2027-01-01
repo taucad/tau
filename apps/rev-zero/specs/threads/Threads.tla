@@ -5,237 +5,428 @@
 (* what holds and which code performs each action.                         *)
 (*                                                                         *)
 (* The rules themselves are pure functions in core/src/protocol            *)
-(* (switching.rs, resolving.rs, status.rs, agents.rs), proved with Kani    *)
-(* for every state. This model covers what Kani cannot see: things that    *)
-(* happen in an order nobody chose. The person gives an instruction while  *)
-(* a request is under way. The coordinator carries out an older            *)
-(* instruction after the person has chosen something else in the menu. A   *)
-(* result arrives while the coordinator resolves the thread. The app is    *)
-(* ended between writing something down and acting on it.                  *)
+(* (switching.rs, resolving.rs, status.rs, gathered.rs, agents.rs), proved *)
+(* with Kani for every state. This model covers what Kani cannot see:      *)
+(* things that happen in an order nobody chose, and that work comes to an  *)
+(* end. The person gives an instruction while a request is under way. The  *)
+(* coordinator carries out an older instruction after the person has       *)
+(* chosen something else in the menu. A result arrives while the           *)
+(* coordinator resolves the thread. A model refuses for good. The app is   *)
+(* ended in the middle of the work. A thread reports after the person      *)
+(* pressed Stop. The person writes in a thread while every seat is taken.  *)
 (*                                                                         *)
 (* Switches. The first value is the design, the second is a mistake that   *)
-(* the model has to catch.                                                 *)
-(*   Order   "numbered":  an instruction counts only if its number is      *)
+(* the model has to catch, or what the app did before.                     *)
+(*   Order    "numbered": an instruction counts only if its number is      *)
 (*                        higher than the one in force                     *)
-(*           "last":      whatever arrives last counts                     *)
-(*   Stamp   "sent":      an answer is marked with the model that its      *)
+(*            "last":     whatever arrives last counts                     *)
+(*   Lookup   "named":    an agent's call has the number of the message    *)
+(*                        that the person wrote, and the app checks the    *)
+(*                        words in that message                            *)
+(*            "newest":   the newest message that holds the words counts   *)
+(*   Stamp    "sent":     an answer is marked with the model that its      *)
 (*                        request went to                                  *)
-(*           "arrival":   with the model in force when it arrives          *)
-(*   Check   "apply":     whether the person has seen the result is looked *)
+(*            "arrival":  with the model in force when it arrives          *)
+(*   Check    "apply":    whether the person has seen the result is looked *)
 (*                        at when the thread is resolved                   *)
-(*           "compose":   when the coordinator decides to resolve it       *)
-(*   Late    "dropped":   an answer under an old ticket is dropped         *)
-(*           "taken":     it is taken                                      *)
-(*   Ack     "saved":     the coordinator is told "switched" after the     *)
+(*            "compose":  when the coordinator decides to resolve it       *)
+(*   Late     "dropped":  an answer under an old ticket is dropped         *)
+(*            "taken":    it is taken                                      *)
+(*   Ack      "saved":    the coordinator is told "switched" after the     *)
 (*                        switch is written down                           *)
-(*           "first":     before                                           *)
+(*            "first":    before                                           *)
+(*   Refusal  "ends":     a model that refuses for good ends the thread's  *)
+(*                        work as failed                                   *)
+(*            "again":    the request is sent again (before)               *)
+(*   Relaunch "offer":    work that the app left has one offer to go on    *)
+(*            "silent":   it waits until the person writes somewhere, and  *)
+(*                        nothing says so (before)                         *)
+(*   Halt     "holds":    after Stop in the project's own conversation a   *)
+(*                        report waits unread                              *)
+(*            "wakes":    it wakes the coordinator (before)                *)
+(*   NoSeat   "waits":    words written in a thread that has no seat wait  *)
+(*                        in it for the next free one                      *)
+(*            "dropped":  they are dropped when every seat is taken        *)
+(*                        (before)                                         *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Threads,
           Models,
-          First,        \* the model every thread has at first
+          First,        \* the model of the project at first
+          Out,          \* the models that refuse every request for good
+          Seats,        \* how many threads have a seat at once
           MaxSaid,      \* how many instructions the person gives
           MaxTicket,    \* how many requests one thread sends
+          MaxTries,     \* how often a request that got no answer is sent again
+          MaxWrites,    \* how often the person writes in a conversation
           MaxCrashes,   \* how often the app is ended
           MaxResolves,  \* how often somebody sets out to resolve a thread
-          Order, Stamp, Check, Late, Ack
+          Order, Lookup, Stamp, Check, Late, Ack, Refusal, Relaunch, Halt, NoSeat
 
 None == "none"
 NoFlight == [model |-> None, ticket |-> 0]
 
 VARIABLES clock,      \* how many instructions the person has given
-          said,       \* what each one says: its model, and the thread it is for, or None for all (kept to compare with)
+          said,       \* what each one says (kept to compare with)
           calls,      \* tool calls of the coordinator that are on their way
-          chosen,     \* the model chosen for each thread
+          asks,       \* refused switches that the person is asked about
+          chosen,     \* the own choice of each thread, or None: as in the project
           since,      \* the number of the instruction that it stands on
-          only,       \* "use only this", for every thread whose own choice is older
+          usual,      \* the project's model
+          usualSince,
+          only,       \* "use only this", for every thread whose own choice is older. None: no such word holds
           onlySince,
-          work,       \* whether a turn of the thread is under way
+          reached,    \* the numbers of the instructions that are written down
+          acked,      \* the numbers that the coordinator was told are written down
+          toAck,      \* switches that are written down and not yet answered: the app finds them again after it was ended
+          unsaved,    \* switches that were answered and are not written down yet: lost when the app is ended
+          work,       \* whether a turn of the thread is under way, or its words wait for a seat
           flight,     \* the request under way: the model it went to and its ticket, or NoFlight
           ticket,     \* the next ticket of each thread
+          tries,      \* how often its request was sent again
           net,        \* requests whose answer is still to come
           made,       \* the mark on the thread's last answer
           maker,      \* the model that really gave it (kept to compare with)
           foreign,    \* a model was sent what another one thought as its own (kept to compare with)
+          lateTaken,  \* an answer under an old ticket was taken (kept to compare with)
+          failed,     \* its work ended because the model refused or did not answer
           kept,       \* open or resolved
           by,         \* who resolved it
-          news,       \* it said something that the person has not seen
-          lateTaken,  \* an answer under an old ticket was taken (kept to compare with)
-          high,       \* the highest number of an instruction for the thread that reached the app (kept to compare with)
-          acked,      \* the highest number that the coordinator was told is in force
-          toAck,      \* switches that are written down and not yet answered: the app finds them again after it was ended
-          unsaved,    \* switches that were answered and are not written down yet: lost when the app is ended
-          crashes,
-          resolves    \* how often somebody set out to resolve a thread
+          news,       \* a turn of it ended, or it failed, and the person has not seen it
+          seated,     \* the threads that have a seat
+          queued,     \* the person's words wait in it for a seat
+          dropped,    \* words of the person's led to nothing (kept to compare with)
+          coord,      \* the coordinator: "rest", "work", or "stopped" by the person
+          unread,     \* the threads whose report waits for a stopped coordinator
+          woke,       \* a stopped coordinator went to work without a word of the person's (kept to compare with)
+          suspended,  \* the app was ended in the middle of the work, and nobody has said to go on
+          offered,    \* the offer to go on is shown
+          writes, crashes, resolves
 
-vars == <<clock, said, calls, chosen, since, only, onlySince, work, flight, ticket, net, made, maker, foreign, kept, by, news,
-          lateTaken, high, acked, toAck, unsaved, crashes, resolves>>
+models == <<clock, said, calls, asks, chosen, since, usual, usualSince, only, onlySince, reached, acked, toAck, unsaved>>
+runs == <<work, flight, ticket, tries, net, made, maker, foreign, lateTaken, failed>>
+shelf == <<kept, by, news>>
+room == <<seated, queued, dropped>>
+lead == <<coord, unread, woke>>
+app == <<suspended, offered>>
+counts == <<writes, crashes, resolves>>
+vars == <<models, runs, shelf, room, lead, app, counts>>
 
-Max(a, b) == IF a > b THEN a ELSE b
+Max(S) == IF S = {} THEN 0 ELSE CHOOSE n \in S : \A o \in S : o <= n
 
-\* The model that the thread's next request goes to, and the number of the instruction that says so.
-Force(t) == IF onlySince > since[t] THEN only ELSE chosen[t]
-ForceN(t) == Max(since[t], onlySince)
+\* The model that the thread's next request goes to, as model_in_force says: "only this" where the person said so
+\* after the thread's own choice, otherwise its own choice, otherwise the project's model.
+Limited(t) == only # None /\ onlySince > since[t]
+Force(t) == IF Limited(t) THEN only ELSE IF chosen[t] # None THEN chosen[t] ELSE usual
 
 Init ==
   /\ clock = 0
-  /\ said = [n \in 1..MaxSaid |-> [model |-> First, for |-> None]]
-  /\ calls = {}
-  /\ chosen = [t \in Threads |-> First]
+  /\ said = [n \in 1..MaxSaid |-> [k |-> "none", model |-> First, for |-> None]]
+  /\ calls = {} /\ asks = {}
+  /\ chosen = [t \in Threads |-> None]
   /\ since = [t \in Threads |-> 0]
-  /\ only = First
-  /\ onlySince = 0
+  /\ usual = First /\ usualSince = 0
+  /\ only = None /\ onlySince = 0
+  /\ reached = {} /\ acked = {} /\ toAck = {} /\ unsaved = {}
   /\ work = [t \in Threads |-> FALSE]
   /\ flight = [t \in Threads |-> NoFlight]
   /\ ticket = [t \in Threads |-> 1]
+  /\ tries = [t \in Threads |-> 0]
   /\ net = {}
   /\ made = [t \in Threads |-> None]
   /\ maker = [t \in Threads |-> None]
   /\ foreign = FALSE
+  /\ lateTaken = FALSE
+  /\ failed = [t \in Threads |-> FALSE]
   /\ kept = [t \in Threads |-> "open"]
   /\ by = [t \in Threads |-> None]
   /\ news = [t \in Threads |-> FALSE]
-  /\ lateTaken = FALSE
-  /\ high = [t \in Threads |-> 0]
-  /\ acked = [t \in Threads |-> 0]
-  /\ toAck = {}
-  /\ unsaved = {}
-  /\ crashes = 0
-  /\ resolves = 0
+  /\ seated = {}
+  /\ queued = [t \in Threads |-> FALSE]
+  /\ dropped = FALSE
+  /\ coord = "rest" /\ unread = {} /\ woke = FALSE
+  /\ suspended = FALSE /\ offered = FALSE
+  /\ writes = 0 /\ crashes = 0 /\ resolves = 0
 
 \* ---------------------------------------------------------------- models ----
 
-\* Whether an instruction with this number for this thread, or for all, is taken.
-Takes(n, t) ==
-  \/ Order = "last"
-  \/ /\ t # None /\ n > since[t] /\ n >= onlySince
-  \/ /\ t = None /\ n > onlySince
+Kinds == {"one", "new", "all", "lift"}
 
-\* The switch itself, as switch_step does it. `t` is None for all threads.
-Switched(n, t, m) ==
-  /\ IF t = None
-       THEN /\ only' = m /\ onlySince' = n
-            /\ UNCHANGED <<chosen, since>>
-       ELSE /\ chosen' = [chosen EXCEPT ![t] = m] /\ since' = [since EXCEPT ![t] = n]
-            /\ UNCHANGED <<only, onlySince>>
+\* Whether a number is newer than the one in force.
+Newer(n, s) == Order = "last" \/ n > s
 
-Reached(n, t) ==
-  high' = [u \in Threads |-> IF t = None \/ t = u THEN Max(high[u], n) ELSE high[u]]
+\* Whether an instruction changes what is in force for its own scope (SwitchMeets::Switched or Waits).
+Takes(n, k, t) ==
+  CASE k = "one" -> Newer(n, since[t])
+    [] k = "new" -> Newer(n, usualSince)
+    [] OTHER -> Newer(n, onlySince) \/ (k = "all" /\ Newer(n, usualSince))
 
-\* The person chooses a model in the thread's menu. It is taken at once: it is their newest word.
-Menu(t, m) ==
+\* The switch itself, as switch_step does it.
+\*   "one":  the thread's own choice.
+\*   "new":  the project's model. It lifts "only this" from before.
+\*   "all":  "use only this", which is the project's model too. After the word that lifted it, it is only that.
+\*   "lift": "any model again". Every thread has its own choice back.
+Switched(n, k, t, m) ==
+  CASE k = "one" ->
+         /\ IF Newer(n, since[t])
+              THEN chosen' = [chosen EXCEPT ![t] = m] /\ since' = [since EXCEPT ![t] = n]
+              ELSE UNCHANGED <<chosen, since>>
+         /\ UNCHANGED <<usual, usualSince, only, onlySince>>
+    [] k = "new" ->
+         /\ IF Newer(n, usualSince)
+              THEN /\ usual' = m /\ usualSince' = n
+                   /\ IF onlySince < n THEN only' = None /\ onlySince' = n ELSE UNCHANGED <<only, onlySince>>
+              ELSE UNCHANGED <<usual, usualSince, only, onlySince>>
+         /\ UNCHANGED <<chosen, since>>
+    [] k = "all" ->
+         /\ IF Newer(n, onlySince)
+              THEN only' = m /\ onlySince' = n /\ usual' = m /\ usualSince' = n
+              ELSE IF Newer(n, usualSince)
+                     THEN usual' = m /\ usualSince' = n /\ UNCHANGED <<only, onlySince>>
+                     ELSE UNCHANGED <<usual, usualSince, only, onlySince>>
+         /\ UNCHANGED <<chosen, since>>
+    [] OTHER ->
+         /\ IF Newer(n, onlySince) THEN only' = None /\ onlySince' = n ELSE UNCHANGED <<only, onlySince>>
+         /\ UNCHANGED <<chosen, since, usual, usualSince>>
+
+Instruction(k, t, m) == [k |-> k, model |-> m, for |-> t]
+
+\* The person's own hand: a model in a thread's menu ("one"), in the project's settings ("new"), or "only this" and its
+\* lifting there. It has the next number and is taken at once: it is their newest word.
+Hand(k, t, m) ==
   /\ clock < MaxSaid
+  /\ (k = "one") = (t # None)
   /\ clock' = clock + 1
-  /\ said' = [said EXCEPT ![clock + 1] = [model |-> m, for |-> t]]
-  /\ Switched(clock + 1, t, m)
-  /\ Reached(clock + 1, t)
-  /\ UNCHANGED <<calls, work, flight, ticket, net, made, maker, foreign, kept, by, news, lateTaken, acked, toAck, unsaved, crashes, resolves>>
+  /\ said' = [said EXCEPT ![clock + 1] = Instruction(k, t, m)]
+  /\ Switched(clock + 1, k, t, m)
+  /\ reached' = reached \cup {clock + 1}
+  /\ UNCHANGED <<calls, asks, acked, toAck, unsaved, runs, shelf, room, lead, app, counts>>
 
-\* The person writes to the coordinator what they want: for one thread, or for all. The coordinator carries it out
-\* with its tool, some time later.
-Tell(t, m) ==
+\* The person writes to the coordinator what they want. The coordinator carries it out with its tool, some time later.
+\* The message has its number, and the coordinator reads it with the message.
+Tell(k, t, m) ==
   /\ clock < MaxSaid
+  /\ (k = "one") = (t # None)
   /\ clock' = clock + 1
-  /\ said' = [said EXCEPT ![clock + 1] = [model |-> m, for |-> t]]
-  /\ calls' = calls \cup {[kind |-> "switch", for |-> t, model |-> m, n |-> clock + 1, seen |-> FALSE]}
-  /\ UNCHANGED <<chosen, since, only, onlySince, work, flight, ticket, net, made, maker, foreign, kept, by, news, lateTaken,
-                 high, acked, toAck, unsaved, crashes, resolves>>
+  /\ said' = [said EXCEPT ![clock + 1] = Instruction(k, t, m)]
+  /\ calls' = calls \cup {[kind |-> "switch", k |-> k, for |-> t, model |-> m, n |-> clock + 1, seen |-> FALSE, asked |-> FALSE]}
+  /\ UNCHANGED <<asks, chosen, since, usual, usualSince, only, onlySince, reached, acked, toAck, unsaved, runs, shelf, room, lead, app, counts>>
 
-Scope(c) == IF c.for = None THEN Threads ELSE {c.for}
+\* The numbers that a call may be given: the one it names, or (the mistake) that of any later message, which may hold
+\* the same words.
+Numbers(c) == IF Lookup = "named" THEN {c.n} ELSE c.n..clock
 
-\* The coordinator's switch arrives. In the design it is written down, and then answered.
+\* The coordinator's switch arrives. In the design it is written down, and then answered. One that is refused is not
+\* dropped in silence: the person is asked.
 Switch(c) ==
   /\ c \in calls /\ c.kind = "switch" /\ Ack = "saved"
   /\ calls' = calls \ {c}
-  /\ Reached(c.n, c.for)
-  /\ IF Takes(c.n, c.for)
-       THEN Switched(c.n, c.for, c.model) /\ toAck' = toAck \cup {c}
-       ELSE UNCHANGED <<chosen, since, only, onlySince, toAck>>
-  /\ UNCHANGED <<clock, said, work, flight, ticket, net, made, maker, foreign, kept, by, news, lateTaken, acked, unsaved, crashes, resolves>>
+  /\ \E n \in Numbers(c) :
+       /\ Switched(n, c.k, c.for, c.model)
+       /\ IF Takes(n, c.k, c.for)
+            THEN toAck' = toAck \cup {c} /\ UNCHANGED asks
+            ELSE asks' = asks \cup {c} /\ UNCHANGED toAck
+  /\ reached' = reached \cup {c.n}
+  /\ UNCHANGED <<clock, said, acked, unsaved, runs, shelf, room, lead, app, counts>>
+
+\* The person taps "Switch" under the question. That is their own hand, and their newest word.
+Tap(c) ==
+  /\ c \in asks /\ clock < MaxSaid
+  /\ asks' = asks \ {c}
+  /\ clock' = clock + 1
+  /\ said' = [said EXCEPT ![clock + 1] = Instruction(c.k, c.for, c.model)]
+  /\ Switched(clock + 1, c.k, c.for, c.model)
+  /\ reached' = reached \cup {clock + 1}
+  /\ UNCHANGED <<calls, acked, toAck, unsaved, runs, shelf, room, lead, app, counts>>
+
+\* Or "Keep".
+Keep(c) ==
+  /\ c \in asks
+  /\ asks' = asks \ {c}
+  /\ UNCHANGED <<clock, said, calls, chosen, since, usual, usualSince, only, onlySince, reached, acked, toAck, unsaved, runs, shelf, room, lead, app, counts>>
 
 \* The answer to its tool. After the app was ended the call is found without an answer and run again, which changes
 \* nothing and answers the same.
 Answer(c) ==
   /\ c \in toAck
   /\ toAck' = toAck \ {c}
-  /\ acked' = [u \in Threads |-> IF u \in Scope(c) THEN Max(acked[u], c.n) ELSE acked[u]]
-  /\ UNCHANGED <<clock, said, calls, chosen, since, only, onlySince, work, flight, ticket, net, made, maker, foreign, kept, by,
-                 news, lateTaken, high, unsaved, crashes, resolves>>
+  /\ acked' = acked \cup {c.n}
+  /\ UNCHANGED <<clock, said, calls, asks, chosen, since, usual, usualSince, only, onlySince, reached, unsaved, runs, shelf, room, lead, app, counts>>
 
 \* The mistake: answered first, written down later.
 AnswerFirst(c) ==
   /\ c \in calls /\ c.kind = "switch" /\ Ack = "first"
   /\ calls' = calls \ {c}
-  /\ IF Takes(c.n, c.for)
-       THEN /\ acked' = [u \in Threads |-> IF u \in Scope(c) THEN Max(acked[u], c.n) ELSE acked[u]]
-            /\ unsaved' = unsaved \cup {c}
-       ELSE UNCHANGED <<acked, unsaved>>
-  /\ UNCHANGED <<clock, said, chosen, since, only, onlySince, work, flight, ticket, net, made, maker, foreign, kept, by, news,
-                 lateTaken, high, toAck, crashes, resolves>>
+  /\ acked' = acked \cup {c.n}
+  /\ unsaved' = unsaved \cup {c}
+  /\ UNCHANGED <<clock, said, asks, chosen, since, usual, usualSince, only, onlySince, reached, toAck, runs, shelf, room, lead, app, counts>>
 
 SaveLater(c) ==
   /\ c \in unsaved
   /\ unsaved' = unsaved \ {c}
-  /\ Reached(c.n, c.for)
-  /\ IF Takes(c.n, c.for)
-       THEN Switched(c.n, c.for, c.model)
-       ELSE UNCHANGED <<chosen, since, only, onlySince>>
-  /\ UNCHANGED <<clock, said, calls, work, flight, ticket, net, made, maker, foreign, kept, by, news, lateTaken, acked, toAck, crashes, resolves>>
+  /\ Switched(c.n, c.k, c.for, c.model)
+  /\ reached' = reached \cup {c.n}
+  /\ UNCHANGED <<clock, said, calls, asks, acked, toAck, runs, shelf, room, lead, app, counts>>
+
+\* ------------------------------------------------------------------ seats ----
+
+HasRoom == Cardinality(seated) < Seats \/ \E u \in seated : ~work[u]
+
+\* The seats when `t` gets one: a free one, or that of a thread at rest, which is set aside.
+SeatedWith(t) ==
+  IF Cardinality(seated) < Seats THEN seated \cup {t}
+  ELSE (seated \ {CHOOSE u \in seated : ~work[u]}) \cup {t}
+
+\* A thread whose words wait is seated as soon as there is room.
+Seat(t) ==
+  /\ queued[t] /\ HasRoom
+  /\ seated' = SeatedWith(t)
+  /\ queued' = [queued EXCEPT ![t] = FALSE]
+  /\ UNCHANGED <<models, runs, shelf, dropped, lead, app, counts>>
+
+\* ------------------------------------------------------------ coordinator ----
+
+\* A thread's work ended, well or not, and its starter hears. A coordinator that the person stopped keeps the report
+\* unread and stays as it is.
+Reports(t) ==
+  IF coord = "stopped" /\ Halt = "holds"
+    THEN unread' = unread \cup {t} /\ UNCHANGED <<coord, woke>>
+    ELSE coord' = "work" /\ woke' = (woke \/ coord = "stopped") /\ UNCHANGED unread
+
+CoordEnds ==
+  /\ coord = "work" /\ ~suspended
+  /\ coord' = "rest"
+  /\ UNCHANGED <<models, runs, shelf, room, unread, woke, app, counts>>
+
+\* Stop in the project's own conversation. The threads go on.
+StopCoord ==
+  /\ coord = "work"
+  /\ coord' = "stopped"
+  /\ UNCHANGED <<models, runs, shelf, room, unread, woke, app, counts>>
+
+\* The person writes there. It reads what waited, and work that the app left goes on.
+WriteMain ==
+  /\ writes < MaxWrites
+  /\ writes' = writes + 1
+  /\ coord' = "work" /\ unread' = {}
+  /\ suspended' = FALSE /\ offered' = FALSE
+  /\ UNCHANGED <<models, runs, shelf, room, woke, crashes, resolves>>
 
 \* --------------------------------------------------------------- requests ----
 
 \* A thread at work sends its next request, to the model in force now. What its last answer thought goes back as a
 \* thought when the mark on that answer is this model.
 Send(t) ==
-  /\ work[t] /\ flight[t] = NoFlight /\ ticket[t] <= MaxTicket
+  /\ work[t] /\ t \in seated /\ ~suspended /\ flight[t] = NoFlight /\ ticket[t] <= MaxTicket
   /\ flight' = [flight EXCEPT ![t] = [model |-> Force(t), ticket |-> ticket[t]]]
   /\ net' = net \cup {[thread |-> t, model |-> Force(t), ticket |-> ticket[t]]}
   /\ ticket' = [ticket EXCEPT ![t] = @ + 1]
   /\ foreign' = (foreign \/ (made[t] = Force(t) /\ maker[t] # Force(t)))
-  /\ UNCHANGED <<clock, said, calls, chosen, since, only, onlySince, work, made, maker, kept, by, news, lateTaken, high, acked,
-                 toAck, unsaved, crashes, resolves>>
+  /\ UNCHANGED <<models, work, tries, made, maker, lateTaken, failed, shelf, room, lead, app, counts>>
 
-\* An answer arrives. `more`: the turn goes on with another request. `front`: the person is looking at the thread.
+Current(r) == flight[r.thread] # NoFlight /\ flight[r.thread].ticket = r.ticket
+
+\* An answer arrives. `more`: the turn goes on with another request, while the model has any left. `front`: the person
+\* is looking at the thread. Only the end of a turn is news, not words on the way.
 Reply(r, more, front) ==
+  /\ r \in net /\ r.model \notin Out
+  /\ net' = net \ {r}
+  /\ LET t == r.thread
+         on == more /\ ticket[t] <= MaxTicket
+     IN IF Current(r)
+          THEN /\ made' = [made EXCEPT ![t] = IF Stamp = "sent" THEN r.model ELSE Force(t)]
+               /\ maker' = [maker EXCEPT ![t] = r.model]
+               /\ flight' = [flight EXCEPT ![t] = NoFlight]
+               /\ tries' = [tries EXCEPT ![t] = 0]
+               /\ work' = [work EXCEPT ![t] = on]
+               /\ news' = [news EXCEPT ![t] = IF on THEN @ ELSE ~front]
+               /\ IF on THEN UNCHANGED lead ELSE Reports(t)
+               /\ UNCHANGED lateTaken
+          ELSE IF Late = "taken"
+                 THEN /\ made' = [made EXCEPT ![t] = IF Stamp = "sent" THEN r.model ELSE Force(t)]
+                      /\ maker' = [maker EXCEPT ![t] = r.model]
+                      /\ lateTaken' = TRUE
+                      /\ UNCHANGED <<flight, tries, work, news, lead>>
+                 ELSE UNCHANGED <<made, maker, lateTaken, flight, tries, work, news, lead>>
+  /\ UNCHANGED <<models, ticket, foreign, failed, kept, by, room, app, counts>>
+
+\* The work of a thread ends as failed. That is news, and its starter hears.
+Fails(t) ==
+  /\ work' = [work EXCEPT ![t] = FALSE]
+  /\ failed' = [failed EXCEPT ![t] = TRUE]
+  /\ tries' = [tries EXCEPT ![t] = 0]
+  /\ news' = [news EXCEPT ![t] = TRUE]
+  /\ Reports(t)
+
+\* A model that is out refuses, for good. In the design that ends the thread's work as failed, and nothing is sent
+\* until the person says. Before, the same request went out again.
+Refuse(r) ==
+  /\ r \in net /\ r.model \in Out
+  /\ net' = net \ {r}
+  /\ LET t == r.thread
+     IN IF ~Current(r)
+          THEN UNCHANGED <<work, flight, ticket, tries, failed, news, lead>>
+          ELSE /\ flight' = [flight EXCEPT ![t] = NoFlight]
+               /\ IF Refusal = "ends"
+                    THEN Fails(t) /\ UNCHANGED ticket
+                    ELSE ticket' = [ticket EXCEPT ![t] = @ - 1] /\ UNCHANGED <<work, tries, failed, news, lead>>
+  /\ UNCHANGED <<models, made, maker, foreign, lateTaken, kept, by, room, app, counts>>
+
+\* No answer comes. The request is sent again a limited number of times, and then the work ends as failed.
+Lost(r) ==
   /\ r \in net
   /\ net' = net \ {r}
   /\ LET t == r.thread
-         current == flight[t] # NoFlight /\ flight[t].ticket = r.ticket
-     IN IF current \/ Late = "taken"
-          THEN /\ made' = [made EXCEPT ![t] = IF Stamp = "sent" THEN r.model ELSE Force(t)]
-               /\ maker' = [maker EXCEPT ![t] = r.model]
-               /\ lateTaken' = (lateTaken \/ ~current)
-               /\ flight' = [flight EXCEPT ![t] = IF current THEN NoFlight ELSE @]
-               /\ work' = [work EXCEPT ![t] = IF current THEN more ELSE @]
-               /\ news' = [news EXCEPT ![t] = ~front]
-          ELSE UNCHANGED <<made, maker, lateTaken, flight, work, news>>
-  /\ UNCHANGED <<clock, said, calls, chosen, since, only, onlySince, ticket, foreign, kept, by, high, acked, toAck, unsaved, crashes, resolves>>
+     IN IF ~Current(r)
+          THEN UNCHANGED <<work, flight, tries, failed, news, lead>>
+          ELSE /\ flight' = [flight EXCEPT ![t] = NoFlight]
+               /\ IF tries[t] < MaxTries
+                    THEN tries' = [tries EXCEPT ![t] = @ + 1] /\ UNCHANGED <<work, failed, news, lead>>
+                    ELSE Fails(t)
+  /\ UNCHANGED <<models, ticket, made, maker, foreign, lateTaken, kept, by, room, app, counts>>
 
-\* The person interrupts the thread: it is idle, and the request under way is void.
+\* The bound of this model: a thread that has used up its requests ends its turn.
+Spent(t) ==
+  /\ work[t] /\ t \in seated /\ ~suspended /\ flight[t] = NoFlight /\ ticket[t] > MaxTicket
+  /\ work' = [work EXCEPT ![t] = FALSE]
+  /\ news' = [news EXCEPT ![t] = TRUE]
+  /\ Reports(t)
+  /\ UNCHANGED <<models, flight, ticket, tries, net, made, maker, foreign, lateTaken, failed, kept, by, room, app, counts>>
+
+\* The person interrupts the thread: it is idle, the request under way is void, and words that waited for a seat
+\* stay in it as they are.
 Interrupt(t) ==
   /\ work[t]
   /\ work' = [work EXCEPT ![t] = FALSE]
   /\ flight' = [flight EXCEPT ![t] = NoFlight]
-  /\ UNCHANGED <<clock, said, calls, chosen, since, only, onlySince, ticket, net, made, maker, foreign, kept, by, news,
-                 lateTaken, high, acked, toAck, unsaved, crashes, resolves>>
+  /\ queued' = [queued EXCEPT ![t] = FALSE]
+  /\ UNCHANGED <<models, ticket, tries, net, made, maker, foreign, lateTaken, failed, shelf, seated, dropped, lead, app, counts>>
 
-\* The person writes in the thread, whatever it is doing. A resolved one is opened again. They have seen what is there.
+\* The person writes in the thread, whatever it is doing. A resolved one is opened again. They have seen what is
+\* there, an error is gone, and work that the app left goes on. A thread without a seat gets one, or its words wait.
 Write(t) ==
-  /\ ticket[t] <= MaxTicket
-  /\ work' = [work EXCEPT ![t] = TRUE]
+  /\ writes < MaxWrites /\ ticket[t] <= MaxTicket
+  /\ writes' = writes + 1
   /\ kept' = [kept EXCEPT ![t] = "open"]
   /\ by' = [by EXCEPT ![t] = None]
   /\ news' = [news EXCEPT ![t] = FALSE]
-  /\ UNCHANGED <<clock, said, calls, chosen, since, only, onlySince, flight, ticket, net, made, maker, foreign, lateTaken,
-                 high, acked, toAck, unsaved, crashes, resolves>>
+  /\ failed' = [failed EXCEPT ![t] = FALSE]
+  /\ suspended' = FALSE /\ offered' = FALSE
+  /\ IF t \in seated
+       THEN work' = [work EXCEPT ![t] = TRUE] /\ UNCHANGED room
+       ELSE IF HasRoom
+              THEN work' = [work EXCEPT ![t] = TRUE] /\ seated' = SeatedWith(t) /\ UNCHANGED <<queued, dropped>>
+              ELSE IF NoSeat = "waits"
+                     THEN work' = [work EXCEPT ![t] = TRUE] /\ queued' = [queued EXCEPT ![t] = TRUE] /\ UNCHANGED <<seated, dropped>>
+                     ELSE dropped' = TRUE /\ UNCHANGED <<work, seated, queued>>
+  /\ UNCHANGED <<models, flight, ticket, tries, net, made, maker, foreign, lateTaken, lead, crashes, resolves>>
 
 \* The person opens the thread and reads.
 Open(t) ==
   /\ news[t]
   /\ news' = [news EXCEPT ![t] = FALSE]
-  /\ UNCHANGED <<clock, said, calls, chosen, since, only, onlySince, work, flight, ticket, net, made, maker, foreign, kept, by,
-                 lateTaken, high, acked, toAck, unsaved, crashes, resolves>>
+  /\ UNCHANGED <<models, runs, kept, by, room, lead, app, counts>>
 
 \* -------------------------------------------------------------- resolving ----
 
@@ -244,25 +435,29 @@ Resolved(t, who) ==
   /\ by' = [by EXCEPT ![t] = who]
   /\ work' = [work EXCEPT ![t] = FALSE]
   /\ flight' = [flight EXCEPT ![t] = NoFlight]
+  /\ seated' = seated \ {t}
+  /\ queued' = [queued EXCEPT ![t] = FALSE]
 
-\* The coordinator decides to resolve a thread. `seen` is what it knows then.
-Decide(t) ==
+\* The coordinator decides to resolve a thread. `seen` is what it knows then. `asked`: the person told it to, and the
+\* call names their message.
+Decide(t, asked) ==
   /\ kept[t] = "open" /\ resolves < MaxResolves
   /\ resolves' = resolves + 1
   /\ ~\E c \in calls : c.kind = "resolve" /\ c.for = t
-  /\ calls' = calls \cup {[kind |-> "resolve", for |-> t, model |-> First, n |-> 0, seen |-> ~news[t]]}
-  /\ UNCHANGED <<clock, said, chosen, since, only, onlySince, work, flight, ticket, net, made, maker, foreign, kept, by, news,
-                 lateTaken, high, acked, toAck, unsaved, crashes>>
+  /\ calls' = calls \cup {[kind |-> "resolve", k |-> "none", for |-> t, model |-> First, n |-> 0, seen |-> ~news[t], asked |-> asked]}
+  /\ UNCHANGED <<clock, said, asks, chosen, since, usual, usualSince, only, onlySince, reached, acked, toAck, unsaved, runs, shelf, room, lead, app,
+                 writes, crashes>>
 
-\* Its tool call arrives. Resolving ends what runs.
+\* Its tool call arrives. Resolving ends what runs, also in the middle of a turn. With the person's word it is their
+\* own resolve. Without, it is refused while something is unseen.
 Resolve(c) ==
   /\ c \in calls /\ c.kind = "resolve"
   /\ calls' = calls \ {c}
-  /\ IF kept[c.for] = "open" /\ (IF Check = "apply" THEN ~news[c.for] ELSE c.seen)
-       THEN Resolved(c.for, "agent")
-       ELSE UNCHANGED <<kept, by, work, flight>>
-  /\ UNCHANGED <<clock, said, chosen, since, only, onlySince, ticket, net, made, maker, foreign, news, lateTaken, high, acked,
-                 toAck, unsaved, crashes, resolves>>
+  /\ IF kept[c.for] = "open" /\ (c.asked \/ (IF Check = "apply" THEN ~news[c.for] ELSE c.seen))
+       THEN Resolved(c.for, IF c.asked THEN "person" ELSE "agent")
+       ELSE UNCHANGED <<kept, by, work, flight, seated, queued>>
+  /\ UNCHANGED <<clock, said, asks, chosen, since, usual, usualSince, only, onlySince, reached, acked, toAck, unsaved, ticket, tries, net, made, maker,
+                 foreign, lateTaken, failed, news, dropped, lead, app, counts>>
 
 \* The person resolves it: always.
 PersonResolves(t) ==
@@ -270,41 +465,70 @@ PersonResolves(t) ==
   /\ resolves' = resolves + 1
   /\ Resolved(t, "person")
   /\ news' = [news EXCEPT ![t] = FALSE]
-  /\ UNCHANGED <<clock, said, calls, chosen, since, only, onlySince, ticket, net, made, maker, foreign, lateTaken, high, acked,
-                 toAck, unsaved, crashes>>
+  /\ UNCHANGED <<models, ticket, tries, net, made, maker, foreign, lateTaken, failed, dropped, lead, app, writes, crashes>>
 
 \* ------------------------------------------------------------------ the app ----
 
-\* The app is ended and opened again. What was not written down is gone. Every request under way is void, and a
-\* thread that was at work sends a new one.
+AtWork == (\E t \in Threads : work[t]) \/ coord = "work"
+
+\* The app is ended and opened again. What was not written down is gone, and every request under way is void. Work
+\* that was under way stands still, and in the design the project's own conversation offers to go on with it.
 Crash ==
   /\ crashes < MaxCrashes
   /\ crashes' = crashes + 1
   /\ unsaved' = {}
   /\ flight' = [t \in Threads |-> NoFlight]
-  /\ UNCHANGED <<clock, said, calls, chosen, since, only, onlySince, work, ticket, net, made, maker, foreign, kept, by, news,
-                 lateTaken, high, acked, toAck, resolves>>
+  /\ suspended' = (suspended \/ AtWork)
+  /\ offered' = IF Relaunch = "offer" THEN (suspended \/ AtWork) ELSE offered
+  /\ UNCHANGED <<clock, said, calls, asks, chosen, since, usual, usualSince, only, onlySince, reached, acked, toAck, work, ticket, tries, net, made,
+                 maker, foreign, lateTaken, failed, shelf, room, lead, writes, resolves>>
+
+\* The person taps "Go on".
+GoOn ==
+  /\ suspended /\ offered
+  /\ suspended' = FALSE /\ offered' = FALSE
+  /\ UNCHANGED <<models, runs, shelf, room, lead, counts>>
+
+Answered(r) == (\E more \in BOOLEAN, front \in BOOLEAN : Reply(r, more, front)) \/ Refuse(r) \/ Lost(r)
 
 Next ==
-  \/ \E t \in Threads, m \in Models : Menu(t, m)
-  \/ \E t \in Threads \cup {None}, m \in Models : Tell(t, m)
+  \/ \E k \in Kinds, t \in Threads \cup {None}, m \in Models : Hand(k, t, m) \/ Tell(k, t, m)
   \/ \E c \in calls : Switch(c) \/ AnswerFirst(c) \/ Resolve(c)
+  \/ \E c \in asks : Tap(c) \/ Keep(c)
   \/ \E c \in toAck : Answer(c)
   \/ \E c \in unsaved : SaveLater(c)
-  \/ \E t \in Threads : Send(t) \/ Interrupt(t) \/ Write(t) \/ Open(t) \/ Decide(t) \/ PersonResolves(t)
-  \/ \E r \in net, more \in BOOLEAN, front \in BOOLEAN : Reply(r, more, front)
-  \/ Crash
+  \/ \E t \in Threads : Send(t) \/ Spent(t) \/ Seat(t) \/ Interrupt(t) \/ Write(t) \/ Open(t) \/ PersonResolves(t)
+  \/ \E t \in Threads, asked \in BOOLEAN : Decide(t, asked)
+  \/ \E r \in net : Answered(r)
+  \/ CoordEnds \/ StopCoord \/ WriteMain
+  \/ Crash \/ GoOn
 
 Spec == Init /\ [][Next]_vars
 
+\* What is assumed of the world: an agent that can take its next step takes it, and every request is answered,
+\* refused or lost in the end (the clock of `due_step` sees to that in the app). Nothing is assumed of the person.
+Fair ==
+  /\ \A t \in Threads : WF_vars(Send(t)) /\ WF_vars(Spent(t)) /\ WF_vars(Seat(t))
+  /\ \A t \in Threads : WF_vars(\E r \in net : r.thread = t /\ Answered(r))
+  /\ WF_vars(CoordEnds)
+
+FairSpec == Spec /\ Fair
+
 \* ------------------------------------------------------------- what holds ----
 
-\* The person's newest instruction for a thread is the one in force, in whatever order things arrived: the number in
-\* force is the highest that reached the app, and the model is the one that this instruction named.
-NewestWins ==
-  \A t \in Threads :
-    /\ ForceN(t) = high[t]
-    /\ ForceN(t) > 0 => Force(t) = said[ForceN(t)].model
+\* What the person's instructions say, by their numbers alone, of those that are written down.
+Level == {n \in reached : said[n].k \in {"new", "all", "lift"}}
+Named == {n \in reached : said[n].k \in {"new", "all"}}
+Own(t) == {n \in reached : said[n].k = "one" /\ said[n].for = t}
+Meant(t) ==
+  IF Max(Level) > Max(Own(t)) /\ said[Max(Level)].k = "all" THEN said[Max(Level)].model
+  ELSE IF Own(t) # {} THEN said[Max(Own(t))].model
+  ELSE IF Named # {} THEN said[Max(Named)].model
+  ELSE First
+
+\* The person's newest instruction for a thread is the one in force, in whatever order things arrived: "only this"
+\* while it is their newest word for all, otherwise the thread's own choice, otherwise the project's model.
+NewestWins == \A t \in Threads : Force(t) = Meant(t)
 
 \* No model is sent what another model thought as its own thinking.
 NoForeignThought == ~foreign
@@ -312,21 +536,57 @@ NoForeignThought == ~foreign
 \* The mark on an answer is the model that gave it.
 MarkedByItsMaker == \A t \in Threads : made[t] = maker[t]
 
-\* The coordinator never resolves a thread whose result the person has not seen, and none comes to light afterwards.
+\* The coordinator never resolves, of its own accord, a thread with something the person has not seen, and nothing
+\* unseen comes to light in it afterwards.
 UnseenNeverResolved == \A t \in Threads : (kept[t] = "resolved" /\ by[t] = "agent") => ~news[t]
 
-\* Nothing that is resolved runs.
-ResolvedRunsNothing == \A t \in Threads : kept[t] = "resolved" => (~work[t] /\ flight[t] = NoFlight)
+\* Nothing that is resolved runs, has a seat or waits for one.
+ResolvedRunsNothing == \A t \in Threads : kept[t] = "resolved" => (~work[t] /\ flight[t] = NoFlight /\ t \notin seated /\ ~queued[t])
 
 \* An answer to a request that was interrupted, resolved away or lost with the app is never taken.
 NothingLateIsTaken == ~lateTaken
 
-\* What the coordinator was told is in force, is: that instruction or a newer one.
-ToldIsSaved == \A t \in Threads : unsaved = {} => acked[t] <= ForceN(t)
-ToldIsWritten == \A t \in Threads : crashes > 0 => acked[t] <= ForceN(t)
+\* What the coordinator was told is written down, is.
+ToldIsSaved == unsaved = {} => acked \subseteq reached
+ToldIsWritten == crashes > 0 => acked \subseteq reached
+
+\* After Stop in the project's own conversation nothing but the person's words sets the coordinator to work.
+StopHolds == ~woke
+
+\* Words of the person's always lead to work, at once or when a seat is free.
+NothingWrittenIsDropped == ~dropped
+
+\* Work that the app left always has its offer to go on.
+SuspendedWorkIsOffered == (suspended /\ AtWork) => offered
+
+\* Whatever is at work has something coming: an answer that is still to arrive, a step that it can take now, a seat
+\* that it gets when work that is under way elsewhere has ended, or the offer to go on. Nothing is at work that nobody
+\* will continue.
+Owed(t) ==
+  \/ suspended /\ offered
+  \/ queued[t] /\ (HasRoom \/ \E u \in seated : work[u])
+  \/ /\ t \in seated /\ ~suspended
+     /\ \/ flight[t] = NoFlight
+        \/ \E r \in net : r.thread = t /\ r.ticket = flight[t].ticket
+WorkIsOwed == \A t \in Threads : work[t] => Owed(t)
+
+\* Work comes to an end, or rests with the offer to go on. So does all of it together, for good, once the person
+\* has said all they have to say.
+Rests(t) == ~work[t] \/ (suspended /\ offered)
+WorkEnds == \A t \in Threads : work[t] ~> Rests(t)
+Quiet == (\A t \in Threads : Rests(t)) /\ (coord # "work" \/ (suspended /\ offered))
+AllEnd == <>[]Quiet
+
+\* A thread whose words wait for a seat gets one, unless it is resolved or interrupted first, or the app was ended
+\* meanwhile and everything rests with the offer to go on.
+SeatComes == \A t \in Threads : queued[t] ~> (~queued[t] \/ (suspended /\ offered))
 
 TypeOK ==
   /\ clock \in 0..MaxSaid
-  /\ \A t \in Threads : chosen[t] \in Models /\ kept[t] \in {"open", "resolved"} /\ work[t] \in BOOLEAN
-  /\ only \in Models
+  /\ \A t \in Threads : chosen[t] \in Models \cup {None} /\ kept[t] \in {"open", "resolved"} /\ work[t] \in BOOLEAN
+  /\ only \in Models \cup {None} /\ usual \in Models
+  /\ usualSince <= onlySince \/ Order = "last"
+  /\ Cardinality(seated) <= Seats
+  /\ \A t \in Threads : work[t] => (t \in seated \/ queued[t])
+  /\ coord \in {"rest", "work", "stopped"}
 =============================================================================

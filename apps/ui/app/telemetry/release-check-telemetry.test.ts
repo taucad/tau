@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { liftRuleFamilies, liftRuleNames } from '@taucad/brep-lift-core/rules';
 import { readParametricArtifact } from '@taucad/brep-table-core';
 import type { TracedArtifact } from '@taucad/brep-table-core';
@@ -39,8 +39,13 @@ const paths = [
 const agrees = { outcome: 'agrees', maxError: 2e-7 } as const;
 
 describe('release check count', () => {
-  beforeEach(() => {
+  // One clock for every test: a new one would start again, before the allowances that earlier tests drew on.
+  beforeAll(() => {
     vi.useFakeTimers({ toFake: ['performance'] });
+  });
+
+  afterAll(() => {
+    vi.useRealTimers();
   });
 
   afterEach(() => {

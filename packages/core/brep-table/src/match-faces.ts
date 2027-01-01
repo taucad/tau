@@ -2,10 +2,9 @@
 /**
  * The faces of a part as a set. A kernel may list the same faces in another order after an edit, and may start a loop
  * at another corner, run it the other way, turn a plane's frame, put a corner on a straight edge or cut a whole circle
- * or tube open at another angle. Where two faces lie on each other it may write either surface: a plane looked at from
- * behind, an axis that points the other way, a cone counted from elsewhere on its axis. None of these changes what is
- * drawn. Two parts are the same when their faces pair off, one to one, on the same surface with the same outside and the
- * same trims.
+ * or tube open at another angle. Where two planes lie on each other it may write either: one is the other from behind,
+ * with its `reversed` flag turned too. None of these changes what is drawn. Two parts are the same when their faces pair
+ * off, one to one, on the same surface with the same outside and the same trims.
  */
 import type { WritableSection } from '#artifact.js';
 import { angularU, angularV, dot, frameWords, lengthV, placed, placeFrame, tau, twoSteps } from '#compare-numbers.js';
@@ -13,8 +12,7 @@ import type { Numbers } from '#compare-numbers.js';
 import { curveType, faceFlag, faceKind } from '#constants.js';
 import { surfaceRecordLength } from '#records.js';
 import type { PartWords } from '#records.js';
-import { isSameOutside, roundMap, senseOf } from '#writings.js';
-import type { ParameterMap } from '#writings.js';
+import { isSameSide, senseOf } from '#writings.js';
 
 /** One part of a table, with the numbers it is drawn with. */
 export type PartSide = Readonly<{
@@ -24,6 +22,9 @@ export type PartSide = Readonly<{
   pose: Numbers;
   scale: number;
 }>;
+
+/** A map of a face's parameters into another frame of its surface: `u' = m0·u + m1·v + m2`, `v' = m3·u + m4·v + m5`. */
+type ParameterMap = readonly [number, number, number, number, number, number];
 
 /** Numbers of a curve here: its type; then a line's two ends, or an arc's centre, radius, start and sweep. */
 const stride = 6;
@@ -69,7 +70,7 @@ const mapLoops = (
   { curves, poles }: ReturnType<typeof roomFor>,
 ): Loop[] => {
   // A map that turns a plane over reverses its angles. A plane's scale is a radius's too.
-  const sense = senseOf([xu, yu, du, xv, yv, dv]);
+  const sense = xu * yv < xv * yu ? -1 : 1;
   const size = Math.hypot(xu, xv);
   const turn = Math.atan2(xv, xu);
   let [lowU, lowV, highU, highV] = [0, 0, 0, 0];
@@ -170,32 +171,20 @@ const readerOf = (side: PartSide, faces: readonly number[]) => {
       return poleAt(first) + mix * poleAt(first + 4 * (count - 1)) + by;
     }
     if (kind !== faceKind.plane) {
-      const [u, v] = [values.faces[at + 7]!, values.faces[at + 9]!];
-      const [end, top] = [values.faces[at + 8]!, values.faces[at + 10]!];
+      const [u, v, top] = [values.faces[at + 7]!, values.faces[at + 9]!, values.faces[at + 10]!];
       if (kind === faceKind.revgen) {
         // Many may turn about one origin: the first pole of the meridian tells them apart.
         const pole = record + frameWords + 4;
         const rise = (values.surfaces[pole]! + mix * values.surfaces[pole + 1]!) / values.surfaces[pole + 2]!;
         return o + Math.cos(u) * x + Math.sin(u) * y + top * z + rise * scale + by;
       }
-      const [radius, second] = [
-        values.surfaces[record + frameWords]! * scale,
-        values.surfaces[record + frameWords + 1]!,
-      ];
+      const radius = values.surfaces[record + frameWords]! * scale;
+      const height = (to: number): number => (angularV.has(kind) ? radius * Math.sin(to) : to * scale) * z;
       // A tube may be cut open anywhere.
-      const middle = (u + end) / 2;
-      const around = end - u > tau - wholeTurn ? 1 : Math.cos(middle) * x + Math.sin(middle) * y;
-      /** The point half way round at one end: the same whichever way the axis points and wherever it counts from. */
-      const pointAt = (to: number): number => {
-        if (angularV.has(kind)) {
-          const [tube, ring] = kind === faceKind.torus ? [second * scale, radius] : [radius, 0];
-          return o + (ring + tube * Math.cos(to)) * around + tube * Math.sin(to) * z;
-        }
-        const lean = kind === faceKind.cone ? second : 0;
-        return o + (radius + to * scale * Math.sin(lean)) * around + to * scale * Math.cos(lean) * z;
-      };
-      const [one, other] = [pointAt(v), pointAt(top)];
-      return Math.max(one, other) + mix * Math.min(one, other) + by;
+      const isAround = values.faces[at + 8]! - u > tau - wholeTurn;
+      const around = isAround ? 1 : Math.cos(u) * x + Math.sin(u) * y;
+      // Its origin may sit anywhere on its axis, so each end counts from there.
+      return o + radius * around + height(top) + mix * (o + height(v)) + by;
     }
     // A plane reaches from its nearest to its farthest corner or side of a circle.
     const across = Math.hypot(x, y);
@@ -230,9 +219,8 @@ const readerOf = (side: PartSide, faces: readonly number[]) => {
         }
       }
     }
-    // The sides of a pyramid all reach its apex, and each has its own nearest corner. Seen from behind, `by` and `z` are
-    // both the other way.
-    return o + far * scale + mix * (o + near * scale) + by * z;
+    // The sides of a pyramid all reach its apex, and each has its own nearest corner.
+    return o + far * scale + mix * (o + near * scale) + by;
   };
   return { ...side, frames, keys: faces.map((face) => keyOf(face)) };
 };
@@ -390,8 +378,11 @@ export function matchFaces(
     return true;
   };
 
-  /** How a face's parameters read in those of another on the same surface; undefined on different surfaces. */
-  const mapBetween = (face: number, other: number): ParameterMap | undefined => {
+  /**
+   * How a face's parameters read in those of another on the same surface; undefined on different surfaces. The normal of
+   * a plane is the same while `sense` is 1, and the opposite one where it is -1.
+   */
+  const mapBetween = (face: number, other: number, sense = 1): ParameterMap | undefined => {
     const [p, q] = [a.frames, b.frames];
     const [f, g] = [face * frameWords, other * frameWords];
     const kind = a.words.faces[face * 16]!;
@@ -401,10 +392,9 @@ export function matchFaces(
     if (kind === faceKind.offsetOf) {
       // It is drawn, and its trims are read, in the frame of its base (face-table-v1.md § 6).
       const [base, twin] = [a.words.surfaces[first + frameWords]!, b.words.surfaces[second + frameWords]!];
-      const between = a.words.faces[base * 16] === b.words.faces[twin * 16] ? mapBetween(base, twin) : undefined;
-      // The other side of a plane counts the distance the other way.
-      return between && sameLength(some[first + 13]! * a.scale, others[second + 13]! * b.scale * senseOf(between))
-        ? between
+      return a.words.faces[base * 16] === b.words.faces[twin * 16] &&
+        sameLength(some[first + 13]! * a.scale, others[second + 13]! * b.scale)
+        ? mapBetween(base, twin)
         : undefined;
     }
     if (kind === faceKind.bezierSet) {
@@ -412,10 +402,7 @@ export function matchFaces(
       return samePatches(first, second) ? unmoved : undefined;
     }
     const isSpun = isRound(kind);
-    const isPlain = kind === faceKind.plane || isSpun;
-    /** -1 where the two normals of a plane, or the two axes, are opposite. */
-    const sense = isPlain && dot(p, f + 9, q, g + 9) < 0 ? -1 : 1;
-    for (let word = isPlain ? 9 : 3; word < frameWords; word++) {
+    for (let word = kind === faceKind.plane || isSpun ? 9 : 3; word < frameWords; word++) {
       if (!near(p[f + word]!, sense * q[g + word]!, tolerances.angle)) {
         return undefined;
       }
@@ -428,8 +415,8 @@ export function matchFaces(
         near(Math.hypot(cosine, sine), 1, tolerances.angle) &&
         near(dot(p, f + 3, q, g + 9), 0, tolerances.angle) &&
         near(dot(p, f + 6, q, g + 9), 0, tolerances.angle) &&
-        near(dot(p, f + 6, q, g + 6), sense * cosine, tolerances.angle) &&
-        near(dot(p, f + 6, q, g + 3), -sense * sine, tolerances.angle)
+        near(dot(p, f + 6, q, g + 6), cosine, tolerances.angle) &&
+        near(dot(p, f + 6, q, g + 3), -sine, tolerances.angle)
       )
     ) {
       return undefined;
@@ -456,26 +443,19 @@ export function matchFaces(
           ]
         : undefined;
     }
-    /** How far along the axis the one frame sits from the other: a cone's radius there tells whether it is the same. */
-    const slid = dot(p, f, q, g + 9) - dot(q, g, q, g + 9);
-    const isSlid = kind === faceKind.cone && Math.abs(slid) > Math.max(tolerances.length, twoSteps(size));
-    const along = kind === faceKind.cylinder || isSlid ? slid : 0;
+    const along = kind === faceKind.cylinder ? dot(p, f, q, g + 9) - dot(q, g, q, g + 9) : 0;
     for (let row = 0; row < 3; row++) {
       if (!sameLength(p[f + row]! - along * q[g + 9 + row]!, q[g + row]!, size)) {
         return undefined;
       }
     }
-    const lean = kind === faceKind.cone ? others[second + 13]! : 0;
     const isSame =
       kind === faceKind.revgen
         ? sameMeridian(first, second)
-        : sameLength(some[first + 12]! * a.scale - along * Math.tan(lean), others[second + 12]! * b.scale) &&
-          (kind !== faceKind.cone || sameAngle(sense * some[first + 13]!, lean)) &&
+        : sameLength(some[first + 12]! * a.scale, others[second + 12]! * b.scale) &&
+          (kind !== faceKind.cone || sameAngle(some[first + 13]!, others[second + 13]!)) &&
           (kind !== faceKind.torus || sameLength(some[first + 13]! * a.scale, others[second + 13]! * b.scale));
-    const turn = Math.atan2(sine, cosine);
-    return isSame
-      ? roundMap({ sense, turn, along: along / Math.cos(lean), scale: lengthV.has(kind) ? a.scale : 1 })
-      : undefined;
+    return isSame ? [1, 0, Math.atan2(sine, cosine), 0, lengthV.has(kind) ? a.scale : 1, along] : undefined;
   };
 
   /** What `u` and `v` are on the present face. */
@@ -663,20 +643,27 @@ export function matchFaces(
   };
   const sameFace = (face: number, other: number): boolean => {
     const [at, twin] = [face * 16, other * 16];
-    // Kind, loop count and material.
-    if ([0, 3, 6].some((word) => a.words.faces[at + word] !== b.words.faces[twin + word])) {
-      return false;
-    }
-    // How well the writer came near to the trims is no part of what is drawn.
-    const [flags, twinFlags] = [a.words.faces[at + 4]!, b.words.faces[twin + 4]!];
-    if (((flags ^ twinFlags) & ~(faceFlag.approximatedTrims | faceFlag.reversed)) !== 0) {
-      return false;
-    }
-    const between = mapBetween(face, other);
-    if (!between || !isSameOutside(between, flags & faceFlag.reversed, twinFlags & faceFlag.reversed)) {
-      return false;
-    }
     const ownKind = a.words.faces[at]!;
+    // A plane may be written from behind; its normal and its flag then both turn.
+    const sense =
+      ownKind === faceKind.plane ? senseOf(dot(a.frames, face * frameWords + 9, b.frames, other * frameWords + 9)) : 1;
+    // Kind, loop count, flags and material. How well the writer came near to the trims is no part of what is drawn.
+    for (const word of [0, 3, 4, 6]) {
+      const changed = a.words.faces[at + word]! ^ b.words.faces[twin + word]!;
+      if ((word === 4 ? changed & ~(faceFlag.approximatedTrims | faceFlag.reversed) : changed) !== 0) {
+        return false;
+      }
+    }
+    const [reversed, twinReversed] = [a.words.faces[at + 4]!, b.words.faces[twin + 4]!].map(
+      (flags) => (flags & faceFlag.reversed) !== 0,
+    ) as [boolean, boolean];
+    if (!isSameSide(sense, reversed, twinReversed)) {
+      return false;
+    }
+    const between = mapBetween(face, other, sense);
+    if (!between) {
+      return false;
+    }
     // An `offsetOf` face is trimmed in the frame and the parameters of its base.
     const kind =
       ownKind === faceKind.offsetOf

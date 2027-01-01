@@ -1,128 +1,87 @@
 /-!
-Writings — the ways to write one surface, and when two faces on it have one outside
+Writings — the two ways to write a plane, and when two faces on it have one outside
 (`packages/core/brep-table/src/writings.ts`), in fractions.
 
-A kernel that joins two faces of one surface keeps either writing: a plane from one side or from the other, and a
-surface about an axis with that axis either way. Proved: a point of a cylinder, a cone, a sphere or a torus is the point
-of the other writing at the parameters that `roundMap` gives (`round_point`, and `cone_slid` for a cone that counts from
-elsewhere on its axis), with the same normal (`round_normal`); parameters that map with the determinant `d` turn
-`dU × dV` by its sign (`across_map`); so the faces have one outside just where `sameOutside` holds (`outside_same`,
-`outside_other`). What was wrong before, and a face that is another, are `decide` theorems.
+A kernel that joins two faces of one plane keeps either writing: its normal one way or the other. The outside of a face is
+that normal, the other way where its `reversed` flag is set. Proved: with the normal and the flag both turned the outside
+is as it was (`both_turned`), with one of them turned it is the opposite (`normal_turned`, `flag_turned`), and
+`sameSide` holds just where two writings have one outside (`same_side`, for a normal that is not zero). That `senseOf` of
+the product of two normals tells the one from the opposite is `sense_same` and `sense_opposite`.
 
-The other writing's frame is the standard one. The own one has its origin at `along` on the axis, its `x` at the angle
-whose cosine and sine are `ct` and `st`, and its `z` along `sense`, which is 1 or -1; `y` is `z × x`. Angles are pairs of
-a cosine and a sine, and that the cosine and sine of `sense * u + turn` are those of `wayRound` is the addition theorem,
-which is not proved. The TypeScript works in doubles and within tolerances: it is checked against this model through the
+What the trims of such a face are in the other writing is no part of this: `match-faces.ts` takes them from the two
+frames, and its tests turn them over. The TypeScript works in doubles: it is checked against this model through the
 goldens `AnchorsOracle.lean` writes (`src/writings.differential.test.ts`).
 
 The namespace is that of the package's first module, which the runner's audit asks for.
 -/
 namespace Anchors
 
-/-! ## Maps between parameters -/
+structure Normal where
+  x : Rat
+  y : Rat
+  z : Rat
+deriving DecidableEq
 
-structure Map where
-  xu : Rat
-  yu : Rat
-  du : Rat
-  xv : Rat
-  yv : Rat
-  dv : Rat
+def Normal.turned (n : Normal) : Normal := ⟨-n.x, -n.y, -n.z⟩
+def Normal.dot (n m : Normal) : Rat := n.x * m.x + n.y * m.y + n.z * m.z
 
-def Map.apply (m : Map) (u v : Rat) : Rat × Rat := (m.xu * u + m.yu * v + m.du, m.xv * u + m.yv * v + m.dv)
-def Map.det (m : Map) : Rat := m.xu * m.yv - m.xv * m.yu
-def roundMap (sense turn along scale : Rat) : Map := ⟨sense, 0, turn, 0, sense * scale, along⟩
-def senseOf (m : Map) : Int := if m.xu * m.yv < m.xv * m.yu then -1 else 1
-def sameOutside (m : Map) (reversed twin : Bool) : Bool := (reversed != twin) == decide (senseOf m < 0)
+/-- Which way the outside of a face is. -/
+def outside (n : Normal) (reversed : Bool) : Normal := if reversed then n.turned else n
 
-/-! ## The same point and the same normal -/
+def senseOf (cosine : Rat) : Int := if cosine < 0 then -1 else 1
+def sameSide (sense : Int) (reversed twin : Bool) : Bool := (reversed != twin) == decide (sense < 0)
 
-/-- The cosine and the sine of `sense * u + turn`. -/
-def wayRound (sense cu su ct st : Rat) : Rat × Rat := (cu * ct - sense * su * st, cu * st + sense * su * ct)
+theorem turned_twice (n : Normal) : n.turned.turned = n := by
+  simp [Normal.turned, Rat.neg_neg]
 
-/-- Where the own frame has the point `far` from its axis at the angle `u` and `high` above its origin. -/
-def owned (sense along cu su ct st far high : Rat) : Rat × Rat × Rat :=
-  -- `x` is `(ct, st, 0)`, `y` is `sense * (-st, ct, 0)` and `z` is `(0, 0, sense)`.
-  (far * cu * ct + far * su * (sense * -st), far * cu * st + far * su * (sense * ct), high * sense + along)
+/-- A plane from behind and reversed is the same face. -/
+theorem both_turned (n : Normal) (reversed : Bool) : outside n.turned (!reversed) = outside n reversed := by
+  cases reversed <;> simp [outside, turned_twice]
 
-theorem round_point (sense along cu su ct st far high : Rat) :
-    owned sense along cu su ct st far high =
-      (far * (wayRound sense cu su ct st).1, far * (wayRound sense cu su ct st).2, sense * high + along) := by
-  unfold owned wayRound
-  refine Prod.ext ?_ (Prod.ext ?_ ?_) <;> grind
+/-- From behind with the same flag it is the other side. -/
+theorem normal_turned (n : Normal) (reversed : Bool) : outside n.turned reversed = (outside n reversed).turned := by
+  cases reversed <;> simp [outside]
 
-/-- A normal `out` from the axis and `up` along it is one in the other writing with `sense * up`: that of a sphere or a
-torus at `-v`, and of a cone whose half angle has the other sign. -/
-theorem round_normal (sense cu su ct st out up : Rat) :
-    owned sense 0 cu su ct st out up =
-      (out * (wayRound sense cu su ct st).1, out * (wayRound sense cu su ct st).2, sense * up) := by
-  have := round_point sense 0 cu su ct st out up
-  rw [this]
-  refine Prod.ext rfl (Prod.ext rfl ?_)
+/-- So is the same plane with the other flag. -/
+theorem flag_turned (n : Normal) (reversed : Bool) : outside n (!reversed) = (outside n reversed).turned := by
+  cases reversed <;> simp [outside, turned_twice]
+
+/-- A normal is not its own opposite. -/
+theorem turned_other {n : Normal} (h : n.dot n ≠ 0) : n.turned ≠ n := by
+  intro same
+  have hx := congrArg Normal.x same
+  have hy := congrArg Normal.y same
+  have hz := congrArg Normal.z same
+  simp only [Normal.turned] at hx hy hz
+  apply h
+  have x0 : n.x = 0 := by grind
+  have y0 : n.y = 0 := by grind
+  have z0 : n.z = 0 := by grind
+  show n.x * n.x + n.y * n.y + n.z * n.z = 0
   grind
 
-/-- A cone of half angle `sine`/`cosine` and radius `r` at its origin. Counted from `along` farther back its radius there
-is less by `along` times the slope, and its `v` goes the way of the axis. -/
-theorem cone_slid {sense r v sine cosine along : Rat} (unit : sense * sense = 1) (rises : cosine ≠ 0) :
-    let slope := sense * sine / cosine
-    let other := sense * v + along / cosine
-    (r - along * slope) + other * (sense * sine) = r + v * sine ∧ other * cosine = sense * (v * cosine) + along := by
-  have back : along / cosine * cosine = along := Rat.div_mul_cancel rises
-  have once : sense * sine / cosine = (sense * sine) * cosine⁻¹ := Rat.div_def _ _
-  have per : along / cosine = along * cosine⁻¹ := Rat.div_def _ _
-  constructor <;> grind
+/-- The rule holds just where the two writings have one outside: `sense` is -1 for the opposite normal. -/
+theorem same_side {n : Normal} (h : n.dot n ≠ 0) (isTurned reversed twin : Bool) :
+    sameSide (if isTurned then -1 else 1) reversed twin = true ↔
+      outside (if isTurned then n.turned else n) twin = outside n reversed := by
+  have other := turned_other h
+  have back : n ≠ n.turned := fun e => other e.symm
+  cases isTurned <;> cases reversed <;> cases twin <;> simp [sameSide, outside, turned_twice, other, back]
 
-/-! ## One outside -/
+theorem sense_same {n : Normal} (h : 0 < n.dot n) : senseOf (n.dot n) = 1 := by
+  unfold senseOf; split <;> grind
 
-def cross (a b : Rat × Rat × Rat) : Rat × Rat × Rat :=
-  (a.2.1 * b.2.2 - a.2.2 * b.2.1, a.2.2 * b.1 - a.1 * b.2.2, a.1 * b.2.1 - a.2.1 * b.1)
-def mixed (s t : Rat) (a b : Rat × Rat × Rat) : Rat × Rat × Rat :=
-  (s * a.1 + t * b.1, s * a.2.1 + t * b.2.1, s * a.2.2 + t * b.2.2)
-def scaled (s : Rat) (a : Rat × Rat × Rat) : Rat × Rat × Rat := (s * a.1, s * a.2.1, s * a.2.2)
-
-/-- With `a` and `b` the other writing's `dU` and `dV`, the own ones are mixed from them by the map. -/
-theorem across_map (m : Map) (a b : Rat × Rat × Rat) :
-    cross (mixed m.xu m.xv a b) (mixed m.yu m.yv a b) = scaled m.det (cross a b) := by
-  unfold cross mixed scaled Map.det
-  refine Prod.ext ?_ (Prod.ext ?_ ?_) <;> grind
-
-/-- Which way a face has its outside, along `dU × dV`. -/
-def side (reversed : Bool) : Rat := if reversed then -1 else 1
-
-/-- The own outside is `side reversed * det` times the other `dU × dV`, and the twin's is `side twin` times it. -/
-theorem outside_same {m : Map} {reversed twin : Bool} (regular : m.det ≠ 0) (h : sameOutside m reversed twin = true) :
-    0 < side reversed * m.det * side twin := by
-  unfold sameOutside senseOf Map.det at *
-  cases reversed <;> cases twin <;> simp [side] at * <;> grind
-
-theorem outside_other {m : Map} {reversed twin : Bool} (regular : m.det ≠ 0) (h : sameOutside m reversed twin = false) :
-    side reversed * m.det * side twin < 0 := by
-  unfold sameOutside senseOf Map.det at *
-  cases reversed <;> cases twin <;> simp [side] at * <;> grind
-
-/-- About an axis the flags are the same whichever way it points. -/
-theorem round_keeps {sense turn along scale : Rat} (unit : sense = 1 ∨ sense = -1) (size : 0 < scale)
-    (reversed twin : Bool) : sameOutside (roundMap sense turn along scale) reversed twin = (reversed == twin) := by
-  have sign : ¬(sense * (sense * scale) < 0) := by rcases unit with rfl | rfl <;> grind
-  have : senseOf (roundMap sense turn along scale) = 1 := by
-    unfold senseOf roundMap; simp only []; split <;> grind
-  unfold sameOutside
-  rw [this]
-  cases reversed <;> cases twin <;> decide
-
-/-- A plane from behind: half a turn about its `x`. It is the same face reversed, and another one with the same flag. -/
-theorem from_behind :
-    let behind : Map := ⟨1, 0, 0, 0, -1, 0⟩
-    sameOutside behind false true = true ∧ sameOutside behind true false = true ∧
-      sameOutside behind false false = false ∧ sameOutside behind true true = false := by decide +kernel
+theorem sense_opposite {n : Normal} (h : 0 < n.dot n) : senseOf (n.dot n.turned) = -1 := by
+  have : n.dot n.turned = -(n.dot n) := by simp only [Normal.dot, Normal.turned]; grind
+  unfold senseOf; rw [this]; split <;> grind
 
 end Anchors
 
-#print axioms Anchors.round_point
-#print axioms Anchors.round_normal
-#print axioms Anchors.cone_slid
-#print axioms Anchors.across_map
-#print axioms Anchors.outside_same
-#print axioms Anchors.outside_other
-#print axioms Anchors.round_keeps
-#print axioms Anchors.from_behind
+#print axioms Anchors.turned_twice
+#print axioms Anchors.both_turned
+#print axioms Anchors.normal_turned
+#print axioms Anchors.flag_turned
+#print axioms Anchors.turned_other
+#print axioms Anchors.same_side
+#print axioms Anchors.sense_same
+#print axioms Anchors.sense_opposite

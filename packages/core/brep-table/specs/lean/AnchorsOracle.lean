@@ -16,10 +16,8 @@ Every number is a whole one; `<d>` is what those after it are divided by. A plac
 - `L <d> <first> <n> <numbers of all places before, then after>` prints `L <0|1>`: whether the loop of `n` starts at
   another corner.
 - `M <bound> <list>/<list>… <places>` prints `M <0|1>`: whether what meets stays together. A list is `0,3,4`.
-- `P <d> <sense> <turn> <along> <scale> <u> <v>` prints `P <u'> <v'>`: a place on a surface about an axis, as its other
-  writing has it.
-- `O <d> <xu> <yu> <du> <xv> <yv> <dv> <reversed> <twin>` prints `O <sense> <0|1>`: which way the map turns, and whether
-  two faces have one outside.
+- `O <d> <x> <y> <z> <x'> <y'> <z'> <reversed> <twin>` prints `O <sense> <0|1>`: whether the normals of two planes are
+  the same or opposite, and whether two faces on them have one outside.
 -/
 open Anchors
 
@@ -83,17 +81,11 @@ def runLine (line : String) : List String :=
     let corners := (places r).toArray
     let meetings := (lists.splitOn "/").map fun l => (l.splitOn ",").map String.toNat!
     [s!"M {bit (together bound.toInt! (corners.getD · none) meetings)}"]
-  | "P" :: d :: r =>
-    match numbers d r |>.toList with
-    | [sense, turn, along, scale, u, v] =>
-      let (p, q) := (roundMap sense turn along scale).apply u v
-      [s!"P {fraction p} {fraction q}"]
-    | _ => [s!"ERROR {line}"]
-  | ["O", d, xu, yu, du, xv, yv, dv, reversed, twin] =>
-    match numbers d [xu, yu, du, xv, yv, dv] |>.toList with
-    | [xu, yu, du, xv, yv, dv] =>
-      let m : Map := ⟨xu, yu, du, xv, yv, dv⟩
-      [s!"O {senseOf m} {bit (sameOutside m (reversed == "1") (twin == "1"))}"]
+  | ["O", d, x, y, z, x', y', z', reversed, twin] =>
+    match numbers d [x, y, z, x', y', z'] |>.toList with
+    | [x, y, z, x', y', z'] =>
+      let sense := senseOf (Normal.dot ⟨x, y, z⟩ ⟨x', y', z'⟩)
+      [s!"O {sense} {bit (sameSide sense (reversed == "1") (twin == "1"))}"]
     | _ => [s!"ERROR {line}"]
   | _ => [s!"ERROR {line}"]
 

@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Differential test of how one surface reads in another writing of it against the Lean model `specs/lean/Writings.lean`.
+ * Differential test of which two writings of a plane are one face against the Lean model `specs/lean/Writings.lean`.
  *
  * The corpus is regenerated from its seed and compared with the committed `specs/lean/corpus/writings.trace`; the
  * TypeScript then answers every question, and its lines must equal the Lean goldens `writings.expected`.
@@ -12,8 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { isSameOutside, roundMap, senseOf } from '#writings.js';
-import type { ParameterMap } from '#writings.js';
+import { isSameSide, senseOf } from '#writings.js';
 
 const corpusFile = (extension: string): string =>
   fileURLToPath(new URL(`../specs/lean/corpus/writings.${extension}`, import.meta.url));
@@ -33,56 +32,37 @@ const randomOf = (seed: number) => {
 const generate = (seed: number): string[] => {
   const random = randomOf(seed);
   const whole = (reach: number): number => Math.floor(random() * (2 * reach + 1)) - reach;
-  const places = Array.from({ length: 200 }, () =>
-    [
-      'P',
-      unit,
-      random() < 0.5 ? unit : -unit,
-      whole(50),
-      whole(80),
-      1 + Math.abs(whole(16)),
-      whole(50),
-      whole(80),
-    ].join(' '),
-  );
-  // Every pair of flags for each map, one without a turn among them.
-  const outsides = Array.from({ length: 100 }, () => [
-    whole(9),
-    whole(9),
-    whole(40),
-    whole(9),
-    whole(9),
-    whole(40),
-  ]).flatMap((map) => ['0 0', '0 1', '1 0', '1 1'].map((flags) => `O ${unit} ${map.join(' ')} ${flags}`));
-  return ['T places', ...places, 'T outsides', ...outsides];
-};
-
-/** A fraction as the oracle prints it. */
-const fractionOf = (value: number): string => {
-  let [numerator, denominator] = [value, 1];
-  while (!Number.isInteger(numerator)) {
-    [numerator, denominator] = [numerator * 2, denominator * 2];
-  }
-  return denominator === 1 ? String(numerator + 0) : `${numerator}/${denominator}`;
+  const normal = (): number[] => [whole(20), whole(20), whole(20)];
+  // Every pair of flags for each pair of normals: the same one, its opposite, and another.
+  return [
+    'T sides',
+    ...Array.from({ length: 150 }, (_, index) => {
+      const own = normal();
+      return [...own, ...(index % 3 === 2 ? normal() : own.map((value) => (index % 3 === 0 ? value : 0 - value)))];
+    }).flatMap((normals) => ['0 0', '0 1', '1 0', '1 1'].map((flags) => `O ${unit} ${normals.join(' ')} ${flags}`)),
+  ];
 };
 
 const answer = (line: string): string => {
-  const [command, ...words] = line.split(' ');
-  const [, ...numbers] = words.map((word) => Number(word) / unit);
-  if (command === 'P') {
-    const [sense, turn, along, scale, u, v] = numbers as [number, number, number, number, number, number];
-    const [xu, yu, du, xv, yv, dv] = roundMap({ sense, turn, along, scale });
-    return `P ${fractionOf(xu * u + yu * v + du)} ${fractionOf(xv * u + yv * v + dv)}`;
+  const [command, , ...words] = line.split(' ');
+  if (command !== 'O') {
+    return line;
   }
-  if (command === 'O') {
-    const map = numbers.slice(0, 6) as unknown as ParameterMap;
-    const [reversed, twin] = words.slice(7).map(Number) as [number, number];
-    return `O ${senseOf(map)} ${isSameOutside(map, reversed, twin) ? 1 : 0}`;
-  }
-  return line;
+  const [x, y, z, u, v, w, reversed, twin] = words.map(Number) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const sense = senseOf((x / unit) * (u / unit) + (y / unit) * (v / unit) + (z / unit) * (w / unit));
+  return `O ${sense} ${isSameSide(sense, reversed === 1, twin === 1) ? 1 : 0}`;
 };
 
-describe('two writings of a surface (Lean goldens)', () => {
+describe('two writings of a plane (Lean goldens)', () => {
   const trace = generate(20_270_104);
 
   it('should ask what the committed corpus asks', () => {

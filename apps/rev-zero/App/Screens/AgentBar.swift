@@ -271,7 +271,7 @@ struct AgentBar: View {
 
     // MARK: - The models
 
-    private var models: some View { ModelChooser(project: app.document?.id, recipient: recipient, done: closeChooser).environment(app) }
+    private var models: some View { ModelChooser(project: app.document?.id, recipient: recipient, close: closeChooser).environment(app) }
 
     /// At the button, or over the lower part of a screen that has no room for them there. The core decides.
     private var isModelCard: Bool {

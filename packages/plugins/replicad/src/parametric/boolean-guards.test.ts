@@ -50,7 +50,34 @@ const trayAt = ({ low, x, y, floor, top }: Record<'low' | 'x' | 'y' | 'floor' | 
     .sketchOnPlane('XY', ${floor} - 1).extrude(${top} - (${floor}) + 1).shell(1, (f) => f.inPlane('XY', ${top}))`;
 /** A plate with an outline cut out of it. */
 const holed = (hole: string): string => `drawRectangle(40, 40).cut(${hole}).sketchOnPlane().extrude(7)`;
+/** An L whose inner corner is at [18, 12]. */
+const ell = `draw([0, 0]).hLine(30).vLine(12).hLine(-12).vLine(10).hLineTo(0).close()`;
+/** The half of a turned part: a shaft with a slope and a collar. */
+const half = `draw([5, 0]).hLine(20).vLine(4).lineTo([12, 14]).hLineTo(5).close()`;
 const moved: Record<string, string> = {
+  'offset-out.ts': `${ell}.offset(p.x + 2).sketchOnPlane().extrude(5)`,
+  'offset-in.ts': `${ell}.offset(p.x - 2).sketchOnPlane().extrude(5)`,
+  // The same the other way round: out is out.
+  'offset-clockwise.ts': `draw([0, 0]).vLine(22).hLine(18).vLine(-10).hLine(12).vLineTo(0).close()
+    .offset(p.x + 2).sketchOnPlane().extrude(5)`,
+  'offset-turned-in.ts': `${half}.offset(p.x - 1).sketchOnPlane('XZ').revolve()`,
+  'offset-turned-out.ts': `${half}.offset(p.x + 1).sketchOnPlane('XZ').revolve()`,
+  'offset-circle.ts': `drawCircle(10).offset(p.x - 3).sketchOnPlane().extrude(5)`,
+  // A ring beside the edge of a plate.
+  'offset-ring.ts': `drawRoundedRectangle(40, 30, 6).cut(drawRoundedRectangle(40, 30, 6).offset(p.x - 4))
+    .sketchOnPlane().extrude(3)`,
+  // Lips 6 mm apart over a wider pocket.
+  'offset-lips.ts': `draw([0, 0]).hLine(40).vLine(20).hLine(-17).vLine(-4).hLine(9).vLine(-10).hLine(-24).vLine(10)
+    .hLine(9).vLine(4).hLineTo(0).close().offset(p.x + 1).sketchOnPlane().extrude(5)`,
+  // The library takes a flat arc for one of its other points, and the outline for one that runs the other way.
+  'offset-flat-arc.ts': `draw([0, 0]).hLine(30).vLine(50).threePointsArcTo([0, 50], [15, 56 + p.x]).close()
+    .offset(2).sketchOnPlane().extrude(5)`,
+  'offset-slight.ts': `draw([0, 0]).hLine(20).vLine(10).lineTo([10, 12 + p.x]).lineTo([0, 10]).close()
+    .offset(1).sketchOnPlane().extrude(5)`,
+  'offset-holes.ts': `drawRectangle(40, 30).cut(drawCircle(5)).offset(p.x + 2).sketchOnPlane().extrude(5)`,
+  'offset-mitre.ts': `drawRectangle(40, 30).offset(p.x + 2, { lineJoinType: 'miter' }).sketchOnPlane().extrude(5)`,
+  'offset-by-arc.ts': `draw([0, 0]).hLine(30).vLine(50).threePointsArcTo([0, 50], [15, 56]).close()
+    .offset(p.x - 2).sketchOnPlane().extrude(5)`,
   'hole.ts': holed('drawCircle(5).translate(p.x, 3)'),
   'holes.ts': holed('drawCircle(5).translate(-6, 0)).cut(drawCircle(4).translate(p.x + 6, 3)'),
   'hole-in-hole.ts': holed('drawCircle(4).translate(p.x, 0)).cut(drawCircle(8)'),
@@ -975,6 +1002,19 @@ describe('boolean guards', () => {
     ['ball.ts', 'the lift has no rule for the ends of a ball', 1],
     ['poles.ts', 'nothing says where the edges of a free-form side go', 1],
     ['turning-tool.ts', 'no guard says what a tool that turns meets', 1],
+    ['offset-out.ts', 'an offset out loses a side at the inner corner', 7.995],
+    ['offset-out.ts', 'an offset comes to nothing', -1.995],
+    ['offset-out.ts', 'an offset goes the other way', -4],
+    ['offset-in.ts', 'an offset in loses a side', -3.995],
+    ['offset-circle.ts', 'a circle comes to nothing', -6.995],
+    ['offset-ring.ts', 'the arcs of an offset come to nothing', -1.995],
+    ['offset-lips.ts', 'two sides of an offset come together', 2.0005],
+    ['offset-flat-arc.ts', 'the library may take the outline to run the other way', -4],
+    ['offset-slight.ts', 'a corner turns too little for the library', -1.992],
+    ['offset-slight.ts', 'a corner turns the other way', -4],
+    ['offset-holes.ts', 'an offset of several outlines has no rule', 1],
+    ['offset-mitre.ts', 'an offset with other joins has no rule', 1],
+    ['offset-by-arc.ts', 'an offset that closes a corner beside an arc has no rule', -1],
   ])('should leave %s to the kernel: %s', async (path, _, x) => {
     expect(planPreview(await artifactOf(path), { '/x': x }).lane).not.toBe('program');
   });
@@ -1184,6 +1224,21 @@ describe('boolean guards', () => {
     ['posts.ts', -5],
     ['common.ts', 9],
     ['drawn-hole.ts', 1],
+    ['offset-out.ts', 7.9],
+    ['offset-out.ts', -1.98],
+    ['offset-in.ts', 1.98],
+    ['offset-in.ts', -3.9],
+    ['offset-clockwise.ts', 5],
+    ['offset-turned-in.ts', -0.9],
+    ['offset-turned-in.ts', 0.9],
+    ['offset-turned-out.ts', 3],
+    ['offset-circle.ts', -6.9],
+    ['offset-ring.ts', -1.9],
+    ['offset-ring.ts', 3.5],
+    ['offset-lips.ts', 1.98],
+    ['offset-flat-arc.ts', -3.5],
+    ['offset-flat-arc.ts', 5],
+    ['offset-slight.ts', -1.9],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
     const artifact = await artifactOf(path);
     expect(planPreview(artifact, { '/x': x }).lane).toBe('program');

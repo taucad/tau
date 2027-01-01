@@ -366,5 +366,77 @@
     "find": "        demand(Math.abs(height.v - places[0]!.v) > radius.v + leastGap, 'a blend of an edge that a chamfer made');",
     "replace": "        demand(Math.abs(height.v - places[0]!.v) >= 0, 'a blend of an edge that a chamfer made');",
     "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "corner-of-an-offset-too-slight",
+    "drift": "an offset keeps a corner that turns by less than the library sees at a small distance",
+    "file": "src/room.ts",
+    "find": "min(sub(sine, 0.002), sub(mul(sine, distance), 1e-4))",
+    "replace": "sub(sine, 0.002)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "way-of-an-outline-without-its-arcs",
+    "drift": "the points that the library takes for the arcs count for nothing",
+    "file": "src/room.ts",
+    "find": "    room = sub(room, mul(mul(chord, radius), 2));\n",
+    "replace": "    room = sub(room, mul(mul(chord, radius), 0));\n",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "offset-past-its-sides",
+    "drift": "a side of an offset may come to nothing",
+    "file": "src/rules/interpret.ts",
+    "find": "need('each side stays', sub(moved.kind === 'arc' ? moved.r : aheadOf(math, segment, moved), leastOffset));",
+    "replace": "need('each side stays', size);",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-of-a-crossed-outline",
+    "drift": "the outline that was offset is not looked at",
+    "file": "src/rules/interpret.ts",
+    "find": "    if (!outline.simple) {",
+    "replace": "    if (isWhole) {",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-to-the-other-hand",
+    "drift": "a side moves in where the distance is above zero",
+    "file": "src/rules/interpret.ts",
+    "find": "const by = mul(distance, -way);",
+    "replace": "const by = mul(distance, way);",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-joins-the-wrong-corners",
+    "drift": "the corners that close get arcs",
+    "file": "src/rules/interpret.ts",
+    "find": "if (sine.v * by.v < 0) {",
+    "replace": "if (sine.v * by.v > 0) {",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-beside-an-arc",
+    "drift": "a corner that closes beside an arc ends where two lines would cross",
+    "file": "src/rules/interpret.ts",
+    "find": "throw new NoRule('an offset that closes a corner beside an arc has no rule');",
+    "replace": "/* drawn all the same */",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-from-where-it-is-cut",
+    "drift": "the kernel's line is taken to start where the side does",
+    "file": "src/rules/interpret.ts",
+    "find": "      next.from = next.a;\n",
+    "replace": "",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-through-nothing",
+    "drift": "an offset may pass from one hand to the other",
+    "file": "src/rules/interpret.ts",
+    "find": "need('some distance', sub(size, leastOffset));",
+    "replace": "need('some distance', add(size, size));",
+    "test": "src/rules/booleans.test.ts"
   }
 ]

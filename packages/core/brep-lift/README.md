@@ -84,6 +84,12 @@ numbers; it never predicts topology.
   rule, and the faces the kernel makes between two walls of which neither is flat, or in other corners of three edges,
   have none either. A chamfer leaves sharp edges: a second blend needs a plane for its edges that is clear of the first,
   and a shell of a chamfer has no `exact` parameters.
+- **An offset of a drawing keeps its sides.** Every side moves by the distance, out of the outline where that is above
+  zero. A corner that this opens gets an arc about it, and one that it closes ends where its two sides cross. Each line
+  keeps a length, each arc a radius and each corner its turn, the distance stays off zero, and neither the outline nor
+  its offset crosses itself. Replicad tells which way an outline runs from its corners and one point of each arc's circle, which
+  may be any: a flat arc beside a narrow outline goes to the kernel. So do several outlines at once, a free-form side, a corner
+  beside an arc that closes, and joins other than round ones.
 - **The hollow of a shell does not cross itself.** It is an outline too, with every wall but an opened one moved in by the
   thickness, and its sides stay apart as those of any outline do. Its arcs keep a sweep, and a side beside a corner of
   less than about 11 degrees keeps a length: the kernel joins the corners of a shorter one. An arc of the hollow that

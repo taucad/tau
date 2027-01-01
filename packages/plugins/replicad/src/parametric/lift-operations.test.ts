@@ -259,6 +259,25 @@ describe('liftStream', () => {
     expect(labelsOf(clause(3).args.slice(1))).toEqual([0]);
   });
 
+  it('should hand over an offset with round joins alone', () => {
+    const [plain, result] = [item('plain'), item('result')];
+    const offset = (...args: readonly unknown[]) =>
+      streamOf(
+        [
+          record('drawRectangle', { args: [30, 20], result: plain }),
+          record('Drawing.offset', { receiver: plain, args, result }),
+        ],
+        [result],
+      ).operations.at(-1);
+    const known = { op: 'Drawing.offset', args: [nodeA] };
+    expect(offset(a)).toEqual(known);
+    expect(offset(a, {})).toEqual(known);
+    expect(offset(a, { lineJoinType: 'round' })).toEqual(known);
+    for (const lineJoinType of ['miter', 'bevel']) {
+      expect(offset(a, { lineJoinType })).toMatchObject({ op: 'Drawing.offset (no rule)' });
+    }
+  });
+
   it('should hand over a chamfer of one distance, and its edges by their type', () => {
     const { solid, records } = box('body', 5);
     const result = item('result');

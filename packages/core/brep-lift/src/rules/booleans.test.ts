@@ -13,6 +13,7 @@ import type { BooleanGuards } from '#rules/booleans.js';
 import { interpret } from '#rules/interpret.js';
 import { liftInterpreter } from '#rules/interpreter.js';
 import { createTape } from '#tape.js';
+import type { RuleSurface } from '#surfaces.js';
 import type { Term } from '#tape.js';
 import type { LiftExpression, LiftNode, LiftRuleName, TracedOperation } from '#types.js';
 
@@ -55,6 +56,8 @@ function run<R>(steps: Generator<undefined, R>): R {
 type Guarded = BooleanGuards & {
   /** Why the interpreter lowers a parameter. */
   lowered: readonly string[];
+  /** The surfaces of the solid that is returned. */
+  surfaces: readonly RuleSurface[];
   /** The guards, of any rule, that fail at these values. */
   failed(changed?: Values): string[];
   /** Whether surfaces that share a plane at the base alone are still on it. */
@@ -98,6 +101,7 @@ function guard(base: Values, model: (p: Scalars) => readonly TracedOperation[]):
   return {
     ...found,
     lowered: interpretation.marks.map(({ detail }) => detail),
+    surfaces: interpretation.solids.flatMap(({ surfaces }) => surfaces),
     failed: (changed = {}) => {
       const plain = guards.map(({ value }) => ({ reg: value.r, margin, source: 'topology', slots: [] }) as const);
       return failedScalarGuards(plain, Float64Array.from(at(changed)())).map((index) => guards[index]!.detail);
@@ -753,6 +757,186 @@ describe('guardBooleans', () => {
       'boolean:solid.fuse: an outline that crosses or touches itself',
       'boolean:solid.cut: an outline that crosses or touches itself',
     ]);
+  });
+
+  describe('an offset outline', () => {
+    /** A drawing moved out by `d`, as a prism. */
+    const offset = (base: Values, drawing: Model): Guarded =>
+      guard(base, (p) => solid([...drawing(p), op('drawing.offset', p['d'])], 5));
+    const plate: Model = () => [op('drawing.rectangle', 20, 10)];
+    /** An L, whose inner corner is at [18, 12]. */
+    const ell: Model = () => [
+      op('draw', [0, 0]),
+      op('pen.hLine', 30),
+      op('pen.vLine', 12),
+      op('pen.hLine', -12),
+      op('pen.vLine', 10),
+      op('pen.hLineTo', 0),
+      op('pen.close'),
+    ];
+    /** A box with an arc of sagitta `s` for its upper end, whose corners keep an angle. */
+    const arched: Model = (p) => [
+      op('draw', [0, 0]),
+      op('pen.hLine', 30),
+      op('pen.vLine', 50),
+      op('pen.threePointsArcTo', [0, 50], [15, add(50, p['s']!)]),
+      op('pen.close'),
+    ];
+
+    it('should keep a length for every side', () => {
+      const inward = offset({ d: -2 }, plate);
+      expect(inward.lowered).toEqual([]);
+      expect(inward.failed({ d: -4.99 })).toEqual([]);
+      expect(inward.failed({ d: -4.996 })).toContain('offset: each side stays');
+      const outward = offset({ d: 2 }, plate);
+      expect(outward.failed({ d: 500 })).toEqual([]);
+      // Out, the two sides at the inner corner get shorter; in, all others do.
+      const out = offset({ d: 2 }, ell);
+      expect(out.failed({ d: 9.9 })).toEqual([]);
+      expect(out.failed({ d: 9.996 })).toContain('offset: each side stays');
+      const back = offset({ d: -2 }, ell);
+      expect(back.failed({ d: -5.99 })).toEqual([]);
+      expect(back.failed({ d: -5.996 })).toContain('offset: each side stays');
+    });
+
+    it('should keep a radius for every arc', () => {
+      const disc = offset({ d: -3 }, () => [op('drawing.circle', 10)]);
+      expect(disc.failed({ d: -9.98 })).toEqual([]);
+      expect(disc.failed({ d: -9.995 })).toEqual(['offset: each side stays']);
+      const rounded = offset({ d: -3 }, () => [op('drawing.roundedRectangle', 40, 30, 6)]);
+      expect(rounded.failed({ d: -5.98 })).toEqual([]);
+      expect(rounded.failed({ d: -5.995 })).toContain('offset: each side stays');
+    });
+
+    it('should keep the hand that the sides move to', () => {
+      for (const d of [2, -2]) {
+        const model = offset({ d }, ell);
+        expect(model.failed({ d: Math.sign(d) * 0.02 })).toEqual([]);
+        expect(model.failed({ d: Math.sign(d) * 0.01 })).toContain('offset: some distance');
+        expect(model.failed({ d: -d })).toContain('offset: some distance');
+      }
+    });
+
+    it('should keep the turn of a corner', () => {
+      // The upper side goes up by `t` to a corner at its middle.
+      const model = offset({ d: 1, t: 2 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 20),
+        op('pen.vLine', 10),
+        op('pen.lineTo', [10, add(10, p['t']!)]),
+        op('pen.lineTo', [0, 10]),
+        op('pen.close'),
+      ]);
+      expect(model.failed({ t: 0.02 })).toEqual([]);
+      expect(model.failed({ t: 0.008 })).toContain('offset: a corner keeps its turn');
+      expect(model.failed({ t: -2 })).toContain('offset: a corner keeps its turn');
+      // A sine of 0.004 by 0.02 mm is less than the library sees.
+      expect(model.failed({ t: 0.02, d: 0.02 })).toContain('offset: a corner keeps its turn');
+    });
+
+    it('should keep the way that the library takes the outline to run', () => {
+      const model = offset({ d: 2, s: 6 }, arched);
+      expect(model.failed({ s: 2.5 })).toEqual([]);
+      expect(model.failed({ s: 2 })).toContain('offset: the way the outline runs');
+      expect(offset({ d: 2, s: 2 }, arched).lowered.join(' ')).toContain('offset: the way the outline runs');
+    });
+
+    it('should keep both outlines from crossing themselves', () => {
+      // Lips 6 mm apart over a wider pocket come together at 3 mm, and the pocket is open below.
+      const lips = offset({ d: 1 }, () => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 40),
+        op('pen.vLine', 20),
+        op('pen.hLine', -17),
+        op('pen.vLine', -4),
+        op('pen.hLine', 9),
+        op('pen.vLine', -10),
+        op('pen.hLine', -24),
+        op('pen.vLine', 10),
+        op('pen.hLine', 9),
+        op('pen.vLine', 4),
+        op('pen.hLineTo', 0),
+        op('pen.close'),
+      ]);
+      expect(lips.marks).toEqual([]);
+      expect(lips.failed({ d: 2.98 })).toEqual([]);
+      expect(lips.failed({ d: 3.01 })).not.toEqual([]);
+      // The foot of an L of `t` by `u` closes in the drawing itself, which no solid has.
+      const source = offset({ d: 1, t: 4 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 20),
+        op('pen.vLine', 10),
+        op('pen.lineTo', [10, sub(10, p['t']!)]),
+        op('pen.lineTo', [0, 10]),
+        op('pen.close'),
+      ]);
+      expect(source.marks).toEqual([]);
+      expect(source.failed({ t: 9.9 })).toEqual([]);
+      expect(source.failed({ t: 10.1 })).not.toEqual([]);
+    });
+
+    it('should look at the outline that was offset, where the offset alone is sound', () => {
+      const bowTie = offset({ d: 1 }, () => [
+        op('draw', [-6, -4]),
+        op('pen.lineTo', [6, 5]),
+        op('pen.vLine', -10),
+        op('pen.lineTo', [-6, 4]),
+        op('pen.close'),
+      ]);
+      expect([...bowTie.lowered, ...bowTie.marks.map(({ detail }) => detail)]).not.toEqual([]);
+    });
+
+    it('should join what a corner opens and cut what it closes', () => {
+      const places = (d: number): string[] =>
+        offset({ d }, ell).surfaces.flatMap(({ label, shape }) =>
+          shape.kind === 'cylinder'
+            ? [`${label.replace(/ \d+$/u, '')} ${shape.p.map(({ v }) => v).join(',')} ${String(shape.r.v)}`]
+            : [],
+        );
+      // Out, an arc about each corner but the inner one; in, about that alone.
+      expect(places(2)).toHaveLength(5);
+      expect(places(2)).not.toContainEqual(expect.stringContaining('18,12,0'));
+      expect(places(-2)).toEqual([expect.stringContaining('18,12,0 2')]);
+    });
+
+    it('should tell where the line of a side starts that is cut off', () => {
+      // The kernel measures a cone from there, and a plane has its origin there.
+      const turned = guard({ d: -1 }, (p) => [
+        op('draw', [5, 0]),
+        op('pen.hLine', 20),
+        op('pen.vLine', 4),
+        op('pen.lineTo', [12, 14]),
+        op('pen.hLineTo', 5),
+        op('pen.close'),
+        op('drawing.offset', p['d']),
+        op('sketch.onPlane', 'XZ'),
+        op('solid.revolve'),
+      ]);
+      const cone = turned.surfaces.find(({ shape }) => shape.kind === 'cone')!;
+      const heights = cone.anchors.map((anchor) => anchor[2].v);
+      // The slope moves by its normal (10, 13) to start 0.79 below the corner at a height of 4, and is cut off above.
+      expect(heights).toContainEqual(expect.closeTo(4 - 13 / Math.hypot(10, 13), 9));
+      const plane = offset({ d: -1 }, plate).surfaces.find(({ label }) => label === 'extrude side 0')!;
+      expect(plane.anchors).toHaveLength(6);
+    });
+
+    it.each<[string, Model, RegExp]>([
+      ['no distance', () => [op('drawing.rectangle', 20, 10), op('drawing.offset', 0)], /offset: some distance/u],
+      ['a side that goes', () => [op('drawing.rectangle', 20, 10), op('drawing.offset', -5)], /each side stays/u],
+      [
+        'several outlines',
+        () => [op('drawing.rectangle', 20, 10), op('drawing.circle', 2), op('drawing.cut'), op('drawing.offset', 1)],
+        /more than one outline/u,
+      ],
+      [
+        'a corner that closes beside an arc',
+        (p) => [...arched({ ...p, s: node('parameter', 6, []) }), op('drawing.offset', -1)],
+        /closes a corner beside an arc/u,
+      ],
+    ])('should have no rule for %s', (_, drawing, reason) => {
+      const model = guard({ h: 5 }, (p) => solid(drawing(p), p['h']!));
+      expect(model.lowered.join(' ')).toMatch(reason);
+    });
   });
 
   it('should refuse a profile whose line runs back on the line before it', () => {

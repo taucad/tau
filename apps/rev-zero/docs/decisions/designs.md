@@ -152,7 +152,7 @@ The line under a part names its way only where that is not the project's own: "M
 
 The assistant can pick for the person when asked to, with `set_choices`. For what it designs itself it writes the way in the model, where a copy or an export takes it along. Its description of the screen names the picks, because they go before what the model says.
 
-Picks are kept by the names of the parts. A part that is renamed, or a copy that a slider adds later, has no pick and goes by the model and the design. A way that a newer app wrote is kept and passed over. Picking a way changes no shape; the assistant is told to shape the part for it when it next changes it.
+Picks are kept in the model, by the names of the parts ([D1026](bill-of-materials.md)). A copy that a slider adds later is made like the others of its row. A part that is renamed goes by the model and the design, and the list of what to buy and make says so. A way that a newer app wrote is kept and passed over. Picking a way changes no shape; the assistant is told to shape the part for it when it next changes it.
 
 ## D1001: Models can also be designed for woodworking
 
@@ -186,7 +186,7 @@ A shop may lack one of these on a given day. The page says to buy a little more 
 
 Each piece is measured along its own edges, so a rafter is as long as its board. It then comes from a board by cutting to length, from a sheet, or from a wider board by sawing along it. If none of these gives it, the test of that part says what it measures and what comes nearest. It says no only when the piece is larger than anything sold. A piece that would have to be planed or carved is too close to call, because somebody may want to. A frame that an assembly takes as one part is measured board by board, without what the model says is bought, such as its netting.
 
-_To buy and make_ has the boards and sheets to ask for, the cut list, and wood that is not sold in its size. The longest pieces are cut first, each from the first board with room for it. That is seldom the fewest boards possible, and never says too few. Pieces lie on sheets in rows, as a saw cuts them, and are not turned. Each cut takes 3 mm. The assistant gets the same list from `find_part`.
+_To buy and make_ has the boards and sheets to ask for, the cut list, and wood that is not sold in its size. The longest pieces are cut first, each from the first board with room for it. That is seldom the fewest boards possible, and never says too few. Pieces lie on sheets in rows, as a saw cuts them, and are not turned. Each cut takes 3 mm. The assistant gets the same list from `find_part`. Since D1021 all of this is part of the [bill of materials](bill-of-materials.md).
 
 Proved in `core/proofs/src/timber.rs`: a piece comes only from something that is sold and large enough, all that is sold can be cut to any shorter length, a board gives no more than it has, and pieces on a sheet never lie on each other or over its edge.
 

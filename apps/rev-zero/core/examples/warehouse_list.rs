@@ -6,7 +6,6 @@
 //! that this needs no other kernel. The projects are the one of `specs/warehouse-lean/Bom.lean`, and one with a bolt that is
 //! written in several ways.
 
-use std::collections::HashMap;
 use std::process::ExitCode;
 
 use openusd::sdf::{Path, SpecType};
@@ -16,7 +15,7 @@ use rev_zero_core::warehouse::datasheet;
 use rev_zero_core::warehouse::json::{self, Use};
 use rev_zero_core::warehouse::pin::offered;
 use rev_zero_core::warehouse::store::{self, Files, Library, PartsWish, index_of};
-use rev_zero_core::{Design, Engine, ExportFormat, NeededParts, PartWay, ProjectFile, Ways};
+use rev_zero_core::{Design, Engine, ExportFormat, BomEdit, BomLine, BomList, BomSaid, BomSubject, PartWay, ProjectFile};
 use serde_json::{Value, json};
 
 type Failure = Box<dyn std::error::Error>;
@@ -61,7 +60,6 @@ fn lock_pin(library: &Files, part: &str) -> Option<String> {
 struct Project {
     engine: Engine,
     text: String,
-    parts: Vec<rev_zero_core::ListedPart>,
     errors: Vec<String>,
 }
 
@@ -73,12 +71,15 @@ impl Project {
         let main = ("main.usda".to_owned(), text.clone().into_bytes());
         engine.set_files(library.clone().into_iter().chain([main]).map(|(path, bytes)| ProjectFile { path, bytes: Some(bytes) }).collect());
         let build = engine.build(text.clone(), Vec::new(), Vec::new())?;
-        Ok(Self { engine, text, parts: build.parts, errors: [build.degradations, build.warnings].concat() })
+        Ok(Self { engine, text, errors: [build.degradations, build.warnings].concat() })
     }
 
-    fn needed(&self, picked: &[(&str, PartWay)]) -> Result<NeededParts, Failure> {
-        let picked: HashMap<_, _> = picked.iter().map(|(name, way)| ((*name).to_owned(), *way)).collect();
-        Ok(self.engine.needed_parts(self.text.clone(), Vec::new(), self.parts.clone(), Ways { design: Design::Printing, picked })?)
+    fn bom(&self, file: Option<Vec<u8>>) -> Result<BomList, Failure> {
+        Ok(self.engine.bom(self.text.clone(), Vec::new(), file, Design::Printing)?)
+    }
+
+    fn say(&self, file: Option<Vec<u8>>, edits: Vec<BomEdit>) -> Result<BomSaid, Failure> {
+        Ok(self.engine.bom_say(self.text.clone(), Vec::new(), file, Design::Printing, edits)?)
     }
 
     fn uses(&self) -> Result<Vec<Value>, Failure> {
@@ -87,10 +88,10 @@ impl Project {
 }
 
 /// `2 Raspberry Pi Pico W` for each line.
-fn lines(needed: &NeededParts) -> Vec<String> {
-    needed.parts.iter().map(|line| {
+fn lines(needed: &BomList) -> Vec<String> {
+    needed.entries.iter().map(|line| {
         let what = line.package.as_ref().and_then(|package| package.designation.clone());
-        format!("{} {} ({})", line.count, what.unwrap_or_else(|| line.title.clone()), line.made.map_or("nobody knows", |_| "known"))
+        format!("{} {} ({})", line.count, what.unwrap_or_else(|| line.title.clone()), if line.line == BomLine::Unclear { "nobody knows" } else { "known" })
     }).collect()
 }
 
@@ -122,18 +123,22 @@ fn of_the_brief(library: &Files, checks: &mut Checks) -> Result<(), Failure> {
     };
     let project = Project::open(library, &[board("Pico_1"), bracket("Bracket_1"), board("Pico_2"), bracket("Bracket_2")].concat())?;
     checks.same("the project of the brief builds", project.errors.clone(), Vec::new());
-    let needed = project.needed(&[])?;
+    let needed = project.bom(None)?;
     checks.same("it has three lines", lines(&needed), ["2 SC0918 (known)", "2 Bracket (known)", "4 ISO 4762 - M3 x 12 - 12.9 (known)"].map(str::to_owned).to_vec());
-    let json: Vec<Value> = serde_json::from_str(&needed.json)?;
+    let json: Value = serde_json::from_str(&needed.json)?;
+    let json = &json["parts"];
     let bolt = &json[2];
     checks.same("the bolt's line says who made it and under which licence", (&bolt["licence"], &bolt["author"], &bolt["part"]), (&json!("Apache-2.0"), &json!("Rev0"), &json!("rev0/iso-4762")));
     checks.same("and its values by their labels", (&bolt["set"]["thread"], &bolt["set"]["length"], &bolt["set"]["material"]), (&json!("M3"), &json!(12), &json!("12.9")));
     checks.same("the board's line has its weight and its shop", (&json[0]["mass"], &json[0]["supply"]["maker"]["name"]), (&json!(0.004), &json!("Raspberry Pi approved resellers")));
-    checks.same("what is drawn of a board is on its line, with the chip", needed.parts[0].names.clone(),
-        ["/World/Pico_1/Radio", "/World/Pico_1/Board", "/World/Pico_2/Radio", "/World/Pico_2/Board"].map(str::to_owned).to_vec());
+    checks.same("a board is known by what is drawn of itself, and not by its chip", needed.entries[0].names.clone(),
+        ["/World/Pico_1/Board", "/World/Pico_2/Board"].map(str::to_owned).to_vec());
     // The person's pick goes before the word of the datasheet (D613), and what is in a thing that is made is bought.
-    let made = project.needed(&[("/World/Pico_1/Board", PartWay::Printing)])?;
-    let titles: Vec<_> = made.parts.iter().map(|line| (line.count, line.title.as_str())).collect();
+    let printed = BomEdit { of: BomSubject::Pieces { names: vec!["/World/Pico_1".to_owned()] }, word: Some("way".to_owned()), value: Some("3d-printing".to_owned()) };
+    let BomSaid::File { bytes } = project.say(None, vec![printed.clone()])? else { return Err("nothing was written".into()) };
+    checks.same("to say it again changes nothing", project.say(bytes.clone(), vec![printed])?, BomSaid::Same);
+    let made = project.bom(bytes)?;
+    let titles: Vec<_> = made.entries.iter().map(|line| (line.count, line.title.as_str())).collect();
     checks.same("a board that is made is a line of its own, and its chip is bought", titles,
         vec![(1, "Raspberry Pi Pico W"), (1, "Wi-Fi and Bluetooth chip"), (2, "Bracket"), (4, "Socket head cap screw"), (1, "Raspberry Pi Pico W")]);
     Ok(())
@@ -150,11 +155,11 @@ fn one_bolt_in_many_ways(library: &Files, checks: &mut Checks) -> Result<(), Fai
         bolt("Wrong", "string thread = \"M3\"", "custom double tau:part:params:length = 35"),
     ];
     let project = Project::open(library, &prims.concat())?;
-    let needed = project.needed(&[])?;
-    let found: Vec<_> = needed.parts.iter().map(|line| (line.count, line.made)).collect();
+    let needed = project.bom(None)?;
+    let found: Vec<_> = needed.entries.iter().map(|line| (line.count, line.way)).collect();
     checks.same("three ways to write a bolt are one line, and a printed one is another", found, vec![(3, Some(PartWay::Bought)), (1, Some(PartWay::Printing))]);
-    checks.same("one that is wrong is told, and is on no line", needed.left_out, vec!["/World/Wrong".to_owned()]);
-    let package = needed.parts.first().and_then(|line| line.package.clone());
+    checks.same("one that is wrong is told, and is on no line", needed.gaps.iter().map(|gap| gap.title.as_str()).collect(), vec!["Wrong"]);
+    let package = needed.entries.first().and_then(|line| line.package.clone());
     checks.same("the line has the pin of the lock file", package.and_then(|package| package.pin), lock_pin(library, "rev0/iso-4762"));
     Ok(())
 }

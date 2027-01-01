@@ -59,6 +59,10 @@ nonisolated struct ExportedFile: Identifiable, Sendable {
         case .usdz: "usdz"
         case .mjcf: "xml"
         }
+        return try await write(data, name: name, kind: kind)
+    }
+
+    @concurrent static func write(_ data: Data, name: String, kind: String) async throws -> ExportedFile {
         let url = URL.temporaryDirectory.appending(path: "\(safe(name)).\(kind)")
         try data.write(to: url, options: .atomic)
         return ExportedFile(url: url)

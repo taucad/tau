@@ -12,6 +12,8 @@ mod shown;
 pub use assistant::{PartsReady, PartsTold};
 
 use super::*;
+use crate::bom::file::FILE;
+use crate::git::{join_facts, meet_facts};
 use crate::protocol::{PartHash, PartSide, part_copies_land};
 use crate::warehouse::index::{Index, Indexed};
 use crate::warehouse::search::{Asked, Search};
@@ -231,7 +233,37 @@ impl Owner {
         if !joined.questions.is_empty() && !(person && regardless) {
             return Ok(clash());
         }
-        self.ask_with(who, Ask::Adopt { source, regardless, met: joined.met.into_iter().collect() }, joined.contents, None)
+        let Joined { mut met, mut contents, .. } = joined;
+        match self.join_facts(source, person && regardless) {
+            Some(Some(text)) => {
+                met.push((Register::File(FILE.to_owned()), text.as_ref().map(|text| Value::Content(address_of(text)))));
+                contents.extend(text);
+            }
+            // Nobody can join a table that cannot be read. The person can take the alternative's as it is.
+            Some(None) if !(person && regardless) => return Ok(SceneAnswer::Conflict { things: vec![SceneThing::File { path: FILE.to_owned() }] }),
+            _ => {}
+        }
+        self.ask_with(who, Ask::Adopt { source, regardless, met: met.into_iter().collect() }, contents, None)
+    }
+
+    /// What is said of the pieces in an alternative and in the view that it goes into, brought together word by word. `None` when
+    /// only one of them changed it, and within that `None` when somebody has to choose. With `regardless` the alternative's word holds
+    /// where both said one, and every other word of both stays.
+    fn join_facts(&self, source: View, regardless: bool) -> Option<Option<Option<Vec<u8>>>> {
+        let views = &self.log.state().views;
+        let start = find_view(views, source)?.start;
+        let register = Register::File(FILE.to_owned());
+        let sides = [self.values_in(start), self.recorded(target_of(views, source)), self.recorded(source)];
+        let [old, mine, theirs] = sides.map(|side| side.get(&register).cloned());
+        if old == mine || old == theirs || mine == theirs {
+            return None;
+        }
+        let text = |value: Option<Value>| match value {
+            Some(Value::Content(address)) => self.log.contents().read(address),
+            _ => None,
+        };
+        let (old, mine, theirs) = (text(old), text(mine), text(theirs));
+        Some(if regardless { join_facts(old, theirs, mine) } else { meet_facts(old, mine, theirs) })
     }
 
     /// What changes for a wish, together with `with`, or why nothing does.

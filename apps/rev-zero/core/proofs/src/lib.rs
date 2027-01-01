@@ -123,6 +123,11 @@ mod bench_link;
 #[cfg(feature = "circuits")]
 #[path = "bench.rs"]
 mod bench_rule;
+mod bom_list;
+mod bom_name;
+mod bom_say;
+mod bom_stock;
+mod bom_table;
 mod books;
 mod briefs;
 mod bringing;

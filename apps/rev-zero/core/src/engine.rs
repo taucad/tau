@@ -17,14 +17,16 @@ use crate::electronics::{BenchProblem, BenchReading, OpenCircuits};
 use crate::field::Fields;
 use crate::inspect::{self, Depth, Expectation, Inspection};
 use crate::kernel::{self, Input, Kernel, Plan, Recipe, ShapeKey, Stop};
-use crate::listing::{self, Drawn, ListedPart, Look, NeededParts};
+use crate::bom::{self, BomEdit, BomList, BomSaid};
+use crate::listing::{self, ListedPart, Look};
 use crate::materials::Material;
 use crate::matrix::Matrix;
 use crate::mesh::PartMesh;
 use crate::openrscad::OpenRscad;
 use crate::outline::{OutlineNode, outline};
 use crate::parts::DisplayMode;
-use crate::protocol::{PartWay, SaveEffect, SaveEvent, SaveState, save_step};
+use crate::protocol::scene::Item;
+use crate::protocol::{Design, PartWay, SaveEffect, SaveEvent, SaveState, save_step};
 use crate::reads::{Files, Planner, ProjectFiles, ReadSet, Recorder};
 use crate::saved::{Saved, build_key};
 use crate::ways::Ways;
@@ -33,7 +35,6 @@ use crate::store::{Kind, Store};
 use crate::usd::{self, Usd};
 use crate::second::SecondOpinion;
 use crate::weigh::{self, Weighing};
-use crate::wood::{self, TimberList};
 use crate::values::ModelFacts;
 
 /// Placed parts before a model is refused, so a runaway loop cannot fill the draw list.
@@ -75,6 +76,8 @@ pub struct Instance {
     pub mesh_key: u64,
     /// Where the part is in an assembly, such as `/HeatExchanger/Core`.
     pub name: Option<String>,
+    /// What its own file calls it, where an assembly takes all of that file as one part.
+    pub within: Option<String>,
     /// Column-major 4×4, sixteen values.
     pub transform: Vec<f32>,
     /// Red, green, blue, alpha from 0 to 1; `None` when the model sets no colour.
@@ -434,6 +437,7 @@ impl State {
                 instances.push(Instance {
                     mesh_key: region.mesh_key,
                     name: part.name.as_deref().map(str::to_owned),
+                    within: part.within.as_deref().map(str::to_owned),
                     transform: part.transform.to_columns_f32(),
                     color: color.map(Vec::from),
                     finish: part.finish,
@@ -564,6 +568,28 @@ impl Engine {
             *state = State::default();
             self.state.clear_poison();
             state
+        })
+    }
+
+    /// Plans the project for its list of what to buy and make.
+    fn bom_of<T: Send>(
+        &self,
+        source: String,
+        overrides: Vec<ParameterOverride>,
+        file: Option<Vec<u8>>,
+        design: Design,
+        work: impl FnOnce(&bom::Project) -> T + Send,
+    ) -> Result<T, EngineError> {
+        let project = self.snapshot(&source);
+        on_deep_stack(|| {
+            let files: Arc<dyn Files> = Arc::new(project.files);
+            let planned = self.planner.plan(&project.entry, &overrides, &files, &self.stop)?;
+            let model = bom::Model { item: Item::FIRST, title: planned.plan.title.clone(), plan: planned.plan, cover: None };
+            let lock = files.read(listing::LOCK).map(|bytes| bytes.to_vec());
+            let done = work(&bom::Project { models: vec![model], gaps: Vec::new(), file, lock, design });
+            self.planner.end_build();
+            self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
+            Ok(done)
         })
     }
 
@@ -860,18 +886,22 @@ impl Engine {
         })
     }
 
-    /// What the pieces of wood in the model are cut from, and what to buy for them. `None` when nothing is made of wood here. It
+    /// What there is to buy and to make for the model, from what and by whom ([`BomList`]). `file` is the project's `bom.json`. It
     /// measures every piece, so it is never part of a build.
-    pub fn timber(&self, source: String, overrides: Vec<ParameterOverride>, ways: Ways) -> Result<Option<TimberList>, EngineError> {
-        let project = self.snapshot(&source);
-        on_deep_stack(|| {
-            let files: Arc<dyn Files> = Arc::new(project.files);
-            let planned = self.planner.plan(&project.entry, &overrides, &files, &self.stop)?;
-            let list = wood::list(&planned.plan, self.store.as_ref(), &ways, &self.stop);
-            self.planner.end_build();
-            self.planner.trim(self.cache_bytes.saturating_sub(self.lock().trim()));
-            list
-        })
+    pub fn bom(&self, source: String, overrides: Vec<ParameterOverride>, file: Option<Vec<u8>>, design: Design) -> Result<BomList, EngineError> {
+        self.bom_of(source, overrides, file, design, |project| bom::list(project, self.store.as_ref(), &self.stop))?
+    }
+
+    /// Says something of the pieces of the model, or of who makes and sells them ([`BomSaid`]).
+    pub fn bom_say(
+        &self,
+        source: String,
+        overrides: Vec<ParameterOverride>,
+        file: Option<Vec<u8>>,
+        design: Design,
+        edits: Vec<BomEdit>,
+    ) -> Result<BomSaid, EngineError> {
+        self.bom_of(source, overrides, file, design, |project| bom::say(project, &edits))
     }
 
     /// Every use of a part of the warehouse in the model, as a JSON list of `{ "name", "part", "set", "follows", "place" }`.
@@ -880,31 +910,6 @@ impl Engine {
         on_deep_stack(|| {
             let files: Arc<dyn Files> = Arc::new(project.files);
             usd::uses(&self.planner, &files, &project.entry, &overrides)
-        })
-    }
-
-    /// What there is to buy and to make for the model. `parts` is what the build with the same values listed. The `ways` say
-    /// how its parts are made, and with that what is bought with all that is in it.
-    pub fn needed_parts(
-        &self,
-        source: String,
-        overrides: Vec<ParameterOverride>,
-        parts: Vec<ListedPart>,
-        ways: Ways,
-    ) -> Result<NeededParts, EngineError> {
-        let project = self.snapshot(&source);
-        on_deep_stack(|| {
-            let files: Arc<dyn Files> = Arc::new(project.files);
-            let planned = self.planner.plan(&project.entry, &overrides, &files, &self.stop)?;
-            let drawn: Vec<_> = planned.plan.parts.iter().map(|part| Drawn {
-                name: part.name.as_deref().unwrap_or_default().to_owned(),
-                made: part.made,
-                material: part.made_of.as_ref().and_then(|made_of| made_of.id),
-            }).collect();
-            let needed = NeededParts::of(&parts, &drawn, &planned.plan.used, files.read(listing::LOCK).as_deref(), &ways);
-            // As after a build.
-            self.planner.end_build();
-            Ok(needed)
         })
     }
 

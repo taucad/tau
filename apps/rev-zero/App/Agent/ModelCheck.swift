@@ -9,6 +9,8 @@ struct TurnWork {
     var base: UInt64
     /// What the scene calls the version of which it was shown everything. Empty as long as it has been shown none.
     var version = ""
+    /// The version whose parts it heard of last. What was said of those that went since is told once.
+    var listed = ""
     /// What it said a correct model would measure, and the revision that was said about.
     var expectation: Expectation?
     var expectedAt: UInt64?
@@ -97,7 +99,7 @@ struct TurnWork {
     /// It is shown the model as it is now, with its texts or without.
     mutating func saw(_ now: ModelPage.Reading?, withText: Bool = true) {
         (base, version) = (now?.revision ?? 0, now?.version ?? "")
-        view = now?.view ?? ""
+        (view, listed) = (now?.view ?? "", now?.version ?? "")
         texts = withText ? now?.files ?? [:] : nil
         unread = isBrief ? [] : withText ? now?.told(detail: .source).unread ?? [] : Set(now?.files.keys.map { $0 } ?? [])
         if seen != nil { seen = now?.versions ?? [:] }
@@ -118,7 +120,7 @@ struct TurnWork {
     /// It goes on in another view, of which it has seen nothing.
     mutating func moves(to view: String) {
         guard view != self.view else { return }
-        (self.view, base, version, texts, expectation) = (view, 0, "", nil, nil)
+        (self.view, base, version, listed, texts, expectation) = (view, 0, "", "", nil, nil)
         if seen != nil { seen = [:] }
     }
 
@@ -278,7 +280,7 @@ extension AppModel {
         }
         let measured: Inspection
         // What takes long is done once, for the text that the work ends with.
-        let (ways, isNew) = (ways(in: now.project), work.tried != now.files)
+        let (ways, isNew) = (ways(in: now), work.tried != now.files)
         let isJudged = now.isJudged(for: ways)
         let joined = isNew && needsJoinedCheck(isJudged: isJudged, parts: now.partCount, isLast: true)
         do {

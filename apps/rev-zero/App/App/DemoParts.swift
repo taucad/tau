@@ -7,6 +7,8 @@ import RevZeroCore
 extension Demo {
     /// What the catalogue shows when it opens, instead of a field that waits for words.
     static var catalogue: (words: String, path: [CataloguePage.Place])?
+    /// The page behind the list of what to buy and to make that is open with it.
+    static var needed: [NeededPlace] = []
 
     private static let drilled = "color(\"#2f6fb5\") difference() {\n  translate([-40, -25, 0]) cube([80, 50, 8]);\n  for (x = [-30, 30], y = [-15, 15]) translate([x, y, -1]) cylinder(h=10, d=3.4, $fn=48);\n}"
 
@@ -41,8 +43,8 @@ extension Demo {
             for words in ["M3 screw 12", "M3 washer", "608 bearing"] { await add(words, to: document) }
             _ = await app.go(to: .parts)
             app.showsNeeded = true
-            let needed = await document.needed(for: app.ways(in: document.about))
-            print("parts: needed: \(needed?.parts.map { "\($0.count) \($0.package?.designation ?? $0.title)" }.joined(separator: ", ") ?? "nothing")") // lint: allow read by CI
+            let list = await document.bill(designedFor: app.rule(of: document.about))
+            print("parts: needed: \(list?.entries.map { "\($0.count) \($0.package?.designation ?? $0.title)" }.joined(separator: ", ") ?? "nothing")") // lint: allow read by CI
         }
         try await Task.sleep(for: .seconds(2))
     }
@@ -185,15 +187,43 @@ extension Demo {
         try await app.open(example)
         guard let document = app.document else { return }
         await document.settled()
-        let ways = app.ways(in: document.about)
-        let timber = await document.timber(for: ways), needed = await document.needed(for: ways)
-        print("wood: \(timber?.pieces.count ?? 0) kinds of piece, buy \(timber?.bought.map { "\($0.count) \($0.what) \($0.size)" }.joined(separator: ", ") ?? "nothing"), not sold: \(timber?.odd.map(\.name) ?? [])") // lint: allow read by CI
-        print("wood: fittings \(needed?.parts.filter { $0.made == .bought }.map { "\($0.count) \($0.title)" }.joined(separator: ", ") ?? "none")") // lint: allow read by CI
-        if view == "wood-needed" {
+        func list() async -> BomList? { await document.bill(designedFor: app.rule(of: document.about)) }
+        func say(_ list: BomList?) {
+            let (entries, stock) = (list?.entries ?? [], list?.stock.filter(\.isTimber) ?? [])
+            print("wood: \(entries.filter { $0.way == .woodworking }.count) kinds of piece, buy \(stock.map { "\($0.count ?? 0) \($0.title) \($0.amount)" }.joined(separator: ", ")), not sold: \(entries.filter { $0.trouble != nil }.map(\.title))") // lint: allow read by CI
+            print("wood: fittings \(entries.filter { $0.line == .buy }.map { "\($0.count) \($0.title)" }.joined(separator: ", "))") // lint: allow read by CI
+        }
+        say(await list())
+        if view != "wood" {
             _ = await app.go(to: .parts)
+            if view != "wood-needed" { try await shareOut(view, document, app, list) }
             app.showsNeeded = true
         }
         try await Task.sleep(for: .seconds(2))
+    }
+
+    /// The same shared out: what is sawn goes to a saw, the rafters to a friend, and glue is bought too. One thing is said of a part that the
+    /// coop does not have.
+    private static func shareOut(_ view: String, _ document: ModelDocument, _ app: AppModel, _ list: () async -> BomList?) async throws {
+        func fact(_ about: String, _ words: KeyValuePairs<String, String>) -> [BomEdit] { words.map { BomEdit(of: .fact(about: about), word: $0.key, value: $0.value) } }
+        var edits = fact("target:Shed saw", ["kind": "machine", "woodworking": "yes"])
+        edits += fact("target:Hardware shop", ["kind": "supplier", "bought": "yes"])
+        edits += fact("target:Ana", ["kind": "supplier", "woodworking": "yes"])
+        edits += fact("way:woodworking", ["to": "Shed saw"])
+        edits += fact("way:bought", ["to": "Hardware shop"])
+        edits += fact("extra:Wood glue", ["count": "1", "unit": "bottle", "to": "Hardware shop"])
+        edits += fact("piece:/Old ramp", ["to": "Ana"])
+        for (word, value) in [("to", "Ana"), ("note", "Cut the notches too")] { edits.append(BomEdit(of: .pieces(names: ["Rafter"]), word: word, value: value)) }
+        if let problem = await app.say(edits, in: document) { print("wood: not said: \(problem)") } // lint: allow read by CI
+        let now = await list()
+        print("wood: makers \(now?.makers.map { "\($0.name) \($0.pieces)" }.joined(separator: ", ") ?? "none"), about nothing: \(now?.unused.map(\.title) ?? [])") // lint: allow read by CI
+        print("wood: undo \(document.canUndo)") // lint: allow read by CI
+        needed = switch view {
+        case "wood-part": now?.entries.first { $0.to == "Ana" }.map { [.part($0.pieces)] } ?? []
+        case "wood-makers": [.makers]
+        case "wood-maker": [.makers, .maker("target:Shed saw")]
+        default: []
+        }
     }
 
     /// Every part by itself, for the catalogue: each is added as a person adds it, and drawn as the examples are. The pictures

@@ -80,6 +80,20 @@ A hand learns where a joint ends only by reaching the end. So the way of the joi
 
 Left out: copies of the part at both ends, which cover the model and cost a second drawing of it, and numbers on the way, since the value is beside the finger. A switch that shows every way of a model at once is not built. It would stand beside "Grid".
 
+## D1330: A part that was tapped has its name beside the place
+
+A tap coloured a part, and its name was only in the parts list. Now the name stands 12 points from the place that was tapped, with a dot on that place, and both stay on the part as the model turns, moves or is changed (`core/src/protocol/pick.rs`). It is the same in the viewer and in the room, and goes along from one to the other.
+
+It makes way for whatever says the same or something else there: the open parts list, which marks the row, the name and the value beside a finger that has a part, and a result or a cut. It is not there while another part is in front of the place, because it would seem to be that one's, or while the place is out of the view. When these are over it comes back. It goes with the tap: a part that is selected in the list or by the assistant has no place that was tapped, and no name on the model.
+
+It has a card's colour and not glass, like a measured value, because it stays on the model and is to be read at a glance.
+
+## D1331: Another tap on a part lets go of it
+
+A tap on the part that is selected lets go of it, and so does a tap beside the model, as before. Two taps in quick succession still show the whole model (`tap.rs`): the second takes back what the first did, be it selecting or letting go.
+
+A tap lets go only of what can be seen to be selected, by its colour, its name or its row in the list. A part that is shown alone has no colour, and without this rule the first tap on it would seem to do nothing. One copy out of several that are selected is selected by itself first.
+
 ## What is proved
 
 `core/proofs/src/touch.rs` and `hand.rs`, for every state and every event, by induction:
@@ -112,6 +126,17 @@ Left out: copies of the part at both ends, which cover the model and cost a seco
 | How far a part can go is drawn only for what a finger is on or what is selected, at full strength only in a hand | `how_far_is_shown_only_for_what_is_marked`                                                                 |
 | The point that was taken is always on what is drawn, which is as long as the joint's way                         | `the_part_is_on_its_way`                                                                                   |
 | A stop is shown reached exactly when the part can go no further, and what goes round has none                    | `a_stop_on_the_way_is_the_end_that_is_felt`                                                                |
+
+For taps and names, in `core/proofs/src/pick.rs`, whatever the list, the tree or the assistant selected before:
+
+| Claim                                                                                                        | Proof                              |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| A part that a tap has selected is let go of by the next tap on it, and one after that selects it again       | `another_tap_on_a_part_lets_it_go` |
+| A tap on another part goes to that one at once, and a tap beside the model lets go of all                    | `a_tap_goes_to_what_it_met`        |
+| Every tap on a part changes what is seen: the colour, the name or the row                                    | `every_tap_on_a_part_is_seen`      |
+| The name is that of the part that was tapped and is selected, and never there while the parts list is open   | `the_name_is_of_what_was_tapped`   |
+| The name makes way for the list, a hand, a result and a part in front of it, and for nothing else            | `a_name_is_alone_on_the_model`     |
+| The name is whole in the view, under the top row and clear of its place, and gone when the place is not seen | `a_name_stands_beside_its_place`   |
 
 The first run found two faults in the rule: a hold that ended with the last finger kept its part in mind at rest, and a pointer above the model was taken for a finger that had left. Breaking the rule on purpose, a sweep that takes without physics and physics that never takes a hold away, fails the proofs that name them.
 

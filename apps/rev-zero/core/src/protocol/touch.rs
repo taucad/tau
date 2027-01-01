@@ -387,19 +387,24 @@ pub const CHIP_EDGE: i32 = 80;
 /// beside it on the side with more room, and where that is too narrow, below it. `top` is where the top row ends.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn touch_chip(finger: TouchSpot, width: i32, height: i32, view_width: i32, view_height: i32, top: i32) -> TouchSpot {
+    words_beside(finger, CHIP_CLEAR, width, height, view_width, view_height, top)
+}
+
+/// Words that keep `clear` from a point, and stay whole in the view and under the top row.
+pub(super) fn words_beside(finger: TouchSpot, clear: i32, width: i32, height: i32, view_width: i32, view_height: i32, top: i32) -> TouchSpot {
     let (half, tall) = (width / 2, height / 2);
     let least = half + CHIP_EDGE;
     let within = |across: i32| across.min(view_width - least).max(least);
-    let above = finger.down - CHIP_CLEAR - tall;
+    let above = finger.down - clear - tall;
     if above - tall >= top {
         return TouchSpot { across: within(finger.across), down: above.min(view_height - tall) };
     }
     let is_left = finger.across * 2 > view_width;
-    let beside = if is_left { finger.across - CHIP_CLEAR - half } else { finger.across + CHIP_CLEAR + half };
+    let beside = if is_left { finger.across - clear - half } else { finger.across + clear + half };
     if within(beside) == beside {
         return TouchSpot { across: beside, down: finger.down.min(view_height - tall).max(top + tall) };
     }
-    TouchSpot { across: within(finger.across), down: (finger.down + CHIP_CLEAR + tall).max(top + tall) }
+    TouchSpot { across: within(finger.across), down: (finger.down + clear + tall).max(top + tall) }
 }
 
 /// A whole turn, in thousandths of a degree.

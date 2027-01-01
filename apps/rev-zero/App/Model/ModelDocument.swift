@@ -319,10 +319,19 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// Select what a tap met, or nothing.
     func select(_ instance: Instance?) {
         parts = instance?.name.map { [$0] } ?? []
-        selection = instance.flatMap { instance in
-            guard let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { return nil }
-            return start..<end
-        }
+        selection = instance.flatMap(Self.statement)
+    }
+
+    /// The statement that made a part.
+    private static func statement(of instance: Instance) -> Range<UInt32>? {
+        guard let start = instance.sourceStart, let end = instance.sourceEnd, start < end else { return nil }
+        return start..<end
+    }
+
+    /// Whether this part is what is selected, all of it and nothing else.
+    func selects(_ instance: Instance) -> Bool {
+        if let name = instance.name { return parts.count == 1 && parts.contains(name) }
+        return parts.isEmpty && selection != nil && selection == Self.statement(of: instance)
     }
 
     /// Select, and get what takes it back, for when the tap turns out to be the first of two.

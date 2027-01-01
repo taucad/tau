@@ -483,6 +483,7 @@ enum Demo {
                 _ = await app.go(to: view == "arm-parameters" ? .parameters : .model)
                 if view == "arm-hand" { try await workByHand(in: app) }
                 if view == "arm-passed" { try await passOver(in: app) }
+                if view.hasPrefix("arm-tapped") { try await tapParts(in: app, opensList: view == "arm-tapped-list") }
                 if view == "box-shared" { try await showShared(in: app) }
                 if view == "arm-broken" { try await breakOff(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
@@ -576,6 +577,7 @@ enum Demo {
                 return print("demo ready: room-house in the room: \(app.isInRoom)") // lint: allow read by CI
             }
             if view == "room-worked" { return try await workInRoom(in: app) }
+            if view == "room-tapped" { return try await tapInRoom(in: app) }
             if view.hasPrefix("room-tried") { return try await DemoTrial.inRoom(view, in: app) }
             if view == "room-beside" { return try await placeBeside(in: app) }
             if ["room-gliding", "room-glided"].contains(view), let example = Example.with(id: "bearing-block") {
@@ -1468,6 +1470,69 @@ enum Demo {
         try await pull(from: raised[raised.count / 2])
         await document.settled()
         print("hand: how far it goes is drawn, with its stops: \(canvas.hand.marks().map { $0.strokes.count >= 4 && $0.ring != nil } == true)") // lint: allow read by CI
+    }
+
+    /// Tap the forearm: its name stands beside the place. Another tap lets go of it, and two quick ones leave what was. With
+    /// the parts list open the name is not needed.
+    private static func tapParts(in app: AppModel, opensList: Bool) async throws {
+        try await Task.sleep(for: .seconds(1))
+        guard let document = app.document, let canvas = DemoTrial.canvas() else { return }
+        let desk = document.trial
+        func tap(_ point: CGPoint, count: Int = 1) async throws {
+            canvas.landed(at: point, count: count)
+            canvas.hand.lifted(at: CACurrentMediaTime())
+            canvas.hand.left()
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        func isNamed() -> Bool { PartNameTag.isShown(desk, listsParts: app.panel == .parts) }
+        let forearm = canvas.hand.places(of: "Forearm")
+        guard !forearm.isEmpty else { return print("tap: found no forearm") } // lint: allow read by CI
+        let place = forearm[forearm.count / 2]
+        try await tap(place)
+        let title = document.selectedTitle
+        print("tap: selected \(title ?? "nothing"), named \(isNamed() ? desk.name?.words ?? "nothing" : "nothing")") // lint: allow read by CI
+        let off = desk.name.map { hypot($0.place.x - place.x, $0.place.y - place.y) } ?? .infinity
+        print("tap: the name is at the place: \(off < 2)") // lint: allow read by CI
+        try await tap(place)
+        print("tap: another tap lets go: \(document.parts.isEmpty && document.selection == nil), and the name is gone: \(!isNamed())") // lint: allow read by CI
+        try await tap(place)
+        try await tap(place)
+        try await tap(place, count: 2)
+        try await DemoTrial.until { !canvas.isGliding }
+        print("tap: two quick taps leave what was: \(document.selectedTitle == title && isNamed())") // lint: allow read by CI
+        guard opensList else { return }
+        _ = await app.go(to: .parts)
+        try await Task.sleep(for: .seconds(1))
+        print("tap: with the list open it is selected: \(document.selectedTitle == title), and named: \(isNamed())") // lint: allow read by CI
+    }
+
+    /// The same in the room.
+    private static func tapInRoom(in app: AppModel) async throws {
+        guard let example = Example.with(id: "robot-arm") else { return }
+        try await app.open(example)
+        await app.document?.settled()
+        guard try await enterRoom(in: app), let document = app.document, let room = RoomVisit.newest?.room else { return }
+        // On a slow simulator the model can still be on its way down.
+        var forearm: [CGPoint] = []
+        for _ in 0..<40 where forearm.isEmpty {
+            forearm = room.hand.places(of: "Forearm")
+            if forearm.isEmpty { try await Task.sleep(for: .milliseconds(500)) }
+        }
+        guard !forearm.isEmpty else { return print("demo failed: found no forearm in the room") } // lint: allow read by CI
+        func tap() async throws {
+            room.hand.landed(at: forearm[forearm.count / 2])
+            room.hand.lifted(at: CACurrentMediaTime())
+            room.hand.left()
+            try await Task.sleep(for: .seconds(1))
+        }
+        func named() -> String { PartNameTag.isShown(document.trial, listsParts: false) ? document.trial.name?.words ?? "nothing" : "nothing" }
+        var all: [String] = []
+        for _ in 0..<3 {
+            try await tap()
+            all.append("selected \(document.selectedTitle ?? "nothing"), named \(named())")
+        }
+        print("room-tapped: \(all.joined(separator: "; "))") // lint: allow read by CI
+        print("demo ready: room-tapped") // lint: allow read by CI
     }
 
     /// The same in the room, by the same rule. The hand stays on it for the photograph, and the arm stands where it stood.

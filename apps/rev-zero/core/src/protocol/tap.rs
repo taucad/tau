@@ -27,9 +27,9 @@ pub enum TapEvent {
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 pub enum TapEffect {
     Nothing,
-    /// Select what is under the finger.
+    /// Select what is under the finger, or let go of it (`pick_act`).
     Select,
-    /// Take back what the tap before this one selected, and show the whole model.
+    /// Take back what the tap before this one selected or let go of, and show the whole model.
     ShowAll,
 }
 

@@ -7,12 +7,16 @@ export const defaultParams = {
   pitch: mm(0.5),
   s: mm(5.5),
   k: mm(2),
+  c: mm(0.275),
+  dw: mm(4.84),
+  r: mm(0.1),
   length: mm(12),
 };
 
-export default function main({ d, pitch, s, k, length } = defaultParams) {
+export default function main({ d, pitch, s, k, c, dw, r, length } = defaultParams) {
   // One turned outline, whose cone takes off the corners, cut to the hexagon once.
   const tip = 0.6134 * pitch;
+  const bend = r * Math.SQRT1_2;
   const wide = 0.6 * s;
   const hexagon = drawPolysides(s / Math.sqrt(3), 6)
     .sketchOnPlane('XY', -length)
@@ -20,8 +24,11 @@ export default function main({ d, pitch, s, k, length } = defaultParams) {
   return draw([0, k])
     .lineTo([0.475 * s, k])
     .lineTo([wide, k - (wide - 0.475 * s) / Math.sqrt(3)])
-    .lineTo([wide, 0])
-    .lineTo([d / 2, 0])
+    .lineTo([wide, c])
+    .lineTo([dw / 2, c])
+    .lineTo([dw / 2, 0])
+    .lineTo([d / 2 + r, 0])
+    .threePointsArcTo([d / 2, -r], [d / 2 + r - bend, bend - r])
     .lineTo([d / 2, tip - length])
     .lineTo([d / 2 - tip, -length])
     .lineTo([0, -length])

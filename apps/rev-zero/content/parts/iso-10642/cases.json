@@ -11,7 +11,7 @@
       "kind": "standard's preview",
       "address": "https://cdn.standards.iteh.ai/samples/18737/b9949b6e0b564fe4b10fb4f8f7334fb9/ISO-10642-1997.pdf",
       "read": "2026-12-31",
-      "note": "Table 1: P, dk, k, s, t, and the shortest and the longest length of each thread"
+      "note": "Table 1: P, dk, k, s, t, and the shortest and the longest length of each thread; the smallest dk as made, r and b"
     },
     {
       "name": "fasten.it, DIN EN ISO 10642",
@@ -25,7 +25,7 @@
       "kind": "public table",
       "address": "https://www.westfieldfasteners.co.uk/Standards/ScrewBolt-SHCsk-M.html",
       "read": "2026-12-31",
-      "note": "P, dk, k, s and t: all equal"
+      "note": "P, dk, k, s and t: all equal; the smallest dk as made, r and b: all equal"
     },
     {
       "name": "Westfield Fasteners, list of A2 countersunk screws",
@@ -47,7 +47,7 @@
     "first_build_ms": 500,
     "build_again_ms": 100,
     "mesh_ms": 100,
-    "triangles": 4000,
+    "triangles": 8000,
     "kept_bytes": 2000000,
     "package_bytes": 65536
   },
@@ -59,17 +59,17 @@
         "material": "08.8"
       },
       "designation": "ISO 10642 - M3 x 8 - 08.8",
-      "size": [6.72, 6.72, 8.0],
+      "size": [5.54, 5.54, 8.0],
       "solids": 1,
       "volume": {
-        "from": 73.8593,
-        "to": 76.1203,
-        "why": "Head, a cone from 6.72 to 3 over 1.86: 36.19; less the socket (sqrt(3)/2) x 2^2 x 1.1 = 3.81. Shank d 3, 6.14 long, less its end chamfer of 0.6134 x 0.5: 42.99. Together 75.37 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 70.6819,
+        "to": 72.8456,
+        "why": "Head, an edge 5.54 wide and 0.59 high, 14.22, and a cone from there to 3 over 1.27: 18.72; less the socket (sqrt(3)/2) x 2^2 x 1.1 = 3.81. Shank d 3, 6.14 long, less its end chamfer of 0.6134 x 0.5: 42.99; with the fillet of 0.1: 0.0020. Together 72.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 6.72, k max 1.86, s 2, t min 1.1, d 3; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 5.54, theoretical max 6.72, k max 1.86, s 2, t min 1.1, d 3; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -78,17 +78,17 @@
         "material": "010.9"
       },
       "designation": "ISO 10642 - M3 x 30 - 010.9",
-      "size": [6.72, 6.72, 30.0],
+      "size": [5.54, 5.54, 30.0],
       "solids": 1,
       "volume": {
-        "from": 226.258,
-        "to": 233.1842,
-        "why": "Head, a cone from 6.72 to 3 over 1.86: 36.19; less the socket (sqrt(3)/2) x 2^2 x 1.1 = 3.81. Shank d 3, 28.14 long, less its end chamfer of 0.6134 x 0.5: 198.50. Together 230.88 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 223.0805,
+        "to": 229.9095,
+        "why": "Head, an edge 5.54 wide and 0.59 high, 14.22, and a cone from there to 3 over 1.27: 18.72; less the socket (sqrt(3)/2) x 2^2 x 1.1 = 3.81. Shank d 3, 28.14 long, less its end chamfer of 0.6134 x 0.5: 198.50; with the fillet of 0.1: 0.0020. Together 227.63 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 6.72, k max 1.86, s 2, t min 1.1, d 3; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 5.54, theoretical max 6.72, k max 1.86, s 2, t min 1.1, d 3; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -97,17 +97,17 @@
         "material": "012.9"
       },
       "designation": "ISO 10642 - M4 x 8 - 012.9",
-      "size": [8.96, 8.96, 8.0],
+      "size": [7.53, 7.53, 8.0],
       "solids": 1,
       "volume": {
-        "from": 143.0344,
-        "to": 147.413,
-        "why": "Head, a cone from 8.96 to 4 over 2.48: 85.78; less the socket (sqrt(3)/2) x 2.5^2 x 1.5 = 8.12. Shank d 4, 5.52 long, less its end chamfer of 0.6134 x 0.7: 68.29. Together 145.95 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 136.7441,
+        "to": 140.9301,
+        "why": "Head, an edge 7.53 wide and 0.715 high, 31.84, and a cone from there to 4 over 1.765: 47.51; less the socket (sqrt(3)/2) x 2.5^2 x 1.5 = 8.12. Shank d 4, 5.52 long, less its end chamfer of 0.6134 x 0.7: 68.29; with the fillet of 0.2: 0.0109. Together 139.53 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 8.96, k max 2.48, s 2.5, t min 1.5, d 4; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 7.53, theoretical max 8.96, k max 2.48, s 2.5, t min 1.5, d 4; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -116,17 +116,17 @@
         "material": "A2-070"
       },
       "designation": "ISO 10642 - M4 x 40 - A2-070",
-      "size": [8.96, 8.96, 40.0],
+      "size": [7.53, 7.53, 40.0],
       "solids": 1,
       "volume": {
-        "from": 537.1158,
-        "to": 553.5581,
-        "why": "Head, a cone from 8.96 to 4 over 2.48: 85.78; less the socket (sqrt(3)/2) x 2.5^2 x 1.5 = 8.12. Shank d 4, 37.52 long, less its end chamfer of 0.6134 x 0.7: 470.41. Together 548.08 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 530.8255,
+        "to": 547.0752,
+        "why": "Head, an edge 7.53 wide and 0.715 high, 31.84, and a cone from there to 4 over 1.765: 47.51; less the socket (sqrt(3)/2) x 2.5^2 x 1.5 = 8.12. Shank d 4, 37.52 long, less its end chamfer of 0.6134 x 0.7: 470.41; with the fillet of 0.2: 0.0109. Together 541.66 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 8.96, k max 2.48, s 2.5, t min 1.5, d 4; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 7.53, theoretical max 8.96, k max 2.48, s 2.5, t min 1.5, d 4; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -135,17 +135,17 @@
         "material": "08.8"
       },
       "designation": "ISO 10642 - M5 x 8 - 08.8",
-      "size": [11.2, 11.2, 8.0],
+      "size": [9.43, 9.43, 8.0],
       "solids": 1,
       "volume": {
-        "from": 242.2333,
-        "to": 249.6487,
-        "why": "Head, a cone from 11.2 to 5 over 3.1: 167.54; less the socket (sqrt(3)/2) x 3^2 x 1.9 = 14.81. Shank d 5, 4.9 long, less its end chamfer of 0.6134 x 0.8: 94.44. Together 247.18 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 230.1658,
+        "to": 237.2117,
+        "why": "Head, an edge 9.43 wide and 0.885 high, 61.81, and a cone from there to 5 over 2.215: 93.41; less the socket (sqrt(3)/2) x 3^2 x 1.9 = 14.81. Shank d 5, 4.9 long, less its end chamfer of 0.6134 x 0.8: 94.44; with the fillet of 0.2: 0.0136. Together 234.86 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 11.2, k max 3.1, s 3, t min 1.9, d 5; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 9.43, theoretical max 11.2, k max 3.1, s 3, t min 1.9, d 5; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -154,17 +154,17 @@
         "material": "010.9"
       },
       "designation": "ISO 10642 - M5 x 50 - 010.9",
-      "size": [11.2, 11.2, 50.0],
+      "size": [9.43, 9.43, 50.0],
       "solids": 1,
       "volume": {
-        "from": 1050.4081,
-        "to": 1082.5634,
-        "why": "Head, a cone from 11.2 to 5 over 3.1: 167.54; less the socket (sqrt(3)/2) x 3^2 x 1.9 = 14.81. Shank d 5, 46.9 long, less its end chamfer of 0.6134 x 0.8: 919.11. Together 1071.84 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 1038.3405,
+        "to": 1070.1264,
+        "why": "Head, an edge 9.43 wide and 0.885 high, 61.81, and a cone from there to 5 over 2.215: 93.41; less the socket (sqrt(3)/2) x 3^2 x 1.9 = 14.81. Shank d 5, 46.9 long, less its end chamfer of 0.6134 x 0.8: 919.11; with the fillet of 0.2: 0.0136. Together 1059.53 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 11.2, k max 3.1, s 3, t min 1.9, d 5; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 9.43, theoretical max 11.2, k max 3.1, s 3, t min 1.9, d 5; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -173,17 +173,17 @@
         "material": "012.9"
       },
       "designation": "ISO 10642 - M6 x 8 - 012.9",
-      "size": [13.44, 13.44, 8.0],
+      "size": [11.34, 11.34, 8.0],
       "solids": 1,
       "volume": {
-        "from": 369.2037,
-        "to": 380.5059,
-        "why": "Head, a cone from 13.44 to 6 over 3.72: 289.51; less the socket (sqrt(3)/2) x 4^2 x 2.2 = 30.48. Shank d 6, 4.28 long, less its end chamfer of 0.6134 x 1: 117.71. Together 376.74 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 348.7949,
+        "to": 359.4723,
+        "why": "Head, an edge 11.34 wide and 1.05 high, 106.05, and a cone from there to 6 over 2.67: 162.61; less the socket (sqrt(3)/2) x 4^2 x 2.2 = 30.48. Shank d 6, 4.28 long, less its end chamfer of 0.6134 x 1: 117.71; with the fillet of 0.25: 0.0256. Together 355.91 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 13.44, k max 3.72, s 4, t min 2.2, d 6; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 11.34, theoretical max 13.44, k max 3.72, s 4, t min 2.2, d 6; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -192,17 +192,17 @@
         "material": "A2-070"
       },
       "designation": "ISO 10642 - M6 x 60 - A2-070",
-      "size": [13.44, 13.44, 60.0],
+      "size": [11.34, 11.34, 60.0],
       "solids": 1,
       "volume": {
-        "from": 1810.0638,
-        "to": 1865.4739,
-        "why": "Head, a cone from 13.44 to 6 over 3.72: 289.51; less the socket (sqrt(3)/2) x 4^2 x 2.2 = 30.48. Shank d 6, 56.28 long, less its end chamfer of 0.6134 x 1: 1587.98. Together 1847.00 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 1789.6549,
+        "to": 1844.4403,
+        "why": "Head, an edge 11.34 wide and 1.05 high, 106.05, and a cone from there to 6 over 2.67: 162.61; less the socket (sqrt(3)/2) x 4^2 x 2.2 = 30.48. Shank d 6, 56.28 long, less its end chamfer of 0.6134 x 1: 1587.98; with the fillet of 0.25: 0.0256. Together 1826.18 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 13.44, k max 3.72, s 4, t min 2.2, d 6; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 11.34, theoretical max 13.44, k max 3.72, s 4, t min 2.2, d 6; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -211,17 +211,17 @@
         "material": "08.8"
       },
       "designation": "ISO 10642 - M8 x 10 - 08.8",
-      "size": [17.92, 17.92, 10.0],
+      "size": [15.24, 15.24, 10.0],
       "solids": 1,
       "volume": {
-        "from": 850.3687,
-        "to": 876.4004,
-        "why": "Head, a cone from 17.92 to 8 over 4.96: 686.25; less the socket (sqrt(3)/2) x 5^2 x 3 = 64.95. Shank d 8, 5.04 long, less its end chamfer of 0.6134 x 1.25: 246.42. Together 867.72 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 805.86,
+        "to": 830.5291,
+        "why": "Head, an edge 15.24 wide and 1.34 high, 244.44, and a cone from there to 8 over 3.62: 396.31; less the socket (sqrt(3)/2) x 5^2 x 3 = 64.95. Shank d 8, 5.04 long, less its end chamfer of 0.6134 x 1.25: 246.42; with the fillet of 0.4: 0.0874. Together 822.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 17.92, k max 4.96, s 5, t min 3, d 8; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 15.24, theoretical max 17.92, k max 4.96, s 5, t min 3, d 8; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -230,17 +230,17 @@
         "material": "010.9"
       },
       "designation": "ISO 10642 - M8 x 80 - 010.9",
-      "size": [17.92, 17.92, 80.0],
+      "size": [15.24, 15.24, 80.0],
       "solids": 1,
       "volume": {
-        "from": 4298.5808,
-        "to": 4430.17,
-        "why": "Head, a cone from 17.92 to 8 over 4.96: 686.25; less the socket (sqrt(3)/2) x 5^2 x 3 = 64.95. Shank d 8, 75.04 long, less its end chamfer of 0.6134 x 1.25: 3765.01. Together 4386.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 4254.0721,
+        "to": 4384.2988,
+        "why": "Head, an edge 15.24 wide and 1.34 high, 244.44, and a cone from there to 8 over 3.62: 396.31; less the socket (sqrt(3)/2) x 5^2 x 3 = 64.95. Shank d 8, 75.04 long, less its end chamfer of 0.6134 x 1.25: 3765.01; with the fillet of 0.4: 0.0874. Together 4340.89 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 17.92, k max 4.96, s 5, t min 3, d 8; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 15.24, theoretical max 17.92, k max 4.96, s 5, t min 3, d 8; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -249,17 +249,17 @@
         "material": "012.9"
       },
       "designation": "ISO 10642 - M10 x 12 - 012.9",
-      "size": [22.4, 22.4, 12.0],
+      "size": [19.22, 19.22, 12.0],
       "solids": 1,
       "volume": {
-        "from": 1637.7261,
-        "to": 1687.8606,
-        "why": "Head, a cone from 22.4 to 10 over 6.2: 1340.34; less the socket (sqrt(3)/2) x 6^2 x 3.6 = 112.24. Shank d 10, 5.8 long, less its end chamfer of 0.6134 x 1.5: 443.05. Together 1671.15 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 1558.9091,
+        "to": 1606.6308,
+        "why": "Head, an edge 19.22 wide and 1.59 high, 461.31, and a cone from there to 10 over 4.61: 798.49; less the socket (sqrt(3)/2) x 6^2 x 3.6 = 112.24. Shank d 10, 5.8 long, less its end chamfer of 0.6134 x 1.5: 443.05; with the fillet of 0.4: 0.1090. Together 1590.72 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 22.4, k max 6.2, s 6, t min 3.6, d 10; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 19.22, theoretical max 22.4, k max 6.2, s 6, t min 3.6, d 10; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -268,17 +268,17 @@
         "material": "A2-070"
       },
       "designation": "ISO 10642 - M10 x 100 - A2-070",
-      "size": [22.4, 22.4, 100.0],
+      "size": [19.22, 19.22, 100.0],
       "solids": 1,
       "volume": {
-        "from": 8410.9999,
-        "to": 8668.4795,
-        "why": "Head, a cone from 22.4 to 10 over 6.2: 1340.34; less the socket (sqrt(3)/2) x 6^2 x 3.6 = 112.24. Shank d 10, 93.8 long, less its end chamfer of 0.6134 x 1.5: 7354.55. Together 8582.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 8332.1829,
+        "to": 8587.2497,
+        "why": "Head, an edge 19.22 wide and 1.59 high, 461.31, and a cone from there to 10 over 4.61: 798.49; less the socket (sqrt(3)/2) x 6^2 x 3.6 = 112.24. Shank d 10, 93.8 long, less its end chamfer of 0.6134 x 1.5: 7354.55; with the fillet of 0.4: 0.1090. Together 8502.23 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 22.4, k max 6.2, s 6, t min 3.6, d 10; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 19.22, theoretical max 22.4, k max 6.2, s 6, t min 3.6, d 10; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -287,17 +287,17 @@
         "material": "08.8"
       },
       "designation": "ISO 10642 - M12 x 20 - 08.8",
-      "size": [26.88, 26.88, 20.0],
+      "size": [23.12, 23.12, 20.0],
       "solids": 1,
       "volume": {
-        "from": 3408.2935,
-        "to": 3512.6291,
-        "why": "Head, a cone from 26.88 to 12 over 7.44: 2316.10; less the socket (sqrt(3)/2) x 8^2 x 4.3 = 238.33. Shank d 12, 12.56 long, less its end chamfer of 0.6134 x 1.75: 1400.08. Together 3477.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 3275.9725,
+        "to": 3376.2573,
+        "why": "Head, an edge 23.12 wide and 1.88 high, 789.27, and a cone from there to 12 over 5.56: 1391.52; less the socket (sqrt(3)/2) x 8^2 x 4.3 = 238.33. Shank d 12, 12.56 long, less its end chamfer of 0.6134 x 1.75: 1400.08; with the fillet of 0.6: 0.2949. Together 3342.83 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 26.88, k max 7.44, s 8, t min 4.3, d 12; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 23.12, theoretical max 26.88, k max 7.44, s 8, t min 4.3, d 12; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {
@@ -306,17 +306,17 @@
         "material": "010.9"
       },
       "designation": "ISO 10642 - M12 x 100 - 010.9",
-      "size": [26.88, 26.88, 100.0],
+      "size": [23.12, 23.12, 100.0],
       "solids": 1,
       "volume": {
-        "from": 12275.1246,
-        "to": 12650.8938,
-        "why": "Head, a cone from 26.88 to 12 over 7.44: 2316.10; less the socket (sqrt(3)/2) x 8^2 x 4.3 = 238.33. Shank d 12, 92.56 long, less its end chamfer of 0.6134 x 1.75: 10447.86. Together 12525.64 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 12142.8036,
+        "to": 12514.522,
+        "why": "Head, an edge 23.12 wide and 1.88 high, 789.27, and a cone from there to 12 over 5.56: 1391.52; less the socket (sqrt(3)/2) x 8^2 x 4.3 = 238.33. Shank d 12, 92.56 long, less its end chamfer of 0.6134 x 1.75: 10447.86; with the fillet of 0.6: 0.2949. Together 12390.62 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk theoretical max 26.88, k max 7.44, s 8, t min 4.3, d 12; the length of a countersunk screw is measured over its head"
+      "from": "dk actual min 23.12, theoretical max 26.88, k max 7.44, s 8, t min 4.3, d 12; the length of a countersunk screw is measured over its head"
     },
     {
       "set": {

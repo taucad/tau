@@ -329,7 +329,7 @@ said() {
     away)
       grep -E '^(away|notices): ' "$log" || true
       grep -Fxq 'away: left once: It has a lid now.' "$log" \
-        && grep -Fxq 'away: left too often: This stopped while you were away. What was done so far is kept.' "$log" \
+        && grep -Fxq 'away: left too often: Rev0 was stopped while this was at work. What was done so far is kept.' "$log" \
         && grep -Fxq 'away: went on: It has a handle now.' "$log" \
         && grep -Fxq 'notices: done: It has a lid now., back: true' "$log"
       ;;

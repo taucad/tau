@@ -23,7 +23,7 @@ nonisolated enum AccountError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .signedOut: "Sign in to ask Tau’s models, or pick a model on this device."
+        case .signedOut: "Sign in to ask Tau’s models."
         case .refused(let reason): reason
         case .unreachable, .failed: "Tau could not be reached. Check your connection and try again."
         }

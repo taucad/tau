@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The models on this device, as a group of the model chooser. One that cannot answer stays in the list and says why.
 struct DeviceModelGroup: View {
+    let models: [AssistantModel]
     let scope: ModelScope
     let done: () -> Void
     /// Goes to where a model is downloaded.
@@ -10,7 +11,7 @@ struct DeviceModelGroup: View {
 
     var body: some View {
         Section {
-            ForEach(app.models.deviceModels) { model in
+            ForEach(models) { model in
                 let isApple = model.id == AppleProvider.id
                 let trouble = isApple ? app.providers.apple.trouble(with: model.id) : app.deviceModels.trouble(with: model.id)
                 ChoiceRow(

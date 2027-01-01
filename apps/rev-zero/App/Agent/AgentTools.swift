@@ -540,7 +540,7 @@ extension AppModel {
                 } else if named.lowercased() == "auto" {
                     choose(nil, for: nil)
                 } else {
-                    let all = models.models + models.deviceModels
+                    let all = models.models + deviceModels(chosen: models.choice(content.pack, in: nil))
                     guard let model = all.first(where: { $0.name.localizedCaseInsensitiveContains(named) }) else {
                         return .failure("There is no such model. There are: \(all.map(\.name).joined(separator: ", ")).")
                     }

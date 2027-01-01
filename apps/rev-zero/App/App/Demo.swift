@@ -377,6 +377,7 @@ enum Demo {
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
         app.turn(.debugging, on: ["project-debug", "room-bright"].contains(view))
         app.roomBrightness = view == "room-bright" ? 1 : 0
+        app.turn(.deviceModels, on: view == "device" || view == "settings-models" || view.hasPrefix("device-models"))
         app.turn(.github, on: view.hasPrefix("settings-github") || view == "link-private")
         app.turn(.signatures, on: view == "settings-signatures" || view.hasPrefix("settings-github"))
         app.gitHubKeys.show(["one": .on])

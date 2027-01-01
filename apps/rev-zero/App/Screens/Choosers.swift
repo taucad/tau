@@ -165,7 +165,7 @@ struct ModelChooser: View {
                 if !others.isEmpty {
                     Section { NavigationLink("More models", value: Page.more).systemWords(on: .page) }
                 }
-                if recipient == nil, !what.isAboutNew { DeviceModelGroup(scope: what, done: done, open: showDevice) }
+                if recipient == nil, !what.isAboutNew, !onDevice.isEmpty { DeviceModelGroup(models: onDevice, scope: what, done: done, open: showDevice) }
             }
             .choices(what.heading, isFirst: true)
             .modifier(LeavesSheet(done: close))
@@ -210,6 +210,7 @@ struct ModelChooser: View {
         "Picks a model for each request" + (app.models.last.map { ". Last: \(app.models.name(of: $0))" } ?? "")
     }
     private var inUse: String { what.inUse }
+    private var onDevice: [AssistantModel] { app.deviceModels(chosen: what.choice) }
     private var others: [AssistantModel] { what.models.filter { $0.recommended != true && $0.id != inUse } }
 }
 

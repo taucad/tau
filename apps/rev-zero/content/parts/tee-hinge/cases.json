@@ -1,0 +1,133 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. This one maker is the only source. A pair with 14 holes has 7 in each hinge.",
+  "sources": [
+    {
+      "name": "TIMCO, strong tee hinges, at MKM",
+      "kind": "maker's data sheet",
+      "address": "https://checkout.mkm.com/content/products/pdf/25541/pair-of-strong-tee-hinges-black-18-b045430_TechData_1.pdf",
+      "read": "2026-12-31",
+      "note": "Band 250 to 600, 2.3 and 2.8 thick, the leaf of each, 14 to 20 holes in a pair, for screws of 4 and 5"
+    }
+  ],
+  "limits": {
+    "class": "made",
+    "first_build_ms": 1000,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 24000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "length_of_band": "250"
+      },
+      "designation": "Tee hinge 250 mm, galvanised steel",
+      "size": [270.0, 10.6, 100.0],
+      "solids": 3,
+      "volume": {
+        "from": 27325.7602,
+        "to": 28162.2631,
+        "why": "Leaf 20 x 100 x 2.3 with its two knuckles and without 3 holes = 7421.47; band, 35.60 high at the pin and 20.00 at its round tip, with its knuckle and without 4 holes = 17634.53; pin of 6 = 2827.43. Together 27883.43 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.03
+      },
+      "from": "Leaf 20 wide and 100 high, band 250 from the pin, knuckle 6 + 2 x 2.3"
+    },
+    {
+      "set": {
+        "length_of_band": "300"
+      },
+      "designation": "Tee hinge 300 mm, galvanised steel",
+      "size": [330.0, 10.6, 115.0],
+      "solids": 3,
+      "volume": {
+        "from": 37562.0083,
+        "to": 38711.8657,
+        "why": "Leaf 30 x 115 x 2.3 with its two knuckles and without 4 holes = 11159.57; band, 41.00 high at the pin and 23.00 at its round tip, with its knuckle and without 5 holes = 23917.46; pin of 6 = 3251.55. Together 38328.58 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.03
+      },
+      "from": "Leaf 30 wide and 115 high, band 300 from the pin, knuckle 6 + 2 x 2.3"
+    },
+    {
+      "set": {
+        "length_of_band": "350"
+      },
+      "designation": "Tee hinge 350 mm, galvanised steel",
+      "size": [380.0, 10.6, 127.0],
+      "solids": 3,
+      "volume": {
+        "from": 45474.8112,
+        "to": 46866.8973,
+        "why": "Leaf 30 x 127 x 2.3 with its two knuckles and without 4 holes = 12339.31; band, 45.32 high at the pin and 25.40 at its round tip, with its knuckle and without 5 holes = 30472.71; pin of 6 = 3590.84. Together 46402.87 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.03
+      },
+      "from": "Leaf 30 wide and 127 high, band 350 from the pin, knuckle 6 + 2 x 2.3"
+    },
+    {
+      "set": {
+        "length_of_band": "400"
+      },
+      "designation": "Tee hinge 400 mm, galvanised steel",
+      "size": [430.0, 11.6, 140.0],
+      "solids": 3,
+      "volume": {
+        "from": 65929.7606,
+        "to": 67948.0186,
+        "why": "Leaf 30 x 140 x 2.8 with its two knuckles and without 4 holes = 16790.11; band, 50.00 high at the pin and 28.00 at its round tip, with its knuckle and without 5 holes = 46526.75; pin of 6 = 3958.41. Together 67275.27 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.03
+      },
+      "from": "Leaf 30 wide and 140 high, band 400 from the pin, knuckle 6 + 2 x 2.8"
+    },
+    {
+      "set": {
+        "length_of_band": "450"
+      },
+      "designation": "Tee hinge 450 mm, galvanised steel",
+      "size": [480.0, 11.6, 150.0],
+      "solids": 3,
+      "volume": {
+        "from": 76175.5154,
+        "to": 78507.4189,
+        "why": "Leaf 30 x 150 x 2.8 with its two knuckles and without 4 holes = 17914.16; band, 53.60 high at the pin and 30.00 at its round tip, with its knuckle and without 5 holes = 55574.81; pin of 6 = 4241.15. Together 77730.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.03
+      },
+      "from": "Leaf 30 wide and 150 high, band 450 from the pin, knuckle 6 + 2 x 2.8"
+    },
+    {
+      "set": {
+        "length_of_band": "600"
+      },
+      "designation": "Tee hinge 600 mm, galvanised steel",
+      "size": [640.0, 11.6, 166.0],
+      "solids": 3,
+      "volume": {
+        "from": 107842.4459,
+        "to": 111143.7453,
+        "why": "Leaf 40 x 166 x 2.8 with its two knuckles and without 4 holes = 24501.38; band, 59.36 high at the pin and 33.20 at its round tip, with its knuckle and without 6 holes = 80848.39; pin of 6 = 4693.54. Together 110043.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.03
+      },
+      "from": "Leaf 40 wide and 166 high, band 600 from the pin, knuckle 6 + 2 x 2.8"
+    },
+    {
+      "set": {
+        "length_of_band": "500"
+      },
+      "refused": ["notAmong length_of_band"],
+      "from": "The table has no such hinge"
+    }
+  ]
+}

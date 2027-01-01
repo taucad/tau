@@ -34,3 +34,9 @@ pub fn making_to_explain(decided: Making, open: Option<Making>) -> Making {
         _ => decided,
     }
 }
+
+/// Whether a guide that is about one kernel alone, `about`, is of use to who is explained `explained`.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn needs_guide(explained: Making, about: Making) -> bool {
+    explained == Making::Either || about == Making::Either || explained == about
+}

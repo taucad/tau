@@ -139,6 +139,7 @@ mod verify;
 mod version;
 mod ways;
 mod weigh;
+mod wood;
 pub mod warehouse;
 mod wire;
 pub mod world;
@@ -206,6 +207,7 @@ pub use verify::*;
 pub use version::*;
 pub use ways::*;
 pub use weigh::*;
+pub use wood::*;
 pub use wire::*;
 
 uniffi::setup_scaffolding!();

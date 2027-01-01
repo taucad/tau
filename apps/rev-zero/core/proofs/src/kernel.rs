@@ -32,3 +32,12 @@ fn the_open_model_is_always_explained() {
     assert!(explained == decided || explained == Making::Either);
     assert!(open.is_some() || explained == decided);
 }
+
+/// Who works on an open model has the guide to what it is made of, and who may choose has them all.
+#[kani::proof]
+fn no_guide_is_missing() {
+    let (decided, made) = (any_making(), any_making());
+    assert!(needs_guide(making_to_explain(decided, Some(made)), made));
+    assert!(needs_guide(Making::Either, made));
+    assert!(!needs_guide(Making::Solids, Making::Exact) && !needs_guide(Making::Exact, Making::Solids));
+}

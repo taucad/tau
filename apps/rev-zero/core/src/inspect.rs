@@ -765,7 +765,7 @@ pub(crate) fn troubles(designs: &[Design], mesh: &Surface, owner: &[usize], bodi
                 found.extend(sealed(bodies, NO_CUTTER, is_so));
                 found.extend(machining::troubles(mesh, owner, bodies, is_so));
             }
-            Design::Realistic | Design::SheetMetal => {}
+            Design::Realistic | Design::SheetMetal | Design::Woodworking => {}
         }
     }
     found

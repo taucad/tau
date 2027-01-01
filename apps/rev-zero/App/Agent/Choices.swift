@@ -316,6 +316,7 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
     case resin = "resin-printing"
     case sheetMetal = "sheet-metal"
     case machining = "cnc-machining"
+    case woodworking
 
     /// A project may come from a newer app that knows more of them.
     init(from decoder: any Decoder) throws {
@@ -332,6 +333,7 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         case .resin: .resin
         case .sheetMetal: .sheetMetal
         case .machining: .machining
+        case .woodworking: .woodworking
         }
     }
 
@@ -342,6 +344,7 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         case .resin: "Resin printing"
         case .sheetMetal: "Sheet metal"
         case .machining: "CNC machining"
+        case .woodworking: "Woodworking"
         }
     }
 
@@ -352,6 +355,7 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         case .resin: "Fine detail, with drains and room for supports"
         case .sheetMetal: "Cut from one sheet and bent, with its flat pattern"
         case .machining: "Cut from a block, where a cutter can reach"
+        case .woodworking: "Timber and fittings from the shop, with a cut list"
         }
     }
 
@@ -362,6 +366,7 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         case .resin: "drop"
         case .sheetMetal: "angle"
         case .machining: "cube"
+        case .woodworking: "hammer"
         }
     }
 
@@ -373,6 +378,7 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         case .resin: "Models here are designed for resin printing: liquid resin hardened by light."
         case .sheetMetal: "Models here are designed for sheet metal: cut from flat sheet and bent."
         case .machining: "Models here are designed for CNC machining: cut from a block or a bar."
+        case .woodworking: "Models here are designed for woodworking: timber and plywood in the sizes that shops sell, sawn and joined with standard fittings."
         }
     }
 }

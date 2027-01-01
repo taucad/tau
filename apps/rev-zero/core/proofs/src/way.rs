@@ -2,11 +2,12 @@ use crate::design::any_design;
 use crate::protocol::*;
 
 pub fn any_way() -> PartWay {
-    match kani::any::<u8>() % 5 {
+    match kani::any::<u8>() % 6 {
         0 => PartWay::Printing,
         1 => PartWay::Resin,
         2 => PartWay::SheetMetal,
         3 => PartWay::Machining,
+        4 => PartWay::Woodworking,
         _ => PartWay::Bought,
     }
 }

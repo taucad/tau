@@ -60,6 +60,7 @@ impl Kernel for Fields {
         let solid = Solid::new(program)?;
         let part = Part {
             name: None,
+            within: None,
             recipe: Arc::new(solid),
             transform: Matrix::IDENTITY,
             color: row.map(|row| row.look.shown()),

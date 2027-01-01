@@ -82,6 +82,7 @@ pub(super) fn draw(stage: &Stage, space: &Space, input: &Input<'_>, stop: &Stop,
         plan.show(&look);
         plan.parts.push(Part {
             name: Some(prim.path().to_string().into()),
+            within: None,
             recipe: Arc::new(cord),
             transform: Matrix::IDENTITY,
             color: look.color,

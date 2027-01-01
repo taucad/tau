@@ -176,6 +176,7 @@ impl Kernel for OpenRscad {
             .map(|(piece, name)| (stated.of(name.as_deref()), stated.made(name.as_deref()), piece, name))
             .map(|(row, made, piece, name)| Part {
                 name,
+                within: None,
                 recipe: Arc::new(Subtree::new(piece.node, Arc::clone(&self.kept))),
                 transform: piece.transform,
                 color: piece.color.or(row.map(|row| row.look.shown())),

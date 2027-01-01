@@ -30,8 +30,8 @@
       "later": ["panels", "sheets"]
     },
     "hardware": {
-      "now": ["hinges", "handles", "knobs", "feet", "magnets", "casters"],
-      "later": ["latches", "slides", "hooks", "gas-springs"]
+      "now": ["hinges", "handles", "knobs", "feet", "magnets", "casters", "latches"],
+      "later": ["slides", "hooks", "gas-springs"]
     },
     "springs": {
       "now": ["compression"],

@@ -34,3 +34,9 @@ pub fn answerer(id: &[u8]) -> Answerer {
 pub fn renews_sign_in(status: u32, attempt: u32) -> bool {
     attempt == 0 && matches!(status, 401 | 4401)
 }
+
+/// Whether a token that ends in `seconds` still serves. It has to outlast a long transfer, so one near its end does not.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn lease_serves(seconds: i64) -> bool {
+    seconds > 300
+}

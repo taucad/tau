@@ -394,7 +394,10 @@ private struct ProjectSetup: View {
     private func modelRow(_ whose: String, _ model: String, _ pick: Picks) -> some View {
         Button { picks = pick } label: {
             LabeledContent(whose) {
-                Text(only.map { "Only \(app.models.title(of: $0))" } ?? settingWords(app.models.title(of: model), isDefault: model == usual))
+                HStack(spacing: Theme.gap) {
+                    Text(only.map { "Only \(app.models.title(of: $0))" } ?? settingWords(app.models.title(of: model), isDefault: model == usual))
+                    Image(systemName: "chevron.right").mark(beside: .words).accessibilityHidden(true)
+                }
             }
             .contentShape(.rect)
         }

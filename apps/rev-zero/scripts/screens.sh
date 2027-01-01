@@ -510,6 +510,7 @@ said() {
       ;;
     streaming-half | threads-streaming-half) grep -Fxq 'stream: half of it: true' "$log" ;;
     # How a thread stands, who may resolve it and whose model it asks, as the app does it (D800 to D817).
+    # The coordinator may still be reading its copy of the person's words when the app is closed. Then two were at work.
     threads-states)
       grep '^states: ' "$log" || true
       grep -Fxq 'states: resolving: unseen: idle, asked for: resolved, after new words: idle' "$log" \
@@ -520,7 +521,7 @@ said() {
         && grep -Fxq 'states: models: one: auto sonnet auto, only: opus opus opus, one again: opus opus haiku, lifted: opus sonnet haiku, project: haiku sonnet haiku, new: haiku sonnet haiku' "$log" \
         && grep -Fxq 'states: default: changed nobody: true, a new one starts with Opus 5.6, a new project with Sonnet 5.6' "$log" \
         && grep -Fxq 'states: model out: asked 1 time, offers otherModel and resume, not in the conversation: true, then idle, by haiku' "$log" \
-        && grep -Fxq 'states: closed: Rev0 closed while this was at work., Interrupted when the app closed, then They tick.' "$log"
+        && grep -Exq 'states: closed: Rev0 closed while (this was|2 were) at work\., Interrupted when the app closed, then They tick\.' "$log"
       ;;
     # A thread is in every place where it can stand.
     threads-*) grep -Fxq 'threads: needs_person: Lid; failed: ; working: Clasp; idle: Base; resolved: Feet; Memory: Wall and floor' "$log" ;;

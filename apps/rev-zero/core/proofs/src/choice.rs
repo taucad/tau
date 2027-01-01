@@ -80,25 +80,24 @@ fn any_choice() -> MadeChoice {
     match kani::any::<u8>() {
         0 => MadeChoice::Nothing,
         1 => MadeChoice::Auto,
-        _ => MadeChoice::Model { is_on_device: kani::any(), can_answer: kani::any() },
+        _ => MadeChoice::Model { is_on_device: kani::any() },
     }
 }
 
-/// A model on the device that was chosen is never replaced behind the person's back: only the project's own choice goes
-/// before the one in the settings. A choice that cannot answer holds only when it is on the device.
+/// A model that was chosen is never replaced behind the person's back, on the device or not, and whether or not it can
+/// answer now: the project's own choice goes before the one in the settings, and Auto takes over only where it was chosen
+/// or where nothing was.
 #[kani::proof]
 fn a_chosen_model_holds() {
     let (project, settings) = (any_choice(), any_choice());
     let whose = whose_choice(project, settings);
-    let on_device = |choice| matches!(choice, MadeChoice::Model { is_on_device: true, .. });
-    let answers = |choice| matches!(choice, MadeChoice::Model { can_answer: true, .. });
-    assert!(!on_device(project) || whose == WhoseChoice::Project);
-    assert!(!on_device(settings) || whose == WhoseChoice::Settings || project == MadeChoice::Auto || answers(project) || on_device(project));
+    let is_model = |choice| matches!(choice, MadeChoice::Model { .. });
+    assert!(!is_model(project) || whose == WhoseChoice::Project);
+    assert!(!(project == MadeChoice::Nothing && is_model(settings)) || whose == WhoseChoice::Settings);
     match whose {
-        WhoseChoice::Project => assert!(answers(project) || on_device(project)),
-        WhoseChoice::Settings => assert!((answers(settings) || on_device(settings)) && !answers(project) && project != MadeChoice::Auto),
-        // Auto takes over only when it was chosen, or when nothing that was chosen can answer.
-        WhoseChoice::Auto => assert!(project == MadeChoice::Auto || !answers(project) && !answers(settings)),
+        WhoseChoice::Project => assert!(is_model(project)),
+        WhoseChoice::Settings => assert!(is_model(settings) && project == MadeChoice::Nothing),
+        WhoseChoice::Auto => assert!(project == MadeChoice::Auto || (project == MadeChoice::Nothing && !is_model(settings))),
     }
 }
 

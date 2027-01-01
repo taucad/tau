@@ -39,8 +39,8 @@ fn how_it_ended(outcome: Outcome, is_halted: bool) -> &'static str {
         Outcome::GaveUp => "gave up",
         Outcome::Failed => "failed, because its model did not answer",
         Outcome::Declined => "declined the task",
-        Outcome::Stopped if is_halted => "was stopped by the person before it finished. Leave its work until they ask for it",
-        Outcome::Stopped => "was stopped before it finished",
+        Outcome::Stopped if is_halted => "was interrupted by the person. Leave its work until they ask for it",
+        Outcome::Stopped => "was interrupted before it finished",
         Outcome::Asked => "asked a question and waits for the answer",
     }
 }

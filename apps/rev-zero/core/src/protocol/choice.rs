@@ -89,7 +89,7 @@ pub enum MadeChoice {
     Nothing,
     /// Auto, for this place alone.
     Auto,
-    Model { is_on_device: bool, can_answer: bool },
+    Model { is_on_device: bool },
 }
 
 /// Whose choice of a model holds.
@@ -101,19 +101,16 @@ pub enum WhoseChoice {
     Auto,
 }
 
-/// A choice that cannot answer gives way, so nobody is left on a model that is gone. One on this device stays: whoever
-/// picked it was told that nothing leaves the device.
+/// Which choice is the project's model (`usual` in `switching.rs`): the project's own, then the one in the settings, then
+/// Auto. A model that the person chose holds whether or not it can answer now (D803, `app_may_pick`): nothing gives way
+/// behind their back. Work on a model that cannot answer ends as failed, and the card asks them for another. Only a place
+/// where nothing was chosen passes the choice on.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn whose_choice(project: MadeChoice, settings: MadeChoice) -> WhoseChoice {
-    let holds = |choice| matches!(choice, MadeChoice::Model { is_on_device, can_answer } if is_on_device || can_answer);
-    if project == MadeChoice::Auto {
-        WhoseChoice::Auto
-    } else if holds(project) {
-        WhoseChoice::Project
-    } else if holds(settings) {
-        WhoseChoice::Settings
-    } else {
-        WhoseChoice::Auto
+    match (project, settings) {
+        (MadeChoice::Model { .. }, _) => WhoseChoice::Project,
+        (MadeChoice::Nothing, MadeChoice::Model { .. }) => WhoseChoice::Settings,
+        (MadeChoice::Auto, _) | (MadeChoice::Nothing, _) => WhoseChoice::Auto,
     }
 }
 

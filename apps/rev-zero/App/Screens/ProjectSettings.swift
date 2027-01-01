@@ -293,10 +293,11 @@ private struct ProjectSetup: View {
         }
         Section {
             Button { picksModel = true } label: {
-                LabeledContent("Model") { Text(project.model == nil ? "As in the settings (\(model))" : model) }.contentShape(.rect)
+                LabeledContent("Model") { Text(only.map { "Only \(app.models.title(of: $0))" } ?? (project.model == nil ? "As in the settings (\(model))" : model)) }.contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .sheet(isPresented: $picksModel) { ModelChooser(project: project.id) { picksModel = false }.environment(app) } // NATIVE
+            .sheet(isPresented: $picksModel) { ModelChooser(project: project.id, isInSettings: true) { picksModel = false }.environment(app) } // NATIVE
+            if only != nil { Button("Any model again") { _ = app.switchModel(nil, .all, in: project.id) } }
         } footer: {
             Text(answers).footnote()
         }
@@ -361,13 +362,13 @@ private struct ProjectSetup: View {
         } footer: {
             Text("Pictures, notes or data sheets. The assistant gets all of them with every request here, so long ones use more credits. Models on this device read the words when there is room, and see no pictures.").footnote()
         }
-        // Rarely wanted, so it comes last. A paused project has Resume where the composer was too.
+        // Rarely wanted, so it comes last. A project on hold has “Go on” where the composer was too.
         Section {
-            Button(project.isPaused ? "Resume project" : "Pause project") {
+            Button(project.isPaused ? "Go on" : "Put project on hold") {
                 Task { if project.isPaused { await app.resume(project.id) } else { await app.pause(project.id) } }
             }
         } footer: {
-            Text(project.isPaused ? "What was under way goes on from where it stopped." : "Stops all work in this project. Nothing starts here again until you resume it.").footnote()
+            Text(project.isPaused ? "What was under way goes on." : "All work in this project stands still, and nothing starts here until you tap Go on.").footnote()
         }
     }
 
@@ -375,9 +376,13 @@ private struct ProjectSetup: View {
     private var answers: String {
         let team = project.team ?? app.usualTeam
         let word = TeamWords(for: team).one
+        if only != nil { return "You asked for this model alone. Choosing another here lifts that, and every \(word) goes back to its own choice." }
         guard team.topology?.isLed == true else { return "Answers here, and in every \(word) started here." }
         return "The usual model and effort of every \(word) here. The assistant can take others for one of them. It leads with this model too, always at low effort."
     }
+
+    /// The one model that everything here has to take, if the person said so.
+    private var only: String? { project.onlyModel.flatMap { $0.isEmpty ? nil : $0 } }
 
     private var model: String { app.models.choice(app.content.pack, in: project).map(app.models.name(of:)) ?? "Auto" }
 

@@ -220,7 +220,7 @@ private struct DrawerContent: View {
         NavigationStack {
             Group {
                 switch drawer {
-                case .tasks(let member): TasksList(tasks: member.tasks)
+                case .tasks(let member): TasksList(tasks: member.tasks, standing: app.agent.team?.standing(of: member) ?? .open(status: .idle))
                 case .work(let log): steps(log)
                 case .passed(let passed): if let team = app.agent.team { PassedList(team: team, passed: passed) }
                 case .messages(let passed): if let team = app.agent.team { MessagesList(team: team, passed: passed) }
@@ -260,6 +260,7 @@ private struct DrawerContent: View {
 /// What a session has done and has yet to do, in its own words, as Claude shows it.
 private struct TasksList: View {
     let tasks: [SessionTask]
+    let standing: ThreadStands
     @ScaledMetric(relativeTo: .subheadline) private var mark = 20
 
     var body: some View {
@@ -267,9 +268,9 @@ private struct TasksList: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(tasks.enumerated()), id: \.offset) { place, task in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        MarkInLine(side: mark) { TaskMark(state: task.state) }
+                        MarkInLine(side: mark) { TaskMark(sign: taskSign(task: task.state.known, standing: standing)) }
                         Text(task.title)
-                            .strikethrough(task.state == .done)
+                            .strikethrough([.done, .dropped].contains(taskSign(task: task.state.known, standing: standing)))
                             // The colour alone tells the one that goes on, so no line breaks elsewhere when its turn comes.
                             .styled(.words, task.state == .doing ? .usual : .back)
                         Spacer(minLength: 0)
@@ -299,25 +300,17 @@ private struct TasksList: View {
 /// The same list in the conversation, where it was last changed. There is one, which moves with each change.
 struct TasksCard: View {
     let tasks: [SessionTask]
-    /// The session is at work, so the task that goes on turns.
-    var isMoving = false
+    /// How the session stands that they are of.
+    let standing: ThreadStands
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(tasks.enumerated()), id: \.offset) { _, task in
                 Marked {
-                    Group {
-                        switch task.state {
-                        case .done: TaskMark(state: .done)
-                        case .doing where isMoving: Wheel(size: .small) // NATIVE
-                        case .doing: Image(systemName: "pause.circle").styled(.words, .back)
-                        case .open: Image(systemName: "circle.dotted").styled(.words, .back)
-                        }
-                    }
-                    .accessibilityHidden(true)
+                    TaskMark(sign: taskSign(task: task.state.known, standing: standing))
                 } words: {
                     Text(task.title)
-                        .strikethrough(task.state == .done)
+                        .strikethrough([.done, .dropped].contains(taskSign(task: task.state.known, standing: standing)))
                         .styled(.words, task.state == .done ? .back : .usual)
                 }
                 .accessibilityElement(children: .combine)
@@ -330,6 +323,15 @@ struct TasksCard: View {
 }
 
 private extension SessionTask.State {
+    /// As the core knows it.
+    var known: TaskState {
+        switch self {
+        case .done: .done
+        case .doing: .doing
+        case .open: .open
+        }
+    }
+
     var words: String {
         switch self {
         case .done: "Done"
@@ -339,19 +341,20 @@ private extension SessionTask.State {
     }
 }
 
-/// A tick on a disc for what is done, dots for what goes on, and a ring for what waits.
+/// A tick on a disc for what is done, a circle that turns while it is being done, the same half filled where the work goes on,
+/// and a ring for what waits.
 private struct TaskMark: View {
-    let state: SessionTask.State
+    let sign: TaskSign
 
     var body: some View {
         ZStack {
-            if state == .open {
-                Circle().strokeBorder(Theme.branch, lineWidth: 1.5)
-            } else {
+            switch sign {
+            case .open, .dropped: Circle().strokeBorder(Theme.branch, lineWidth: 1.5)
+            case .turning: Wheel(size: .small) // NATIVE
+            case .place: Image(systemName: "circle.lefthalf.filled").resizable().foregroundStyle(Theme.branch)
+            case .done:
                 Circle().fill(Theme.taskMarkFill)
-                Image(systemName: state == .done ? "checkmark" : "ellipsis")
-                    .foregroundStyle(Theme.taskMark)
-                    .mark(beside: .detail)
+                Image(systemName: "checkmark").foregroundStyle(Theme.taskMark).mark(beside: .detail)
             }
         }
         .accessibilityHidden(true)

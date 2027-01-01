@@ -8,7 +8,7 @@ import RevZeroCore
 /// a thread that lives for weeks stays cheap, and nothing stale can be edited.
 @Observable
 final class TeamMember: Identifiable {
-    /// A thread that is opened again gets a new one.
+    /// The number of its seat. A thread that gets a seat again gets a new one, so nobody is shown it: see `number`.
     var id: UInt32
     /// The numbers it had before, which older messages name it by.
     var former: [UInt32] = []
@@ -19,6 +19,10 @@ final class TeamMember: Identifiable {
     var pick: ModelPick
     /// The model and the effort that the one who started it named, or the person since, if any. They come before the project's own.
     var asked = TeamRecord.Asked()
+    /// The number of the message or choice of the person's that its own model stands on.
+    var askedSince: UInt64 = 0
+    /// The model that the request under way was sent to. After a relaunch every request is void, so it is not saved.
+    @ObservationIgnored var flight: String?
     /// What was said in it, for the person. The coordinator's words are the project's own conversation.
     var chat: [ChatEntry] = []
     /// What it says now, as it comes.
@@ -33,6 +37,18 @@ final class TeamMember: Identifiable {
     var tasksPlace: ChatEntry.ID?
     /// Set while it has no seat.
     var aside: TeamRecord.Aside?
+    /// The person wrote here while no seat was free, so their words wait.
+    var isQueued = false
+    /// How many messages and choices of the person's there were when it was last opened again.
+    var reopenedSince: UInt64 = 0
+    /// The one number of the thread that goes on with its work, once it is resolved.
+    var replacedBy: UInt32?
+    /// Whether the person has not seen how its last turn ended. `nil` in what an older app saved, until something happens.
+    var hasNews: Bool?
+    /// Why its last work did not end as it should, until it goes on.
+    var trouble: AnswerFailure? { didSet { isFolded = false } }
+    /// Its card left the place over the bar and stands in the conversation.
+    var isFolded = false
     /// The coordinator told it, beside its other work, what became of words the person wrote here. Its report is no news.
     @ObservationIgnored var isToldAside = false
     /// Set when the person stopped it, until it goes on.
@@ -58,7 +74,9 @@ final class TeamMember: Identifiable {
     /// This turn as its model reads it. Empty before the first request of a turn.
     @ObservationIgnored var messages: [JSONValue] = []
     /// What arrived and no request carries yet: words, pictures and reports.
-    @ObservationIgnored var arrived: [JSONValue] = []
+    var arrived: [Incoming] = []
+    /// What the request under way carries, until an answer to it is taken.
+    @ObservationIgnored var carried: [Incoming] = []
     /// The answer whose tools run now, and what they gave so far.
     @ObservationIgnored var answer: Reply?
     @ObservationIgnored var results: [String: ToolResult] = [:]
@@ -79,8 +97,11 @@ final class TeamMember: Identifiable {
     @ObservationIgnored var lastWords = LastWords()
     /// What it has asked, until its turn ends.
     @ObservationIgnored var asking: Asking?
-    /// Why its model did not answer.
+    /// Why its model did not answer, and which one that was.
     @ObservationIgnored var failure: (any Error)?
+    @ObservationIgnored var unanswered: String?
+    /// The model that gave its last answer.
+    @ObservationIgnored var speaker: String?
     /// What the person gave the project, once it is read. It is sent before everything else and is not kept with the turn.
     @ObservationIgnored var added: [JSONValue]?
 
@@ -88,13 +109,42 @@ final class TeamMember: Identifiable {
         (self.id, self.role, self.starter, self.title, self.pick) = (id, role, starter, title, pick)
     }
 
+    /// The number everybody knows it by: the one it was started with.
+    var number: UInt32 { threadNumber(numbers: numbers) }
+    var numbers: ThreadNumbers { ThreadNumbers(now: id, former: former) }
+
+    /// Its own choice of a model, if it has one. In the app's files Auto is a word, and for the core it is an empty name.
+    var ownChoice: ThreadChoice {
+        get { ThreadChoice(chosen: asked.model.map { $0 == ModelCatalog.auto ? "" : $0 }, since: askedSince, flight: nil) }
+        set { (asked.model, askedSince) = (newValue.chosen.map { $0.isEmpty ? ModelCatalog.auto : $0 }, newValue.since) }
+    }
+
+    /// What the person has written and not sent, for whoever gets it now.
+    func takeDraft() -> Draft {
+        defer { draft = Draft() }
+        return draft
+    }
+
+    /// Something comes in for its next request.
+    func receive(_ kind: Incoming.Kind, _ blocks: [JSONValue]) { if !blocks.isEmpty { arrived.append(Incoming(kind: kind, blocks: blocks)) } }
+    func receive(_ kind: Incoming.Kind, _ words: String) { receive(kind, [["type": "text", "text": .string(words)]]) }
+
     /// A turn begins, or its work is over: what was its last turn is words from now on.
     func forget() {
         (messages, answer, results, running) = ([], nil, [:], [:])
         (finding, plain, eased, said, asking, failure, added) = (nil, "", "", "", nil, nil, nil)
+        (unanswered, speaker) = (nil, nil)
         (work, known, lastWords) = (TurnWork(base: 0, seen: [:], own: work.own), nil, LastWords())
         hasChangedBelow = false
     }
+}
+
+/// Something that came in for an agent, as its model reads it.
+nonisolated struct Incoming: Codable, Sendable {
+    enum Kind: String, Codable, Sendable { case person, report, message, copy, question, task, app }
+
+    var kind: Kind
+    var blocks: [JSONValue]
 }
 
 /// A project's agents on disk: the core's tree with the topology it runs under, and what the app keeps of each agent.
@@ -110,6 +160,7 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var chat: [ChatEntry]
         var tasksPlace: ChatEntry.ID?
         var messages: [JSONValue]
+        /// What waits for it in one piece, for an older app. This one reads `arrivals`.
         var arrived: [JSONValue]
         var calls: [ToolCall]
         var results: [String: JSONValue]
@@ -127,6 +178,19 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var recollection: Recollection?
         /// What it has read of the model in the turn that goes on.
         var known: Known?
+        var askedSince: UInt64?
+        var reopenedSince: UInt64?
+        var replacedBy: UInt32?
+        var isQueued: Bool?
+        var hasNews: Bool?
+        var failure: AnswerFailure?
+        var arrivals: Arrivals?
+    }
+
+    /// What waits for an agent, and what its request under way carries.
+    struct Arrivals: Codable, Sendable {
+        var arrived: [Incoming]
+        var carried: [Incoming]
     }
 
     /// The idea that a thread has to itself. It is started with its first change, and again with the next one after it was
@@ -161,6 +225,10 @@ nonisolated struct TeamRecord: Codable, Sendable {
         var isByPerson: Bool?
         /// Nobody did: it was not used for a week.
         var isByTime: Bool?
+        /// Whether its starter has heard how its last work ended.
+        var heard: Bool?
+        /// How much has arrived for it that it has not answered.
+        var unread: UInt8?
     }
 
     var tree: Tree
@@ -187,9 +255,11 @@ extension TeamMember {
         if let now { known = work.known(in: now) }
         return TeamRecord.Member(
             id: id, role: role, starter: starter, title: title, model: pick.model, effort: pick.effort.rawValue, chat: chat, tasksPlace: tasksPlace,
-            messages: messages, arrived: arrived, calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
+            messages: messages, arrived: (carried + arrived).flatMap(\.blocks), calls: answer?.calls ?? [], results: results.mapValues(\.kept), aside: aside,
             request: request, changedAt: changedAt, seenAt: seenAt, log: log, tasks: tasks, former: former, asked: asked, halt: halt, view: view, variant: variant,
-            recollection: recollection, known: known
+            recollection: recollection, known: known, askedSince: askedSince == 0 ? nil : askedSince, reopenedSince: reopenedSince == 0 ? nil : reopenedSince,
+            replacedBy: replacedBy, isQueued: isQueued ? true : nil, hasNews: hasNews, failure: trouble,
+            arrivals: arrived.isEmpty && carried.isEmpty ? nil : .init(arrived: arrived, carried: carried)
         )
     }
 
@@ -200,7 +270,9 @@ extension TeamMember {
         )
         chat = record.chat
         messages = record.messages
-        arrived = record.arrived
+        if let arrivals = record.arrivals { (arrived, carried) = (arrivals.arrived, arrivals.carried) } else { receive(.app, record.arrived) }
+        (askedSince, reopenedSince, replacedBy) = (record.askedSince ?? 0, record.reopenedSince ?? 0, record.replacedBy)
+        (isQueued, hasNews, trouble) = (record.isQueued ?? false, record.hasNews, record.failure)
         aside = record.aside
         request = record.request
         changedAt = record.changedAt ?? .now
@@ -242,6 +314,9 @@ extension ProjectStore {
         for index in record.members.indices {
             record.members[index].messages = record.members[index].messages.map(Self.kept)
             record.members[index].arrived = record.members[index].arrived.map(Self.kept)
+            if let arrivals = record.members[index].arrivals {
+                record.members[index].arrivals = .init(arrived: arrivals.arrived.map(Self.kept), carried: arrivals.carried.map(Self.kept))
+            }
         }
         try keep(.agents(record), as: .agents(id))
     }
@@ -262,6 +337,8 @@ extension ProjectStore {
     }
 
     private static func kept(_ message: JSONValue) -> JSONValue { message.replacingPictures(with: "(A picture was here. It was not kept.)") }
+
+    private static func kept(_ arrival: Incoming) -> Incoming { Incoming(kind: arrival.kind, blocks: arrival.blocks.map(kept)) }
 
     /// The agents as they were last saved, on the disk or not yet. Of a file that cannot be read whole at least the project
     /// memory comes, if that can be, and the file is kept.

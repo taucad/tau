@@ -23,7 +23,7 @@ extension Team {
             + sessions(of: member.starter).filter { isReached($0, $0 === member ? .itself : .beside) }
     }
 
-    /// One that was started for the same work before, going by its title.
+    /// One that was started for the same work before, going by its title. Two may have one.
     func namesake(of title: String, _ role: AgentRole, startedBy member: TeamMember) -> TeamMember? {
         let alike = sessions(of: member.id).filter { $0.role == role }
         return RevZeroCore.namesake(title: title, titles: alike.map(\.title)).map { alike[Int($0)] }
@@ -40,8 +40,9 @@ extension Team {
 
     private func namedFact(_ member: TeamMember) -> NamedFact {
         NamedFact(
-            number: member.id, title: member.title, role: member.role.name, state: state(of: member).name, isHalted: member.halt != nil,
-            line: line(about: member), changed: UInt64(max(member.changedAt.timeIntervalSince1970 * 1_000, 0))
+            number: member.number, title: member.title, role: member.role.name, state: standing(of: member).name, isHalted: member.halt != nil,
+            line: line(about: member), changed: UInt64(max(member.changedAt.timeIntervalSince1970 * 1_000, 0)),
+            model: member.role == .thread ? modelTitle(of: member) : nil, replacedBy: replacement(of: member)?.number
         )
     }
 
@@ -52,14 +53,14 @@ extension Team {
         return transcriptWords(
             head: member.id == 0 ? "The main conversation" : line(naming: member),
             tasks: member.tasks.map { "Task, \($0.state.rawValue): \($0.title)" },
-            chat: chat.map { ToldFact(speaker: speaker(of: $0), words: words(of: $0), staysHere: $0.staysHere == true) },
+            chat: chat.filter { $0.modelLine == nil }.map { ToldFact(speaker: speaker(of: $0), words: words(of: $0), staysHere: $0.staysHere == true) },
             asked: count.map(Int64.init), below: member.id == 0 ? [] : sessions(of: member.id).map(line(naming:))
         )
     }
 
     /// A question is read with what became of it, also where it stands for one of another session.
     func words(of entry: ChatEntry) -> String {
-        guard let link = entry.asks else { return entry.questionInWords }
+        guard let link = entry.asks else { return ChatEntry.told(entry.questionInWords, number: number(of: entry)) }
         let found = question(at: link)
         return askedElsewhere(title: found?.session.title ?? link.title, question: found?.entry.questionInWords ?? entry.text)
     }

@@ -74,7 +74,7 @@ final class HostedProvider: AssistantProvider {
             let token = try await account.accessToken()
             do {
                 return try await Gateway.reply(to: body, token: token, for: work, onText: onText)
-            } catch GatewayError.status(let status, _) where renewsSignIn(status: UInt32(clamping: status), attempt: attempt) {
+            } catch GatewayError.status(let status, _, _, _) where renewsSignIn(status: UInt32(clamping: status), attempt: attempt) {
                 account.reject(token)
             }
         }

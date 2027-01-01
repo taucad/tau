@@ -23,11 +23,11 @@ fn a_line_names_one_and_counts_several() {
     assert!((form == PassedForm::Name) == (times == 1));
 }
 
-/// Where sessions share the work, no line of the app's own has words between the messages.
+/// Where sessions share the work, no line of the app's own has words between the messages, but for what became of the work.
 #[kani::proof]
 fn a_led_conversation_has_signs_and_no_prose() {
     let line: TalkLine = kani::any();
-    assert!(line_form(line, true) != LineForm::Words);
+    assert!((line_form(line, true) == LineForm::Words) == (line == TalkLine::State));
     // A session, and an assistant that works alone, still say what they did.
     assert!(line_form(line, false) == LineForm::Words);
 }

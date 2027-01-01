@@ -192,7 +192,7 @@ struct PieceCaption: View {
                         }
                         .animation(Theme.quick, value: activity)
                     } else if project.isPaused {
-                        Text("Paused")
+                        Text("On hold")
                     } else if let news = app.news(in: project.id) {
                         Text(news.words)
                     } else {

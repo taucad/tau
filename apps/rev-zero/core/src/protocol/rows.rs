@@ -154,10 +154,10 @@ pub fn sent_hangs(all_sent: bool, above: TalkPiece, is_same_message: bool, is_li
     all_sent && (is_same_message || is_live && is_above_persons) && !matches!(above, TalkPiece::Sessions | TalkPiece::Line)
 }
 
-/// Whether a message is left out because the next one says it too: a problem that came again at the next try.
+/// Whether a message is left out because it says what went wrong before, and the work has gone on since.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn is_said_again(is_problem: bool, is_next_problem: bool, has_same_words: bool) -> bool {
-    is_problem && is_next_problem && has_same_words
+pub fn is_over_with(is_problem: bool, is_followed: bool) -> bool {
+    is_problem && is_followed
 }
 
 /// What a message is for one that tells of sessions.

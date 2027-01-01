@@ -272,7 +272,8 @@ enum AgentTool: String, CaseIterable {
                 "design": ["type": "string", "enum": .array(DesignGoal.allCases.map { .string($0.rawValue) }), "description": "What models are designed for: like the real product, for a 3D printer that lays plastic, for one that hardens resin, cut and bent from sheet metal, cut from a block by a CNC machine, or sawn from timber that shops sell."],
                 "part": ["type": "string", "description": "With made: a part from the list of parts."],
                 "made": ["type": "string", "enum": .array(PartWay.all.map { .string(partWayWord(way: $0)) } + ["as-stated"]), "description": "How the person wants that part made, when that is not how the project is designed. It holds over what the model says. as-stated takes it back. For your own design, write it in the model instead."],
-                "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
+                "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request. Only when the person asks for it, with said and quote."],
+                "said": TeamTool.said("Only with model: "), "quote": TeamTool.quote("Only with model: "),
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
                 "debugging": ["type": "boolean", "description": "Offer a debug zip of each project in its settings. It is a feature flag."],
@@ -463,7 +464,7 @@ extension AppModel {
         case .openProject:
             guard let id = input["id"]?.string.flatMap(UUID.init(uuidString:)), let project = projects.first(where: { $0.id == id })
             else { return .failure("No project has that id.") }
-            guard !project.isPaused else { return .failure("The person paused “\(project.name)”. Only they can resume it, in its settings.") }
+            guard !project.isPaused else { return .failure("The person put “\(project.name)” on hold. Only they can let it go on, in its settings.") }
             let early = await session.leavesEarlyProject()
             do { try await open(project, in: session) } catch { return .failure(message(for: error)) }
             if let early, early.id != project.id {
@@ -505,16 +506,24 @@ extension AppModel {
             appearance = choice
             return ToolResult(text: "Done.")
         case .setChoices:
-            if let named = input["model"]?.string, named.lowercased() == "auto" {
-                choose(nil, for: session.document?.id)
-            } else if let named = input["model"]?.string, !named.isEmpty {
-                let all = models.models + models.deviceModels
-                guard let model = all.first(where: { $0.name.localizedCaseInsensitiveContains(named) }) else {
-                    return .failure("There is no such model. There are: \(all.map(\.name).joined(separator: ", ")).")
+            var refused: ToolResult?, switched = ""
+            if let named = input["model"]?.string, !named.isEmpty {
+                if session.document != nil {
+                    // As `switch_model` of the same agent, which needs the person's own words.
+                    let member = session.team.flatMap { team in team.member(work.author?.number ?? 0) }
+                    let result = switchModel(input, by: member, for: member?.role == .thread ? member : nil, in: session)
+                    if result.failed { refused = result } else { switched = result.text }
+                } else if named.lowercased() == "auto" {
+                    choose(nil, for: nil)
+                } else {
+                    let all = models.models + models.deviceModels
+                    guard let model = all.first(where: { $0.name.localizedCaseInsensitiveContains(named) }) else {
+                        return .failure("There is no such model. There are: \(all.map(\.name).joined(separator: ", ")).")
+                    }
+                    let reason = ModelCatalog.isOnDevice(model.id) ? models.trouble(with: model.id, content.pack) : content.pack.pause(of: model.id)?.reason
+                    if let reason { return .failure("\(model.name) cannot answer now. \(reason)") }
+                    choose(model.id, for: nil)
                 }
-                let reason = ModelCatalog.isOnDevice(model.id) ? models.trouble(with: model.id, content.pack) : content.pack.pause(of: model.id)?.reason
-                if let reason { return .failure("\(model.name) cannot answer now. \(reason)") }
-                choose(model.id, for: session.document?.id)
             }
             if let choice = input["kernel"]?.string.flatMap(Kernel.init(rawValue:)) { kernel = choice }
             if let choice = input["exact_kernel"]?.string.flatMap(Maker.init(word:)) { exactMaker = choice }
@@ -542,7 +551,10 @@ extension AppModel {
             if let github = input["github"]?.bool { turn(.github, on: github) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
             let answers = models.choice(content.pack, in: session.document?.about) == nil ? "the model Auto picks for it" : models.name(of: model)
-            return ToolResult(text: "New models: \(kernel.title). New models of exact shapes are built by \(exactMaker.title). \(designBrief(in: session)) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").\(rules)")
+            let done = "New models: \(kernel.title). New models of exact shapes are built by \(exactMaker.title). \(designBrief(in: session)) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").\(rules)"
+            // The rest was done all the same, so the agent hears both.
+            if let refused { return .failure("\(refused.text)\nEverything else was done. \(done)") }
+            return ToolResult(text: [switched, done].filter { !$0.isEmpty }.joined(separator: "\n"))
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
                 return .failure("Give the text, in at most \(Self.longestInstructions) characters.")

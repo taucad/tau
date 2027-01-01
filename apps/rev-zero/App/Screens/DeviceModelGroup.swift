@@ -2,15 +2,11 @@ import SwiftUI
 
 /// The models on this device, as a group of the model chooser. One that cannot answer stays in the list and says why.
 struct DeviceModelGroup: View {
-    /// As in `ModelChooser`.
-    let project: UUID?
+    let scope: ModelScope
     let done: () -> Void
     /// Goes to where a model is downloaded.
     let open: (String) -> Void
     @Environment(AppModel.self) private var app
-
-    private var own: Project? { project.flatMap { app.about($0) } }
-    private var isOwn: Bool { own == nil || own?.model != nil }
 
     var body: some View {
         Section {
@@ -18,11 +14,11 @@ struct DeviceModelGroup: View {
                 let isApple = model.id == AppleProvider.id
                 let trouble = isApple ? app.providers.apple.trouble(with: model.id) : app.deviceModels.trouble(with: model.id)
                 ChoiceRow(
-                    title: model.name, detail: detail(of: model, trouble: trouble), isOn: isOwn && model.id == app.models.choice(app.content.pack, in: own),
+                    title: model.name, detail: detail(of: model, trouble: trouble), isOn: scope.isOwn && model.id == scope.choice,
                     isPaused: trouble != nil, leads: trouble != nil && !isApple
                 ) {
                     guard trouble == nil else { return open(model.id) }
-                    app.choose(model.id, for: project)
+                    scope.choose(model.id)
                     done()
                 }
                 .listRowInsets(EdgeInsets())

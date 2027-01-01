@@ -308,8 +308,9 @@ struct Talk<Now: View>: View {
         case .messages(let passed): if let team { MessagesLine(team: team, passed: passed, form: lineForm(line: .messages, isLed: isLed)) }
         case .sent(let passed): if let team { SentRow(team: team, passed: passed, isPersons: part.isPersons) }
         case .work(let log): WorkLine(log: log)
-        case .tasks(let tasks, let isMoving): TasksCard(tasks: tasks, isMoving: isMoving)
-        case .note(let words): Text(words).quietLine()
+        case .tasks(let tasks, let standing): TasksCard(tasks: tasks, standing: standing)
+        case .note(let words), .state(let words): Text(words).quietLine()
+        case .matter(let matter): RemedyCard(matter: matter, dismiss: nil)
         case .now: now()
         case .waiting(let message): WaitingMessage(message: message)
         }

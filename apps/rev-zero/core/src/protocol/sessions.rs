@@ -78,6 +78,8 @@ pub enum TalkLine {
     Now,
     /// Where a session belongs, or who resolved it.
     Note,
+    /// What became of the work here: that it was interrupted, waits, or goes on with another model.
+    State,
 }
 
 /// How much of it is seen.
@@ -96,6 +98,8 @@ pub enum LineForm {
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn line_form(line: TalkLine, is_led: bool) -> LineForm {
     match line {
+        // Nothing else in the conversation says it.
+        TalkLine::State => LineForm::Words,
         _ if !is_led => LineForm::Words,
         TalkLine::Messages | TalkLine::Now => LineForm::Sign,
         TalkLine::Work | TalkLine::Note => LineForm::Nothing,

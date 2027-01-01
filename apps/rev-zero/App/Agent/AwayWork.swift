@@ -6,7 +6,7 @@ import os
 nonisolated enum AwayError: LocalizedError {
     case stopped
 
-    var errorDescription: String? { "This stopped while you were away. What was done so far is kept." }
+    var errorDescription: String? { "Rev0 was stopped while this was at work. What was done so far is kept." }
 }
 
 /// Lets requests go on while the person is in another app. One task of the system covers all that are under way.
@@ -113,7 +113,7 @@ final class AwayWork {
                 task.updateTitle("Rev0 is done", subtitle: "Your answer is ready")
                 task.progress.completedUnitCount = Self.whole
             } else {
-                task.updateTitle("Rev0 has stopped", subtitle: "Open it to go on")
+                task.updateTitle("Rev0 was stopped", subtitle: "Open it to go on")
             }
             task.setTaskCompleted(success: succeeded)
         } else if let identifier {

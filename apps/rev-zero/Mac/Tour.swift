@@ -112,8 +112,8 @@ enum Tour {
             SessionTask(title: "Measure the clearances", state: .open),
         ]
         let rows = VStack(spacing: Theme.gap) {
-            TasksCard(tasks: tasks, isMoving: true)
-            TasksCard(tasks: tasks)
+            TasksCard(tasks: tasks, standing: .open(status: .working))
+            TasksCard(tasks: tasks, standing: .open(status: .idle))
             LiveWork(log: log) { ActivityRow(activity: Activity(words: "Thinking", start: .now)) }
         }
         .surface(.talk)

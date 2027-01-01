@@ -9,8 +9,7 @@ extension View {
             SessionPreview(team: team, session: session)
         } actions: { app in
             Button("Open", systemImage: "text.bubble") { app.open(session) }
-            if team.hasNews(session) { Button("Mark as seen", systemImage: "eye") { team.saw(session) } }
-            SessionActions(team: team, session: session)
+            SessionActions(team: team, session: session, isRow: true)
         })
     }
 
@@ -66,7 +65,7 @@ private struct SessionPreview: View {
                 SessionSymbol(team: team, session: session)
             } words: {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(session.title).styled(.name)
+                    Text(team.name(of: session)).styled(.name)
                     Text(team.line(about: session)).styled(.detail)
                 }
                 .lineLimit(2)
@@ -83,29 +82,37 @@ private struct SessionPreview: View {
 struct SessionActions: View {
     let team: Team
     let session: TeamMember
+    /// Its page has Stop beside the words to write, and a row has no other place for it.
+    var isRow = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let state = team.state(of: session)
         Section {
             Button("Rename", systemImage: "pencil") { app.sessionToRename = session }
             if session.role == .thread {
-                if state == .idle || state == .waitingOnYou {
-                    Button("Mark as resolved", systemImage: "checkmark") { team.resolve(session.id) }
-                } else if state == .resolved {
+                Button { app.sessionToSwitch = session } label: {
+                    Label("Model", systemImage: "cpu")
+                    Text(team.modelTitle(of: session))
+                }
+                if team.standing(of: session) == .resolved {
                     Button("Reopen", systemImage: "arrow.uturn.backward") { team.reopen(session) }
+                } else {
+                    Button("Mark as resolved", systemImage: "checkmark") {
+                        // Nothing is lost by it at rest, and work that runs ends.
+                        if team.isMoving(session) { app.sessionToResolve = session } else { team.resolve(session) }
+                    }
                 }
             }
         }
-        if team.isAtWork(session.id) {
+        if isRow, team.isAtWork(session.id) || session.isQueued {
             Button("Stop", systemImage: "stop", role: .destructive) { team.stop(session.id) }
         }
     }
 }
 
-/// Asks for the new name of a session. Not beside its row, which goes to another heading when its work ends, and would take
+/// Asks for the new name or model of a session, and whether its work may end. Not beside its row, which goes to another heading when its work ends, and would take
 /// the question along.
-struct RenamesSession: ViewModifier {
+struct AsksAboutSession: ViewModifier {
     @Environment(AppModel.self) private var app
     @State private var name = ""
 
@@ -118,10 +125,25 @@ struct RenamesSession: ViewModifier {
                 TextField("Name", text: $name)
                 Button("Cancel", role: .cancel) {}
                 Button("Rename") {
-                    // The assistant may have opened another project by now.
-                    if let team = app.agent.team, team.members.contains(where: { $0 === session }) { team.rename(session, to: name) }
+                    if let team = team(of: session) { team.rename(session, to: name) }
+                }
+            }
+            .alert(
+                "Mark as resolved?", isPresented: Binding(get: { app.sessionToResolve != nil }, set: { if !$0 { app.sessionToResolve = nil } }), presenting: app.sessionToResolve
+            ) { session in
+                Button("Cancel", role: .cancel) {}
+                Button("Mark as resolved") { if let team = team(of: session) { team.resolve(session) } }
+            } message: { _ in
+                Text("Its work stops.")
+            }
+            .sheet(isPresented: Binding(get: { app.sessionToSwitch != nil }, set: { if !$0 { app.sessionToSwitch = nil } })) { // NATIVE
+                if let session = app.sessionToSwitch, let team = team(of: session) {
+                    ModelChooser(project: app.document?.id, recipient: .init(team: team, session: session)) { app.sessionToSwitch = nil }.environment(app)
                 }
             }
             .onChange(of: app.sessionToRename.map(ObjectIdentifier.init)) { if let session = app.sessionToRename { name = session.title } }
     }
+
+    /// The assistant may have opened another project by now.
+    private func team(of session: TeamMember) -> Team? { app.agent.team.flatMap { team in team.members.contains { $0 === session } ? team : nil } }
 }

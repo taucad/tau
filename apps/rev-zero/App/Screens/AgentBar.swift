@@ -212,7 +212,7 @@ struct AgentBar: View {
         VStack(spacing: 0) {
             BenchStopOverBar()
             if let remedy {
-                RemedyCard(matter: remedy) { dismissNote(forGood: true) }
+                RemedyCard(matter: remedy, dismiss: { dismissNote(forGood: true) })
                     .padding(.horizontal, isOpen ? 8 : Theme.pad).padding(.top, Theme.gap)
                     .frame(maxWidth: Theme.barWidth)
                     .transition(.opacity)
@@ -328,9 +328,10 @@ struct AgentBar: View {
             guard app.conversation.needsCredit else { return .told(problem) }
             return Matter(words: problem, trouble: Trouble(cause: .noCredit, waits: false, isShared: false, isCleared: app.credit.topUp == .enough, isComing: app.credit.topUp == .coming, hasOther: false), topUp: TopUpWords(app.credit))
         }
-        // Beside the model the assistant's own bar says what stopped them all.
-        guard isMain || !isPanelBeside else { return nil }
-        if let matter = Matter.agent(of: app) { return matter }
+        if let recipient {
+            return Matter.thread(recipient.session, of: recipient.team, in: app).flatMap { $0.isFolded ? nil : $0 }
+        }
+        if let matter = Matter.agent(of: app) { return matter.isFolded ? nil : matter }
         // The rest is about a request that is over.
         guard isMain, !app.agent.isWorking, let failure = app.document?.failure, failure != seenFailure else { return nil }
         return Matter(words: failure, trouble: Trouble(cause: .notBuilt, waits: false, isShared: false, isCleared: false, isComing: false, hasOther: false))
@@ -371,9 +372,13 @@ struct AgentBar: View {
             if app.conversation.needsCredit, !app.agent.needsCredit { app.credit.settled() }
             app.conversation.problem = nil
         }
+        if let recipient {
+            Matter.thread(recipient.session, of: recipient.team, in: app)?.putAway(in: app)
+            return
+        }
         guard !app.agent.isWorking else { return }
-        if isMain { seenFailure = app.document?.failure }
-        if forGood { app.agent.dismiss() } else { app.agent.putAway() }
+        seenFailure = app.document?.failure
+        if forGood { app.agent.fold() } else { app.agent.putAway() }
     }
 
     private var card: some View {
@@ -736,8 +741,12 @@ struct AgentBar: View {
     /// Whether the words were taken.
     private func say(_ words: String, with pictures: [Attachment] = []) -> Bool {
         guard let recipient else { return app.agent.send(words, pictures: pictures) }
-        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        recipient.team.say(words.isEmpty ? "Use this picture." : words, pictures: pictures, to: recipient.session.id)
+        // Another thread has the work, and the card over this asks which of the two is meant. Until then the words stay here.
+        if recipient.team.takenOver(recipient.session) != nil {
+            stopTyping()
+            return false
+        }
+        app.say(Draft(words: words, pictures: pictures), to: recipient.session, of: recipient.team)
         return true
     }
 
@@ -901,17 +910,17 @@ struct Chip: View {
     }
 }
 
-/// Takes the place of the words to write while the person has the project paused.
+/// Takes the place of the words to write while the person has the project on hold.
 struct PausedRow: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
         HStack(spacing: Theme.gap) {
-            Label("Project paused", systemImage: "pause.fill")
+            Text("Project on hold")
                 .styled(.detail)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: Theme.target, alignment: .leading)
-            Button("Resume") {
+            Button("Go on") {
                 guard let id = app.document?.id else { return }
                 Task { await app.resume(id) }
             }
@@ -1005,7 +1014,7 @@ struct AgentNote: View {
             // Large words about credit have no room beside the button. A tap on them shows it, in the conversation.
             if matter.remedy.first == .resume, matter.topUp == nil || !textSize.isAccessibilitySize || content.open == nil {
                 // Never broken in two, in large text either.
-                Button { app.agent.goOn() } label: { Text("Resume").lineLimit(1).fixedSize() }
+                Button { app.agent.goOn() } label: { Text(matter.trouble.cause == .paused ? "Go on" : "Resume").lineLimit(1).fixedSize() }
             } else if matter.remedy.first != nil {
                 Image(systemName: "chevron.right").mark(beside: .choice).accessibilityHidden(true)
             }

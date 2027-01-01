@@ -186,6 +186,10 @@ final class DeviceModels {
     /// Every revision on this device, and those deleted since the app started, which are `absent`.
     private var records: [ModelRecord]
     private var connection = Connection.wifi
+    /// Whether the device has any network now.
+    var isConnected: Bool { connection != .none }
+    /// It has one again, after it had none.
+    @ObservationIgnored var onConnected: (() -> Void)?
 
     @ObservationIgnored private var checkedAt: Date?
     @ObservationIgnored private let store = ModelStore()
@@ -424,7 +428,10 @@ final class DeviceModels {
         isBusy = true
         defer { isBusy = false }
         switch message {
-        case .connection(let now): connection = now
+        case .connection(let now):
+            let wasConnected = isConnected
+            connection = now
+            if !wasConnected, isConnected { onConnected?() }
         case .report(.step(let place, let event)): await step(place, event)
         case .report(.progress(let label, let bytes)):
             // A megabyte at a time is often enough for the eye.

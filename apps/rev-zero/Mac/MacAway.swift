@@ -4,7 +4,7 @@ import AppKit
 nonisolated enum AwayError: LocalizedError {
     case stopped
 
-    var errorDescription: String? { "This stopped while Rev0 was closed. What was done so far is kept." }
+    var errorDescription: String? { "Rev0 closed while this was at work. What was done so far is kept." }
 }
 
 /// Lets requests go on while the person is in another app. A Mac suspends nobody, so all it needs is that the system does

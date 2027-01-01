@@ -33,6 +33,16 @@ nonisolated struct Project: Codable, Identifiable, Hashable, Sendable {
     var variants: Bool?
     /// The model that answers here, or `ModelCatalog.auto`. Missing means as in the settings.
     var model: String?
+    /// The number of the message or choice of the person's that `model` stands on. Missing means that nobody said.
+    var modelSince: UInt64?
+    /// “Use only this model”: it holds over what single threads chose before. Missing means no such limit.
+    var onlyModel: String?
+    /// The number that the limit stands on, also when that one lifted it.
+    var onlySince: UInt64?
+    /// How many messages and choices of the person's were counted here.
+    var said: UInt64?
+    /// Why the assistant's last answer here did not come, where it works alone.
+    var failure: AnswerFailure?
     /// How hard it thinks here, or `ModelCatalog.usual`. Missing means as in the settings.
     var effort: String?
     /// What its models are designed for. Missing means as in the settings.
@@ -116,6 +126,14 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     var forwarded: Forwarded?
     /// When it was said. Missing in what is older than this.
     var at: Date? = .now
+    /// The number of what the person wrote or tapped, on one count for the whole project. Copies have none of their own.
+    var number: UInt64?
+    /// The title of the choice, when they tapped it. The rest of the words is then not theirs.
+    var tapped: String?
+    /// The person interrupted the work here, or it was cut off.
+    var interrupted: Bool?
+    /// This only says which model answers from here on.
+    var modelLine: String?
 
     struct Choice: Codable, Hashable, Sendable {
         /// What is sent when it is tapped.
@@ -130,4 +148,28 @@ nonisolated struct ChatEntry: Codable, Identifiable, Hashable, Sendable {
     static let app = "app"
     /// Said aloud in a conversation. The app is not told which model speaks.
     static let voice = "voice"
+}
+
+nonisolated extension ChatEntry {
+    /// The quiet line that says which model answers from here on. An older app shows it as a message of the app's.
+    init(modelLine model: String) { self.init(role: .assistant, text: "Model: \(model)", author: Self.app, modelLine: model) }
+}
+
+nonisolated extension Project {
+    /// What the core made of the choices here. Without a choice of its own it goes on following the settings.
+    mutating func take(_ next: ProjectChoice, after before: ProjectChoice) {
+        if (next.usual, next.usualSince) != (before.usual, before.usualSince) { (model, modelSince) = (next.usual.isEmpty ? ModelCatalog.auto : next.usual, next.usualSince) }
+        (onlyModel, onlySince) = (next.only.isEmpty ? nil : next.only, next.onlySince == 0 ? nil : next.onlySince)
+        said = next.said == 0 ? nil : next.said
+    }
+
+    /// Put the quiet line at the end of what was said. Of two without a word between them only the last counts.
+    mutating func sayModel(_ model: String) { chat.sayModel(model) }
+}
+
+nonisolated extension [ChatEntry] {
+    mutating func sayModel(_ model: String) {
+        guard let last else { return }
+        if last.modelLine != nil { self[count - 1] = ChatEntry(modelLine: model) } else { append(ChatEntry(modelLine: model)) }
+    }
 }

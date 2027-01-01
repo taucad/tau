@@ -297,7 +297,7 @@ enum DemoStream {
     }
 
     /// What a conversation says after each of its layouts.
-    static func stood(_ below: CGFloat, height: CGFloat, isFollowed: Bool, in column: UUID) {
+    static func stood(_ below: CGFloat, height: CGFloat, isFollowed: Bool, in column: UUID, as state: String) {
         defer { lists[column] = height }
         guard var now = seen, isFollowed, !Ruler.covered.contains(column) else { return }
         now.below = max(now.below, below)
@@ -308,7 +308,7 @@ enum DemoStream {
         }
         if lists[column] != height || below > 2 {
             let parts = (Ruler.parts[column] ?? []).suffix(2).map { "\($0.id.place)" }.joined(separator: "+")
-            now.way.append("\(Int(CACurrentMediaTime() * 1_000) % 100_000):\(tenths(height))/\(tenths(below))/\(tenths(drawn.height))/\(tenths(drawn.slot))/\(parts)")
+            now.way.append("\(Int(CACurrentMediaTime() * 1_000) % 100_000):\(tenths(height))/\(tenths(below))/\(tenths(drawn.height))/\(tenths(drawn.slot))/\(state)/\(parts)")
         }
         seen = now
     }

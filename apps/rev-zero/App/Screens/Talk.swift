@@ -207,7 +207,7 @@ struct Talk<Now: View>: View {
         ride()
         #if DEBUG
         // One without any room is on a page that is not open.
-        DemoStream.stood(stand.below, height: stand.height, isFollowed: ends.isFollowed, in: column)
+        DemoStream.stood(stand.below, height: stand.height, isFollowed: ends.isFollowed, in: column, as: "\(isRiding ? "r" : "-")\(ends.isRiding ? "r" : "-")\(ends.isMoving ? "m" : "-")\(ends.way == nil ? "-" : "w")")
         Ruler.rests[column] = stand.room < 1 ? nil : (stand.below, ends.isFollowed)
         #endif
         follow(in: list)
@@ -280,6 +280,8 @@ struct Talk<Now: View>: View {
         } else {
             other(part)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if case .now = part.content { ends.now = (height: $0, space: space) } }
+                // What stands above it may change while it is there.
+                .onChange(of: space) { if case .now = part.content { ends.now?.space = space } }
                 .onDisappear { if case .now = part.content { ends.now = nil } }
         }
     }

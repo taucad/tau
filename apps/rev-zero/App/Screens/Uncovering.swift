@@ -346,6 +346,8 @@ final class Writer {
     @ObservationIgnored private(set) var arrived = ""
     /// The next word begins an answer that takes the place of this one.
     @ObservationIgnored private var isOver = true
+    /// That answer has begun, but no whole word of it is there yet. Until then the one before it stays.
+    @ObservationIgnored private var isNext = false
     @ObservationIgnored private var newest = ContinuousClock.now
     @ObservationIgnored private var beat: Task<Void, Never>?
     /// The conversations on the screen that show it.
@@ -363,8 +365,7 @@ final class Writer {
         if isOver {
             // A model may begin with an empty line.
             guard text.contains(where: { !$0.isWhitespace }) else { return }
-            (isOver, arrived) = (false, "")
-            for one in shown.values { one.renew() }
+            (isOver, isNext, arrived) = (false, true, "")
         }
         arrived += text
         newest = .now
@@ -374,8 +375,8 @@ final class Writer {
 
     /// It is a message now, and says `text`.
     func close(as text: String) {
-        if !text.hasPrefix(words) { for one in shown.values { one.renew() } }
-        (isOpen, isOver, arrived) = (false, true, text)
+        if isNext || !text.hasPrefix(words) { for one in shown.values { one.renew() } }
+        (isOpen, isOver, isNext, arrived) = (false, true, false, text)
         if words != text { words = text }
         hasWords = true
         write()
@@ -410,9 +411,13 @@ final class Writer {
     private func layOut() {
         guard isOpen else { return }
         let ready = saidWholeWords(words: arrived, isHeld: holdsBack(isOpen: isOpen, silent: silent))
+        guard ready.contains(where: { !$0.isWhitespace }) else { return }
+        if isNext {
+            isNext = false
+            for one in shown.values { one.renew() }
+        }
         if ready != words { words = ready }
-        let has = ready.contains { !$0.isWhitespace }
-        if has != hasWords { hasWords = has }
+        if !hasWords { hasWords = true }
     }
 }
 

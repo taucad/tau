@@ -212,7 +212,9 @@ struct RemedyCard: View {
         guard let team = app.agent.team, !team.threads.isEmpty else { return "" }
         return switch scope {
         case .one: ""
-        case .project: " for the project"
+        // A card stands for one that has failed, which no new thread has.
+        case .started: " for new \(team.word.many)"
+        case .project: " for the coordinator"
         case .all: " for all \(team.word.many)"
         }
     }

@@ -179,6 +179,10 @@ export type {
   KernelExecuteOptions,
   KernelInterrupt,
   KernelInterruptWords,
+  KernelModelInput,
+  KernelModelMesh,
+  KernelModelRenderInput,
+  KernelModels,
 } from '#types/runtime-kernel.types.js';
 export type {
   Artifact,

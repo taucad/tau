@@ -15,6 +15,15 @@ OpenRSCAD Rust WebAssembly kernel for OpenSCAD language models
 - **Deterministic exports** — authored-scene GLB for preview, GLB and object-aware 3MF for download.
 - **Readable scene graph** — user module calls become nested named nodes, each closed solid is one `EXT_mesh_manifold` mesh below them, and a `TAU_cad_topology` payload maps every module to the triangles it made; anonymous geometry falls back to hex material names.
 
+- **BOSL2 included** — `include <BOSL2/std.scad>` works in a project that does not hold the library; a project's own copy comes first. `isosurface.scad` and the `snap_pin` modules are left out for their licences.
+- **Solids from formulas** — a `.field` file says how far a point is from the surface, in OpenSCAD's own expressions, for gyroids, lattices and shells.
+
+```openscad
+bounds = [[-20, -20, -20], [20, 20, 20]]; // where to look, and where the solid is cut off
+step = 0.8;                               // below the thinnest wall
+function field(p) = norm(p) - 18;         // negative inside
+```
+
 ## Install
 
 ```bash
@@ -43,13 +52,14 @@ Hand the definition to a client — `createNodeClient`, `createRuntimeWorker`, o
 | `openrscad`                    | toolkit factory | package-named authoring factory; presets select capabilities                        |
 | `plugin`                       | toolkit factory | the same factory under its mechanical name, for loaders that read a fixed key       |
 | `openrscadKernel`              | kernel factory  | direct `kernels` composition; reads `scad`                                          |
+| `fieldKernel`                  | kernel factory  | formula solids; reads `field`                                                       |
 | `createOpenrscadKernel`        | kernel builder  | the same kernel with an injected engine binding, for hosts that supply their own    |
 | `openrscadOptionsSchema`       | zod schema      | kernel options: `libraryTracing` (`'off'` when left out, `'summary'`, `'per-call'`) |
 | `openrscadRenderSchema`        | zod schema      | preview render options                                                              |
 | `openrscadExportSchemas`       | zod schemas     | per-target export options (`glb`, `3mf`)                                            |
 | `CreateOpenrscadKernelOptions` | type            | `{ loadBackend?, version? }` — a host recipe's backend choice, never a probe        |
 
-One preset, `default`, selecting `kernels.default`.
+One preset, `default`, selecting `kernels.default` and `kernels.field`.
 
 ## Environment
 

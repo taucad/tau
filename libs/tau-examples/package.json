@@ -37,7 +37,8 @@
     "@taucad/smlib": "workspace:*",
     "@taucad/smlibpy": "workspace:*",
     "@taucad/tscircuit": "workspace:*",
-    "@taucad/types": "workspace:*"
+    "@taucad/types": "workspace:*",
+    "@taucad/usd": "workspace:*"
   },
   "devDependencies": {
     "@classcad/smlibwasm": "catalog:",

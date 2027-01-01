@@ -426,7 +426,8 @@ ShapeConfig: {
   opacity?: number
   metalness?: number
   roughness?: number
-  material?: never
+  // Engineering material id, such as `pla`
+  material?: string
 }
 
 // Map of interface names to annotation declarations
@@ -435,10 +436,6 @@ InterfaceDeclarations: Record<string, InterfaceDeclaration>
 // Replicad interface annotation declaration accepted by Tau's STEP exporter
 InterfaceDeclaration: FaceDeclaration | AxisDeclaration | DatumDeclaration | GroupDeclaration
   kind: 'face'
-
-ManifoldBox: Box
-  min: Vec3
-  max: Vec3
 ```
 
 ## API reference

@@ -164,6 +164,38 @@ describe('standard physical materials through Replicad and the runtime', () => {
     expect(JSON.stringify(result.evaluation.issues)).toContain('Use material or legacy');
   }, 60_000);
 
+  it('should give a shape the look of the engineering material that it names, and refuse an unknown one', async () => {
+    const open = async (material: string) => {
+      const client = makeClient(false, {
+        'main.ts': `import { makeBox } from 'replicad'; export default () => ({ shape: makeBox([0,0,0],[1,1,1]), material: '${material}', roughness: 0.5 });`,
+      });
+      clients.add(client);
+      const outcome = await client
+        .open({ source: { path: 'main.ts' } })
+        .view('model')
+        .rendering();
+      if (outcome.superseded) {
+        throw new Error('Unexpected superseded render');
+      }
+      return outcome.rendering;
+    };
+    const rendering = await open('brass-c360');
+    assertRenderingSuccess(rendering);
+    const { json } = await new NodeIO()
+      .registerExtensions(ALL_EXTENSIONS)
+      .binaryToJSON(extractGltfFromResult(rendering)!);
+    const look = json.materials?.[0]?.pbrMetallicRoughness;
+    // Brass in linear light, to the nearest step of an eight-bit colour, and the roughness that the shape sets.
+    for (const [index, channel] of [0.8, 0.55, 0.18].entries()) {
+      expect(look?.baseColorFactor?.[index]).toBeCloseTo(channel, 2);
+    }
+    expect(look).toMatchObject({ metallicFactor: 1, roughnessFactor: 0.5 });
+
+    const refused = await open('brasss');
+    expect(refused.success).toBe(false);
+    expect(JSON.stringify(refused)).toContain('No material is called “brasss”');
+  }, 60_000);
+
   it('should retain embedded textures and physical materials across native-handle serialization', async () => {
     const client = makeClient(false, { 'main.ts': source });
     clients.add(client);

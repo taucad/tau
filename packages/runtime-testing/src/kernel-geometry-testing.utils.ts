@@ -64,18 +64,20 @@ export const getSignedVolumeFromGlb = async (glbData: Uint8Array<ArrayBuffer>): 
       }
       const positions = primitive.getAttribute('POSITION');
       const indices = primitive.getIndices();
-      if (!positions || !indices) {
+      if (!positions) {
         continue;
       }
+      const count = indices?.getCount() ?? positions.getCount();
+      const corner = (index: number): number => indices?.getScalar(index) ?? index;
       const point = (index: number): [number, number, number] => {
         const value = [0, 0, 0];
         positions.getElement(index, value);
         return value as [number, number, number];
       };
-      for (let index = 0; index < indices.getCount(); index += 3) {
-        const a = point(indices.getScalar(index));
-        const b = point(indices.getScalar(index + 1));
-        const c = point(indices.getScalar(index + 2));
+      for (let index = 0; index < count; index += 3) {
+        const a = point(corner(index));
+        const b = point(corner(index + 1));
+        const c = point(corner(index + 2));
         volume +=
           (a[0] * (b[1] * c[2] - b[2] * c[1]) +
             a[1] * (b[2] * c[0] - b[0] * c[2]) +

@@ -2222,6 +2222,9 @@ importers:
       '@taucad/types':
         specifier: workspace:*
         version: link:../../libs/types
+      '@taucad/usd':
+        specifier: workspace:*
+        version: link:../../packages/plugins/usd
       '@taucad/zoo':
         specifier: workspace:*
         version: link:../../packages/plugins/zoo
@@ -4071,6 +4074,9 @@ importers:
       '@taucad/types':
         specifier: workspace:*
         version: link:../../../libs/types
+      '@taucad/usd':
+        specifier: workspace:*
+        version: link:../../../packages/plugins/usd
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../../libs/utils
@@ -5306,6 +5312,9 @@ importers:
       '@taucad/types':
         specifier: workspace:*
         version: link:../../libs/types
+      '@taucad/usd':
+        specifier: workspace:*
+        version: link:../../packages/plugins/usd
       '@taulabs/openrscad-engine':
         specifier: 'catalog:'
         version: 0.11.0-beta.6
@@ -5633,6 +5642,9 @@ importers:
       '@taucad/units':
         specifier: workspace:*
         version: link:../../packages/units
+      '@taucad/usd':
+        specifier: workspace:*
+        version: link:../../packages/plugins/usd
       '@taucad/utils':
         specifier: workspace:*
         version: link:../../libs/utils
@@ -6480,6 +6492,9 @@ importers:
       '@taucad/types':
         specifier: workspace:*
         version: link:../types
+      '@taucad/usd':
+        specifier: workspace:*
+        version: link:../../packages/plugins/usd
     devDependencies:
       '@classcad/smlibwasm':
         specifier: 'catalog:'
@@ -6865,6 +6880,9 @@ importers:
       '@taucad/tscircuit':
         specifier: workspace:*
         version: link:../plugins/tscircuit
+      '@taucad/usd':
+        specifier: workspace:*
+        version: link:../plugins/usd
       '@taucad/zoo':
         specifier: workspace:*
         version: link:../plugins/zoo
@@ -6908,6 +6926,9 @@ importers:
       '@agentclientprotocol/codex-acp':
         specifier: 'catalog:'
         version: 2.13.0(patch_hash=322ade58bec40fbeb274d916ec38653d99fc743ac25b11837459c799396c7c8a)
+      '@gltf-transform/core':
+        specifier: 'catalog:'
+        version: 4.5.1
       '@taucad/cache-core':
         specifier: workspace:*
         version: link:../core/cache
@@ -8499,6 +8520,28 @@ importers:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
 
+  packages/plugins/usd:
+    dependencies:
+      '@taucad/geometry-core':
+        specifier: workspace:*
+        version: link:../../core/geometry
+      '@taucad/params':
+        specifier: workspace:*
+        version: link:../../params
+    devDependencies:
+      '@gltf-transform/core':
+        specifier: 'catalog:'
+        version: 4.5.1
+      '@taucad/runtime':
+        specifier: workspace:*
+        version: link:../../runtime
+      '@taucad/runtime-testing':
+        specifier: workspace:*
+        version: link:../../runtime-testing
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=d7585ce5c65a536c3bc4dc9d847622bd10ceed46b28fde35ddc0ff952b48e315)
+
   packages/plugins/wgsl:
     dependencies:
       '@taucad/field-core':
@@ -8853,6 +8896,9 @@ importers:
       '@taucad/tscircuit':
         specifier: workspace:*
         version: link:../plugins/tscircuit
+      '@taucad/usd':
+        specifier: workspace:*
+        version: link:../plugins/usd
       '@taucad/wgsl':
         specifier: workspace:*
         version: link:../plugins/wgsl

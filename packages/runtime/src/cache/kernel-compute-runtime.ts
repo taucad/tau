@@ -157,6 +157,8 @@ type PublicationSource = {
   readonly determinism: 'byte-exact' | 'equivalent';
   readonly generation: ComputeGeneration;
   callers: number;
+  /** Whether its value is stored as soon as it is computed, without a place in the bounded queue. */
+  immediate: boolean;
 };
 
 type PendingEntry = {
@@ -755,6 +757,11 @@ export type ComputeCapabilityHost = {
       readonly hold?: string;
       /** The content-derived edit and the kind of result this facet publishes (D9). */
       readonly publication?: DeferredPublicationFacet;
+      /**
+       * Store each computed value before `evaluate` returns it, for an operation that computes many: the queue of
+       * unkeyed results keeps four. A held frame's results still wait, since the frame may never be adopted.
+       */
+      readonly immediate?: boolean;
     },
   ) => KernelComputeCapability;
   /**
@@ -813,9 +820,9 @@ const offHost: ComputeCapabilityHost = {
  * no telemetry (D14, U1). A `durable` spec that this realm cannot resolve
  * degrades to memory with one diagnostic; required work still refuses a false
  * durability guarantee.
+ * @internal
  * @param input - The bound facet, the workspace it addresses and a diagnostic sink.
  * @returns The worker-scoped compute host.
- * @internal
  */
 export const createComputeCapabilityHost = (input: {
   readonly binding: ComputeBinding;
@@ -1090,7 +1097,7 @@ export const createComputeCapabilityHost = (input: {
       kind: publication ? publication.kind : undefined,
       heldBytes: estimateHeldBytes(task.value) + (publication?.charge?.() ?? 0),
       sequence,
-      permitted: false,
+      permitted: source.immediate,
       hold: task.signal && holds.get(task.signal),
       released: false,
       startedAt: undefined,
@@ -1098,7 +1105,9 @@ export const createComputeCapabilityHost = (input: {
     // Results of one action stay queued side by side: a repeated evaluation may reuse the first
     // one's native handle and dispose its own, so either may be the one that can still encode.
     deferred.push(entry);
-    enforceBounds();
+    if (!source.immediate) {
+      enforceBounds();
+    }
   };
 
   /**
@@ -1621,6 +1630,7 @@ export const createComputeCapabilityHost = (input: {
       const operationId = observedOperationId ?? 'unobserved';
       const hold = options?.hold;
       const publication = options?.publication;
+      const immediate = options?.immediate === true && hold === undefined;
       return {
         status: 'on',
         mode,
@@ -1631,12 +1641,14 @@ export const createComputeCapabilityHost = (input: {
           const existing = publications.get(digest);
           if (existing) {
             existing.callers += 1;
+            existing.immediate ||= immediate;
           } else {
             publications.set(digest, {
               action: evaluation.action,
               determinism: evaluation.codec.determinism ?? 'byte-exact',
               generation,
               callers: 1,
+              immediate,
             });
           }
           try {
@@ -1703,6 +1715,9 @@ export const createComputeCapabilityHost = (input: {
             });
             if (result.source === 'cache') {
               residents.admit(digest, { ...result, generation });
+            } else if (immediate) {
+              // The task was permitted when it was queued, so this stores it now.
+              await publishBeforeLookup(digest);
             }
             return result;
           } finally {
@@ -1741,9 +1756,9 @@ export const createComputeCapabilityHost = (input: {
 
 /**
  * Mint an authorized retention owner for one required workload.
+ * @internal
  * @param input - The owning job or checkpoint's diagnostic name.
  * @returns An opaque retention owner.
- * @internal
  */
 export const _mintComputeRetention = (input: { readonly name: string }): CacheRetention =>
   ({ name: input.name }) as unknown as CacheRetention;

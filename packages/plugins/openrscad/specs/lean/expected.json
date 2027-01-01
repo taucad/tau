@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["CubeRings"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": "CubeRingsOracle.lean"
+  }
+}

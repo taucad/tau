@@ -9,7 +9,8 @@ import { addSurfaceCoordinates, needsSurfaceCoordinates } from '#utils/surface-c
 import { normalizeColor } from '#utils/normalize-color.js';
 import type { GeometryReplicad } from '#replicad.types.js';
 import type { MemoMesh, ReplicadMeshMemo } from '#utils/mesh-memo.js';
-import { resolveShapeName, uniqueShapeName } from '@taucad/geometry-core';
+import { engineeringMaterial, linearToSrgb, resolveShapeName, uniqueShapeName } from '@taucad/geometry-core';
+import type { GlbMaterial } from '@taucad/geometry-core';
 import { getOC } from 'replicad';
 
 import {
@@ -67,8 +68,10 @@ type SpanOperation<T> = {
   operation: () => T;
 };
 
-/** Replicad authoring config used by the meshing adapter. */
-export type InputShape = { [Key in keyof ShapeConfig]: ShapeConfig[Key] };
+/** Replicad authoring config used by the meshing adapter, a named material already turned into its look. */
+export type InputShape = Omit<{ [Key in keyof ShapeConfig]: ShapeConfig[Key] }, 'material'> & {
+  material?: GlbMaterial;
+};
 
 /** An input shape whose display name has been resolved and de-duplicated. @public */
 export type NamedInputShape = InputShape & { name: string };
@@ -182,7 +185,30 @@ function createBasicShapeConfig(inputShapes: unknown, defaultName?: string): Arr
   return resolveReplicadShapeNames(shapeConfigs, defaultName);
 }
 
-function normalizeColorAndOpacity(shape: InputShape): InputShape {
+/** The look of the engineering material that a shape names, beneath what the shape sets itself. */
+function withNamedMaterial(shape: InputShape): InputShape {
+  const { material: id, ...rest } = shape as Omit<InputShape, 'material'> & { material?: unknown };
+  if (typeof id !== 'string') {
+    return shape;
+  }
+  const look = engineeringMaterial(id)?.look;
+  if (!look) {
+    throw new TypeError(
+      `No material is called “${id}”. Use an engineering material's id, such as “pla” or “steel-s235”.`,
+    );
+  }
+  const [red, green, blue] = look.color.map((channel) => Math.round(linearToSrgb(channel) * 255));
+  return {
+    ...rest,
+    color: rest.color ?? `rgb(${red} ${green} ${blue})`,
+    opacity: rest.opacity ?? (look.opacity < 1 ? look.opacity : undefined),
+    metalness: rest.metalness ?? look.metalness,
+    roughness: rest.roughness ?? look.roughness,
+  };
+}
+
+function normalizeColorAndOpacity(input: InputShape): InputShape {
+  const shape = withNamedMaterial(input);
   if (shape.material !== undefined) {
     if (['color', 'opacity', 'metalness', 'roughness'].some((key) => shape[key as keyof InputShape] !== undefined)) {
       throw new TypeError('Use material or legacy color/opacity/metalness/roughness, not both.');

@@ -20,7 +20,8 @@ const pageCeilings: Readonly<Record<string, number>> = {
   'runtime/api/frameworks.mdx': 700,
   // Raised 400 -> 450 on 2026-09-06 for the tscircuit kernel row (charter D11).
   // Raised 450 -> 500 on 2026-12-29 for models that say units with `@taucad/params`.
-  'runtime/api/kernels.mdx': 500,
+  // Raised 500 -> 600 on 2026-12-31 for the USD and field rows and the service that uses other kernels (USD assemblies).
+  'runtime/api/kernels.mdx': 600,
   'runtime/api/middleware.mdx': 500,
   'runtime/api/testing.mdx': 500,
   'runtime/api/transport.mdx': 1450,
@@ -28,7 +29,8 @@ const pageCeilings: Readonly<Record<string, number>> = {
   // Raised 560 -> 610 on 2026-10-24 for ResourceLimitDetails and the Node telemetry file sink (runtime observability PR-1a).
   // Raised 610 -> 660 on 2026-12-15 for the field artifact exports (WGSL field render output WP-02).
   // Raised 660 -> 700 on 2026-12-19 for IssueMarkerDetails, a check's marker in a view (charter W6).
-  'runtime/api/types.mdx': 700,
+  // Raised 700 -> 720 on 2026-12-31 for the four tables of the service that uses other kernels (USD assemblies).
+  'runtime/api/types.mdx': 720,
   'runtime/concepts/architecture.mdx': 1650,
   'runtime/concepts/interactive-architecture.mdx': 1100,
   'runtime/concepts/kernel-selection.mdx': 850,
@@ -48,7 +50,8 @@ const pageCeilings: Readonly<Record<string, number>> = {
   'runtime/guides/bundling.mdx': 800,
   // Raised 400 -> 500 on 2026-09-27 for the tscircuit kernel (charter D11), and 500 -> 550 on 2026-10-17 for the SMLib kernel.
   // Raised 550 -> 600 on 2026-10-19 for the SMLibPy kernel row, and 600 -> 650 on 2026-10-19 for the PicoVoxel and PicoGK rows (ONB-2).
-  'runtime/guides/choosing-a-kernel.mdx': 650,
+  // Raised 650 -> 750 on 2026-12-31 for the USD kernel and its assemblies of files from other kernels.
+  'runtime/guides/choosing-a-kernel.mdx': 750,
   'runtime/guides/cooperate-with-cancellation.mdx': 650,
   'runtime/guides/cross-origin-isolation.mdx': 750,
   'runtime/guides/custom-kernel.mdx': 800,
@@ -84,7 +87,8 @@ const pageCeilings: Readonly<Record<string, number>> = {
 // Raised 38,500 -> 38,650 on 2026-12-22 for the runtime, host and machine id kinds and their schemas (branded ids).
 // Raised 38,650 -> 38,750 on 2026-12-28 for the external agents page's section on updating an agent's CLI.
 // Raised 38,750 -> 38,800 on 2026-12-29 for the same lines on the kernels page.
-const siteCeiling = 38_800;
+// Raised 38,800 -> 39,050 on 2026-12-31 for the USD kernel's assemblies on the kernel pages and its four API tables.
+const siteCeiling = 39_050;
 
 const documentTypeCaps = {
   tutorial: 1500,

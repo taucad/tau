@@ -254,4 +254,48 @@ describe('deferred publications per edit (D9)', () => {
     await host.drain();
     expect(settled.map(({ kind, status }) => `${kind ?? ''}:${status}`)).toEqual(['build:stored', 'export:stored']);
   });
+
+  it('should store every value of an immediate facet before it is returned, however many there are', async () => {
+    const { host, settled, digest } = createHost();
+    const values = Array.from({ length: 12 }, (_, index) => 100 + index);
+    const facet = onCapability(host.capability(signal, undefined, { immediate: true }));
+    let computed = 0;
+    const evaluate = async (value: number) =>
+      facet.evaluate({
+        action: action(value),
+        codec,
+        policy: 'best-effort',
+        compute: async () => {
+          computed += 1;
+          return { label: `v${String(value)}` };
+        },
+      });
+    for (const value of values) {
+      // oxlint-disable-next-line no-await-in-loop -- the lane runs one operation at a time.
+      await evaluate(value);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      const actionDigest = await digest(value);
+      expect(settled.at(-1)).toMatchObject({ actionDigest, status: 'stored' });
+    }
+
+    // The same operation, before anything was delivered or idle.
+    for (const value of values) {
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect(await evaluate(value)).toMatchObject({ source: 'cache', value: { label: `v${String(value)}` } });
+    }
+    expect(computed).toBe(12);
+  });
+
+  it('should not store the values of an immediate facet for a held frame that nobody adopted', async () => {
+    const { host, settled } = createHost();
+    await onCapability(host.capability(signal, undefined, { immediate: true, hold: 'frame' })).evaluate({
+      action: action(200),
+      codec,
+      policy: 'best-effort',
+      compute: async () => ({ label: 'v200' }),
+    });
+    expect(settled).toEqual([]);
+    await host.drain();
+    expect(settled.map(({ status }) => status)).not.toContain('stored');
+  });
 });

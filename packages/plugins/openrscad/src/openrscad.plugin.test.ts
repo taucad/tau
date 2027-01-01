@@ -11,7 +11,7 @@ describe('@taucad/openrscad', () => {
   });
 
   it('exports the named plugin', () => {
-    expect(plugin().capabilities.kernels.map(({ id }) => id)).toEqual(['openrscad']);
+    expect(plugin().capabilities.kernels.map(({ id }) => id)).toEqual(['openrscad', 'field']);
   });
 
   it('keeps native, Python, and Node-only payloads out of browser source', () => {

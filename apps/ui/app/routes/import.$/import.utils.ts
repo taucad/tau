@@ -52,9 +52,21 @@ export const nativeCadExtensions = [
 ];
 
 /**
- * Extensions a project's main file may have: a kernel source, or a native CAD file the project opens as a model.
+ * Assemblies, which place the other files of a project and so stand for all of it.
  */
-export const mainFileExtensions = [...supportedKernelExtensions, ...nativeCadExtensions];
+export const assemblyExtensions = ['.usda'];
+
+/**
+ * Extensions a project's main file may have, the likelier first: an assembly, a kernel source, a source that new
+ * projects do not offer, or a native CAD file the project opens as a model.
+ */
+export const mainFileExtensions = [
+  ...assemblyExtensions,
+  ...supportedKernelExtensions,
+  '.field',
+  '.circuit.json',
+  ...nativeCadExtensions,
+];
 
 /**
  * Whether a path can be a project's main file. Native CAD files are often named in capitals (`PART.SLDPRT`).
@@ -208,7 +220,15 @@ export function describeGitHubImport(target: GitHubRepoInfo): { title: string; d
  * Find the best main file from a list of file paths based on kernel configurations.
  */
 export function findMainFile(filePaths: string[]): string | undefined {
-  // First, try exact matches for kernel main files (e.g., main.scad, main.ts, main.kcl)
+  // An assembly names the other files. Of several, the one nearest the top holds the rest.
+  const [assembly] = filePaths
+    .filter((name) => assemblyExtensions.some((extension) => name.toLowerCase().endsWith(extension)))
+    .toSorted((left, right) => left.split('/').length - right.split('/').length);
+  if (assembly !== undefined) {
+    return assembly;
+  }
+
+  // Then, try exact matches for kernel main files (e.g., main.scad, main.ts, main.kcl)
   for (const mainFile of kernelMainFiles) {
     const match = filePaths.find((name) => name === mainFile || name.endsWith(`/${mainFile}`));
     if (match) {
@@ -216,7 +236,7 @@ export function findMainFile(filePaths: string[]): string | undefined {
     }
   }
 
-  // Then, try to find any file with a supported kernel extension, then a native CAD file
+  // Otherwise, try to find any file with a supported kernel extension, then a native CAD file
   for (const extension of mainFileExtensions) {
     const match = filePaths.find((name) => name.toLowerCase().endsWith(extension));
     if (match) {

@@ -32,7 +32,7 @@ import { tscircuit } from '@taucad/tscircuit';
 const runtime = defineRuntime({ plugins: [esbuild(), tscircuit()] });
 ```
 
-A `.tsx` or `.jsx` file default-exports a board; the kernel evaluates it once with `@tscircuit/core` and keeps
+A finished circuit saved as `<name>.circuit.json` opens without running any code. A `.tsx` or `.jsx` file default-exports a board; the kernel evaluates it once with `@tscircuit/core` and keeps
 the settled circuit JSON. Its declared views are `board` (GLB, default),
 `schematic` (SVG, one selectable instance per sheet), `pcb` (SVG, with a `pinNumbers` option), `assembly` (SVG) and
 `breadboard` (SVG):

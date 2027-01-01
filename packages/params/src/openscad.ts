@@ -9,7 +9,7 @@
  * ```
  */
 import { readCustomizer } from '#customizer.js';
-import { isMathName } from '#facts.js';
+import { isMathName, isOpaque } from '#facts.js';
 import type { BinaryOperator, Term } from '#facts.js';
 import type { FactReading, ParameterReading, Problem, Reading, TargetReading } from '#document.js';
 import { isLikeUnit, nearest, noUnit, unitOf, units } from '#units.js';
@@ -421,4 +421,69 @@ export const readOpenScad = (source: string): OpenScadReading => {
     notes: [],
   };
   return { reading, isAuthored: targets.length > 0 || parameters.some(({ unit }) => unit !== undefined) };
+};
+
+const degree: Term = ['/', ['pi'], ['n', 180]];
+
+/** The same formula with angles in radians, as `valueOf` takes them. */
+const inRadians = (term: Term): Term => {
+  if (term[0] === '?') {
+    return ['?', inRadians(term[1]), inRadians(term[2]), inRadians(term[3])];
+  }
+  if (term[0] === 'call') {
+    const [, name, ...args] = term;
+    const inner = args.map((one) => inRadians(one));
+    return [
+      'call',
+      name,
+      ...(['sin', 'cos', 'tan'].includes(name) ? inner.map((one): Term => ['*', one, degree]) : inner),
+    ];
+  }
+  if (term[0] === '!' || (term[0] === '-' && term[2] === undefined)) {
+    return [term[0], inRadians(term[1])];
+  }
+  const [operator, left, right] = term;
+  return Array.isArray(left) && Array.isArray(right)
+    ? ([operator, inRadians(left as unknown as Term), inRadians(right as unknown as Term)] as unknown as Term)
+    : term;
+};
+
+/**
+ * Reads one formula as OpenSCAD writes it, such as `(shaft + fit) / 2`, for `valueOf`. Angles are degrees, as in
+ * OpenSCAD.
+ * @param source - The formula: one value, or a list such as `[0, 0, height]`.
+ * @returns A term for each value, with names as they are written, or nothing when it cannot be read.
+ * @public
+ */
+export const readFormula = (source: string): readonly Term[] | undefined => {
+  const code = lex(source);
+  const isList = code[0]?.text === '[';
+  const terms: Term[] = [];
+  let at = isList ? 1 : 0;
+  try {
+    for (;;) {
+      const { term, end } = parseTerm(code, at, (name) => {
+        if (name === 'true' || name === 'false') {
+          return name === 'true' ? ['==', ['n', 0], ['n', 0]] : ['!=', ['n', 0], ['n', 0]];
+        }
+        return ['p', name];
+      });
+      if (isOpaque(term)) {
+        return undefined;
+      }
+      terms.push(inRadians(term));
+      const after = code[end]?.text;
+      if (isList && after === ',') {
+        at = end + 1;
+      } else {
+        const isWhole = isList ? after === ']' && end === code.length - 1 : end === code.length;
+        return isWhole ? terms : undefined;
+      }
+    }
+  } catch (error) {
+    if (error instanceof Unreadable) {
+      return undefined;
+    }
+    throw error;
+  }
 };

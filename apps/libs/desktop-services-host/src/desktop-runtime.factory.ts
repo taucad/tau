@@ -13,7 +13,7 @@ import { jscad } from '@taucad/jscad';
 import { manifold } from '@taucad/manifold';
 import { geometryCache, gltfEdgeDetection, parameterFileResolver, parameterUnits } from '@taucad/middleware';
 import { opencascade } from '@taucad/opencascade';
-import { createOpenrscadKernel } from '@taucad/openrscad';
+import { createOpenrscadKernel, fieldKernel } from '@taucad/openrscad';
 import { picogk } from '@taucad/picogk';
 import { picovoxel } from '@taucad/picovoxel';
 import { replicad } from '@taucad/replicad';
@@ -21,6 +21,7 @@ import { smlib } from '@taucad/smlib';
 import { smlibpy } from '@taucad/smlibpy';
 import { slicer } from '@taucad/slicer';
 import { tscircuit } from '@taucad/tscircuit';
+import { usd } from '@taucad/usd';
 import { createWgslKernel } from '@taucad/wgsl';
 import { zoo } from '@taucad/zoo';
 
@@ -126,6 +127,8 @@ const createDesktopRuntimeImplementation = (options: DesktopRuntimeOptions = {})
            * source and its WASM file ships unpacked beside the ASAR (operator ruling O1). */
           heif(),
           slicer(),
+          /* USD assemblies, whose parts are files of the other kernels. Before Assimp, which reads one layer by itself. */
+          usd(),
           assimp({
             preset: 'all',
             transcoders: { export: { backend: desktopAssimpBackend } },
@@ -160,7 +163,7 @@ const createDesktopRuntimeImplementation = (options: DesktopRuntimeOptions = {})
             desktopBundlerAcquisition() === 'locked' ? { kernels: { default: { parts: 'local' } } } : undefined,
           ),
         ],
-        kernels: [desktopOpenrscadKernel, desktopWgslKernel],
+        kernels: [desktopOpenrscadKernel, fieldKernel(), desktopWgslKernel],
         middleware: [parameterFileResolver(), parameterUnits(), geometryCache(), gltfEdgeDetection()],
       };
     },

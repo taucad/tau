@@ -66,6 +66,8 @@ import { createExportFile } from '@taucad/runtime/types';
 import {
   createFrameClassifier,
   createKernelError,
+  createKernelParameterDeclaration,
+  createKernelSuccess,
   describeModuleParameters,
   defineKernel,
   deriveLocationFromFrames,
@@ -103,7 +105,7 @@ const reactPackage = { name: 'react', version: '19.3.1' } as const;
 const millimetersToMeters = 0.001;
 
 /** The kernel's version; it is also the provenance of the electrical document. */
-const kernelVersion = `1.24.16+kicad.${kicadPackVersion}`;
+const kernelVersion = `1.25.0+kicad.${kicadPackVersion}`;
 
 /** Who wrote a board's electrical document. */
 const producer = { name: 'tscircuit', version: kernelVersion } as const;
@@ -1413,6 +1415,71 @@ const schematicIssues = (whole: readonly CircuitElement[], evaluated: readonly C
   return collectCircuitIssues(whole).filter((issue) => !reported.has(textOf(issue)));
 };
 
+/** The ending of a finished circuit's file. */
+const isCircuitFile = (path: string): boolean => path.toLowerCase().endsWith('.circuit.json');
+
+/**
+ * Read a finished circuit.
+ *
+ * @param entryPath - Its file, for the message.
+ * @param text - The file's text.
+ * @returns Its elements.
+ */
+const parseCircuitFile = (entryPath: string, text: string): CircuitElement[] => {
+  const refuse = (reason: string): TscircuitBuildError =>
+    new TscircuitBuildError([
+      {
+        message: `“${entryPath}” is not Circuit JSON: ${reason}.`,
+        code: 'RUNTIME',
+        type: 'compilation',
+        severity: 'error',
+        location: { fileName: entryPath, startLineNumber: 1, startColumn: 1 },
+      },
+    ]);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw refuse(error instanceof Error ? error.message : String(error));
+  }
+  if (!isCircuitElementArray(parsed)) {
+    throw refuse('it should be a list of elements, each with a “type”');
+  }
+  return parsed;
+};
+
+/** What an evaluation offers of a circuit: its problems, and the views and exports that its elements allow. */
+const evaluationOf = async (
+  handle: TscircuitNativeHandle,
+  { instances, issues }: { instances: ReturnType<typeof sheetsOf>['instances']; issues: KernelIssue[] },
+) => {
+  const { circuitJson } = handle;
+  const hasBoard = circuitJson.some((element) => element.type === 'pcb_board');
+  const hasSchematic = circuitJson.some((element) => element.type.startsWith('schematic_'));
+  // Without a board, a circuit offers its schematic and, with parts, its breadboard.
+  const boardlessViews: Array<'schematic' | 'breadboard'> = [];
+  if (hasSchematic) {
+    boardlessViews.push('schematic');
+  }
+  if (circuitJson.some((element) => element.type === 'source_component')) {
+    boardlessViews.push('breadboard');
+  }
+  // Silkscreen problems are in the data and would be fabricated as drawn: flag them, never hide them in a view. On a
+  // board every check with a position names the marker its views draw for it (`details.marker`).
+  let checks = collectCircuitIssues(circuitJson);
+  if (hasBoard) {
+    const { boardChecks } = await import('#engine/board-checks.js');
+    checks = boardChecks(circuitJson).map(({ issue }) => issue);
+  }
+  return {
+    handle,
+    issues: [...checks, ...orphanPartIssues(circuitJson), ...issues],
+    views: hasBoard ? undefined : boardlessViews,
+    exports: hasBoard ? undefined : (['bom', 'netlist', 'circuit'] as const),
+    ...(hasSchematic ? { instances: { schematic: instances } } : {}),
+  };
+};
+
 // =============================================================================
 // Kernel module definition
 // =============================================================================
@@ -1420,7 +1487,8 @@ const schematicIssues = (whole: readonly CircuitElement[], evaluated: readonly C
 /** @public */
 export const tscircuitKernel = defineKernel({
   id: 'tscircuit',
-  extensions: ['tsx', 'jsx'],
+  // A finished circuit, as tscircuit saves it (`main.circuit.json`), opens without running any code.
+  extensions: ['tsx', 'jsx', 'circuit.json'],
   builtinModuleNames: ['tscircuit', '@tscircuit/core'],
   // Resolves through the bundler and reads model sources only as bundle output.
   sourceIdentity: 'bundle',
@@ -1597,6 +1665,7 @@ export const tscircuitKernel = defineKernel({
   // 1.24.14: bare laminate in a mask opening has the colour of the light the mask around it lets in, by the opening's
   // width; wider openings than a pad's clearance are laminate faces of their own.
   // 1.24.16: a part marking is one slab over the union of its strokes, so its curves show no speckles.
+  // 1.25: a finished circuit saved as `<name>.circuit.json` opens like a board's code does.
   version: kernelVersion,
   optionsSchema: tscircuitOptionsSchema,
   views: {
@@ -1787,8 +1856,13 @@ export const tscircuitKernel = defineKernel({
   // STEP model of each `kicad:` name outside the pack (R7a, R14): a render without the asset keys on the record's
   // absence, so the record arriving renders the board again with it.
   async resolve({ entryPath }, runtime) {
-    const dependencies = await runtime.bundler.resolveDependencies(entryPath);
-    const bundle = await runtime.bundler.bundle(entryPath);
+    const isFinished = isCircuitFile(entryPath);
+    const dependencies = isFinished
+      ? { resolved: [entryPath], unresolved: [] }
+      : await runtime.bundler.resolveDependencies(entryPath);
+    const bundle = isFinished
+      ? { success: true, code: await runtime.filesystem.readFile(entryPath, 'utf8') }
+      : await runtime.bundler.bundle(entryPath);
     const known = new Set([...dependencies.resolved, ...dependencies.unresolved]);
     const referenced = bundle.success
       ? [
@@ -1808,6 +1882,15 @@ export const tscircuitKernel = defineKernel({
   },
 
   async describe({ entryPath }, runtime) {
+    if (isCircuitFile(entryPath)) {
+      return createKernelSuccess({
+        parameters: createKernelParameterDeclaration(
+          {},
+          { type: 'object', properties: {}, additionalProperties: false },
+          { id: 'urn:taucad:tscircuit:parameters', name: 'TscircuitParameters' },
+        ),
+      });
+    }
     const relativeFilePath = toVmEntryPath(entryPath);
     try {
       const bundleResult = await runtime.bundler.bundle(entryPath);
@@ -1847,6 +1930,19 @@ export const tscircuitKernel = defineKernel({
   },
 
   async evaluate({ entryPath, parameters }, runtime, context) {
+    if (isCircuitFile(entryPath)) {
+      const circuitJson = canonicalModelReferences(
+        parseCircuitFile(entryPath, await runtime.filesystem.readFile(entryPath, 'utf8')),
+      );
+      // Every name in a finished file is the author's: nothing generates them anew.
+      const names = circuitJson.flatMap((element) => {
+        const id = element.type === 'schematic_sheet' ? stringField(element, 'schematic_sheet_id') : undefined;
+        const name = stringField(element, 'name');
+        return id && name ? [[id, name] as const] : [];
+      });
+      const sheets = sheetsOf(circuitJson, new Map(names));
+      return evaluationOf({ circuitJson, sheets: sheets.map }, { instances: sheets.instances, issues: [] });
+    }
     const relativeFilePath = toVmEntryPath(entryPath);
 
     const bundleResult = await runtime.bundler.bundle(entryPath);
@@ -1883,30 +1979,10 @@ export const tscircuitKernel = defineKernel({
     if (drawSchematic) {
       holdCircuit(stagesOf(context), handle, drawSchematic);
     }
-    const hasBoard = circuitJson.some((element) => element.type === 'pcb_board');
-    const hasSchematic = circuitJson.some((element) => element.type.startsWith('schematic_'));
-    // Without a board, a circuit offers its schematic and, with parts, its breadboard.
-    const boardlessViews: Array<'schematic' | 'breadboard'> = [];
-    if (hasSchematic) {
-      boardlessViews.push('schematic');
-    }
-    if (circuitJson.some((element) => element.type === 'source_component')) {
-      boardlessViews.push('breadboard');
-    }
-    // Silkscreen problems are in the data and would be fabricated as drawn: flag them, never hide them in a view. On a
-    // board every check with a position names the marker its views draw for it (`details.marker`).
-    let checks = collectCircuitIssues(circuitJson);
-    if (hasBoard) {
-      const { boardChecks } = await import('#engine/board-checks.js');
-      checks = boardChecks(circuitJson).map(({ issue }) => issue);
-    }
-    return {
-      handle,
-      issues: [...checks, ...orphanPartIssues(circuitJson), ...ignoredPropertyIssues(ignoredProps), ...networkIssues],
-      views: hasBoard ? undefined : boardlessViews,
-      exports: hasBoard ? undefined : (['bom', 'netlist', 'circuit'] as const),
-      ...(hasSchematic ? { instances: { schematic: sheets.instances } } : {}),
-    };
+    return evaluationOf(handle, {
+      instances: sheets.instances,
+      issues: [...ignoredPropertyIssues(ignoredProps), ...networkIssues],
+    });
   },
 
   async render(request, runtime, context) {

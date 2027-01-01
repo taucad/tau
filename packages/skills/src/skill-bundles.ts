@@ -34,6 +34,7 @@ export const skillOwners: readonly string[] = [
   '@taucad/smlib',
   '@taucad/smlibpy',
   '@taucad/tscircuit',
+  '@taucad/usd',
   '@taucad/wgsl',
   '@taucad/workbench',
   '@taucad/zoo',

@@ -281,6 +281,7 @@
             "smlib",
             "tscircuit",
             "tscircuit",
+            "usd",
             "rpc",
             "kinematics",
             "filesystem",

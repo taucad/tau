@@ -41,6 +41,7 @@
     "@taucad/tau-examples": "workspace:*",
     "@taucad/tscircuit": "workspace:*",
     "@taucad/types": "workspace:*",
+    "@taucad/usd": "workspace:*",
     "@taulabs/openrscad-engine": "catalog:",
     "@types/ws": "^8.18.1",
     "geospec": "catalog:",

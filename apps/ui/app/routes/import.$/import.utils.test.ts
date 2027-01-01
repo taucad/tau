@@ -140,4 +140,13 @@ describe('native CAD files', () => {
   it('prefers a kernel source over a native CAD file', () => {
     expect(findMainFile(['bracket.sldprt', 'bracket.scad'])).toBe('bracket.scad');
   });
+
+  it('prefers the assembly over the parts that it places', () => {
+    expect(findMainFile(['main.scad', 'phone/phone.scad', 'phone/case.usda', 'phone-stand.usda'])).toBe(
+      'phone-stand.usda',
+    );
+    expect(isMainFileCandidate('phone-stand.usda')).toBe(true);
+    expect(isMainFileCandidate('board.circuit.json')).toBe(true);
+    expect(isMainFileCandidate('tau.json')).toBe(false);
+  });
 });

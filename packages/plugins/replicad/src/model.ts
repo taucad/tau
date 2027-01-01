@@ -40,7 +40,8 @@ export type ShapeConfig = {
       opacity?: number;
       metalness?: number;
       roughness?: number;
-      material?: never;
+      /** Engineering material id, such as `pla`. */
+      material?: string;
     }
   | {
       /** Standard glTF material. Color factors are linear; volume distances are metres. */

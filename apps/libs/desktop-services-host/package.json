@@ -87,6 +87,7 @@
     "@taucad/smlibpy": "workspace:*",
     "@taucad/tscircuit": "workspace:*",
     "@taucad/types": "workspace:*",
+    "@taucad/usd": "workspace:*",
     "@taucad/utils": "workspace:*",
     "@taucad/wgsl": "workspace:*",
     "@taucad/zoo": "workspace:*",

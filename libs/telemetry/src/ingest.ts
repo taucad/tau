@@ -143,6 +143,7 @@ export const builtInSkillSlugs = [
   'cad-wgsl',
   'cad-zoo',
   'geospec-authoring',
+  'usd-assembly',
   'workbench',
 ] as const;
 

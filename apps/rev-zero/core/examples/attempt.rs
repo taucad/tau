@@ -1,7 +1,7 @@
 //! Asks physics about a model as the assistant does, and prints the answer that it gets.
 //!
-//! `cargo run --release --features physics --example attempt -- <folder> <entry> stand|tilt|pull [towards=<side>] [most=<number>]
-//! [part=<name>] [with=<folder>:<entry>:<turned x,y,z>:<at x,y,z>:<name>]`
+//! `cargo run --release --features physics --example attempt -- <folder> <entry> stand|tilt|pull|drive [towards=<side>] [most=<number>]
+//! [part=<name>] [seconds=<number>] [with=<folder>:<entry>:<turned x,y,z>:<at x,y,z>:<name>]`
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -44,9 +44,10 @@ fn main() -> Result<(), Error> {
         "stand" => AttemptKind::Stand,
         "tilt" => AttemptKind::Tilt,
         "pull" => AttemptKind::Pull,
-        _ => return Err("stand, tilt or pull".into()),
+        "drive" => AttemptKind::Drive,
+        _ => return Err("stand, tilt, pull or drive".into()),
     };
-    let mut ask = AttemptAsk { kind, part: None, towards: AttemptSide::Front, most: if kind == AttemptKind::Tilt { 45.0 } else { 20.0 } };
+    let mut ask = AttemptAsk { kind, part: None, towards: AttemptSide::Front, most: if kind == AttemptKind::Tilt { 45.0 } else { 20.0 }, seconds: 1.0 };
     let mut files = BTreeMap::new();
     read(Path::new(folder), Path::new(folder), "", &mut files)?;
     let mut guests = Vec::new();
@@ -54,6 +55,7 @@ fn main() -> Result<(), Error> {
         match name {
             "part" => ask.part = Some(value.to_owned()),
             "most" => ask.most = value.parse()?,
+            "seconds" => ask.seconds = value.parse()?,
             "towards" => {
                 ask.towards = match value {
                     "left" => AttemptSide::Left,

@@ -393,6 +393,13 @@ impl Inner {
         }
     }
 
+    fn slide(&mut self, value: u8, to: f64) {
+        let ends = self.reading.as_ref().and_then(|reading| *reading.program.as_ref()?.ends.get(value as usize)?);
+        if let (Some([least, most]), Ok(to)) = (ends, program::counted(to)) {
+            self.wanted[value as usize] = to.clamp(least, most);
+        }
+    }
+
     fn gone(&mut self) {
         let had_word = self.linked().is_allowed;
         if let Some(link) = &mut self.link {
@@ -560,11 +567,29 @@ impl BenchLink {
     /// A slider moved. The board hears of it with its next tick.
     pub fn slide(&self, value: u8, to: f64) -> BenchAnswer {
         self.does(|inner, packets| {
-            let ends = inner.reading.as_ref().and_then(|reading| *reading.program.as_ref()?.ends.get(value as usize)?);
-            if let (Some([least, most]), Ok(to)) = (ends, program::counted(to)) {
-                inner.wanted[value as usize] = to.clamp(least, most);
-            }
+            inner.slide(value, to);
             inner.happens(Happens::Slid, packets);
+            false
+        })
+    }
+
+    /// The assistant sets a value, as a person moves its slider. `None`: the person does not let the board move now, and nothing
+    /// was changed.
+    pub fn assistant_sets(&self, value: u8, to: f64) -> Option<BenchAnswer> {
+        let mut inner = self.inner();
+        let happens = assistant(&inner.desk, &inner.linked(), AssistantAsks::Value)?;
+        let mut packets = Vec::new();
+        inner.slide(value, to);
+        inner.happens(happens, &mut packets);
+        Some(inner.answer(packets, false))
+    }
+
+    /// The assistant stops the board, which nothing refuses.
+    pub fn assistant_stops(&self) -> BenchAnswer {
+        self.does(|inner, packets| {
+            if let Some(happens) = assistant(&inner.desk, &inner.linked(), AssistantAsks::Stop) {
+                inner.happens(happens, packets);
+            }
             false
         })
     }

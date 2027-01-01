@@ -9,7 +9,7 @@ import UIKit
 /// Its words are those of a family, which `docs/decisions/trial-tool.md` has: a `kind`, a `part`, what it is `expecting`,
 /// and an answer that begins with what came of it.
 extension AgentTool {
-    static let trySummary = "Try the open model with real physics, and get numbers. `stand` lets everything go: does it stay where it was put? `tilt` then leans the ground further and further: at what angle does something slide or tip? `pull` then pulls or pushes a part harder and harder: at how many newtons does it go? Use it before you say that a stand, a hook, a case, a lid or a foot does its work, and again after a change that was to mend it. Put the thing that it is made for into the trial with `with`, such as the phone on its stand. That thing is there for the trial only. For whether something bends, breaks or gets too hot, use check_model instead. It changes nothing in the model and does not disturb what the person sees. The result says what came of it, where things went, what they weigh and what was assumed, with a picture of the end."
+    static let trySummary = "Try the open model with real physics, and get numbers. `stand` lets everything go: does it stay where it was put? `tilt` then leans the ground further and further: at what angle does something slide or tip? `pull` then pulls or pushes a part harder and harder: at how many newtons does it go? `drive` lets the program of a circuit's board run and moves one of its values: do the servos bring what they hold to where it belongs, how long do they take, and does the supply bear it? Use it before you say that a stand, a hook, a case, a lid or a foot does its work, and again after a change that was to mend it. Put the thing that it is made for into the trial with `with`, such as the phone on its stand. That thing is there for the trial only. For whether something bends, breaks or gets too hot, use check_model instead. It changes nothing in the model and does not disturb what the person sees. The result says what came of it, where things went, what they weigh and what was assumed, with a picture of the end."
 
     static var tryInput: JSONValue {
         func three(_ description: String) -> JSONValue {
@@ -28,9 +28,11 @@ extension AgentTool {
             "type": "object",
             "properties": [
                 "kind": ["type": "string", "enum": .array(TrialQuestion.kinds.map { .string($0.word) })],
-                "part": ["type": "string", "description": "For pull: the thing or the part to pull, by its name. Leave out when there is only one."],
+                "part": ["type": "string", "description": "For pull: the thing or the part to pull, by its name. Leave out when there is only one. For drive: the name of the value in the program, such as angle."],
                 "towards": ["type": "string", "enum": .array(TrialQuestion.sides.map { .string($0.word) }), "description": "For tilt, the side of the ground that goes down; front if left out. For pull, which way; up if left out. The front faces -Y."],
                 "most": ["type": "number", "exclusiveMinimum": 0, "description": "How far to go: degrees for tilt, 45 if left out and 80 at most; newtons for pull, 20 if left out. A finger gives about 10, a hand 50."],
+                "to": ["type": "number", "description": "For drive: the number that the value goes to, within its least and most."],
+                "seconds": ["type": "number", "minimum": 0, "maximum": 20, "description": "For drive: how long the value takes to go there, 1 if left out. The program may be slower."],
                 "with": ["type": "array", "items": guest, "maxItems": 4, "description": "Real things to try the model with."],
                 "expecting": ["type": "string", "description": "What comes of it if the model is right, with numbers."],
             ],
@@ -41,7 +43,7 @@ extension AgentTool {
 
 /// What the assistant asked, in the core's words.
 enum TrialQuestion {
-    static let kinds: [(kind: AttemptKind, word: String)] = [(.stand, "stand"), (.tilt, "tilt"), (.pull, "pull")]
+    static let kinds: [(kind: AttemptKind, word: String)] = [(.stand, "stand"), (.tilt, "tilt"), (.pull, "pull"), (.drive, "drive")]
     static let sides: [(side: AttemptSide, word: String)] = [
         (.left, "left"), (.right, "right"), (.front, "front"), (.behind, "behind"), (.up, "up"), (.down, "down"),
     ]
@@ -51,8 +53,12 @@ enum TrialQuestion {
         guard let kind = kinds.first(where: { $0.word == input["kind"]?.string })?.kind else { return nil }
         let named = input["towards"]?.string
         guard let side = named.map({ name in sides.first { $0.word == name }?.side }) ?? (kind == .pull ? .up : .front) else { return nil }
+        if kind == .drive {
+            guard let to = input["to"]?.number else { return nil }
+            return AttemptAsk(kind: kind, part: input["part"]?.string, towards: side, most: to, seconds: input["seconds"]?.number ?? 1)
+        }
         let most = input["most"]?.number ?? (kind == .tilt ? 45 : 20)
-        return AttemptAsk(kind: kind, part: input["part"]?.string, towards: side, most: min(most, kind == .tilt ? 80 : 10_000))
+        return AttemptAsk(kind: kind, part: input["part"]?.string, towards: side, most: min(most, kind == .tilt ? 80 : 10_000), seconds: 0)
     }
 }
 
@@ -81,7 +87,7 @@ private actor TrialAsker {
 extension AppModel {
     func tryModel(_ input: JSONValue, on page: ModelPage, work: TurnWork) async -> ToolResult {
         guard let ask = TrialQuestion.ask(in: input) else {
-            return .failure("Say what to try: \(TrialQuestion.kinds.map(\.word).joined(separator: ", ")), and towards one of \(TrialQuestion.sides.map(\.word).joined(separator: ", ")).")
+            return .failure("Say what to try: \(TrialQuestion.kinds.map(\.word).joined(separator: ", ")), and towards one of \(TrialQuestion.sides.map(\.word).joined(separator: ", ")). For drive, say where the value goes with `to`.")
         }
         // It is told what is recorded, never what a hand still holds.
         let now = await page.read()

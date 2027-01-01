@@ -38,6 +38,8 @@ struct TurnWork {
     var isOnlyReading = false
     /// Whether nobody else is at work, so that the newest change of all is the one that is meant.
     var isAlone = false
+    /// It was told in this turn how a circuit is written.
+    var knowsCircuits = false
     /// The texts of the model as it knows them. `nil` until it was shown all that there is to show.
     var texts: [String: String]?
     /// The files that it was only told the names of, because they are long or show nothing.

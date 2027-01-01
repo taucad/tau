@@ -65,6 +65,10 @@ enum AgentTool: String, CaseIterable {
     case setInstructions = "set_instructions"
     case writeReport = "write_report"
     case shareReport = "share_report"
+    case lookUpPart = "look_up_part"
+    /// This and the next only where a file has a circuit: see `offered`.
+    case connectPins = "connect_pins"
+    case bench
     /// For models on the device only: see `definitions(for:document:)`.
     case writeFeatures = "write_features"
 
@@ -98,6 +102,9 @@ enum AgentTool: String, CaseIterable {
         case .setInstructions: "Writing that down"
         case .writeReport: "Writing a report"
         case .shareReport: "Changing who can see the report"
+        case .lookUpPart: "Looking up a part"
+        case .connectPins: "Wiring it"
+        case .bench: "Going to the bench"
         }
     }
 
@@ -125,12 +132,15 @@ enum AgentTool: String, CaseIterable {
         case .runChecks: Self.runChecksSummary
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
-        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project, its reports, or compare: the main model and every open idea side by side, where the person can keep one. With `pull` it also turns physics on in the view of the model and pulls a part there for them, as they would with a finger, and says what moved: “pull the index flexor with 5 newtons”. Use try_model instead when only you need the numbers."
+        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project, its reports, the bench, where a circuit meets the board on their desk, or compare: the main model and every open idea side by side, where the person can keep one. With `pull` it also turns physics on in the view of the model and pulls a part there for them, as they would with a finger, and says what moved: “pull the index flexor with 5 newtons”. Use try_model instead when only you need the numbers."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, what models are designed for (in the open project, or in every new one when none is open), the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
         case .setInstructions: "Write down what the person wants you to keep in mind from now on, only when they ask you to remember something or to always do it. It replaces the instructions for that place, which you have been given if there are any, so repeat what should stay. An empty text clears them."
         case .writeReport: "Write findings down as a report that stays in the project: a page with pictures that the person can go through, and a PDF to keep, print or hand to a shop. Use it when they ask for a report, a summary to keep, instructions for making something, or drawings and data for somebody else. Measure and look first, so that every number in it is one you were told, with its unit, and say what was not checked. The app takes the pictures from the model as it is now, makes the files, lays the pages out and never cuts a line, a table row or a picture. In your answer name the report as a link, [its title](#report/its-name), which opens it."
         case .shareReport: "Let anyone who has the link see a report as it is now, or take the link back for good. A report is private until then. Only when the person asks for a link or wants others to see it, never by yourself. The result has the link; give it to them as it is."
+        case .lookUpPart: Self.lookUpPartSummary
+        case .connectPins: Self.connectPinsSummary
+        case .bench: Self.benchSummary
         case .writeFeatures: "Make or remake the whole model from a list of solids and cuts, and build it. The result reports its size and problems."
         }
     }
@@ -222,6 +232,9 @@ enum AgentTool: String, CaseIterable {
                 "expecting": ["type": "string", "description": "What this picture shows if the model is right."],
             ], required: ["expecting"])
         case .tryModel: return Self.tryInput
+        case .lookUpPart: return Self.lookUpPartInput
+        case .connectPins: return Self.connectPinsInput
+        case .bench: return Self.benchInput
         case .checkModel: return Self.checkInput
         case .askModel: return Self.askInput
         case .runChecks: return Self.runChecksInput
@@ -458,6 +471,7 @@ extension AppModel {
             case .noRoom: return .failure("This \(ThisDevice.name) cannot show a model in the room. An iPhone or an iPad can.")
             case .nothingToCompare: return .failure("There is nothing to compare: no idea is open beside the main model.")
             case .noProject: return .failure("Open or create a project first.")
+            case .noCircuit: return .failure("There is no circuit in this project.")
             case nil: break
             }
             if destination == .model, let document {
@@ -525,12 +539,17 @@ extension AppModel {
             return ToolResult(text: "Written down.")
         case .lookUpLibrary:
             return ToolResult(text: await reference(for: input["query"]?.string ?? ""))
+        case .lookUpPart:
+            let found = await partReference(for: input["query"]?.string ?? "")
+            return ToolResult(text: [found, session.circuitGuide(for: &work)].compactMap(\.self).joined(separator: "\n\n"))
         case .writeFeatures: return await writeFeatures(input, work: &work, in: session)
         default: break
         }
 
         if session.document == nil { await session.placed() }
         guard let document = session.document else { return .failure("No project is open. Create or open one first.") }
+        // Before anything that waits for the model, because "stop" waits for nothing.
+        if tool == .bench { return await useBench(input, of: document, work: work, in: session) }
         let (former, began) = (work.view, work.base)
         guard let page = await page(for: &work, of: document) else { return .failure("The project was closed.") }
         let now = await page.read()
@@ -605,6 +624,8 @@ extension AppModel {
         }
         let change: SceneChange?
         var (reads, unknown): ([SceneThing], [String]) = ([], [])
+        /// Where a wire went, or was.
+        var said: String?
         if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
@@ -635,9 +656,17 @@ extension AppModel {
         } else {
             let next: (files: [String: String], start: String)
             // What did not build is not in the model, and a correction of it is about that text.
-            switch rewritten(tool == .editModel ? work.draft?.over(now) ?? now : now, by: tool, input) {
-            case .success(let files): next = files
-            case .failure(let refusal): return .failure(refusal.words)
+            let model = tool == .editModel || tool == .connectPins ? work.draft?.over(now) ?? now : now
+            if tool == .connectPins {
+                let wire = await wired(model.files, from: model.project.start, input)
+                guard let text = wire.text else { return .failure(wire.said) }
+                said = wire.said
+                next = (model.files.merging([model.project.start: text]) { $1 }, model.project.start)
+            } else {
+                switch rewritten(model, by: tool, input) {
+                case .success(let files): next = files
+                case .failure(let refusal): return .failure(refusal.words)
+                }
             }
             if let seen = work.seen, !now.takes(next.files, seen: seen) {
                 return await refused("the person or another agent changed what this writes after you read it", on: page, work: &work)
@@ -659,7 +688,9 @@ extension AppModel {
             work.look = expect["look"]?.string ?? ""
         }
         var result = await report(on: page, work: &work, withSource: false)
-        guard !result.failed else { return result }
+        if let said { result.text = "\(said)\n\(result.text)" }
+        // Whether a wire is right is said by the rules and not by a picture.
+        guard !result.failed, tool != .connectPins else { return result }
         if let before = now.build?.instances, before == page.now.build?.instances {
             result.text += "\nNothing visible changed: every shape, place and colour is the same as before."
         } else if tool != .setParameters, !work.isBrief, let seen = await look(at: page, for: work.author, expecting: work.look) {

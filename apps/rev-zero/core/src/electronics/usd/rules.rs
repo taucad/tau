@@ -314,18 +314,12 @@ pub fn united(pins: u32, joins: &[Join], wires: impl Iterator<Item = [u32; 2]>) 
     sets
 }
 
-/// Why a net is no ground.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoGround {
-    /// No source's minus is among its pins.
-    NoMinus,
-    /// Two are, and they are not one metal.
-    TwoMetals([u32; 2]),
-}
-
-/// The pin from which volts are counted: the first minus of a source among the pins of the ground net.
-pub fn ground_of(net: &[u32], metals: &[u32], is_minus: impl Fn(u32) -> bool) -> Result<u32, NoGround> {
-    let mut found: Option<u32> = None;
+/// The pin from which volts are counted: a minus of a source among the pins of the ground net, the first that is on the ground of
+/// a board which runs a program, or else the first. Another source's minus there may be on another metal, as that of a servo's
+/// own supply is when a jumper joins it: the wire has ohms. Volts are counted from one metal all the same, and whether the grounds
+/// are joined is asked where the wiring is held against the nets. `None`: no source has its minus on this net.
+pub fn ground_of(net: &[u32], is_minus: impl Fn(u32) -> bool, is_of_board: impl Fn(u32) -> bool) -> Option<u32> {
+    let mut first = None;
     let mut at = 0;
     while at < net.len() {
         let pin = net[at];
@@ -333,13 +327,12 @@ pub fn ground_of(net: &[u32], metals: &[u32], is_minus: impl Fn(u32) -> bool) ->
         if !is_minus(pin) {
             continue;
         }
-        match found {
-            None => found = Some(pin),
-            Some(first) if metals.get(first as usize) != metals.get(pin as usize) => return Err(NoGround::TwoMetals([first, pin])),
-            Some(_) => {}
+        if is_of_board(pin) {
+            return Some(pin);
         }
+        first = first.or(Some(pin));
     }
-    found.ok_or(NoGround::NoMinus)
+    first
 }
 
 /// Why a channel can drive nothing.

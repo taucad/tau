@@ -11,6 +11,7 @@ on:
       - apps/rev-zero/core/link/**
       - apps/rev-zero/core/physics/**
       - apps/rev-zero/core/src/electronics/**
+      - apps/rev-zero/core/src/protocol/attempt.rs
       - apps/rev-zero/core/src/protocol/bench.rs
       - apps/rev-zero/core/src/protocol/circuit*.rs
       - apps/rev-zero/core/src/laws/**
@@ -23,6 +24,7 @@ on:
       - apps/rev-zero/core/src/trial_host/**
       - apps/rev-zero/core/src/usd/jumpers.rs
       - apps/rev-zero/core/src/usd/mod.rs
+      - apps/rev-zero/core/src/usd/text.rs
       - apps/rev-zero/core/src/verify/circuit.rs
       - apps/rev-zero/core/src/verify/list.rs
       - apps/rev-zero/core/src/verify/run.rs
@@ -43,6 +45,8 @@ on:
       - apps/rev-zero/core/examples/electronics_library/**
       - apps/rev-zero/core/examples/wiring_rules.*
       - apps/rev-zero/content/electronics/**
+      # The circuit that the assistant is shown is wired and tried.
+      - apps/rev-zero/content/pack.json
       - apps/rev-zero/content/examples/servo-on-a-pico/**
       - apps/rev-zero/content/schema/tauElec/**
       - apps/rev-zero/scripts/build-physics.sh
@@ -108,10 +112,10 @@ jobs:
       # A circuit read from its file, what is joined in it, every rule of wiring broken once, and the parts that come with
       # the app with the example made of them. Circuits worked out at rest, against their formulas. The tests of the example in
       # the checklist, with which of them run after each edit. And its servo in a trial: with its program, with each wire out,
-      # and with a port that gives too little (ELC-I18).
+      # and with a port that gives too little (ELC-I18). And the assistant's tools take each wire out and put it back.
       - name: Compare circuits with known answers
         working-directory: apps/rev-zero/core
         run: |
-          examples=(circuit_tests circuits electronics_usd electronics_bench electronics_link electronics_library electronics_trial wiring_rules)
+          examples=(circuit_tests circuits electronics_usd electronics_bench electronics_connect electronics_link electronics_library electronics_trial wiring_rules)
           cargo build --locked --release --features physics "${examples[@]/#/--example=}"
           for example in "${examples[@]}"; do "target/release/examples/$example"; done

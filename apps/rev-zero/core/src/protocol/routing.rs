@@ -20,9 +20,11 @@ pub enum Destination {
     /// The model and its ideas side by side.
     Compare,
     Reports,
+    /// The circuit beside a board on the desk.
+    Bench,
 }
 
-pub const DESTINATIONS: [Destination; 11] = [
+pub const DESTINATIONS: [Destination; 12] = [
     Destination::Model,
     Destination::Parameters,
     Destination::Parts,
@@ -34,6 +36,7 @@ pub const DESTINATIONS: [Destination; 11] = [
     Destination::ProjectSettings,
     Destination::Compare,
     Destination::Reports,
+    Destination::Bench,
 ];
 
 /// What can be open about a model. The conversation lies over it. The others cover its lower half, or stand beside it on
@@ -85,6 +88,8 @@ pub struct ScreenFacts {
     pub has_room: bool,
     /// How many versions of the model stand beside each other, the main one included.
     pub ideas: u32,
+    /// Something in the model says that it is a circuit.
+    pub has_circuit: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +109,7 @@ pub enum WhyNowhere {
     NoProject,
     NoRoom,
     NothingToCompare,
+    NoCircuit,
 }
 
 fn why_nowhere(to: Destination, facts: ScreenFacts) -> Option<WhyNowhere> {
@@ -112,6 +118,7 @@ fn why_nowhere(to: Destination, facts: ScreenFacts) -> Option<WhyNowhere> {
         Destination::Room if !facts.has_room => Some(WhyNowhere::NoRoom),
         _ if !facts.has_project => Some(WhyNowhere::NoProject),
         Destination::Compare if facts.ideas < 2 => Some(WhyNowhere::NothingToCompare),
+        Destination::Bench if !facts.has_circuit => Some(WhyNowhere::NoCircuit),
         _ => None,
     }
 }
@@ -151,6 +158,7 @@ pub fn screen_after(to: Destination, on: OnScreen, facts: ScreenFacts) -> Screen
         Destination::Parts => Some(Panel::Parts),
         Destination::Conversation => Some(Panel::Conversation),
         Destination::History | Destination::Compare => Some(Panel::History),
+        Destination::Bench => Some(Panel::Bench),
         _ => None,
     };
     if to == Destination::Compare {
@@ -191,6 +199,7 @@ pub fn destination_word(to: Destination) -> String {
         Destination::ProjectSettings => "project_settings",
         Destination::Compare => "compare",
         Destination::Reports => "reports",
+        Destination::Bench => "bench",
     }
     .into()
 }

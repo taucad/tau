@@ -74,7 +74,7 @@ extension AppModel {
         case .findProject: asked = act
         #endif
         // The screen that has the words, the pictures or the view takes these.
-        case .fit, .rename, .share, .resetParameters, .write, .photos, .files, .dictate, .model, .kernel, .team: asked = act
+        case .fit, .share, .resetParameters, .write, .photos, .files, .dictate, .model, .kernel, .team: asked = act
         }
     }
 

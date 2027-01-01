@@ -53,7 +53,8 @@ extension AgentTool {
     private static func offered(by profile: ContentPack.Profile, for document: (any ModelInWords)?) -> [AgentTool] {
         // An app leaves out a tool it does not know.
         let named = profile.tools?.compactMap(AgentTool.init(rawValue:)) ?? allCases.filter { $0 != .writeFeatures }
-        let tools = named.filter { $0 != .lookAtModel || profile.pictures != false }
+        let hasCircuit = document?.hasCircuit == true
+        let tools = named.filter { ($0 != .lookAtModel || profile.pictures != false) && (hasCircuit || !$0.isForCircuit) }
         guard profile.narrow == true else { return tools }
         let isWritable = document.map { $0.project.hasOutline || $0.isEmpty } ?? false
         let hasValues = document.map { !$0.isEmpty && !$0.parameters.isEmpty && featuresOf(source: $0.source) == nil } ?? false

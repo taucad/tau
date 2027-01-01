@@ -203,6 +203,7 @@ export const withMechanism = ({ mesh, table }: Build, mechanism: Mechanism): Bui
           unknown
         >);
   // oxlint-disable-next-line @typescript-eslint/naming-convention -- The extension's own name.
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- the glTF extension's registered name.
   json.extensions = { ...json.extensions, TAU_cad_topology: { schemaVersion: 1, ...payload, mechanism: authored } };
   return { mesh: withJson(mesh, json), table: tableWithMechanism(table, mechanism) };
 };

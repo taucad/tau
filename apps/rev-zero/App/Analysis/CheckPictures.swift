@@ -233,8 +233,8 @@ struct CheckPicturesRow: View {
                                 .resizable()
                                 .frame(width: Self.side, height: Self.side)
                                 .clipShape(.rect(cornerRadius: Theme.pictureRadius))
-                                .opens(picture.file.deletingPathExtension().lastPathComponent, as: picture.preview, cornerRadius: Theme.pictureRadius)
                                 .overlay { RoundedRectangle(cornerRadius: Theme.pictureRadius).strokeBorder(Theme.line) }
+                                .opens(picture.file.deletingPathExtension().lastPathComponent, as: picture.preview, cornerRadius: Theme.pictureRadius, showsTop: true)
                             // Clear of the round corner that the list cuts off the row.
                             Text(picture.title).styled(.detail).padding(.horizontal, 8).padding(.bottom, 12).frame(width: Self.side, alignment: .leading)
                         }

@@ -2,10 +2,10 @@ import SwiftUI
 
 extension View {
     /// Goes on a small picture that opens as large as the screen: it grows out of here, and shrinks back when it is closed.
-    /// `name` is that of its file, or of what was attached.
-    @ViewBuilder func opens(_ name: String?, as picture: UIImage?, cornerRadius: CGFloat) -> some View {
+    /// `name` is that of its file, or of what was attached. `showsTop` is for one that is cut off below and not all round.
+    @ViewBuilder func opens(_ name: String?, as picture: UIImage?, cornerRadius: CGFloat, showsTop: Bool = false) -> some View {
         #if os(iOS)
-        background { if let name, let picture { PictureSource(name: name, picture: picture, cornerRadius: cornerRadius) } }
+        modifier(OpensPicture(name: picture == nil ? nil : name, cornerRadius: cornerRadius, showsTop: showsTop))
         #else
         self
         #endif
@@ -13,30 +13,50 @@ extension View {
 }
 
 #if os(iOS)
-/// The same picture once more, behind the one that is seen.
-// NATIVE: UIImageView. The system's zoom asks for a view, and SwiftUI has none to give.
+/// There is one of each picture: while it is out, its place is empty.
+@Observable final class PicturesOut {
+    static let shared = PicturesOut()
+    /// The one that is as large as the screen, or on its way.
+    var name: String?
+}
+
+private struct OpensPicture: ViewModifier {
+    let name: String?
+    let cornerRadius: CGFloat
+    let showsTop: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(name != nil && PicturesOut.shared.name == name ? 0 : 1)
+            .background { if let name { PictureSource(name: name, cornerRadius: cornerRadius, showsTop: showsTop) } }
+    }
+}
+
+/// Where a small picture is. It draws nothing.
+// NATIVE: UIView. A picture flies over every other view, and SwiftUI does not say where a view is for that.
 struct PictureSource: UIViewRepresentable {
     let name: String
-    let picture: UIImage
     let cornerRadius: CGFloat
+    let showsTop: Bool
 
-    final class Place: UIImageView { var name: String? }
+    final class Place: UIView {
+        var name: String?
+        var cornerRadius: CGFloat = 0
+        var showsTop = false
+    }
 
     func makeUIView(context: Context) -> Place {
         let view = Place()
-        (view.contentMode, view.clipsToBounds) = (.scaleAspectFill, true)
+        view.isUserInteractionEnabled = false
         return view
     }
 
     func updateUIView(_ view: Place, context: Context) {
-        (view.name, view.image, view.layer.cornerRadius) = (name, picture, cornerRadius)
+        (view.name, view.cornerRadius, view.showsTop) = (name, cornerRadius, showsTop)
     }
 
-    /// The view fills its room, and does not ask for as much as the picture has.
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Place, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
-
     /// Where a picture is in sight on a screen. The last one lies over the others.
-    static func place(of name: String, in screen: UIView) -> UIView? {
+    static func place(of name: String, in screen: UIView) -> Place? {
         for view in screen.subviews.reversed() {
             if let found = place(of: name, in: view) { return found }
         }

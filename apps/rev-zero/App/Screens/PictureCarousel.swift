@@ -95,9 +95,9 @@ private struct SeenPicture: View {
         // The scale of a result stands below the square, and could not be read this small. The slideshow has it.
         .frame(width: side, height: side, alignment: .top)
         .clipShape(shape)
-        .opens(name.uuidString, as: picture, cornerRadius: Theme.pictureRadius)
         // Its ground is that of the page, so without a line nobody sees where it ends.
         .overlay { shape.strokeBorder(Theme.line) }
+        .opens(name.uuidString, as: picture, cornerRadius: Theme.pictureRadius, showsTop: true)
         .contentShape(shape)
         .task(id: name) {
             guard let project = app.document?.id else { return }

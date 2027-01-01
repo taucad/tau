@@ -112,3 +112,88 @@ fn a_second_tap_undoes_the_first() {
         assert!(event == SlideEvent::Pencil || twice == slides);
     }
 }
+
+/// Anything a screen can measure.
+fn points() -> f64 {
+    let points: f64 = kani::any();
+    kani::assume(points.is_finite() && points.abs() < 1e6);
+    points
+}
+
+/// Any that can come about: `a_pull_knows_its_way` shows that every step keeps to it.
+fn any_pull() -> SlidePull {
+    let pull = SlidePull { down: points(), turn: points(), is_leaving: kani::any() };
+    kani::assume(pull_holds(pull));
+    pull
+}
+
+fn pull_holds(pull: SlidePull) -> bool {
+    if pull.is_leaving {
+        pull.down <= pull.turn && pull.down >= pull.turn - SLIDE_TREMBLE
+    } else {
+        pull.down >= pull.turn && pull.down <= pull.turn + SLIDE_TREMBLE
+    }
+}
+
+#[kani::proof]
+fn a_pull_knows_its_way() {
+    assert!(pull_holds(slide_pull_begin(points())));
+    let (pull, down) = (any_pull(), points());
+    let next = slide_pull_move(pull, down);
+    assert!(pull_holds(next) && next.down == down);
+    // Nobody turns round by going on, and whoever goes far enough the other way always does.
+    assert!(!(down > pull.turn + SLIDE_TREMBLE) || next.is_leaving);
+    assert!(!(down < pull.turn - SLIDE_TREMBLE) || !next.is_leaving);
+    assert!(!(pull.is_leaving && down >= pull.down) || next.is_leaving);
+    assert!(!(!pull.is_leaving && down <= pull.down) || !next.is_leaving);
+}
+
+/// Away closes it and back restores it, at any distance, also when the finger rests before it lets go.
+#[kani::proof]
+fn the_way_of_the_finger_decides() {
+    let (pull, speed) = (any_pull(), points());
+    let closes = slide_lets_go(pull, speed);
+    if speed >= SLIDE_REST && pull.down > 0.0 {
+        assert!(closes);
+    }
+    if speed <= -SLIDE_REST {
+        assert!(!closes);
+    }
+    if speed.abs() < SLIDE_REST {
+        assert!(!closes || pull.is_leaving);
+        assert!(closes || !pull.is_leaving || pull.down < SLIDE_LEAST);
+    }
+    // One that is where it was, or above, is not away.
+    assert!(!closes || pull.down > 0.0);
+}
+
+/// It starts as it stood, so that nothing jumps under the finger, and never gets too small to hold or is lost to sight.
+#[kani::proof]
+fn a_held_picture_begins_as_it_was() {
+    let height = points();
+    let at_rest = SlideHeld { scale: 1.0, ground: 1.0, bar: 1.0 };
+    assert!(slide_held(0.0, height) == at_rest);
+    let down = points();
+    let held = slide_held(down, height);
+    assert!(down > 0.0 || held == at_rest);
+    assert!(held.scale >= 0.59 && held.scale <= 1.0);
+    assert!(held.ground >= 0.19 && held.ground <= 1.0);
+    assert!(held.bar >= 0.0 && held.bar <= 1.0);
+    // At its full size it follows the finger to the point.
+    assert!(slide_shift(down, height, 1.0) == down);
+}
+
+/// A flying picture leaves no gap in the place it flies to, and is no larger there than it has to be.
+#[kani::proof]
+fn a_small_picture_is_filled() {
+    let side = || {
+        let side: u16 = kani::any();
+        // In points. No screen is as large as 4,096.
+        kani::assume(side > 0 && side < 4_096);
+        f64::from(side)
+    };
+    let (picture, room) = (SlideSize { width: side(), height: side() }, SlideSize { width: side(), height: side() });
+    let whole = slide_filling(picture, room);
+    assert!(whole.width >= room.width && whole.height >= room.height);
+    assert!(whole.width == room.width || whole.height == room.height);
+}

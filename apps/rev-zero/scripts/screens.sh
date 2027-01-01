@@ -492,6 +492,13 @@ said() {
       grep '^pictures: ' "$log" || true
       grep -Fxq 'pictures: rows of [3, 1], kept 4' "$log" || return 1
       [[ "$1" == pictures ]] || grep -Fxq 'pictures: shown 2 of 4' "$log" || return 1
+      if [[ "$1" == pictures-pulled ]]; then
+        # The way back and out again, slowed down.
+        cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/picture-*.jpg "$out/" || return 1
+        grep -Fxq 'pictures: brought back it stays: true, as large as before: true' "$log" \
+          && grep -Fxq 'pictures: pulled away it closes: true, its place is filled: true' "$log" \
+          && grep -Fxq 'pictures: open again: true' "$log" || return 1
+      fi
       [[ "$1" != pictures-marked ]] || grep -Fxq 'pictures: in the message 1, over it: nothing' "$log"
       ;;
     # From the conversation, from the page of all threads, and after a longer walk: one slide each time, and the way back leads
@@ -879,7 +886,7 @@ if wants dark; then
   views dark working-conversation working-list working-typing working-waiting
 fi
 # What the assistant saw: in the list of its work, as large as the screen, drawn on, and while it works.
-if wants phone; then views light pictures pictures-shown pictures-alone pictures-drawing pictures-marked threads-looks; fi
+if wants phone; then views light pictures pictures-shown pictures-alone pictures-pulled pictures-drawing pictures-marked threads-looks; fi
 if wants phone; then
   shape=sideways prefix=sideways-
   views light pictures-shown

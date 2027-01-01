@@ -13,18 +13,21 @@ final class SlideshowPage: UIViewController, UIScrollViewDelegate, PKCanvasViewD
 
     private let file: URL
     private var marks: PictureMarks?
-    private let scroll = UIScrollView()
+    /// It moves with a finger that may put the picture back (`Slideshow`).
+    let scroll = UIScrollView()
     private let picture = UIImageView()
     let canvas = PKCanvasView()
     /// Its size is that of the picture at rest, and what was drawn is measured in it.
-    private let sheet = UIView()
+    let sheet = UIView()
     private let tap = UITapGestureRecognizer()
     private let doubleTap = UITapGestureRecognizer()
     private var isDrawing = false
 
-    init(_ file: URL, place: Int, marks: PictureMarks?) {
+    /// The one that was tapped comes with its picture already read, because that flies to its place.
+    init(_ file: URL, place: Int, marks: PictureMarks?, picture image: UIImage? = nil) {
         (self.file, self.place, self.marks) = (file, place, marks)
         super.init(nibName: nil, bundle: nil)
+        picture.image = image
     }
 
     required init?(coder: NSCoder) { nil }
@@ -51,6 +54,7 @@ final class SlideshowPage: UIViewController, UIScrollViewDelegate, PKCanvasViewD
         tap.addTarget(self, action: #selector(tapped))
         tap.require(toFail: doubleTap)
         for recognizer in [tap, doubleTap] { view.addGestureRecognizer(recognizer) }
+        guard picture.image == nil else { return }
         let file = file
         Task { [weak self] in
             let image = await Self.read(file)
@@ -61,19 +65,32 @@ final class SlideshowPage: UIViewController, UIScrollViewDelegate, PKCanvasViewD
     }
 
     /// Ready to be drawn, so that the first swipe does not wait for it.
-    @concurrent private nonisolated static func read(_ file: URL) async -> UIImage? { await UIImage(contentsOfFile: file.path)?.byPreparingForDisplay() }
+    @concurrent nonisolated static func read(_ file: URL) async -> UIImage? { await UIImage(contentsOfFile: file.path)?.byPreparingForDisplay() }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         lay()
     }
 
-    /// Where the picture is at rest, for the way to it and back.
-    var rest: CGRect {
-        guard let size = picture.image?.size, size.width > 0, size.height > 0 else { return view.bounds }
-        let scale = min(view.bounds.width / size.width, view.bounds.height / size.height)
+    /// Missing while it is being read.
+    var image: UIImage? { picture.image }
+
+    /// What was drawn on it, as large as it stands.
+    var drawn: UIImage? {
+        guard !canvas.drawing.strokes.isEmpty, sheet.bounds.width > 0 else { return nil }
+        var drawn: UIImage?
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent { drawn = canvas.drawing.image(from: sheet.bounds, scale: 2) }
+        return drawn
+    }
+
+    /// Where the picture is at rest.
+    private var rest: CGRect { rest(in: view.bounds) }
+
+    func rest(in room: CGRect) -> CGRect {
+        guard let size = picture.image?.size, size.width > 0, size.height > 0 else { return room }
+        let scale = min(room.width / size.width, room.height / size.height)
         let fitted = CGSize(width: size.width * scale, height: size.height * scale)
-        return CGRect(x: (view.bounds.width - fitted.width) / 2, y: (view.bounds.height - fitted.height) / 2, width: fitted.width, height: fitted.height)
+        return CGRect(x: room.midX - fitted.width / 2, y: room.midY - fitted.height / 2, width: fitted.width, height: fitted.height)
     }
 
     private func lay() {

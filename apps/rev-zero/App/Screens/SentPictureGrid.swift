@@ -66,8 +66,8 @@ private struct SentPicture: View {
         }
         .frame(width: side, height: side)
         .clipShape(shape)
-        .opens(name.uuidString, as: picture, cornerRadius: Theme.talk.pictureRadius)
         .overlay { shape.strokeBorder(Theme.line) }
+        .opens(name.uuidString, as: picture, cornerRadius: Theme.talk.pictureRadius)
         .contentShape(shape)
         .task(id: name) {
             let file = app.document.map { app.store.sentPicture(name, of: $0.id) }

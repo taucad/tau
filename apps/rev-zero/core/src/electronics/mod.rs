@@ -12,7 +12,7 @@ mod islands;
 mod joined;
 mod keys;
 pub(crate) mod library;
-mod look_up;
+pub(crate) mod look_up;
 mod model;
 pub(crate) mod names;
 pub(crate) mod open;
@@ -40,6 +40,8 @@ pub use pins::rule_stands;
 pub use placing::*;
 pub use plugged::*;
 pub use usd::Written;
+#[cfg(feature = "scripts")]
+pub(crate) use usd::prim_name;
 pub use crate::protocol::library::Basis;
 
 /// The plain types, and the laws of each part.

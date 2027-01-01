@@ -1,0 +1,126 @@
+#usda 1.0
+(
+    defaultPrim = "lamp"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+    doc = "The lamp of lamp.tsx, in the other language. It is written by hand, and each name is the one that the script gives."
+)
+
+def Xform "lamp" (
+    kind = "assembly"
+    prepend apiSchemas = ["TauElecCircuitAPI"]
+)
+{
+    uniform int tau:elec:schema = 1
+    rel tau:elec:circuit:ground = </lamp/Nets/GND>
+
+    def Xform "BT1" (
+        prepend apiSchemas = ["TauElecPartAPI", "TauElecSourceAPI"]
+    )
+    {
+        uniform token tau:elec:part:kind = "battery"
+        rel tau:elec:source:plus = </lamp/BT1/Pins/pin1>
+        rel tau:elec:source:minus = </lamp/BT1/Pins/pin2>
+        double tau:elec:source:voltage = 9
+
+        def Scope "Pins"
+        {
+            def Xform "pin1" (
+                prepend apiSchemas = ["TauElecPinAPI"]
+            )
+            {
+                uniform int tau:elec:pin:number = 1
+                uniform string tau:elec:pin:name = "plus"
+            }
+
+            def Xform "pin2" (
+                prepend apiSchemas = ["TauElecPinAPI"]
+            )
+            {
+                uniform int tau:elec:pin:number = 2
+                uniform string tau:elec:pin:name = "minus"
+            }
+        }
+    }
+
+    def Xform "R1" (
+        prepend apiSchemas = ["TauElecPartAPI"]
+    )
+    {
+        uniform token tau:elec:part:kind = "resistor"
+        double tau:elec:part:resistance = 470
+
+        def Scope "Pins"
+        {
+            def Xform "pin1" (
+                prepend apiSchemas = ["TauElecPinAPI"]
+            )
+            {
+                uniform int tau:elec:pin:number = 1
+            }
+
+            def Xform "pin2" (
+                prepend apiSchemas = ["TauElecPinAPI"]
+            )
+            {
+                uniform int tau:elec:pin:number = 2
+            }
+        }
+    }
+
+    def Xform "D1" (
+        prepend apiSchemas = ["TauElecPartAPI"]
+    )
+    {
+        uniform token tau:elec:part:kind = "led"
+        double tau:elec:part:forward:voltage = 2
+        double tau:elec:part:forward:current = 0.02
+        double tau:elec:part:softness = 2
+
+        def Scope "Pins"
+        {
+            def Xform "pin1" (
+                prepend apiSchemas = ["TauElecPinAPI"]
+            )
+            {
+                uniform int tau:elec:pin:number = 1
+                uniform string tau:elec:pin:name = "anode"
+            }
+
+            def Xform "pin2" (
+                prepend apiSchemas = ["TauElecPinAPI"]
+            )
+            {
+                uniform int tau:elec:pin:number = 2
+                uniform string tau:elec:pin:name = "cathode"
+            }
+        }
+    }
+
+    def Scope "Nets"
+    {
+        def Scope "N_R1_2" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            rel tau:elec:net:pins = [</lamp/R1/Pins/pin2>, </lamp/D1/Pins/pin1>]
+        }
+
+        def Scope "GND" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "ground"
+            rel tau:elec:net:pins = [</lamp/BT1/Pins/pin2>, </lamp/D1/Pins/pin2>]
+        }
+
+        def Scope "V9" (
+            prepend apiSchemas = ["TauElecNetAPI"]
+        )
+        {
+            uniform token tau:elec:net:role = "power"
+            rel tau:elec:net:pins = [</lamp/BT1/Pins/pin1>, </lamp/R1/Pins/pin1>]
+        }
+    }
+}

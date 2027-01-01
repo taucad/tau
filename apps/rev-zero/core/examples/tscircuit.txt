@@ -1,0 +1,177 @@
+Circuits as scripts in tscircuit's words
+
+kinds.tsx: 20 shapes
+    net [BT1.1 F1.1]
+    net [BT1.2 C1.1 Half/R2.2 J1.1 JP1.2 M1.2 RV1.3 VS1.2] GND
+    net [BTN1.1 Q1.1 SW1.2] VCC
+    net [BTN1.3 RV1.1]
+    net [C1.2 D2.1]
+    net [D1.1 D2.2]
+    net [D1.2 L1.2]
+    net [F1.2 SW1.1]
+    net [Half/R1.1 VS1.1]
+    net [Half/R1.2 Half/R2.1] Half/MID
+    net [J1.2 U1.8]
+    net [J1.3 TP1.1]
+    net [JP1.1 U1.4]
+    net [L1.1 M1.1]
+    net [M1.3 Q1.3]
+    net [Q1.2 RV1.2]
+    net [U1.1 X1.1]
+    net [U1.2 X1.2]
+    part BT1 battery voltage=9.00000e+0 [1 2]
+    part BTN1 pushbutton [1 2 3 4]
+    part C1 capacitor capacitance=1.00000e-5 [1 2]
+    part D1 diode [1 2]
+    part D2 led [1 2]
+    part F1 fuse currentRating=1.00000e+0 [1 2]
+    part Half/R1 resistor resistance=1.00000e+4 [1 2]
+    part Half/R2 resistor resistance=3.30000e+3 [1 2]
+    part J1 pinheader [1 2 3 4]
+    part JP1 chip [1 2]
+    part L1 inductor inductance=1.00000e-5 [1 2]
+    part M1 mosfet [1 2 3]
+    part Q1 transistor [1 2 3]
+    part RV1 potentiometer maxResistance=1.00000e+4 [1 2 3]
+    part SW1 switch [1 2]
+    part TP1 testpoint [1]
+    part U1 chip [1 2 3 4 5 6 7 8]
+    part VS1 voltagesource voltage=5.00000e+0 [1 2]
+    part X1 crystal frequency=1.60000e+7 [1 2]
+  /kinds: 21 numbers, 8 of them assumed, 0 unsaid
+    BT1: pin 1 (plus) in Board N_BT1_1_1, pin 2 (minus) in Board GND_1
+    VS1: pin 1 (plus) in Board N_VS1_1_1, pin 2 (minus) in Board GND_2
+    F1: pin 1 in Board N_BT1_1_2, pin 2 in Board N_F1_2_1
+    SW1: pin 1 in Board N_F1_2_2, pin 2 in Board VCC_1
+    BTN1: pin 1 in Board VCC_2, pin 3 in Board N_BTN1_3_1
+    RV1: pin 1 in Board N_BTN1_3_2 to pin 3 in Board GND_3, 3 pins
+    Q1: pin 1 (collector) in Board VCC_3 to pin 3 (emitter) in Board N_Q1_3_1, 3 pins
+    M1: pin 1 (drain) in Board N_M1_1_1 to pin 3 (gate) in Board N_Q1_3_2, 3 pins
+    X1: pin 1 in Board N_X1_1_1, pin 2 in Board N_X1_2_1
+    L1: pin 1 in Board N_M1_1_2, pin 2 in Board N_L1_2_1
+    D1: pin 1 (anode) in Board N_D1_1_1, pin 2 (cathode) in Board N_L1_2_2
+    D2: pin 1 (anode) in Board N_D2_1_1, pin 2 (cathode) in Board N_D1_1_2
+    C1: pin 1 (minus) in Board GND_5, pin 2 (plus) in Board N_D2_1_2
+    J1: pin 1 (GND) in Board GND_6 to pin 3 (SDA) in Board N_J1_3_1, 3 pins
+    U1: pin 1 in Board N_X1_1_2 to pin 8 in Board N_J1_2_2, 4 pins
+    TP1: pin 1 in Board N_J1_3_2
+    JP1: pin 1 in Board N_U1_4_2, pin 2 in Board GND_7
+    Half/R1: pin 1 in Board N_VS1_1_2, pin 2 in Board Half_MID_1
+    Half/R2: pin 1 in Board Half_MID_2, pin 2 in Board GND_8
+    fed: Failed. Nothing feeds U1 pin8.
+
+divider.tsx: 5 shapes
+    net [A/R1.1 B/R1.1] VIN
+    net [A/R1.2 A/R2.1] A/MID
+    net [A/R2.2 B/R2.2] GND
+    net [B/R1.2 B/R2.1] B/MID
+    part A/R1 resistor resistance=1.00000e+4 [1 2]
+    part A/R2 resistor resistance=3.30000e+3 [1 2]
+    part B/R1 resistor resistance=1.00000e+4 [1 2]
+    part B/R2 resistor resistance=3.30000e+3 [1 2]
+  Told: Read, and without effect here: <silkscreentext>
+  /divider: 8 numbers, 0 of them assumed, 0 unsaid
+    A/R1: pin 1 in Board VIN_1, pin 2 in Board A_MID_1
+    A/R2: pin 1 in Board A_MID_2, pin 2 in Board GND_1
+    B/R1: pin 1 in Board VIN_2, pin 2 in Board B_MID_1
+    B/R2: pin 1 in Board B_MID_2, pin 2 in Board GND_2
+
+lamp.tsx: 3 shapes
+    net [BT1.1 R1.1] V9
+    net [BT1.2 D1.2] GND
+    net [D1.1 R1.2]
+    part BT1 battery voltage=9.00000e+0 [1 2]
+    part D1 led [1 2]
+    part R1 resistor resistance=4.70000e+2 [1 2]
+  /lamp: 5 numbers, 3 of them assumed, 0 unsaid
+
+lamp.tsx and lamp.usda are one circuit in two languages: each part, pin, net and number is the same under the same name.
+
+servo-on-a-board has the parts and the nets of servo-on-a-pico:
+    C1 Capacitor “” Some(0.00047) Some(16.0)
+    Host Source “USB port, 5 V” None None
+    Pico Module “Raspberry Pi Pico WH” None None
+    Pico/Inside/D1 Diode “MBR120VLSFT1G” None None
+    Pico/Inside/Reg Regulator “RT6154AGQW” None None
+    Servo Servo “SG90” None Some(6.0)
+    Nets/GND {"C1.2", "Host/Pins/GND", "Pico/Pins/GND38", "Servo/Pins/GND"}
+    Nets/SERVO_SIG {"Pico/Pins/GP15", "Servo/Pins/SIG"}
+    Nets/V5 {"C1.1", "Host/Pins/VBUS", "Pico/Pins/VBUS", "Servo/Pins/VCC"}
+  /Bench/Circuit: 257 numbers, 40 of them assumed, 0 unsaid
+    Host: VBUS in Board V5_1, GND in Board GND_1
+    Pico: pin 20 (GP15) in Board SERVO_SIG_1 to pin 40 (VBUS) in Board V5_2, 3 pins
+    Servo: pin 1 (brown) in Board GND_3 to pin 3 (orange) in Board SERVO_SIG_2, 3 pins
+    C1: pin 1 (plus) in Board V5_4, pin 2 (minus) in Board GND_4
+  The Bench has it: BenchPage { stands: Passed, rules: [], as_meant: Some(Passed), unlike: [], plugged: ["Host: VBUS in Board V5_1, GND in Board GND_1", "Pico: pin 20 (GP15) in Board SERVO_SIG_1 to pin 40 (VBUS) in Board V5_2, 3 pins", "Servo: pin 1 (brown) in Board GND_3 to pin 3 (orange) in Board SERVO_SIG_2, 3 pins", "C1: pin 1 (plus) in Board V5_4, pin 2 (minus) in Board GND_4"], sliders: [BenchSlider { value: 0, name: "angle", unit: Some(Degree), scale: ValueScale { least: 0.0, most: 180.0, step: 1.0 } }], no_program: None }
+
+An assembly joins “B/R1.pin2” of a script by its name: /Desk/Load/Pins/A, /Desk/Lamp/B/R1/Pins/pin2
+  And “B/R9.pin2”: /Desk/Nets/TAP: tau:elec:net:pins:names names “B/R9.pin2 of /Desk/Lamp”, which is no pin of this circuit
+  With a script that fails: “divider.tsx”: Line 4: Rev0 cannot model <opamp> yet
+
+The tests of the board, 6:
+  - Host gives at most 0.5 A
+  - It is wired as meant
+  - It keeps the rules of wiring
+  - Reg (Pico, Inside) gets 1.8 to 5.5 V
+  - Servo gets 4.8 to 6 V
+  - orange of Servo can read GP15 of Pico
+A comment is written: nothing runs
+The capacitor is moved: nothing runs
+The board is larger: nothing runs
+The nets are said before the parts: nothing runs
+The capacitor is a larger one: 1 run
+  - It keeps the rules of wiring
+The servo's signal is left out: 5 run
+  - Host gives at most 0.5 A
+  - It is wired as meant
+  - It keeps the rules of wiring
+  - Reg (Pico, Inside) gets 1.8 to 5.5 V
+  - Servo gets 4.8 to 6 V
+A lamp is added to a pin of its own: 2 run
+  - It is wired as meant
+  - It keeps the rules of wiring
+
+Refused:
+  a word of tscircuit that is not read yet: Line 4: Rev0 cannot model <opamp> yet
+  no word of tscircuit: Line 4: <resistr> is no word of tscircuit
+  no property: Line 4: <resistor> has no property “ohms”
+  a property that would change the circuit: Line 4: Rev0 does not read “spiceModel” of <chip> yet, and it would change the circuit
+  a part that is left off: Line 4: Rev0 does not read “doNotPlace” of <resistor> yet, and it would change the circuit
+  a value that is none: Line 4: “resistance” of <resistor> has to be a number, with its unit or without
+  a value that is missing: Line 4: <resistor> needs resistance
+  no ohms at all: Line 4: R1 has a resistance of 0. Rev0 works out only more than nothing
+  a battery without volts: Line 4: BT1 needs a voltage
+  a source of a wave: Line 4: V1 gives a wave, and Rev0 can work out only a source of steady volts
+  a function where a value belongs: Line 4: “pcbX” of <resistor> is a function and no value
+  no such pin: Line 5: There is no pin “R1.pin7”
+  two parts of one name: Line 5: Two parts are called R1
+  names that USD cannot tell apart: Line 5: R_1 would have the name R_1, which another thing has. Give it another name
+  pins that nobody knows: Line 4: The pins of U1 are not known. Give it pinLabels, since “nothing3000” is no footprint that Rev0 knows
+  a button with four loose legs: Line 4: B1 has 4 legs. Say which are one in internallyConnectedPins, so that two sides are left
+  a switch of another kind: Line 4: S1 is a switch of the kind spdt, and Rev0 can work out spst alone
+  a pin of the library by another number: Line 4: U1: pin 19 is GP14 in the library, and the script calls it GP15
+  ground and power at once: Line 1: One net is said to be ground and power: A, C
+  two boards: Line 1: The script gives 2 things. Put them into one <board> or <group>
+  a text that is no script: Line 5: Expected `>` but found `<`
+  a mistake of the script: Line 4: Can't find variable: nobody
+  a script without an end: The circuit runs for too long
+  The same, stopped by a person: it stops.
+
+The script that the assistant is shown:
+    net [D1.1 R1.2]
+    net [D1.2 D2.2 Host.GND] GND
+    net [D2.1 R2.2]
+    net [Host.VBUS R1.1 R2.1] V5
+    part D1 led [1 2]
+    part D2 led [1 2]
+    part Host chip [GND VBUS]
+    part R1 resistor resistance=3.30000e+2 [1 2]
+    part R2 resistor resistance=3.30000e+2 [1 2]
+  /board: 14 numbers, 7 of them assumed, 0 unsaid
+    Host: VBUS in Board V5_1, GND in Board GND_1
+    R1: pin 1 in Board V5_2, pin 2 in Board N_R1_2_1
+    D1: pin 1 (anode) in Board N_R1_2_2, pin 2 (cathode) in Board GND_2
+    R2: pin 1 in Board V5_3, pin 2 in Board N_R2_2_1
+    D2: pin 1 (anode) in Board N_R2_2_2, pin 2 (cathode) in Board GND_3
+  as meant: Some(Passed), all rules: Passed, open: []
+  From an assembly: /Bench/Circuit/Host/Pins/VBUS, /Bench/Circuit/R1/Pins/pin1, /Bench/Circuit/R2/Pins/pin1

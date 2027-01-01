@@ -6,6 +6,15 @@ use std::{env, fs};
 type Error = Box<dyn std::error::Error>;
 
 fn main() -> Result<(), Error> {
+    println!("cargo::rerun-if-changed=build.rs");
+    let is_apple = env::var("CARGO_CFG_TARGET_VENDOR")? == "apple";
+    if is_apple {
+        println!("cargo::rustc-link-lib=framework=JavaScriptCore");
+    }
+    // Everything below is for Replicad. A circuit needs JavaScriptCore alone.
+    if env::var_os("CARGO_FEATURE_OCCT").is_none() {
+        return if is_apple { Ok(()) } else { pkg_config::Config::new().probe("javascriptcoregtk-4.1").map(drop).map_err(Into::into) };
+    }
     println!("cargo::rerun-if-changed=cpp");
     println!("cargo::rerun-if-changed=native/replicad.js");
     println!("cargo::rerun-if-changed=native/solidgrad.js");
@@ -29,8 +38,6 @@ fn main() -> Result<(), Error> {
         for include in pkg_config::Config::new().probe("javascriptcoregtk-4.1")?.include_paths {
             build.include(include);
         }
-    } else {
-        println!("cargo::rustc-link-lib=framework=JavaScriptCore");
     }
     build.file("cpp/bindings.cpp").file("cpp/gaps.cpp").file("cpp/kernel.cpp").file("cpp/shapes.cpp").compile("rev_zero_replicad");
 

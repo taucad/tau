@@ -39,6 +39,7 @@ mod check_row;
 mod checks_file;
 mod choice;
 pub(crate) mod circuit;
+pub(crate) mod circuit_script;
 pub mod circuit_study;
 pub mod circuit_tests;
 mod closing;

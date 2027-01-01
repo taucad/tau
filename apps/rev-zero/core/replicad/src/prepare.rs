@@ -11,7 +11,7 @@ use oxc::diagnostics::OxcDiagnostic;
 use oxc::parser::Parser;
 use oxc::semantic::SemanticBuilder;
 use oxc::span::{GetSpan, SourceType, Span};
-use oxc::transformer::{TransformOptions, Transformer};
+use oxc::transformer::{JsxOptions, TransformOptions, Transformer};
 
 use crate::params::Reader;
 use crate::terms::Said;
@@ -331,6 +331,33 @@ fn lines(made: &CodegenReturn<'_>, source: &str) -> Vec<usize> {
     lines.into_iter().scan(0, belong).collect()
 }
 
+/// The code of a circuit and its lines, as [`lines`] has them. A circuit is one expression over many lines, and it is printed on a
+/// few. So a line is begun again wherever the source begins one behind a bracket, a comma, a colon or an arrow, and a fault in it has its own line.
+fn relined(made: &CodegenReturn<'_>, source: &str) -> (String, Vec<usize>) {
+    let starts: Vec<usize> = std::iter::once(0).chain(source.match_indices('\n').map(|(at, _)| at + 1)).collect();
+    let mut tokens = made.map.iter().flat_map(|map| map.get_tokens()).peekable();
+    let (mut out, mut lines, mut last) = (String::with_capacity(made.code.len() * 2), Vec::new(), 0);
+    for (number, line) in made.code.split_inclusive('\n').enumerate() {
+        let (mut column, mut own) = (0, None);
+        for letter in line.chars() {
+            while let Some(token) = tokens.next_if(|token| (token.get_dst_line() as usize, token.get_dst_col()) <= (number, column)) {
+                let start = starts.get(token.get_src_line() as usize).copied().unwrap_or_default();
+                if own.is_some_and(|own| own != start) && out.trim_end_matches(' ').ends_with(['(', '[', '{', ',', ':', '>']) {
+                    out.push('\n');
+                    lines.push(own.unwrap_or(last));
+                    (last, own) = (own.unwrap_or(last), Some(start));
+                }
+                own = own.or(Some(start));
+            }
+            out.push(letter);
+            column += letter.len_utf16() as u32;
+        }
+        last = own.unwrap_or(last);
+        lines.push(last);
+    }
+    (out, lines)
+}
+
 pub(crate) fn prepare(
     source: &str,
     path: &str,
@@ -355,15 +382,20 @@ pub(crate) fn prepare(
     let mut second = Parser::new(&allocator, &checked, kind).parse();
     Fault::of(&second.diagnostics)?;
     let scoping = SemanticBuilder::new().with_enum_eval(true).build(&second.program).semantic.into_scoping();
-    let options = TransformOptions::default();
+    // In development each word of a circuit is given the line that it stands on, as the source has it.
+    let options = TransformOptions { jsx: JsxOptions { development: true, ..JsxOptions::default() }, ..TransformOptions::default() };
     let done = Transformer::new(&allocator, Path::new(path), &options).build_with_scoping(scoping, &mut second.program);
     Fault::of(&done.diagnostics)?;
 
     let options = CodegenOptions { source_map_path: Some(path.into()), ..CodegenOptions::default() };
     let made = Codegen::new().with_options(options).build(&second.program);
     // The checks added no line, so a line of `checked` is a line of `source`.
-    let lines = lines(&made, source);
-    let plain = made.code;
+    let (plain, lines) = if kind.is_jsx() {
+        relined(&made, source)
+    } else {
+        let lines = lines(&made, source);
+        (made.code, lines)
+    };
     let third = Parser::new(&allocator, &plain, SourceType::mjs()).parse();
     Fault::of(&third.diagnostics)?;
     let mut links = Links { find, edits: Edits::default(), exports: Vec::new(), stars: String::new(), count: 0 };

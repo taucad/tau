@@ -1,4 +1,4 @@
-//! The C interface of `cpp/kernel.h`, made safe. This is the only unsafe code in the core.
+//! The C interface of `cpp/kernel.h`, made safe. This and `circuit.rs` are the only unsafe code in the core.
 
 use std::ffi::c_void;
 use std::mem::ManuallyDrop;

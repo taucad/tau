@@ -15,6 +15,7 @@ mod look;
 mod mapper;
 mod polygons;
 mod scene;
+mod scripts;
 mod skin;
 mod stuff;
 mod tendons;
@@ -59,6 +60,7 @@ pub(crate) use look::COVERS as PICTURE_COVERS;
 pub(crate) use scene::{Exported, ItemPrims, Material, Pictured, live, package as package_scene, prims};
 pub(crate) use mapper::is_layer;
 use mapper::{Mapper, PARAMETERS, SOURCE};
+pub(crate) use scripts::{Scripts, is_script};
 use used::Found;
 
 const IDENTITY: Identity = Identity { id: "usd", version: "4" };
@@ -69,9 +71,10 @@ fn failed(error: impl std::fmt::Display) -> EngineError {
     EngineError::Geometry { reason: format!("The assembly cannot be read: {error}") }
 }
 
-fn open(path: &str, files: &Recorder, kernels: &Kernels) -> Result<Stage, EngineError> {
+fn open(path: &str, files: &Recorder, kernels: &Kernels, scripts: &Scripts) -> Result<Stage, EngineError> {
+    scripts.starts(path, files)?;
     Stage::builder()
-        .resolver(Mapper { files: files.clone(), kernels: kernels.clone() })
+        .resolver(Mapper { files: files.clone(), kernels: kernels.clone(), scripts: scripts.clone() })
         .schema_registry(openusd_schemas::schema_registry())
         .open(&format!("/{path}"))
         .map_err(failed)
@@ -97,10 +100,11 @@ fn open_chosen(
     files: &Recorder,
     kernels: &Kernels,
     overrides: &[ParameterOverride],
+    scripts: &Scripts,
 ) -> Result<Chosen, EngineError> {
     let (mut given, mut problems) = (overrides.to_vec(), Vec::new());
     loop {
-        let stage = open(path, files, kernels)?;
+        let stage = open(path, files, kernels, scripts)?;
         // What a thing cannot be given is a fault of the thing, and not told here.
         let (thing, taken) = used::thing(&stage, files, &given)?.unzip();
         let taken = taken.unwrap_or_else(|| given.clone());
@@ -115,14 +119,16 @@ fn open_chosen(
     }
 }
 
-/// The same with every value set, and what could not be.
+/// The same with every value set, and what could not be. Every script in it holds.
 fn open_set(
     path: &str,
     files: &Recorder,
     kernels: &Kernels,
     overrides: &[ParameterOverride],
+    scripts: &Scripts,
 ) -> Result<(Stage, Vec<String>), EngineError> {
-    let Checked { stage, problems, .. } = open_checked(path, files, kernels, overrides)?;
+    let Checked { stage, problems, .. } = open_checked(path, files, kernels, overrides, scripts)?;
+    scripts.all_hold()?;
     Ok((stage, problems))
 }
 
@@ -134,8 +140,8 @@ struct Checked {
     used: Vec<Arc<Used>>,
 }
 
-fn open_checked(path: &str, files: &Recorder, kernels: &Kernels, overrides: &[ParameterOverride]) -> Result<Checked, EngineError> {
-    let Chosen { stage, given, mut problems, thing, .. } = open_chosen(path, files, kernels, overrides)?;
+fn open_checked(path: &str, files: &Recorder, kernels: &Kernels, overrides: &[ParameterOverride], scripts: &Scripts) -> Result<Checked, EngineError> {
+    let Chosen { stage, given, mut problems, thing, .. } = open_chosen(path, files, kernels, overrides, scripts)?;
     problems.extend(controls::apply(&stage, &given)?);
     let mut found = used::find(&stage, files, thing, true)?;
     used::look(&stage, &mut found)?;
@@ -319,14 +325,14 @@ pub(crate) fn world(
         return Ok((world::loose(entry, &parts), Vec::new()));
     }
     // What the plan warns of is about the drawing, and whoever draws it has said so.
-    let (stage, _) = open_set(entry, &files, &planner.kernels, overrides)?;
+    let (stage, _) = open_set(entry, &files, &planner.kernels, overrides, &Scripts::until(stop))?;
     joints::pose(&stage)?;
     world::read(&stage, &Space::of(&stage)?.to_ours, &parts)
 }
 
 /// The stage of an assembly with the values that its files have, for whoever reads its circuits.
 pub(crate) fn opened(planner: &Planner, files: &Arc<dyn Files>, entry: &str) -> Result<Stage, EngineError> {
-    Ok(open_set(entry, &Recorder::new(files), &planner.kernels, &[])?.0)
+    Ok(open_set(entry, &Recorder::new(files), &planner.kernels, &[], &Scripts::default())?.0)
 }
 
 /// What a person is told of the circuits of a model. A model that is no assembly has none.
@@ -334,7 +340,7 @@ pub(crate) fn circuits(planner: &Planner, files: &Arc<dyn Files>, entry: &str, o
     if !mapper::is_layer(entry) {
         return Ok(OpenCircuits::default());
     }
-    let (stage, _) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides)?;
+    let (stage, _) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides, &Scripts::default())?;
     Ok(electronics::open::said(electronics::open::read(&stage)))
 }
 
@@ -349,7 +355,7 @@ pub(crate) fn bench(
     if !mapper::is_layer(entry) {
         return Ok(None);
     }
-    let (stage, problems) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides).map_err(electronics::problem)?;
+    let (stage, problems) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides, &Scripts::default()).map_err(electronics::problem)?;
     let read = BenchReading::of(electronics::open::read(&stage))?;
     let missing = stage.composition_errors().first().map(ToString::to_string);
     match missing.or(problems.into_iter().next()) {
@@ -372,7 +378,7 @@ pub(crate) fn drives(
     if !mapper::is_layer(entry) {
         return Ok(all);
     }
-    let (stage, _) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides)?;
+    let (stage, _) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides, &Scripts::default())?;
     if !electronics::open::has_circuit(&stage).map_err(failed)? {
         return Ok(all);
     }
@@ -398,7 +404,7 @@ pub(crate) fn drawn_tendons(
     if !mapper::is_layer(entry) {
         return Ok(Vec::new());
     }
-    let (stage, _) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides)?;
+    let (stage, _) = open_set(entry, &Recorder::new(files), &planner.kernels, overrides, &Scripts::default())?;
     joints::pose(&stage)?;
     let body = |path: &openusd::sdf::Path| path.ancestors().find_map(|path| bodies.get(path.as_str()).copied());
     tendons::drawn(&stage, &Space::of(&stage)?, &body)
@@ -420,7 +426,7 @@ impl Kernel for Usd {
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
         // What a variant offers is offered while it is chosen.
         let Chosen { stage, written, thing, .. } =
-            open_chosen(input.path, input.files, &input.planner.kernels, input.overrides)?;
+            open_chosen(input.path, input.files, &input.planner.kernels, input.overrides, &Scripts::default())?;
         let parts = used::find(&stage, input.files, thing, false)?;
         controls::list(&stage, input.files, &input.planner.kernels, &written, &parts)
     }
@@ -430,7 +436,7 @@ impl Kernel for Usd {
         if !driven::is_said(&input.text()?) {
             return Ok(ModelFacts::default());
         }
-        let Chosen { stage, written, given, thing, .. } = open_chosen(input.path, input.files, &input.planner.kernels, input.overrides)?;
+        let Chosen { stage, written, given, thing, .. } = open_chosen(input.path, input.files, &input.planner.kernels, input.overrides, &Scripts::default())?;
         let parts = used::find(&stage, input.files, thing, false)?;
         let offered = controls::list(&stage, input.files, &input.planner.kernels, &written, &parts)?;
         let taken = controls::taken(&stage, input.files, &input.planner.kernels, &parts)?;
@@ -441,7 +447,8 @@ impl Kernel for Usd {
         if input.files.digest(input.path).is_none() {
             return Err(EngineError::Geometry { reason: format!("There is no file “{}”", input.path) });
         }
-        let Checked { stage, problems, mut used } = open_checked(input.path, input.files, &input.planner.kernels, input.overrides)?;
+        let scripts = Scripts::until(stop);
+        let Checked { stage, problems, mut used } = open_checked(input.path, input.files, &input.planner.kernels, input.overrides, &scripts)?;
         used::models(&stage, &mut used, input, stop)?;
         let mut plan = Plan { warnings: problems, ..Plan::default() };
         plan.errors.extend(used.iter().flat_map(|one| one.told()));
@@ -548,6 +555,7 @@ impl Kernel for Usd {
             }
         }
         jumpers::draw(&stage, &space, input, stop, &mut plan)?;
+        scripts.tell(input.path, &mut plan)?;
         stuff::give(&stage, &mut plan.parts).map_err(failed)?;
         plan.handles = handles(&stage, grips, &space, &plan.parts);
         // That a part is not there has been told.

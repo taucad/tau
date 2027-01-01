@@ -10,7 +10,7 @@ use openusd::usdc::CrateWriter;
 use openusd::vt::Value;
 
 use super::export::{self, ItemPrim, Spaces, Stood};
-use super::{Checked, Space, controls, failed, joints, look, mapper, open, open_checked, open_set};
+use super::{Checked, Scripts, Space, controls, failed, joints, look, mapper, open, open_checked, open_set};
 use crate::engine::{EngineError, ExportFormat};
 use crate::kernel::{Input, Plan, Stop};
 use crate::matrix::Matrix;
@@ -260,14 +260,14 @@ pub(crate) fn prims(planner: &Planner, files: &Arc<dyn Files>, index: usize, fil
     if !mapper::is_layer(file) {
         return ItemPrims::Model(prim);
     }
-    let top = open(file, &Recorder::new(files), &planner.kernels).ok().and_then(|stage| controls::top(&stage));
+    let top = open(file, &Recorder::new(files), &planner.kernels, &Scripts::default()).ok().and_then(|stage| controls::top(&stage));
     top.map_or(ItemPrims::Lost, |top| ItemPrims::Assembly { top: top.as_str().to_owned(), prim })
 }
 
 /// A layer over the file of an assembly, with the values that its item has for it. A reference inside a file sees only that
 /// file's own layers, so an opinion from outside would not reach a part that is there twice.
 fn small(planner: &Planner, files: &Arc<dyn Files>, item: &Exported) -> Result<ItemLayer, EngineError> {
-    let stage = open(&item.file, &Recorder::new(files), &planner.kernels)?;
+    let stage = open(&item.file, &Recorder::new(files), &planner.kernels, &Scripts::default())?;
     let space = Space::of(&stage)?;
     let top = controls::top(&stage).ok_or_else(|| failed("there is nothing in it"))?;
     let units = openusd_schemas::geom::stage_meters_per_unit(&stage).map_err(failed)?;
@@ -285,7 +285,7 @@ fn small(planner: &Planner, files: &Arc<dyn Files>, item: &Exported) -> Result<I
     let ours = BTreeMap::from([(entry.clone(), text.into_bytes().into())]);
     let with = Arc::new(With { files: Arc::clone(files), ours }) as Arc<dyn Files>;
     // What is set by hand is written into the layer in front, which is this one.
-    let (stage, _) = open_set(&entry, &Recorder::new(&with), &planner.kernels, &item.values)?;
+    let (stage, _) = open_set(&entry, &Recorder::new(&with), &planner.kernels, &item.values, &Scripts::default())?;
     let world = openusd_schemas::geom::XformCache::default()
         .local_to_world_transform(&stage.prim(top).map_err(failed)?)
         .map_err(failed)?;
@@ -331,7 +331,7 @@ fn composed(
     let entry = format!("{OURS}/scene.usda");
     ours.insert(entry.clone(), text.into_bytes().into());
     let files = Recorder::new(&(Arc::new(With { files: Arc::clone(files), ours }) as Arc<dyn Files>));
-    let stage = open(&entry, &files, &planner.kernels)?;
+    let stage = open(&entry, &files, &planner.kernels, &Scripts::default())?;
     if let Some(problem) = stage.composition_errors().first() {
         return Err(failed(problem));
     }
@@ -357,7 +357,7 @@ fn layer(
 ) -> Result<ItemLayer, EngineError> {
     let files = Recorder::new(files);
     // That nothing is wrong with a part is asked of the plan, before this.
-    let Checked { stage, used, .. } = open_checked(&item.file, &files, &planner.kernels, &item.values)?;
+    let Checked { stage, used, .. } = open_checked(&item.file, &files, &planner.kernels, &item.values, &Scripts::default())?;
     let given = export::given(planner, &files, &stage, &used)?;
     joints::complete(&stage)?;
     joints::pose(&stage)?;

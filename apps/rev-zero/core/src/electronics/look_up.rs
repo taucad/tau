@@ -11,6 +11,8 @@ use openusd::usd::Stage;
 use openusd::vt::Value;
 
 use super::circuit::Kind;
+#[cfg(feature = "scripts")]
+use super::circuit::Role;
 use super::joined::part_name;
 use super::names::{self, Name, SCHEMAS};
 use super::open;
@@ -18,6 +20,8 @@ use super::usd::Written;
 use super::{Basis, lines};
 use crate::engine::{EngineError, on_deep_stack, planner};
 use crate::reads::{Files, Planner, ProjectFiles, library_file, library_files};
+#[cfg(feature = "scripts")]
+use crate::tscircuit::{Bought, BoughtPin};
 use crate::usd;
 
 /// The example that shows how the parts are put together.
@@ -69,6 +73,34 @@ fn look(planner: &Planner, file: String) -> Result<Part, EngineError> {
     );
     let (stage, of) = read(planner, &text)?;
     Ok(Part { file, stage, of })
+}
+
+/// Every part that a circuit's script can name by what a shop calls it. What belongs to a breadboard is none of them.
+#[cfg(feature = "scripts")]
+pub(crate) fn bought() -> &'static [Bought] {
+    static BOUGHT: std::sync::OnceLock<Vec<Bought>> = std::sync::OnceLock::new();
+    BOUGHT.get_or_init(|| {
+        let planner = planner();
+        let files = library_files().into_iter().filter(|file| file.starts_with("electronics/"));
+        // The library comes with the app, and `core/examples/electronics_library.rs` reads all of it.
+        let parts = files.filter_map(|file| look(&planner, file).ok());
+        parts.filter(|part| !matches!(part.of.model.circuit.parts[0].kind, Kind::Breadboard | Kind::Wire)).map(|part| as_bought(&part)).collect()
+    })
+}
+
+#[cfg(feature = "scripts")]
+fn as_bought(part: &Part) -> Bought {
+    let circuit = &part.of.model.circuit;
+    let own = pins(part);
+    let minus = circuit.parts[0].source.as_ref().and_then(|source| own.iter().position(|pin| *pin as u32 == source.minus));
+    let pin = |pin: &usize| BoughtPin {
+        path: below(&part.of.pin_paths[*pin]).to_owned(),
+        name: part.of.model.pin_names[*pin].clone(),
+        number: circuit.pins[*pin].number,
+        place: part.of.pin_places[*pin],
+        is_ground: circuit.pins[*pin].role == Role::Ground,
+    };
+    Bought { file: part.file.clone(), model: part.of.part_models[0].clone(), pins: own.iter().map(pin).collect(), minus }
 }
 
 fn read(planner: &Planner, text: &str) -> Result<(Stage, Written), EngineError> {

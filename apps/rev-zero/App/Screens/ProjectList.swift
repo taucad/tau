@@ -34,6 +34,8 @@ struct ProjectList: View {
             }
         }
         .plainRows(underBar: false)
+        // The first row is as far from the bar as from the side.
+        .contentMargins(.top, rowEdge, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, Theme.target)
         .scrollDismissesKeyboard(.interactively)
@@ -283,10 +285,13 @@ struct ProjectList: View {
     }
 }
 
+/// From the edge of the list to what is drawn behind an open row.
+private let rowEdge: CGFloat = 8
+
 private extension View {
     /// Without the list's own lines, colours and margins.
     func plainRow() -> some View {
-        listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+        listRowInsets(EdgeInsets(top: 0, leading: rowEdge, bottom: 0, trailing: rowEdge))
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
     }

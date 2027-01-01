@@ -122,7 +122,7 @@ fn main() -> Result<(), Error> {
                 println!("bom: {}", serde_json::to_string_pretty(&serde_json::from_str::<serde_json::Value>(&list.json)?)?);
                 println!("{} lines in {:.1?}", list.entries.len(), started.elapsed());
                 if let Some(file) = &table {
-                    std::fs::write(file, rev_zero_core::bom_table(&list))?;
+                    std::fs::write(file, rev_zero_core::bom_table(&list, "project"))?;
                 }
             }
             if trials {

@@ -599,8 +599,8 @@ fn every_tool_on_offer_can_be_run() {
 /// Whether a tool leaves something other than it was: the model, the project, the app or the memory.
 fn changes(tool: ToolKind) -> bool {
     use ToolKind::*;
-    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | PlaceBeside | ChangeThing | History | Undo | WriteFeatures | ChooseVariant);
-    model || matches!(tool, WriteMemory | CreateProject | OpenProject | RenameProject | PinProject | Show | SetAppearance | SetChoices | SetInstructions | WriteReport | ShareReport)
+    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | ConnectPins | PlaceBeside | ChangeThing | History | Undo | WriteFeatures | ChooseVariant);
+    model || matches!(tool, WriteMemory | CreateProject | OpenProject | RenameProject | PinProject | Show | SetAppearance | SetChoices | SetInstructions | WriteReport | ShareReport | Bench)
 }
 
 /// Who has which tool in the teams the app ships, tool by tool. Everybody has every tool, and each one that is missing is
@@ -617,7 +617,7 @@ fn who_has_which_tool() {
     let role = below(4);
     let has = offers(&rules, role, sees, others, tool);
     let starts = rules.roles[usize::from(role)].starts != 0;
-    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | PlaceBeside | ChangeThing | History | Undo);
+    let model = matches!(tool, WriteModel | WriteExactModel | WriteAssembly | EditModel | SetParameters | ConnectPins | PlaceBeside | ChangeThing | History | Undo);
     let reaching = matches!(tool, MessageAgent | ListAgents | ReadAgent | Wait | StopAgent | ResolveThread | RenameAgent | AnswerQuestion | PassQuestion);
     // The shape of the tree: who starts whom, and whom they can reach.
     let shape = (tool == StartAgent && !starts) || (reaching && !(role < 2 && (starts || others)));
@@ -625,9 +625,9 @@ fn who_has_which_tool() {
     let handed_on = role == 0 && which != 0 && model && permits(HANDED_ON, MAY_CHANGE);
     // A helper explores and reports.
     let explores = role == 3 && changes(tool);
-    // One of them holds the project and hears whether others may see it, and one that can be written to speaks with the
+    // One of them holds the project and hears whether others may see it and whether a board may move, and one that can be written to speaks with the
     // person.
-    let person = (role != 0 && matches!(tool, CreateProject | OpenProject | ShareReport)) || (role >= 2 && tool == AskPerson);
+    let person = (role != 0 && matches!(tool, CreateProject | OpenProject | ShareReport | Bench)) || (role >= 2 && tool == AskPerson);
     // Only threads have a variant of their own, and only the coordinator starts threads.
     let chooses = tool == ChooseVariant && !(role == 0 && (which == 2 || others));
     // The model that answers, and where the app has a place for a list.
@@ -637,7 +637,7 @@ fn who_has_which_tool() {
     let back = (tool == History && !is_alone) || (tool == Undo && is_alone);
     assert!(has == !(shape || handed_on || explores || person || chooses || host || back), "nobody lacks a tool but for one of these reasons");
     // What it takes to finish a piece of work alone.
-    if matches!(tool, ReadModel | MeasureModel | CheckClaims | TryModel | CheckModel | AskModel | RunChecks | LookUpLibrary | FindPart) || (model && !back && (role == 1 || role == 2 || (role == 0 && which == 0))) {
+    if matches!(tool, ReadModel | MeasureModel | CheckClaims | TryModel | CheckModel | AskModel | RunChecks | LookUpLibrary | FindPart | LookUpPart) || (model && !back && (role == 1 || role == 2 || (role == 0 && which == 0))) {
         assert!(has, "whoever does the work can read, change, measure, ask, try and take back without anybody else");
     }
 }

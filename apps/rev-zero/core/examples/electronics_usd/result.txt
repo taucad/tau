@@ -45,7 +45,6 @@ a word that is none: /Bench/Servo: tau:elec:part:kind cannot be “serwo”. It 
 a text for a number: /Bench/C1: tau:elec:part:capacitance has to be a number
 a pin that is not there: /Bench/WireSignal/Pins/A: tau:elec:pin:seat names “/Bench/Board/Pins/a99”, which is no pin of this circuit
 a ground without a source: /Bench/Nets/GND: no source has its minus on this net, so it cannot be the ground
-two grounds: /Bench/Nets/GND: “/Bench/Other/Pins/GND” and “/Bench/Host/Pins/GND” are the minus of two sources and do not touch, so this net is no one ground
 a ground that is no net: /Bench: tau:elec:circuit:ground names “/Bench/Nets/NOTHING”, which is no net of this circuit
 a channel on a pin without gpio: /Bench/Pico/Program/ServoOut: “/Bench/Pico/Pins/RUN” has no tau:elec:pin:gpio, so the board's chip does not know it
 a channel on the servo: /Bench/Pico/Program/ServoOut: “/Bench/Servo/Pins/SIG” is no pin of the board that runs this program
@@ -79,6 +78,7 @@ a wire of no length: /Bench/WireSignal: tau:elec:wire:area and tau:elec:wire:len
 a resistor without ohms: /Bench/R1: a part of its kind needs tau:elec:part:resistance
 a resistor below 0: /Bench/R1: tau:elec:part:resistance has to be above 0
 a resistor with three pins: /Bench/R1: a part of its kind has 2 pins
+two sources on the ground net: volts are counted from /Bench/Host/Pins/GND
 a newer version: 0 circuits to test; /Bench was made with a newer Rev0. It can be looked at, but not tested
 a pin that only a script knows: “R1.1” of /Bench/C1, kept for Net(2)
 

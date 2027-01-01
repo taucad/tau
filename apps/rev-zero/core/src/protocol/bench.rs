@@ -171,6 +171,26 @@ fn stays(desk: &Desk, linked: &Linked) -> Ask {
     if linked.is_allowed && !may_move(&bench(desk, linked)) { Ask::TakeBack } else { Ask::Nothing }
 }
 
+/// What the assistant asks of a board. To let one move and to say that the bench is like the list are the person's alone, so
+/// there is no word for them here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum AssistantAsks {
+    /// Another number for a value that a person moves.
+    Value,
+    Stop,
+}
+
+/// What becomes of it, for [`step`]. `None`: it is refused and nothing happens. A value goes only while the board may move by the
+/// person's word, which is asked anew here, and "stop" always counts.
+pub fn assistant(desk: &Desk, linked: &Linked, asks: AssistantAsks) -> Option<Happens> {
+    match asks {
+        AssistantAsks::Stop => Some(Happens::Stopped),
+        AssistantAsks::Value if may_move(&bench(desk, linked)) => Some(Happens::Slid),
+        AssistantAsks::Value => None,
+    }
+}
+
 /// After the board has said something, and after its link is gone: whether the word was there before that and is now.
 pub fn after(desk: Desk, had_word: bool, has_word: bool) -> Desk {
     Desk { has_lapsed: !has_word && (had_word || desk.has_lapsed), ..desk }

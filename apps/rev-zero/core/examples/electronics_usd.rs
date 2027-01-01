@@ -332,9 +332,6 @@ fn check_mistakes(out: &mut String) -> Done<()> {
         format!("def Xform \"R1\" (prepend apiSchemas = [\"TauElecPartAPI\"])\n    {{\n        uniform token tau:elec:part:kind = \"resistor\"\n        {numbers}\n        {pins}\n    }}\n    def Scope \"Nets\"\n")
     };
     let nets = "def Scope \"Nets\"\n";
-    // A second source, whose minus is in the ground net and in no hole.
-    let second = "def Xform \"Other\" (prepend references = @./electronics/usb-host.usda@) {}\n    def Scope \"Nets\"\n    {\n        def Scope \"GND\" (\n            prepend apiSchemas = [\"TauElecNetAPI\"]\n        )\n        {\n            uniform token tau:elec:net:role = \"ground\"\n            rel tau:elec:net:pins = [\n                </Bench/Other/Pins/GND>,\n";
-    let first = "def Scope \"Nets\"\n    {\n        def Scope \"GND\" (\n            prepend apiSchemas = [\"TauElecNetAPI\"]\n        )\n        {\n            uniform token tau:elec:net:role = \"ground\"\n            rel tau:elec:net:pins = [\n";
     let formula = "0.0005 + angle / 180 * 0.0019";
     let mistakes: Vec<(&str, &'static str, &str, String)> = vec![
         ("a misspelt name", SG90, "tau:elec:actuator:pulse:max", "tau:elec:actuator:pulse:most".into()),
@@ -345,7 +342,6 @@ fn check_mistakes(out: &mut String) -> Done<()> {
         ("a text for a number", "bench.usda", "double tau:elec:part:capacitance = 0.00047", "string tau:elec:part:capacitance = \"470u\"".into()),
         ("a pin that is not there", "bench.usda", "</Bench/Board/Pins/a20>", "</Bench/Board/Pins/a99>".into()),
         ("a ground without a source", "bench.usda", "</Bench/Host/Pins/GND>,", String::new()),
-        ("two grounds", "bench.usda", first, second.into()),
         ("a ground that is no net", "bench.usda", "ground = </Bench/Nets/GND>", "ground = </Bench/Nets/NOTHING>".into()),
         ("a channel on a pin without gpio", "bench.usda", "channel:pin = </Bench/Pico/Pins/GP15>", "channel:pin = </Bench/Pico/Pins/RUN>".into()),
         ("a channel on the servo", "bench.usda", "channel:pin = </Bench/Pico/Pins/GP15>", "channel:pin = </Bench/Servo/Pins/SIG>".into()),
@@ -380,6 +376,9 @@ fn check_mistakes(out: &mut String) -> Done<()> {
         ("a resistor below 0", "bench.usda", nets, resistor("double tau:elec:part:resistance = -1", 2)),
         ("a resistor with three pins", "bench.usda", nets, resistor("double tau:elec:part:resistance = 220", 3)),
     ];
+    // A second source, whose minus is in the ground net and in no hole.
+    let second = "def Xform \"Other\" (prepend references = @./electronics/usb-host.usda@) {}\n    def Scope \"Nets\"\n    {\n        def Scope \"GND\" (\n            prepend apiSchemas = [\"TauElecNetAPI\"]\n        )\n        {\n            uniform token tau:elec:net:role = \"ground\"\n            rel tau:elec:net:pins = [\n                </Bench/Other/Pins/GND>,\n";
+    let first = "def Scope \"Nets\"\n    {\n        def Scope \"GND\" (\n            prepend apiSchemas = [\"TauElecNetAPI\"]\n        )\n        {\n            uniform token tau:elec:net:role = \"ground\"\n            rel tau:elec:net:pins = [\n";
     writeln!(out)?;
     let mut let_by = 0;
     for (what, file, from, to) in mistakes {
@@ -395,6 +394,11 @@ fn check_mistakes(out: &mut String) -> Done<()> {
             }
         }
     }
+    // Volts are counted from the one that is on the Pico's ground. That nothing joins the two is told where the wiring is held against the nets.
+    let grounds = Model::from_usd(&open("bench.checks.usda", Changed { file: "bench.usda", from: first.to_owned(), to: second.into() })?, &seats)?;
+    let bench = &grounds.circuits[0];
+    let ground = bench.model.circuit.ground.map_or("nothing", |pin| &bench.pin_paths[pin as usize]);
+    writeln!(out, "two sources on the ground net: volts are counted from {ground}")?;
     let newer = Changed { file: "bench.usda", from: "uniform int tau:elec:schema = 1".into(), to: "uniform int tau:elec:schema = 2\n    double tau:elec:new = 1".into() };
     let read = Model::from_usd(&open("bench.checks.usda", newer)?, &seats)?;
     writeln!(out, "a newer version: {} circuits to test; {}", read.circuits.len(), read.newer.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "))?;

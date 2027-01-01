@@ -102,6 +102,25 @@ final class BenchDesk {
         take(link.slide(value: slider.value, to: value))
         document?.trial.slide(slider.name, to: value)
     }
+
+    // MARK: - What the assistant does
+
+    /// As `slide`, but only while the person lets the board move. False: nothing was changed.
+    func setForAssistant(_ slider: BenchSlider, to value: Double) -> Bool {
+        guard let answer = link.assistantSets(value: slider.value, to: value) else { return false }
+        take(answer)
+        document?.trial.slide(slider.name, to: value)
+        return true
+    }
+    func stopForAssistant() { take(link.assistantStops()) }
+    /// What was edited last is read.
+    func settled() async {
+        while let last = reads {
+            await last.value
+            if last == reads { return }
+        }
+    }
+
     /// A trial has begun: its programs go to where the sliders are.
     func tellTrial() { page?.sliders.forEach { document?.trial.slide($0.name, to: place(of: $0)) } }
     func place(of slider: BenchSlider) -> Double { shown.at.indices.contains(Int(slider.value)) ? shown.at[Int(slider.value)] : slider.scale.least }
@@ -234,6 +253,7 @@ final class BenchDesk {
         (made, handedOver) = (nil, nil)
     }
 
+    static var hasFirmware: Bool { firmware != nil }
     /// The image for a board, when this build has it and it is the one that belongs to this app.
     private static let firmware: Data? = {
         guard let place = Bundle.main.url(forResource: "rev0-pico-w", withExtension: "bin", subdirectory: "firmware"),

@@ -120,7 +120,7 @@ pub fn library_files() -> Vec<String> {
     LIBRARY.map(str::to_owned).to_vec()
 }
 
-const LIBRARY: [&str; 9] = [
+const LIBRARY: [&str; 10] = [
     "surfaces/materials.usda",
     "workshop/sheet-metal.ts",
     "workshop/hardware.ts",
@@ -130,6 +130,7 @@ const LIBRARY: [&str; 9] = [
     "electronics/sg90.usda",
     "electronics/jumper.usda",
     "electronics/usb-host.usda",
+    "electronics/supply-5v.usda",
 ];
 
 /// The files of the open project. Each is digested once, when it is set.

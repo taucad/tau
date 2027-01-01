@@ -328,6 +328,14 @@
     "test": "src/rules/booleans.test.ts"
   },
   {
+    "id": "round-corner-of-a-chamfer",
+    "drift": "three chamfers of a corner are taken to keep the room that the round face of three fillets keeps",
+    "file": "src/rules/booleans.ts",
+    "find": "isFlat === true || !(",
+    "replace": "!(",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
     "id": "seam-without-the-tolerance",
     "drift": "a cut may end within the tolerance of a shell of the seam of its hollow",
     "file": "src/room.ts",

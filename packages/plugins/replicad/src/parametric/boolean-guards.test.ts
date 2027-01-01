@@ -425,6 +425,10 @@ const moved: Record<string, string> = {
   'chamfer-run-out.ts': `draw([-20, -20]).hLine(30).line(38.7, 10.1).vLineTo(50).hLineTo(-20).close().sketchOnPlane()
     .extrude(10).cut(drawCircle(0.6).translate(13.7, p.x - 14.6).sketchOnPlane('XY', -5).extrude(40))
     .chamfer(3, (e) => e.inPlane('XY', 10).inPlane('XZ', 20))`,
+  // A slot out through that wall, whose sides are square to the chosen edge: the edge between the two holds it.
+  'chamfer-run-out-slot.ts': `draw([-20, -20]).hLine(30).line(38.7, 10.1).vLineTo(50).hLineTo(-20).close().sketchOnPlane()
+    .extrude(10).cut(drawRectangle(1, 30).translate(p.x + 24, -25).sketchOnPlane('XY', -5).extrude(40))
+    .chamfer(3, (e) => e.inPlane('XY', 10).inPlane('XZ', 20))`,
   // Blends of a solid that is moved after: the table has their faces where the moves leave them.
   'chamfer-moved.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(10).chamfer(2, (e) => e.inPlane('XY', 10))
     .rotate(30, [1, 2, 3], [0, 0, 1]).translate([p.x, 5, 3])`,
@@ -881,6 +885,7 @@ describe('boolean guards', () => {
     ['chamfer-corner.ts', 'the edges of a chamfer cross on the edge of another', 6.73],
     ['chamfer-beside.ts', 'a hole comes to where the edges of a chamfer cross', -2.01],
     ['chamfer-run-out.ts', 'a hole comes to where a chamfer runs out on a wall at an angle', -1.81],
+    ['chamfer-run-out-slot.ts', 'a slot comes to where a chamfer runs out', -2.02],
     ['chamfer-again.ts', 'no guard says what a chamfer of a chamfer does', 1],
     ['chamfer-then-plane.ts', 'a chamfer grows past the plane of the next one', 6.01],
     ['chamfer-shell.ts', 'no guard says what a shell of a chamfer does', 1],
@@ -1088,6 +1093,8 @@ describe('boolean guards', () => {
     ['chamfer-beside.ts', -1.9],
     ['chamfer-run-out.ts', -1.79],
     ['chamfer-run-out.ts', 9],
+    ['chamfer-run-out-slot.ts', -1.95],
+    ['chamfer-run-out-slot.ts', 9],
     ['chamfer-moved.ts', -25],
     ['chamfer-moved.ts', 40],
     ['chamfer-moved-tool.ts', -9],

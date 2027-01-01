@@ -46,6 +46,7 @@ Growth is a defect.
 - The name is **Rev0**.
 - No file viewer, code or OpenSCAD words, except in the kernel list. `names.rs` holds the plain ones.
 - Every screen but a sheet has `AgentBar`. A new screen joins `AppModel.screenDescription` and, if it has something to change, gives the assistant a tool on the same path as the person's tap.
+- **What stands beside something else is a column with one row of its own** ([Columns](DESIGN.md#columns)). Its row is in `top_rows.rs`, with proofs, before it has a view.
 - Use the system's control first (`// NATIVE:`). Mark ours `// CUSTOM: why`.
 - **Actions on a message go in its long-hold menu** (D215). Nothing stands under it.
 - The app adds signs, not prose, where sessions share the work (D247).

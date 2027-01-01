@@ -10,6 +10,20 @@ extension View {
     /// Level with the buttons of a navigation bar: they begin at the safe area, and the bar goes on for 10 points.
     func topRow() -> some View { modifier(TopRow()) }
 
+    /// The one row of a column of our own, over what scrolls in it (D1110). `isShown` is false where the keyboard leaves no room for
+    /// it.
+    func headed(isShown: Bool = true, @ViewBuilder by row: () -> some View) -> some View {
+        #if os(macOS)
+        // The window's own bar stands over the column there, and the system would draw a line under ours.
+        VStack(spacing: 0) {
+            if isShown { row().padding(.top, 8).padding(.bottom, Theme.gap) }
+            self
+        }
+        #else
+        safeAreaBar(edge: .top) { if isShown { row().topRow() } } // NATIVE: blurs what scrolls beneath
+        #endif
+    }
+
     /// The row above the bottom edge. At rest it is as high as one line in the card to write in, and its buttons with it; the bar to ask in grows upwards from there.
     func bottomRow() -> some View {
         frame(minHeight: Theme.row).padding(.top, Theme.gap).padding(.bottom, 8)
@@ -22,6 +36,7 @@ private struct TopRow: ViewModifier {
     func body(content: Content) -> some View {
         content
             .frame(height: Theme.target)
+            .background { RowMark() }
             .padding(.bottom, 10)
             // The system keeps its bar this far from the very top of a phone on its side.
             .padding(.top, isAtTop ? 24 : 0)
@@ -119,6 +134,15 @@ private struct TitleMark: View {
     var body: some View {
         #if DEBUG && os(iOS)
         DemoBar.Mark().accessibilityHidden(true)
+        #endif
+    }
+}
+
+/// And a row of our own, to measure it against the bar beside it (`DemoRows`).
+private struct RowMark: View {
+    var body: some View {
+        #if DEBUG && os(iOS)
+        DemoRows.Mark().accessibilityHidden(true)
         #endif
     }
 }

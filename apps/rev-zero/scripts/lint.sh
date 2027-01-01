@@ -53,6 +53,9 @@ forbid '\.listStyle\(\.plain\)' 'A list on the page itself takes .plainRows, whi
 # The system lets a title that is too wide go on beneath the buttons beside it (D579).
 forbid 'placement: *\.principal' 'A title of our own goes into the bar with .barTitle, which keeps it between the buttons (App/DesignSystem/Rows.swift).' "${swift[@]}" Mac
 
+# A second row of buttons stood beneath the system's, which went on over the panel beside the model (D1110).
+forbid 'PanelHeader\(|\.topRow\(\)|\.inspector\(' 'A column beside the model has one row, which top_rows in the core describes: see PanelColumn and .headed (DESIGN.md, Columns).' "${swift[@]}" --exclude=Closing.swift --exclude=Rows.swift --exclude=PanelColumn.swift --exclude=Sessions.swift --exclude=ProjectList.swift --exclude=Slideshow.swift
+
 # A text says what it is for, and the core picks its size, weight and colour.
 styled=()
 while IFS= read -r file; do styled+=("$file"); done < <(

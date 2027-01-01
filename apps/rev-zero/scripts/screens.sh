@@ -921,7 +921,7 @@ if wants dark; then views dark projects-working projects-working-list; fi
 if wants phone; then
   # A phone on its side, where there is hardly any height.
   shape=sideways prefix=sideways-
-  views light welcome composer photos parameters sidebar-conversation
+  views light welcome composer photos parameters sidebar-conversation threads-open threads-nested
   views light composer-pictures threads-status threads-draft threads-pictures compare
   views light threads-writing threads-model threads-model-new
   shape= prefix=
@@ -1175,10 +1175,14 @@ if wants ipad; then
 
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-
-  views light parameters sidebar threads-open title-long
+  views light parameters parts sidebar threads-open threads-nested title-long
   # On its side there is room for the sessions, the model and the open session.
   shape=1194x834 prefix=ipad-sideways-
-  views light threads-conversation threads-open threads-nested projects model kernels composer-tapped
+  views light threads-conversation threads-open threads-nested projects model kernels composer-tapped parameters threads-list title-long
+  # The largest iPad on its side, where each column has the most room.
+  shape=1366x1024 prefix=ipad-wide-
+  views light parameters assembly-parts conversation sidebar-conversation threads-beside threads-beside-open threads-open threads-nested room-parameters history-ideas
+  views dark threads-beside-open
   shape=507x900 prefix=ipad-507-
   views light composer parameters composer-tapped
   # In a window of every width. A share of the list has only some of them.

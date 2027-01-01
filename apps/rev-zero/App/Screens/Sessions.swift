@@ -336,49 +336,72 @@ private struct SessionTitle: View {
     }
 
     private var face: some View {
-        // On a narrow screen the model goes first, then the sign. The title is cut last.
+        // Where there is little room the sign goes first, then the count. The name is cut last.
         ViewThatFits(in: .horizontal) {
-            words(hasSign: true, hasModel: true)
-            words(hasSign: true, hasModel: false)
-            words(hasSign: false, hasModel: false)
+            words(hasSign: true, hasCount: true)
+            words(hasSign: false, hasCount: true)
+            words(hasSign: false, hasCount: false)
         }
         .titlePill(answers: !session.tasks.isEmpty)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func words(hasSign: Bool, hasModel: Bool) -> some View {
+    private func words(hasSign: Bool, hasCount: Bool) -> some View {
         HStack(spacing: 6) {
             // One at rest has no sign, and here no column to keep.
             if hasSign, team.standing(of: session) != .open(status: .idle) { SessionSymbol(team: team, session: session) }
             Text(team.name(of: session)).styled(.title).lineLimit(1)
-            if !session.tasks.isEmpty {
+            if hasCount, !session.tasks.isEmpty {
                 Text("\(session.tasks.count { $0.state == .done })/\(session.tasks.count)").styled(.count)
             }
-            if hasModel, session.role == .thread { Text(team.modelTitle(of: session)).styled(.count).lineLimit(1) }
         }
     }
 }
 
-/// What else can be done with a session.
+/// What else can be done with a session, in the system's bar.
 private struct SessionMenu: View {
+    let team: Team
+    let session: TeamMember
+
+    var body: some View {
+        Menu("More", systemImage: "ellipsis") { SessionMenuItems(team: team, session: session) } // NATIVE
+    }
+}
+
+/// The same in a row of our own. The system would draw a grey capsule of its own into the glass.
+private struct RoundSessionMenu: View {
+    let team: Team
+    let session: TeamMember
+
+    var body: some View {
+        MenuButton {
+            SessionMenuItems(team: team, session: session)
+        } label: {
+            Image(systemName: "ellipsis").symbol(in: Theme.target).frame(width: Theme.target, height: Theme.target).contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .glass(.regular.interactive(), in: .circle)
+        .accessibilityLabel("More")
+    }
+}
+
+private struct SessionMenuItems: View {
     let team: Team
     let session: TeamMember
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Menu("More", systemImage: "ellipsis") { // NATIVE
-            Section(session.title) {
-                if !session.tasks.isEmpty {
-                    Button { app.drawer = .tasks(session) } label: {
-                        Label("Tasks", systemImage: "list.bullet.clipboard")
-                        Text("\(session.tasks.count { $0.state == .done }) of \(session.tasks.count) done")
-                    }
+        Section(session.title) {
+            if !session.tasks.isEmpty {
+                Button { app.drawer = .tasks(session) } label: {
+                    Label("Tasks", systemImage: "list.bullet.clipboard")
+                    Text("\(session.tasks.count { $0.state == .done }) of \(session.tasks.count) done")
                 }
-                Button("All \(team.word.many)", systemImage: "checklist") { app.showSessions() }
             }
-            SessionActions(team: team, session: session)
+            Button("All \(team.word.many)", systemImage: "checklist") { app.showSessions() }
         }
+        SessionActions(team: team, session: session)
     }
 }
 
@@ -390,7 +413,14 @@ struct SessionsSide: View {
     var body: some View {
         SessionsList(team: team, isSide: true)
             .safeAreaBar(edge: .top) { // NATIVE: blurs the rows that scroll beneath
-                PanelHeader(close: app.closeSessions) { PageTitle(words: team.word.titles) } actions: {}.topRow()
+                // The cross of the open session is over the session. This column only goes away, as the projects do.
+                HStack(spacing: 0) {
+                    PageTitle(words: team.word.titles)
+                    Spacer(minLength: 8)
+                    ButtonGroup { GroupButton("Hide \(team.word.many)", symbol: "sidebar.left") { app.showsProjects = false } }
+                }
+                .padding(.horizontal, Theme.pad)
+                .topRow()
             }
     }
 }
@@ -403,40 +433,32 @@ struct SessionsColumn: View {
     @State private var isTitled = true
 
     var body: some View {
-        VStack(spacing: 0) {
-            if isTitled {
-                PanelHeader(close: app.closeSessions) {
-                    if let session = app.session {
-                        // Opened from the project itself, the way back is the cross.
-                        if let beneath = app.trail.dropLast().last {
-                            RoundButton(beneath.session.map { "Back to \($0.title)" } ?? "All \(team.word.many)", symbol: "chevron.left") { app.goBack() }
-                        }
-                        SessionTitle(team: team, session: session)
-                    } else {
-                        PageTitle(words: team.word.titles)
-                    }
-                } actions: {
-                    if let session = app.session {
-                        SessionMenu(team: team, session: session)
-                            .labelStyle(.iconOnly)
-                            .foregroundStyle(.primary)
-                            .frame(width: Theme.target, height: Theme.target)
-                            .glass(.regular.interactive(), in: .circle)
-                    }
-                }
-                .padding(.top, 8).padding(.bottom, Theme.gap)
-            }
+        Group {
             if let session = app.session {
                 SessionPage(team: team, session: session, isInFront: true).id(app.trail.last)
             } else {
                 SessionsList(team: team)
             }
         }
+        .headed(isShown: isTitled) { top }
         // As high as the room it is given, whatever is in it.
         .frame(minHeight: 0, maxHeight: .infinity)
         .onGeometryChange(for: Bool.self) { $0.size.height >= Theme.talk.titled } action: {
             Loops.note("titled", "\($0)")
             isTitled = $0
+        }
+    }
+
+    private var top: some View {
+        let row = panelRow(beside: .sessions(isSession: app.session != nil, isNested: app.trail.count > 1), wantsWhole: false, hasParameters: false)
+        return PanelHeader(close: app.closeSessions) {
+            // Opened from the project itself, the way back is the cross.
+            if row.hasBack {
+                RoundButton(app.trail.dropLast().last?.session.map { "Back to \($0.title)" } ?? "All \(team.word.many)", symbol: "chevron.left") { app.goBack() }
+            }
+            if let session = app.session { SessionTitle(team: team, session: session) } else { PageTitle(words: team.word.titles) }
+        } actions: {
+            if row.hasMenu, let session = app.session { RoundSessionMenu(team: team, session: session) }
         }
     }
 }

@@ -31,7 +31,11 @@ const drawnAt = (anchors: readonly TableAnchor[], value: number): FaceTable | un
   if (!read.ok) {
     throw new Error(read.issues[0].message);
   }
-  applyOutputs(read.value, words.outputs, { lane: 'program', slots: new Float64Array(0), outputs, moved: [] });
+  applyOutputs({
+    table: read.value,
+    outputs: words.outputs,
+    values: { lane: 'program', slots: new Float64Array(0), outputs, moved: [] },
+  });
   return read.value;
 };
 

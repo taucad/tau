@@ -55,6 +55,22 @@ export type AppliedOutputs = Readonly<{
  */
 export type OutputValues = ArrayLike<number> | Extract<ScalarPreviewPlan, Readonly<{ lane: 'program' }>>;
 
+/**
+ * One step to draw with {@link applyOutputs}.
+ *
+ * @public
+ */
+export type ApplyOutputsInput = Readonly<{
+  /** The artifact's table. Its words, and so its bytes, are written. */
+  table: FaceTable;
+  /** The artifact's outputs. */
+  outputs: readonly ArtifactOutput[];
+  /** The evaluator's registers at the step's values, or the plan that holds the outputs' values. */
+  values: OutputValues;
+  /** The check of the drawn step, from `createDrawnCheck`: a host that shows a drag passes it. */
+  check?: DrawnCheck | undefined;
+}>;
+
 /** Runs this many words apart or fewer are uploaded as one: a curve record. */
 const joinedGap = recordWords.curve;
 
@@ -346,10 +362,7 @@ const readerOf = (
  *
  * The world bounds in `table.header.bounds` are the base build's and do not follow the drag.
  *
- * @param table - The artifact's table. Its words, and so its bytes, are written.
- * @param outputs - The artifact's outputs.
- * @param registers - The evaluator's registers at the step's values, or the plan that holds the outputs' values.
- * @param check - The check of the drawn step, from `createDrawnCheck`: a host that shows a drag passes it.
+ * @param input - The table, its outputs, their values at the step and the check of what they draw.
  * @returns What changed; empty when nothing did.
  * @throws {RangeError} When the step needs the kernel: the plan is not a `program` plan, a value or a box is not finite as
  *   an `f32`, a radius or a weight is not positive, or `check` finds a crossed outline, a misplaced hole, a trim outside
@@ -368,7 +381,7 @@ const readerOf = (
  *
  * const plan = planPreview(artifact, { '/width': 45 });
  * if (plan.lane === 'program') {
- *   const { ranges } = applyOutputs(artifact.table, artifact.outputs, plan);
+ *   const { ranges } = applyOutputs({ table: artifact.table, outputs: artifact.outputs, values: plan });
  *   for (const { start, words } of ranges) {
  *     presenter.writeWords(start, words);
  *   }
@@ -376,15 +389,9 @@ const readerOf = (
  * }
  * ```
  */
-// oxlint-disable-next-line max-params -- A table, its outputs, their values and the check of what they draw.
-export function applyOutputs(
-  table: FaceTable,
-  outputs: readonly ArtifactOutput[],
-  registers: OutputValues,
-  check?: DrawnCheck,
-): AppliedOutputs {
+export function applyOutputs({ table, outputs, values: given, check }: ApplyOutputsInput): AppliedOutputs {
   const layout = layoutFor(table, outputs);
-  const valueOf = readerOf(outputs, registers, layout);
+  const valueOf = readerOf(outputs, given, layout);
   const { order, words, owners, limits, values, targets, block, floats, targetSteps, instanceSteps, count } = layout;
   for (const [position, output] of order.entries()) {
     const exact = valueOf(output);

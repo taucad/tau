@@ -55,7 +55,7 @@ const dragThrough = ({ artifact: shared, builds }: CheckedModel): { points: numb
       continue;
     }
     const mirror = Uint32Array.from(artifact.table.surfaceBlock);
-    const { ranges } = applyOutputs(artifact.table, artifact.outputs, plan);
+    const { ranges } = applyOutputs({ table: artifact.table, outputs: artifact.outputs, values: plan });
     for (const { start, words } of ranges) {
       mirror.set(words, start);
     }
@@ -117,7 +117,7 @@ describe('the check of an arriving table', () => {
         throw new Error('the bracket is inside its guards');
       }
       const drawn = withOwnTable(artifact);
-      applyOutputs(drawn.table, drawn.outputs, plan);
+      applyOutputs({ table: drawn.table, outputs: drawn.outputs, values: plan });
       moved = Math.max(moved, largestError(drawn, drawn.table, table));
       expect(checkArrivedTable(artifact, changedBy(values), table)).toMatchObject({ outcome: 'agrees', demoted: [] });
     }
@@ -242,7 +242,7 @@ describe('the check of an arriving table', () => {
     if (plan.lane !== 'program') {
       throw new Error('inside its guards');
     }
-    applyOutputs(own.table, own.outputs, plan);
+    applyOutputs({ table: own.table, outputs: own.outputs, values: plan });
     expect(checkArrivedTable(own, changedBy(last.values), last.table)).toEqual(before);
   });
 
@@ -313,8 +313,12 @@ describe('cost', () => {
     if (plan.lane !== 'program') {
       throw new Error('inside its guards');
     }
-    applyOutputs(artifact.table, artifact.outputs, plan);
-    expect(applyOutputs(artifact.table, artifact.outputs, plan)).toEqual({ ranges: [], faces: [], instances: [] });
+    applyOutputs({ table: artifact.table, outputs: artifact.outputs, values: plan });
+    expect(applyOutputs({ table: artifact.table, outputs: artifact.outputs, values: plan })).toEqual({
+      ranges: [],
+      faces: [],
+      instances: [],
+    });
   });
 
   it.runIf(process.env['TAU_LIFT_TIMES'] === '1')('times a step and a check (evidence)', () => {
@@ -333,7 +337,7 @@ describe('cost', () => {
           if (plan.lane !== 'program') {
             continue;
           }
-          applyOutputs(artifact.table, artifact.outputs, plan);
+          applyOutputs({ table: artifact.table, outputs: artifact.outputs, values: plan });
           const applied = performance.now();
           checkArrivedTable(artifact, changed, table);
           check.push(performance.now() - applied);

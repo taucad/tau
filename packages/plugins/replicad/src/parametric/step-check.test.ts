@@ -33,6 +33,26 @@ const ring = (from: number): string => `
     makeBox([60, 0, 30], [65, 5, 30 + p.far]),
   ]);
 `;
+/**
+ * Two blocks beside a comb. Its teeth point along the diagonal, so the boxes of all its lines overlap and the check
+ * compares each two of them: a step of `tall` writes the whole comb.
+ */
+const comb = (from: number, teeth: number): string => `
+  import { draw, makeBox, makeCompound } from 'replicad';
+  export const defaultParams = { height: 9, tall: 7 };
+  export default (p: typeof defaultParams) => {
+    const pen = draw([-5, -5]);
+    for (let tooth = 0; tooth < ${String(teeth)}; tooth++) {
+      pen.lineTo([tooth, -tooth]).lineTo([tooth + 400.5, 399.5 - tooth]);
+    }
+    pen.lineTo([${String(teeth)}, -${String(teeth)}]).lineTo([${String(teeth)} - 5, -${String(teeth)} - 5]);
+    return makeCompound([
+      makeBox([0, 0, 50], [10, 10, 55]),
+      makeBox([${String(from)}, 0, 50], [${String(from)} + 10, 8, 50 + p.height]),
+      pen.close().sketchOnPlane('XY').extrude(p.tall),
+    ]);
+  };
+`;
 const client = createRuntimeClient({
   transport: inProcessTransport({
     runtime: defineRuntime({ kernels: [replicadKernel({ wasm: 'single' })], bundlers: [esbuildBundler()] }),
@@ -41,6 +61,9 @@ const client = createRuntimeClient({
       'over.ts': blocks(5),
       'ring-apart.ts': ring(30),
       'ring-over.ts': ring(15),
+      'comb-few-over.ts': comb(5, 10),
+      'comb-apart.ts': comb(20, 120),
+      'comb-over.ts': comb(5, 120),
     }),
     compute: { mode: 'memory' },
   }),
@@ -78,7 +101,7 @@ describe('the check of a drawn step', () => {
       if (plan.lane !== 'program') {
         throw new Error(`Expected the program at ${String(from)}`);
       }
-      return applyOutputs(table, outputs, plan, check);
+      return applyOutputs({ table, outputs, values: plan, check });
     };
     expect(draw(12).faces.length).toBeGreaterThan(0);
     // The two undersides lie over each other, in the kernel's own table too, and no guard says so.
@@ -99,6 +122,21 @@ describe('the check of a drawn step', () => {
     expect(levelsOf(await tracedOf('ring-over.ts'))).toEqual({
       width: 'first-order/check-failed',
       far: 'exact/lifted',
+    });
+  });
+
+  it('tells of an overlap and of too much to test at once, each for its own parameters', async () => {
+    expect(levelsOf(await tracedOf('comb-few-over.ts'))).toEqual({
+      height: 'first-order/check-failed',
+      tall: 'exact/lifted',
+    });
+    expect(levelsOf(await tracedOf('comb-apart.ts'))).toEqual({
+      height: 'first-order/program-too-large',
+      tall: 'first-order/program-too-large',
+    });
+    expect(levelsOf(await tracedOf('comb-over.ts'))).toEqual({
+      height: 'first-order/check-failed',
+      tall: 'first-order/program-too-large',
     });
   });
 });

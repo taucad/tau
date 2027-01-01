@@ -111,7 +111,7 @@ const tracedAt = (bracket: Bracket): TracedArtifact => {
   if (plan.lane !== 'program') {
     throw new Error('The bracket is outside its guards.');
   }
-  applyOutputs(value.table, value.outputs, plan);
+  applyOutputs({ table: value.table, outputs: value.outputs, values: plan });
   return {
     ...value,
     slots: value.slots.map((slot): TracedArtifact['slots'][number] => ({
@@ -133,7 +133,7 @@ const kept = (key: string, make: () => TracedArtifact): TracedArtifact => {
 /** The words of a table after a preview, in a copy: a pane keeps one of its own too. */
 const wordsAfter = (
   table: FaceTable,
-  outputs: Parameters<typeof applyOutputs>[1],
+  outputs: Parameters<typeof applyOutputs>[0]['outputs'],
   plan: TablePreview['plan'],
 ): string => {
   const block = Uint32Array.from(table.surfaceBlock);
@@ -142,16 +142,16 @@ const wordsAfter = (
     view.byteOffset - table.surfaceBlock.byteOffset,
     view.length,
   ];
-  applyOutputs(
-    {
+  applyOutputs({
+    table: {
       ...table,
       surfaceBlock: block,
       words: (part, section) => new Uint32Array(...placeOf(table.words(part, section))),
       floats: (part, section) => new Float32Array(...placeOf(table.floats(part, section))),
     },
     outputs,
-    plan,
-  );
+    values: plan,
+  });
   return block.join(',');
 };
 const drawable = [40, 42, 44].flatMap((w) => [5, 6].map((t) => ({ ...base, w, t })));

@@ -1170,7 +1170,7 @@ const doFacesOverlap = (drawn: Drawn, a: number, b: number): boolean => {
  * const check = createDrawnCheck(artifact.table);
  * for (const plan of plans) {
  *   // Throws a `RangeError` when the step needs the kernel; the table is then as it was.
- *   applyOutputs(artifact.table, artifact.outputs, plan, check);
+ *   applyOutputs({ table: artifact.table, outputs: artifact.outputs, values: plan, check });
  * }
  * ```
  */

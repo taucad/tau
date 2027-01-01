@@ -67,6 +67,7 @@ describe('ExperimentalSettings', () => {
     expect(screen.getByRole('switch', { name: 'Prefer WebGPU' })).toBeChecked();
     expect(screen.getByText('Falls back to WebGL2 when WebGPU is unavailable')).toBeInTheDocument();
     expect(screen.getByText('Debug tools')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Faster drags in BRep view' })).not.toBeChecked();
     for (const hidden of [
       'Marketing Landing',
       'Machines',
@@ -74,6 +75,7 @@ describe('ExperimentalSettings', () => {
       'WebGPU shader stacks',
       'WebGPU inspector',
       'Plugin store',
+      'Estimated parameter drags',
     ]) {
       expect(screen.queryByText(hidden)).not.toBeInTheDocument();
     }

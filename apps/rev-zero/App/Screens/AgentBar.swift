@@ -329,7 +329,8 @@ struct AgentBar: View {
             return Matter(words: problem, trouble: Trouble(cause: .noCredit, waits: false, isShared: false, isCleared: app.credit.topUp == .enough, isComing: app.credit.topUp == .coming, hasOther: false), topUp: TopUpWords(app.credit))
         }
         if let recipient {
-            return Matter.thread(recipient.session, of: recipient.team, in: app).flatMap { $0.isFolded ? nil : $0 }
+            // Beside the model the assistant's own bar says what stopped them all.
+            return Matter.thread(recipient.session, of: recipient.team, in: app).flatMap { $0.isFolded || $0.thread == nil && isPanelBeside ? nil : $0 }
         }
         if let matter = Matter.agent(of: app) { return matter.isFolded ? nil : matter }
         // The rest is about a request that is over.

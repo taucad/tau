@@ -658,6 +658,12 @@ enum Demo {
                 _ = await app.go(to: .projects)
                 try await Task.sleep(for: .seconds(1))
                 try await DemoHold.write()
+            case "composer-left":
+                await app.close()
+                _ = await app.go(to: .projects)
+                try await Task.sleep(for: .seconds(1))
+                try await DemoHold.write()
+                try await DemoHold.leave()
             case "composer-pictures":
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make the cup taller, with a rim like the one in these pictures and a foot as wide as the tray", pictures: await photos(of: app, count: 6))

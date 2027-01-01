@@ -86,10 +86,18 @@ fn the_room_is_wanted_before_the_words() {
         assert!(high <= line.high.max(next));
         assert!(place < line.end() || high >= next);
     }
-    assert!(opens_next(next.high, line, place) <= next.high);
-    assert!(place < line.end() || opens_next(next.high, line, place) == next.high);
     // Whoever has the wanted room may go to the place that it was wanted for.
     assert!(line.gate(Room { high, ..line.holds(place) }) >= place);
+}
+
+/// No bubble opens under another one before all lines of that are uncovered, and then it wants the room of its words.
+#[kani::proof]
+fn no_empty_bubble_waits_below() {
+    let (last, next, front) = (any_line(), any_line(), kani::any());
+    kani::assume(next.start == last.end());
+    let high = opens(next.high, next.start, front);
+    assert!(front >= last.end() || high == 0);
+    assert!(front < next.start || high == next.high);
 }
 
 /// The way of a line is long enough for what it adds to the height, whatever stands in it. So a bubble grows by at most a

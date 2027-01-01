@@ -807,8 +807,10 @@ final class Team {
         await compose(for: member)
         guard isCurrent(seat, ticket) else { return }
         let hears: @MainActor @Sendable (String) -> Void = { [weak self] text in
-            guard let self, !isAside else { return }
+            guard let self else { return }
+            // The person sees a session write, whoever it works for.
             guard member.id == 0 else { return member.pen.write(text) }
+            guard !isAside else { return }
             spoken += text
             onText?(text)
         }

@@ -293,7 +293,10 @@ enum DemoStream {
         defer { lists[column] = height }
         guard var now = seen, isFollowed, !Ruler.covered.contains(column) else { return }
         now.below = max(now.below, below)
-        if let before = lists[column] { now.lower = max(now.lower, before - height) }
+        if let before = lists[column] {
+            now.lower = max(now.lower, before - height)
+            if before - height > 1 { print("stream lower: \(before) to \(height): \((Ruler.parts[column] ?? []).suffix(4).map { "\($0.id.place)" }.joined(separator: " "))") } // lint: allow read by CI
+        }
         seen = now
     }
 
@@ -314,15 +317,16 @@ enum DemoStream {
     static func run(_ view: String, in app: AppModel) async throws {
         app.showReply()
         let (first, words) = ("First I look at which sliders there are and what each of them moves.", DemoWords.answer(for: "formatting-lists"))
-        if view == "streaming-half" { freezesAt = 200 }
         var look = Demo.call("read_model", [:])
         (look.text, look.content) = (first, [["type": "text", "text": .string(first)]] + look.content)
         Demo.script = [look, Reply(content: [["type": "text", "text": .string(words)]], text: words, stopReason: "end_turn")]
-        plan(first, words)
         if view == "streaming-half" {
+            (Demo.script, freezesAt) = ([Demo.script[1]], 200)
+            plan(words)
             app.agent.send("How do I print it?")
             try await freezes()
         } else {
+            plan(first, words)
             try await self.look("the assistant", in: app) { try await Demo.play("How do I print it?", in: app) }
             print("stream: it is a message: \(app.document?.project.chat.last?.text == words)") // lint: allow read by CI
         }

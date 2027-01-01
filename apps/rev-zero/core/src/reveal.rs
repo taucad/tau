@@ -3,7 +3,7 @@
 //! the lines in order and asks for each bubble. Nothing here decides: every pace, size and limit is asked of those rules.
 
 use crate::protocol::pour::{
-    Line, Pour, Room, SECOND, UNIT, line_length, looks_ahead, may_go, opens_next, pour_step, rises, room_step, slot_step, whole_words,
+    Line, Pour, Room, SECOND, UNIT, line_length, looks_ahead, may_go, opens, pour_step, rises, room_step, slot_step, whole_words,
 };
 use crate::protocol::{BUBBLE_SIDE, BUBBLE_TOP, WITHIN};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -147,8 +147,9 @@ impl State {
         self.lines.last().map_or(0, |last| last.line.end())
     }
 
+    /// It opens with the bubble below it, and slower than that, so that both together are no jump.
     fn gap(room: Room) -> u32 {
-        room.high.min(WITHIN * UNIT)
+        (room.high / 4).min(WITHIN * UNIT)
     }
 
     fn height(&self) -> u32 {
@@ -170,21 +171,24 @@ impl State {
         }
     }
 
-    /// The size each bubble is on its way to, when the front will soon be at `place`.
-    fn wanted(&self, bubble: usize, place: u32) -> Room {
+    /// The size each bubble is on its way to, when the front is at `front` and will soon be at `place`.
+    fn wanted(&self, bubble: usize, front: u32, place: u32) -> Room {
         let whole = self.wholes[bubble];
+        let start = self.lines.iter().find(|placed| placed.bubble == bubble).map_or(0, |first| first.line.start);
+        let room = self.wanted_open(bubble, whole, place);
+        Room { high: opens(room.high, start, front), ..room }
+    }
+
+    fn wanted_open(&self, bubble: usize, whole: Room, place: u32) -> Room {
         let Some(at) = self.lines.iter().rposition(|placed| placed.line.start <= place).filter(|_| place < self.end()) else { return whole };
         let (here, next) = (&self.lines[at], self.lines.get(at + 1));
         let is_one = self.wholes.len() == 1;
         if bubble < here.bubble {
             whole
-        } else if bubble == here.bubble {
+        } else {
             let next = next.filter(|next| next.bubble == bubble).map(|next| next.line.high);
             let wide = if is_one { here.line.holds(place).wide.min(whole.wide) } else { whole.wide };
             Room { wide, high: rises(here.line, next, place).min(whole.high) }
-        } else {
-            let first = next.filter(|next| next.bubble == bubble).map_or(0, |next| next.line.high);
-            Room { wide: whole.wide, high: opens_next(first, here.line, place).min(whole.high) }
         }
     }
 
@@ -196,11 +200,12 @@ impl State {
             let limit = may_go(self.pour.front, seen, end, is_held);
             if std::mem::take(&mut self.is_joining) {
                 self.pour = Pour { front: limit, full: limit, speed: 0 };
-                self.rooms = (0..self.wholes.len()).map(|bubble| self.wanted(bubble, limit)).collect();
+                self.rooms = (0..self.wholes.len()).map(|bubble| self.wanted(bubble, limit, limit)).collect();
                 self.slot = 0;
             }
             let ahead = if is_still { limit } else { looks_ahead(self.pour, end) };
-            let wanted: Vec<Room> = (0..self.rooms.len()).map(|bubble| self.wanted(bubble, ahead)).collect();
+            let front = if is_still { limit } else { self.pour.front };
+            let wanted: Vec<Room> = (0..self.rooms.len()).map(|bubble| self.wanted(bubble, front, ahead)).collect();
             let rooms = self.rooms.iter().zip(&wanted).enumerate();
             self.rooms = rooms.map(|(bubble, (room, wanted))| room_step(*room, *wanted, self.held(bubble, self.pour.front), time, is_still)).collect();
             // The front goes through one line at a time, unless nothing moves. Then all there is room for comes at once.

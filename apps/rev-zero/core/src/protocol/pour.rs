@@ -114,9 +114,10 @@ pub fn rises(line: Line, next: Option<u32>, place: u32) -> u32 {
     line.high.saturating_add(part(more, place.saturating_sub(line.start), line.length))
 }
 
-/// The height wanted of the next bubble, before the front has come to it.
-pub fn opens_next(first: u32, line: Line, place: u32) -> u32 {
-    part(first, place.saturating_sub(line.start), line.length)
+/// The height wanted of a bubble whose words begin at `start`. Until the front has come to it there is none of it: nothing
+/// stands under the bubble that is being written, not even an empty one.
+pub fn opens(high: u32, start: u32, front: u32) -> u32 {
+    if front < start { 0 } else { high }
 }
 
 /// How far something goes in `time` at `speed`, and at least a unit.

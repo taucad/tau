@@ -285,13 +285,20 @@ private nonisolated struct BubbleRoom: Layout {
 
 /// Lets something new come into a conversation: its room opens and it fades in. With Reduce Motion it only fades in.
 struct ComesIn: ViewModifier {
+    /// The room above it.
+    let space: CGFloat
+    /// What the one below it stands closer to what is above since this came between the two.
+    let closer: CGFloat
     @State private var share: CGFloat
     @Environment(\.accessibilityReduceMotion) private var isStill
 
-    init(isNew: Bool) { _share = State(initialValue: isNew ? 0 : 1) }
+    init(isNew: Bool, space: CGFloat, closer: CGFloat) {
+        (self.space, self.closer) = (space, closer)
+        _share = State(initialValue: isNew ? 0 : 1)
+    }
 
     func body(content: Content) -> some View {
-        OpeningRoom(share: isStill ? 1 : share) { content }
+        OpeningRoom(share: isStill ? 1 : share, space: space, closer: closer) { content }
             .opacity(share)
             .onAppear { if share < 1 { withAnimation(Theme.quick) { share = 1 } } }
     }
@@ -300,6 +307,7 @@ struct ComesIn: ViewModifier {
 /// A part of the height of what is in it, so that all below and the end of the list go along with every picture.
 private nonisolated struct OpeningRoom: Layout {
     var share: CGFloat
+    let space, closer: CGFloat
     var animatableData: CGFloat {
         get { share }
         set { share = newValue }
@@ -307,11 +315,11 @@ private nonisolated struct OpeningRoom: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         guard let size = subviews.first?.sizeThatFits(proposal) else { return .zero }
-        return CGSize(width: size.width, height: max(0, size.height * share))
+        return CGSize(width: size.width, height: max(0, (size.height + space) * share + closer * (1 - share)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: proposal)
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.minY + space * share), proposal: proposal)
     }
 }
 

@@ -84,12 +84,14 @@ struct Talk<Now: View>: View {
             ForEach(Array(parts.enumerated().dropFirst(begins(keeps: true))), id: \.element.id) { place, part in
                 let space = place == 0 ? 0 : TalkPart.space(parts[place - 1], part)
                 view(of: part, space: space)
-                    // An answer that is written opens by itself.
-                    .modifier(ComesIn(isNew: part.said?.writer == nil && comesIn(isNew: ends.known?.contains(part.id) == false, hasKnownAbove: firstKnown < place)))
                     .ruled(part, in: column)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(TalkEnd.end)).minY } action: { ends.starts[part.id] = $0 }
                     .onDisappear { ends.starts[part.id] = nil }
-                    .padding(.top, space)
+                    // An answer that is written opens by itself.
+                    .modifier(ComesIn(
+                        isNew: part.said?.writer == nil && comesIn(isNew: ends.known?.contains(part.id) == false, hasKnownAbove: firstKnown < place),
+                        space: space, closer: closer(at: place)
+                    ))
             }
         }
         .styled(.words)
@@ -100,6 +102,12 @@ struct Talk<Now: View>: View {
         .frame(maxWidth: .infinity)
         .coordinateSpace(.named(TalkEnd.end))
         .id(TalkEnd.end)
+    }
+
+    /// How much closer the part below the one at `place` stands to what is above it now than it did without this one.
+    private func closer(at place: Int) -> CGFloat {
+        guard place > 0, place + 1 < parts.count else { return 0 }
+        return TalkPart.space(parts[place - 1], parts[place + 1]) - TalkPart.space(parts[place], parts[place + 1])
     }
 
     /// The place of the first part that is drawn.

@@ -10,7 +10,7 @@ are written one after the other with `|` between, and each text is written so th
 (`names_apart`): `#8-32`, `a|b` and `100%` are all safe in a value. `core/proofs/src/bom_name.rs` shows the same for
 `bom_escaped` and `bom_unescaped`, to four bytes.
 -/
-namespace BillOfMaterials
+namespace Say
 
 /-- `|`. -/
 def bar : Nat := 124
@@ -141,4 +141,12 @@ theorem names_apart (a b : List Nat) (as bs : List (List Nat)) (h : name a as = 
       have rest' := ih t u more this.2
       exact ⟨written_apart a b this.1, by rw [rest'.1, rest'.2]⟩
 
-end BillOfMaterials
+#print axioms Say.readN_written
+#print axioms Say.read_written
+#print axioms Say.written_apart
+#print axioms Say.written_has_no_bar
+#print axioms Say.split_at_bar
+#print axioms Say.no_bar_no_split
+#print axioms Say.names_apart
+
+end Say

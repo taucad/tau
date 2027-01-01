@@ -65,8 +65,12 @@ pub enum BomRefusal {
     Full,
     /// A name or a text is too long.
     Long,
-    /// The model has no piece of these names.
-    NoPiece { names: Vec<String> },
+    /// The model has no piece of these names. `is_sure` is false when some of it could not be looked at, which may have them.
+    NoPiece { names: Vec<String>, is_sure: bool },
+    /// The project has no machine, supplier or purchase of this name.
+    NoSuch { name: String },
+    /// There is one of this name already, or it is the word for nobody.
+    Taken { name: String },
     /// The word does not take this value, or there is no such word for it.
     Unclear { word: String, value: String },
 }
@@ -118,6 +122,11 @@ impl Facts {
             let about = bom_about(selector.as_bytes()).and_then(|(about, at)| Some((about, selector.get(at..)?)));
             (selector.as_str(), about)
         })
+    }
+
+    /// Whether anything is said of it.
+    pub fn knows(&self, selector: &str) -> bool {
+        self.table().is_some_and(|facts| facts.contains_key(selector))
     }
 
     /// The words that are said of something.
@@ -271,14 +280,20 @@ fn is_bare(file: &Map<String, Value>) -> bool {
     file.iter().all(|(key, value)| key == "schema" || key == "facts" && value.as_object().is_some_and(Map::is_empty))
 }
 
+impl Facts {
+    /// See [`bom_picks`].
+    pub fn picks(&self) -> HashMap<String, PartWay> {
+        let is_of_pieces = |about: Option<(BomAbout, &str)>| matches!(about, Some((BomAbout::Piece | BomAbout::Row, _)));
+        let picks = self.abouts().filter(|(_, about)| is_of_pieces(*about));
+        picks.filter_map(|(selector, _)| Some((selector.to_owned(), PartWay::named(self.at(selector, "way")?)?))).collect()
+    }
+}
+
 /// How pieces and rows of them are made, as the file says, by what it is about (`piece:/Lid`), for [`Ways`](crate::Ways). A word
 /// that this version does not know is passed over (D615).
 #[uniffi::export]
 pub fn bom_picks(file: Option<Vec<u8>>) -> HashMap<String, PartWay> {
-    let Ok(facts) = Facts::read(file.as_deref()) else { return HashMap::new() };
-    let is_of_pieces = |about: Option<(BomAbout, &str)>| matches!(about, Some((BomAbout::Piece | BomAbout::Row, _)));
-    let picks = facts.abouts().filter(|(_, about)| is_of_pieces(*about));
-    picks.filter_map(|(selector, _)| Some((selector.to_owned(), PartWay::named(facts.at(selector, "way")?)?))).collect()
+    Facts::read(file.as_deref()).map(|facts| facts.picks()).unwrap_or_default()
 }
 
 /// What is not the same in two states of the file, in words for the person, such as `Rafter: Carpenter, and there Shed saw`.
@@ -310,7 +325,11 @@ pub fn bom_title(about: &str) -> String {
 /// What a fact is about, as a person calls it.
 pub(crate) fn about_words(about: BomAbout, name: &str) -> String {
     match about {
-        BomAbout::Piece | BomAbout::Row => crate::names::name_words(name.rsplit(['/', BOM_WITHIN]).next().unwrap_or(name)),
+        BomAbout::Piece | BomAbout::Row => match name.rsplit(['/', BOM_WITHIN]).next().unwrap_or(name) {
+            // A thing of the scene goes by a number, and its name went with it.
+            own if own.strip_prefix("Item").is_some_and(|number| number.len() > 12 && number.bytes().all(|byte| byte.is_ascii_digit())) => "Something that was in the scene".to_owned(),
+            own => crate::names::name_words(own),
+        },
         BomAbout::Way => PartWay::named(name).map_or_else(|| name.to_owned(), |way| way_words(way).to_owned()),
         // The part's own name and its values, or the material and its size.
         BomAbout::Item | BomAbout::Stock => name.split('|').map(|text| text.replace("%7C", "|").replace("%25", "%")).collect::<Vec<_>>().join(" "),

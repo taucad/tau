@@ -10,7 +10,8 @@ fn is_separator(byte: u8) -> bool {
 }
 
 /// A name is cut only where a copy's number begins: what is cut off is one or more of `_` and space and then one or more
-/// digits to the end, and what is left is not empty. A name that no number ends is whole.
+/// digits to the end, and what is left is not empty. A name that no number ends is whole. And it is always cut there, so that
+/// `Rafter_1` and `Rafter_2` are one row.
 #[kani::proof]
 #[kani::unwind(8)]
 fn a_copys_number_is_all_that_goes() {
@@ -30,6 +31,12 @@ fn a_copys_number_is_all_that_goes() {
         kani::assume(left <= at && at + 1 < long);
         assert!(is_separator(name[at]) || name[at].is_ascii_digit());
         assert!(!name[at].is_ascii_digit() || name[at + 1].is_ascii_digit());
+    }
+    // Wherever something, a separator and digits make up a name, no more is left than that something.
+    let cut = any_below(MOST);
+    kani::assume(cut > 0 && cut + 1 < long && is_separator(name[cut]) && !is_separator(name[cut - 1]));
+    if (cut + 1..long).all(|at| name[at].is_ascii_digit()) {
+        assert!(left == cut);
     }
     kani::cover!(left < long && left > 1);
 }

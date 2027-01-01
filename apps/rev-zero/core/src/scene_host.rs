@@ -1662,13 +1662,13 @@ impl SceneHost {
     }
 
     /// What `bom.json` still says of pieces that `before` has and `after` has no more, such as `piece:/Lid (to “Shed saw”)`: they
-    /// were taken away, or are called something else. Nothing while some of `after` cannot be looked at.
-    pub fn bom_lost(&self, before: String, after: String) -> Result<Vec<String>, EngineError> {
+    /// were taken away, or are called something else. `None` while some of `after` cannot be looked at, so that nobody can say.
+    pub fn bom_lost(&self, before: String, after: String) -> Result<Option<Vec<String>>, EngineError> {
         // How parts are made says nothing about what they are called.
         let design = Design::Realistic;
         self.bom_of(&before, design, |before, _, _| Ok(before.clone())).and_then(|before| {
-            let Some(before) = before else { return Ok(Vec::new()) };
-            Ok(self.bom_of(&after, design, |after, _, _| Ok(bom::lost(&before, after)))?.unwrap_or_default())
+            let Some(before) = before else { return Ok(Some(Vec::new())) };
+            Ok(self.bom_of(&after, design, |after, _, _| Ok(bom::lost(&before, after)))?.flatten())
         })
     }
 

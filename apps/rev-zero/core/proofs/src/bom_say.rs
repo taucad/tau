@@ -112,7 +112,67 @@ fn a_full_file_can_be_emptied() {
     assert!(bom_is_short(name, word, Some(value)) == (name <= 512 && word <= 64 && value <= 2_000));
     let is_there = kani::any();
     assert!(!bom_is_unused(None, is_there) && !bom_is_unused(Some(BomAbout::Extra), is_there) && !bom_is_unused(Some(BomAbout::Target), is_there));
-    assert!(bom_is_unused(Some(BomAbout::Row), is_there) != is_there && bom_is_unused(Some(BomAbout::Piece), is_there) != is_there);
+    for about in [BomAbout::Piece, BomAbout::Row, BomAbout::Item] {
+        assert!(bom_is_unused(Some(about), is_there) != is_there);
+    }
+    for about in [BomAbout::Way, BomAbout::Stock] {
+        assert!(!bom_is_unused(Some(about), is_there));
+    }
+}
+
+/// A name means the pieces that it is closest to and no other: every piece that is meant is as close as any, every piece that is as
+/// close as one that is meant is meant too, and when it fits any at all then somebody is meant.
+#[kani::proof]
+#[kani::unwind(6)]
+fn a_name_means_the_closest() {
+    let called: [Option<BomCalled>; PIECES] = std::array::from_fn(|_| match any_below(5) {
+        0 => Some(BomCalled::Itself),
+        1 => Some(BomCalled::Within),
+        2 => Some(BomCalled::Copies),
+        3 => Some(BomCalled::Alone),
+        _ => None,
+    });
+    let count = any_below(PIECES + 1);
+    let mut meant = [false; PIECES];
+    bom_meant(&called[..count], &mut meant[..count]);
+    let (one, other) = (any_below(PIECES), any_below(PIECES));
+    kani::assume(one < count && other < count);
+    if meant[one] {
+        assert!(called[one].is_some());
+        assert!(called[other].is_none() || called[one] <= called[other]);
+        assert!(meant[other] == (called[other] == called[one]));
+    }
+    if called[one].is_some() {
+        assert!((0..count).any(|at| meant[at]));
+    }
+    kani::cover!(meant[one] && !meant[other] && called[other].is_some());
+}
+
+/// The words of each kind are those of the table in D1022, each with what it holds there, and every other word is refused. What a
+/// part of the library is called on an order goes by the part, and whom it goes to by the piece.
+#[kani::proof]
+#[kani::unwind(20)]
+fn every_word_has_its_kinds() {
+    const ALL: [&str; 17] =
+        ["to", "way", "note", "sku", "url", "pack", "count", "unit", "kind", "3d-printing", "resin-printing", "sheet-metal", "cnc-machining", "woodworking", "bought", "", "colour"];
+    let word = ALL[any_below(ALL.len())];
+    let about = BOM_ABOUTS[any_below(BOM_ABOUTS.len())];
+    let words: &[&str] = match about {
+        BomAbout::Piece | BomAbout::Row => &["to", "way", "note", "sku", "url", "pack"],
+        BomAbout::Way => &["to"],
+        BomAbout::Target => &["kind", "url", "3d-printing", "resin-printing", "sheet-metal", "cnc-machining", "woodworking", "bought"],
+        BomAbout::Item => &["sku", "url", "pack"],
+        BomAbout::Stock => &["to", "note", "sku", "url"],
+        BomAbout::Extra => &["to", "count", "unit", "note", "sku", "url"],
+    };
+    let holds = bom_takes(about, word);
+    assert!(holds.is_some() == words.iter().any(|one| *one == word));
+    if let Some(holds) = holds {
+        assert!((holds == BomValue::Count) == (word == "pack" || word == "count"));
+        assert!((holds == BomValue::Link) == (word == "url"));
+        assert!((holds == BomValue::Yes) == PartWay::named(word).is_some());
+        assert!((holds == BomValue::Way) == (word == "way") && (holds == BomValue::Kind) == (word == "kind"));
+    }
 }
 
 /// A number is read as what its digits say, and everything else is no number: a sign, a nought before it, a space, one that is

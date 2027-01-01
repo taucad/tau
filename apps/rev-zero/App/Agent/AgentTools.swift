@@ -222,10 +222,10 @@ enum AgentTool: String, CaseIterable {
             return object([
                 "parts": ["type": "array", "items": object([
                     "names": ["type": "array", "items": text, "description": "From pieces in the list, or the name of a part, such as Rafter, for every copy of it."],
-                    "about": ["type": "string", "description": "In place of names: what the list has as about, for a material or for the order of a part from the library."],
-                    "made": ["type": "string", "enum": .array(PartWay.all.map { .string(partWayWord(way: $0)) } + [""])], "to": to, "note": text, "sku": text, "url": url,
+                    "about": ["type": "string", "description": "In place of names: what the list has as about, for a material, for the order of a part from the library, or to remove what is said about nothing."],
+                    "made": ["type": "string", "enum": .array(PartWay.all.map { .string(partWayWord(way: $0)) } + ["as-stated"]), "description": "as-stated takes it back, and the model or the project says it again."], "to": to, "note": text, "sku": text, "url": url,
                     "pack": ["type": "integer", "minimum": 1, "description": "How many are sold together."],
-                    "remove": ["type": "boolean", "description": "Take back all that is said of it."],
+                    "remove": ["type": "boolean", "description": "Take back all that is said of it. Alone, without other words."],
                 ], required: [])],
                 "makers": ["type": "array", "items": object([
                     "name": text, "kind": ["type": "string", "enum": ["machine", "supplier"]], "does": ways,
@@ -551,7 +551,12 @@ extension AppModel {
                     return .failure("Name one of the parts: \(session.document?.listedTitles.joined(separator: ", ") ?? "no project is open").")
                 }
                 let way = partWayNamed(word: word)
-                if let problem = await make(names, by: way, in: document) { return .failure(problem) }
+                guard let page = await page(for: &work, of: document) else { return .failure(AgentTool.stopped) }
+                // In the version that it works in, which need not be the one on the screen.
+                switch await saying([BomEdit(of: .pieces(names: names), word: "way", value: way.map { partWayWord(way: $0) })], on: page, await page.read(), work: &work) {
+                case .success: break
+                case .failure(let why): return .failure(why.words)
+                }
                 if let goal = way?.goal, goal != design(in: document), let said = content.pack.designs?[goal.rawValue]?.rules { rules = "\nFor that part alone these rules count now:\n\(said)" }
             }
             let model = models.inUse(content.pack, in: session.document?.about)
@@ -566,7 +571,7 @@ extension AppModel {
             if let github = input["github"]?.bool { turn(.github, on: github) }
             if let grid = input["grid"]?.bool { showsGrid = grid }
             let answers = models.choice(content.pack, in: session.document?.about) == nil ? "the model Auto picks for it" : models.name(of: model)
-            return ToolResult(text: "New models: \(kernel.title). New models of exact shapes are built by \(exactMaker.title). \(designBrief(in: session)) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").\(rules)")
+            return ToolResult(text: "New models: \(kernel.title). New models of exact shapes are built by \(exactMaker.title). \(designBrief(in: session, picked: await pickedNow(in: session, work: &work))) The next request goes to \(answers) with \(models.effort(in: content.pack, for: model, of: session.document?.project).rawValue) effort. Lines are \(showsLines ? "on" : "off") and the grid is \(showsGrid ? "on" : "off").\(rules)")
         case .setInstructions:
             guard let text = input["text"]?.string, text.count <= Self.longestInstructions else {
                 return .failure("Give the text, in at most \(Self.longestInstructions) characters.")
@@ -1211,16 +1216,16 @@ extension AppModel {
 
     /// Wait for the shapes, measure them and describe them. It is all of one version, whatever lands meanwhile.
     func report(on page: ModelPage, work: inout TurnWork, withSource: Bool) async -> ToolResult {
-        let now = await page.built(), before = work.listed
-        work.listed = now.version
+        let now = await page.built()
         // One that has no room for the text goes by the names, values, places and finishes, which are in every report.
         let isWhole = withSource && !work.isBrief
         work.read(now, whole: withSource || work.isBrief)
         var result = ToolResult(text: now.summary(isWhole ? .source : .values), failed: now.failure != nil)
         for fault in await page.partFaults(in: now) { result.text += "\nPROBLEM with a part, which is not built until it is put right: \(fault)" }
-        if !before.isEmpty, before != now.version {
-            let lost = await page.lost(since: before, in: now)
-            if !lost.isEmpty { result.text += "\nSAID OF PARTS THAT ARE NOT IN THE MODEL ANY MORE: \(lost.joined(separator: "; ")). When one of them only has another name now, say the same of that with assign_parts." }
+        // While it cannot be read nobody can say what is gone, and it is compared with the last one that could.
+        if work.listed != now.version, let lost = await page.lost(since: work.listed.isEmpty ? now.version : work.listed, in: now) {
+            work.listed = now.version
+            if !lost.isEmpty { result.text += "\nSAID OF PARTS THAT ARE NOT IN THE MODEL ANY MORE: \(lost.joined(separator: "; ")). When one of them only has another name now, say the same of that with assign_parts, and remove the old one by its about." }
         }
         guard !result.failed, !now.isEmpty else { return result }
         do {
@@ -1596,8 +1601,9 @@ extension AppModel {
     /// Who makes and sells the parts of the model, how each is made, and what goes on an order. It is a step like the others, and
     /// no shape changes.
     private func assignParts(_ input: JSONValue, on page: ModelPage, _ now: ModelPage.Reading, work: inout TurnWork) async -> ToolResult {
-        let design = rule(of: now.project)
-        var now = now, edits: [BomEdit] = []
+        // One takes over what another is the usual one for, so who is not any more comes first.
+        var edits: [BomEdit] = [], notUsual: [BomEdit] = [], usual: [BomEdit] = []
+        let known = await page.bill(now, designedFor: rule(of: now.project))
         func words(_ asked: JSONValue, _ names: [(String, String)], of subject: BomSubject) {
             for (field, word) in names { if let value = asked[field]?.string ?? asked[field]?.number.map(writtenNumber) { edits.append(BomEdit(of: subject, word: word, value: value)) } }
         }
@@ -1609,22 +1615,25 @@ extension AppModel {
         for maker in input["makers"]?.array ?? [] {
             guard let name = maker["name"]?.string, !name.isEmpty else { return .failure("Give each of the makers a name. Nothing was changed.") }
             let this = BomSubject.fact(about: "target:\(name)")
+            guard maker["kind"]?.string != nil || known?.makers.contains(where: { $0.name == name }) != false else { return .failure("The project has no “\(name)” yet. Give its kind and what it does. Nothing was changed.") }
             words(maker, [("kind", "kind"), ("url", "url")], of: this)
             if let does = maker["does"]?.array?.compactMap(\.string) {
                 if let unknown = does.first(where: { partWayNamed(word: $0) == nil }) { return .failure("Nothing is made by “\(unknown)”. Nothing was changed.") }
                 for way in PartWay.all.map(partWayWord) { edits.append(BomEdit(of: this, word: way, value: does.contains(way) ? "yes" : nil)) }
             }
-            if let usual = maker["usual_for"]?.array?.compactMap(\.string) {
-                let before = await page.bill(now, designedFor: design)?.makers.first { $0.name == name }?.usual.map(partWayWord) ?? []
-                for way in Set(before).union(usual).sorted() where before.contains(way) != usual.contains(way) {
-                    edits.append(BomEdit(of: .fact(about: "way:\(way)"), word: "to", value: usual.contains(way) ? name : nil))
-                }
+            if let wanted = maker["usual_for"]?.array?.compactMap(\.string) {
+                if let unknown = wanted.first(where: { partWayNamed(word: $0) == nil }) { return .failure("Nothing is made by “\(unknown)”. Nothing was changed.") }
+                let before = known?.makers.first { $0.name == name }?.usual.map(partWayWord) ?? []
+                for way in before where !wanted.contains(way) { notUsual.append(BomEdit(of: .fact(about: "way:\(way)"), word: "to", value: nil)) }
+                for way in wanted { usual.append(BomEdit(of: .fact(about: "way:\(way)"), word: "to", value: name)) }
             }
-            ends(maker, this)
         }
+        edits += notUsual + usual
         for purchase in input["purchases"]?.array ?? [] {
             guard let name = purchase["name"]?.string, !name.isEmpty else { return .failure("Give each of the purchases a name. Nothing was changed.") }
             let this = BomSubject.fact(about: "extra:\(name)")
+            // One is meant where nobody says how many.
+            if purchase["count"]?.number == nil, purchase["remove"]?.bool != true, known?.extras.contains(where: { $0.name == name }) == false { edits.append(BomEdit(of: this, word: "count", value: "1")) }
             words(purchase, [("count", "count"), ("unit", "unit")] + order.dropLast(), of: this)
             ends(purchase, this)
         }
@@ -1632,16 +1641,38 @@ extension AppModel {
             let names = part["names"]?.array?.compactMap(\.string) ?? [], about = part["about"]?.string ?? ""
             guard names.isEmpty != about.isEmpty else { return .failure("Give names or about for each of the parts, and not both. Nothing was changed.") }
             let these = names.isEmpty ? BomSubject.fact(about: about) : .pieces(names: names)
-            words(part, [("made", "way")] + order, of: these)
+            if let way = part["made"]?.string { edits.append(BomEdit(of: these, word: "way", value: way == "as-stated" ? nil : way)) }
+            words(part, order, of: these)
             ends(part, these)
         }
+        // A new name and a removal come last, so that what is said of a name in the same call is said of one that is there.
+        for maker in input["makers"]?.array ?? [] { ends(maker, .fact(about: "target:\(maker["name"]?.string ?? "")")) }
         guard !edits.isEmpty else { return .failure("Say something of parts, makers or purchases.") }
+        switch await saying(edits, on: page, now, work: &work) {
+        case .failure(let why): return .failure(why.words)
+        case .success(false): return ToolResult(text: "All of that was said already.")
+        case .success(true): return ToolResult(text: "It is said. No shape changed. \(await nowhere(on: page))find_part with needed has the list as it is now.")
+        }
+    }
+
+    /// What goes to somebody who is not there or does not do it. It is kept, and nothing is made by it.
+    private func nowhere(on page: ModelPage) async -> String {
+        let now = await page.read()
+        guard let list = await page.bill(now, designedFor: rule(of: now.project)) else { return "" }
+        let all = list.entries.map { ($0.title, $0.to, $0.placed) } + list.stock.map { ($0.title, $0.to, $0.placed) } + list.extras.map { ($0.name, $0.to, $0.placed) }
+        let wrong = all.compactMap { title, to, placed in placed.trouble(with: to).map { "\(title): \($0)" } }
+        return wrong.isEmpty ? "" : "NOT RIGHT YET: \(wrong.prefix(12).joined(separator: "; ")). "
+    }
+
+    /// Say something of the parts in the version that an agent works in, as a step of its own. False when it was so already.
+    private func saying(_ edits: [BomEdit], on page: ModelPage, _ now: ModelPage.Reading, work: inout TurnWork) async -> Result<Bool, NotWritten> {
+        var now = now
         for _ in 0..<4 {
-            guard !work.isStopped else { return .failure(AgentTool.stopped) }
-            switch await page.say(edits, of: now, designedFor: design) {
-            case .same: return ToolResult(text: "All of that was said already.")
-            case .refused(let why): return .failure("\(why.told) Nothing was changed.")
-            case nil: return .failure("That could not be done, and nothing was changed.")
+            guard !work.isStopped else { return .failure(.init(words: AgentTool.stopped)) }
+            switch await page.say(edits, of: now, designedFor: rule(of: now.project)) {
+            case .same: return .success(false)
+            case .refused(let why): return .failure(.init(words: "\(why.told) Nothing was changed."))
+            case nil: return .failure(.init(words: "That could not be done, and nothing was changed."))
             case .file(let bytes):
                 let change = SceneChange(files: [ProjectFile(path: PartFacts.file, bytes: bytes)], start: nil, values: [], items: [])
                 let answer = await page.write(change, at: now.version, by: work.author, while: { [work] in !work.isStopped })
@@ -1651,16 +1682,22 @@ extension AppModel {
                     let texts = work.texts
                     work.landed(answer, change, on: now.version, of: page, undoneBy: await page.before([PartFacts.file], in: now))
                     work.texts = texts
-                    return ToolResult(text: "It is said. No shape changed. find_part with needed has the list as it is now.")
-                case .unchanged: return ToolResult(text: "All of that was said already.")
+                    return .success(true)
+                case .unchanged: return .success(false)
                 // Somebody else said something at this moment, and both hold.
                 case .outOfDate: now = await page.read()
-                case nil where work.isStopped: return .failure(AgentTool.stopped)
-                case .done, .started, .closed, .conflict, .held, .refused, .untested, .worse, nil: return .failure(answer.refusal ?? "That could not be done, and nothing was changed.")
+                case nil where work.isStopped: return .failure(.init(words: AgentTool.stopped))
+                case .done, .started, .closed, .conflict, .held, .refused, .untested, .worse, nil: return .failure(.init(words: answer.refusal ?? "That could not be done, and nothing was changed."))
                 }
             }
         }
-        return .failure("Others are changing this at the moment. Nothing was changed. Try it again.")
+        return .failure(.init(words: "Others are changing this at the moment. Nothing was changed. Try it again."))
+    }
+
+    /// How the parts are made in the version that an agent works in.
+    private func pickedNow(in session: AgentSession, work: inout TurnWork) async -> [String: PartWay]? {
+        guard let document = session.document else { return nil }
+        return await page(for: &work, of: document)?.now.plain.picked
     }
 
     /// The choices and values of `place_beside` as a new thing that shows the part. The copies that the project lacks go with it.
@@ -1704,7 +1741,10 @@ nonisolated extension BomRefusal {
         case .unread(why: .broken): "bom.json is not a table of facts. The person can start it again in the list of what to buy and make."
         case .full: "There is no room for more facts. Take some back first."
         case .long: "A name or a text is too long."
-        case .noPiece(let names): "The model has no part called \(names.joined(separator: ", ")). Take the names that find_part with needed gives."
+        case .noPiece(let names, isSure: true): "The model has no part called \(names.joined(separator: ", ")). Take the names that find_part with needed gives."
+        case .noPiece(let names, _): "\(names.joined(separator: ", ")) was not found, and some of the model cannot be read now. Put that right first. find_part with needed says what it is."
+        case .noSuch(let name): "The project has no machine, supplier or purchase called “\(name)”. find_part with needed has those that there are, and a new one needs a kind or a count."
+        case .taken(let name): "“\(name)” is taken, so nothing else can have that name."
         case .unclear(let word, let value): "“\(value)” cannot be said as \(word)."
         }
     }

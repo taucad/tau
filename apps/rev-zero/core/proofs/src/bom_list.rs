@@ -5,7 +5,7 @@ use crate::protocol::*;
 
 /// Every piece has a place, and the place says what it is: inside something bought; a thing to buy, built or not; a thing to
 /// make, only when it has a shape and a way; a named gap otherwise. Nothing is "to make" of which nobody can say how, nothing is
-/// left out because it could not be built, and only what is on a line to make can take material.
+/// left out because it could not be built.
 #[kani::proof]
 fn every_piece_has_one_place() {
     let (is_inside, is_built): (bool, bool) = (kani::any(), kani::any());

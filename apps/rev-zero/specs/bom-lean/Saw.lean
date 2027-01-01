@@ -17,7 +17,7 @@ left (`saw_left_too_long`), so when every piece fits, none is (`saw_all_when_fit
 shortest length that holds it, which there always is (`buy_holds`, `buy_always`). So the list never says too few
 boards. It may say more than the fewest: that is not claimed.
 -/
-namespace BillOfMaterials
+namespace Say
 
 /-- What is gone of a board after one more piece: the cut before it, unless it is the first, and the piece. -/
 def sawOne (kerf used piece : Nat) : Nat := (if used = 0 then 0 else used + kerf) + piece
@@ -229,4 +229,23 @@ which is one board too few. -/
 theorem no_kerf_says_too_few : (saw 0 2400 [1200, 1200]).1.length = 1 ∧ (saw 3 2400 [1200, 1200]).1.length = 2 := by
   decide
 
-end BillOfMaterials
+#print axioms Say.foldl_sawOne
+#print axioms Say.usedOf_meaning
+#print axioms Say.usedOf_append
+#print axioms Say.put_sound
+#print axioms Say.foldl_sound
+#print axioms Say.saw_boards_hold
+#print axioms Say.put_perm
+#print axioms Say.foldl_perm
+#print axioms Say.saw_nothing_lost
+#print axioms Say.foldl_left
+#print axioms Say.saw_left_too_long
+#print axioms Say.saw_all_when_fit
+#print axioms Say.buy_holds
+#print axioms Say.buy_always
+#print axioms Say.every_board_is_bought
+#print axioms Say.coop_boards
+#print axioms Say.too_long_is_named
+#print axioms Say.no_kerf_says_too_few
+
+end Say

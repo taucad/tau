@@ -8,6 +8,8 @@ struct NeededPage: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var list: BomList?
+    /// Counts the lists that came.
+    @State private var round = 0
     @State private var hasFailed = false
     @State private var tries = 0
     @State private var path: [NeededPlace]
@@ -34,7 +36,7 @@ struct NeededPage: View {
                 .page("To buy and make")
                 .closes { dismiss() }
                 .navigationDestination(for: NeededPlace.self) { place in
-                    if let list { NeededPlacePage(document: document, list: list, place: place, path: $path) }
+                    if let list { NeededPlacePage(document: document, list: list, round: round, place: place, path: $path) }
                 }
         }
         .frame(minWidth: ThisDevice.isMac ? 460 : nil, minHeight: ThisDevice.isMac ? 540 : nil)
@@ -44,7 +46,7 @@ struct NeededPage: View {
             let found = await document.bill(designedFor: app.rule(of: document.about))
             guard !Task.isCancelled else { return }
             hasFailed = found == nil
-            if let found { list = found }
+            if let found { (list, round) = (found, round + 1) }
         }
     }
 
@@ -61,6 +63,13 @@ struct NeededPage: View {
     // MARK: - The list
 
     @ViewBuilder private func rows(_ list: BomList) -> some View {
+        if hasFailed {
+            Section {
+                Text("The list could not be made again, so this is the one from before.").styled(.words)
+                Button("Try again") { (hasFailed, tries) = (false, tries + 1) }
+            }
+            .listRowBackground(Theme.card)
+        }
         if let unread = list.unread { Section { self.unread(unread) } }
         let (wood, other) = (list.entries.filter { $0.line == .make && $0.way == .woodworking && $0.trouble == nil }, list.entries.filter { $0.line == .make && $0.way != .woodworking && $0.trouble == nil })
         parts("To buy", list.entries.filter { [.buy, .inside].contains($0.line) }, list)
@@ -202,7 +211,7 @@ struct NeededPage: View {
 
     private func share(_ list: BomList) {
         Task {
-            do { shared = try await ExportedFile.write(bomTable(list: list), name: "\(document.about.name) parts", kind: "csv") } catch { app.problem = message(for: error) }
+            do { shared = try await ExportedFile.write(bomTable(list: list, project: document.about.name), name: "\(document.about.name) parts", kind: "csv") } catch { app.problem = message(for: error) }
         }
     }
 }
@@ -218,8 +227,8 @@ nonisolated extension BomEntry {
         let maker = [package?.maker, package?.mpn].compactMap(\.self).joined(separator: " ")
         // The designation has the standard in it where it is not the part's own.
         let standard = package.map { $0.designation ?? $0.standard.joined(separator: ", ") } ?? ""
-        // A cut list says by itself how a thing is made.
-        let how = package != nil || line == .unclear || way == .woodworking ? nil : way?.inWords
+        // What is to buy, and a cut list, say by themselves how a thing is got.
+        let how = package != nil || line == .buy || line == .unclear || way == .woodworking ? nil : way?.inWords
         let made = [how, material.map { isAssumed ? "probably \($0)" : $0 }].compactMap(\.self).joined(separator: ", ")
         let packed = packs.flatMap { packs in pack.map { "\(packs) \(packs == 1 ? "pack" : "packs") of \($0)" } } ?? ""
         return [standard, maker, size ?? "", made.prefix(1).uppercased() + made.dropFirst(), packed, note ?? ""].filter { !$0.isEmpty }
@@ -280,10 +289,11 @@ nonisolated extension BomRefusal {
         case .unread(why: .broken): "What this project says of its parts cannot be read. Start it again in the list of what to buy and make."
         case .full: "This project has no room for more words about its parts. Take some away first."
         case .long: "That is too long."
-        case .noPiece: "The model has no such part any more."
+        case .noPiece(_, isSure: true), .noSuch: "That is not in the list any more."
+        case .noPiece: "Some of the model cannot be read now, so this part was not found. Put the model right first."
+        case .taken(let name): name == PartFacts.nobody ? "That word means that a part goes to nobody. Take another name." : "There is one of that name already. Take another name."
         case .unclear(word: "url", _): "A link begins with https://."
         case .unclear(word: "pack", _), .unclear(word: "count", _): "That has to be a whole number, 1 or more."
-        case .unclear(word: "name", _): "There is one of that name already. Take another name."
         case .unclear: "That could not be done. Try again."
         }
     }

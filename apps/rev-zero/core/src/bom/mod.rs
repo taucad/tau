@@ -200,6 +200,8 @@ struct Group<'a> {
     /// The name of its instance.
     thing: String,
     model: usize,
+    /// What people call it, where it is a whole model without a name of its own in it.
+    title: Option<String>,
 }
 
 /// The things of a project, before anything is measured.
@@ -212,7 +214,7 @@ struct Gathered<'a> {
 
 fn gather(models: &[Model]) -> Gathered<'_> {
     let mut all = Gathered { drawn: Vec::new(), used: Vec::new(), groups: HashMap::new(), order: Vec::new() };
-    for (model, Model { item, plan, .. }) in models.iter().enumerate() {
+    for (model, Model { item, plan, title, .. }) in models.iter().enumerate() {
         for part in plan.parts.iter().filter(|part| part.mode != DisplayMode::Background) {
             let thing = called(*item, part.name.as_deref().unwrap_or_default());
             let name = piece_name(&thing, part.within.as_deref());
@@ -221,7 +223,10 @@ fn gather(models: &[Model]) -> Gathered<'_> {
             let order = &mut all.order;
             let group = all.groups.entry(name).or_insert_with_key(|name| {
                 order.push(name.clone());
-                Group { parts: Vec::new(), thing, model }
+                // The model that a project starts with is called what its file calls itself.
+                let title = || if *item == Item::FIRST { plan.title.clone() } else { title.clone() };
+                let is_bare = part.within.is_none() && part.name.as_deref().is_none_or(str::is_empty);
+                Group { parts: Vec::new(), thing, model, title: is_bare.then(title) }
             });
             group.parts.push(part);
         }
@@ -229,6 +234,13 @@ fn gather(models: &[Model]) -> Gathered<'_> {
         all.used.extend(plan.used.iter().map(named));
     }
     all
+}
+
+/// What facts know a thing by that is got as one. For a use of a part of the library that is the use, because which of its pieces
+/// is drawn first can change with the part.
+fn speaker<'a>(all: &'a Gathered<'_>, unit: &'a [String]) -> &'a str {
+    let first = unit.first().map(String::as_str).unwrap_or_default();
+    all.groups.get(first).and_then(|group| used_at(&all.used, &group.thing)).map_or(first, |used| &used.name)
 }
 
 /// What goes on the page for each thing that is needed.
@@ -328,7 +340,10 @@ pub(crate) fn list(project: &Project, store: Option<&Store>, stop: &Stop) -> Res
     for Model { title, plan, .. } in &project.models {
         // A use of a part that is wrong is told by its own name below.
         let of_parts: HashSet<String> = plan.used.iter().flat_map(|used| used.told()).collect();
-        gaps.extend(plan.errors.iter().filter(|why| !of_parts.contains(*why)).map(|why| BomGap { title: title.clone(), why: why.clone() }));
+        let errors = plan.errors.iter().filter(|why| !of_parts.contains(*why));
+        // Without any part it is not that there is nothing to make.
+        let empty = plan.warnings.iter().filter(|_| plan.parts.is_empty() && plan.errors.is_empty()).take(1);
+        gaps.extend(errors.chain(empty).map(|why| BomGap { title: title.clone(), why: why.clone() }));
     }
 
     let mut all = gather(&project.models);
@@ -348,6 +363,7 @@ pub(crate) fn list(project: &Project, store: Option<&Store>, stop: &Stop) -> Res
         }
         let cover = project.models[group.model].cover;
         let before = pieces.len();
+        let mut warned: Option<String> = None;
         for part in &group.parts {
             match scales.shapes.listed(part, stop) {
                 Ok(listed) => pieces.extend(listed.into_iter().map(|mut piece| {
@@ -361,9 +377,17 @@ pub(crate) fn list(project: &Project, store: Option<&Store>, stop: &Stop) -> Res
                 }
                 Err(error) => return Err(error),
             }
+            warned = warned.or_else(|| scales.shapes.warnings(part).first().cloned());
         }
         if pieces.len() == before && !unbuilt.contains_key(name) {
             nothing.insert(name.clone());
+            // A cut can take a part away on purpose. One that could not open its file is missing. A model says such a thing of itself,
+            // and an assembly with the name of the prim before it.
+            let plan = &project.models[group.model].plan;
+            let own = group.parts.first().and_then(|part| part.name.as_deref()).map(|name| format!("{name}: "));
+            let is_all = plan.parts.len() == group.parts.len();
+            let warned = warned.or_else(|| plan.warnings.iter().find(|why| is_all || own.as_ref().is_some_and(|own| why.starts_with(own))).cloned());
+            gaps.extend(warned.map(|why| BomGap { title: group.title.clone().unwrap_or_else(|| words_of(name)), why }));
         }
     }
     let shapes = listing::list(pieces);
@@ -378,7 +402,7 @@ pub(crate) fn list(project: &Project, store: Option<&Store>, stop: &Stop) -> Res
         let item = needed.package.as_ref().map(|(used, _)| item_name(used));
         there.extend(item.iter().map(|item| selector(BomAbout::Item, item)));
         for unit in &needed.line.units {
-            let (row, of) = row(needed, unit, item.as_deref(), &book, &all, &unbuilt, project, &ways, &mut scales, stop)?;
+            let (row, of) = row(needed, unit, item.as_deref(), &book, &all, &unbuilt, &ways, &mut scales, stop)?;
             if let Some(of) = of {
                 made.push(Made { row: rows.len(), ..of });
             }
@@ -418,25 +442,24 @@ fn row(
     book: &Book,
     all: &Gathered<'_>,
     unbuilt: &HashMap<String, String>,
-    project: &Project,
     ways: &Ways,
     scales: &mut Scales<'_>,
     stop: &Stop,
 ) -> Result<(Row, Option<Made>), EngineError> {
-    let first = unit.first().map(String::as_str).unwrap_or_default();
+    let first = speaker(all, unit);
     let way = needed.line.made;
     let groups: Vec<&Group<'_>> = unit.iter().filter_map(|name| all.groups.get(name)).collect();
     let parts: Vec<&Part> = groups.iter().flat_map(|group| group.parts.iter().copied()).collect();
     let mut trouble = unit.iter().find_map(|name| unbuilt.get(name)).cloned();
     let (mut material, mut is_assumed, mut of) = (material(&parts), false, None);
     let given = book.given(book.facts.of_piece(first, "to"), way);
+    let is_bought = bom_takes_stock(given.to, way);
     if let Some(way) = way.filter(|way| *way != PartWay::Bought && trouble.is_none() && !parts.is_empty()) {
         match measured(&parts, way, ways, scales, stop) {
             Ok(found) => {
                 is_assumed = found.is_assumed;
                 material = material.or(found.material);
                 let is_sheet = parts.first().and_then(|part| part.made_of.as_ref()?.id).map(|id| id.starts_with("plywood"));
-                let is_bought = bom_takes_stock(given.to, Some(way));
                 of = Some(Made { row: 0, need: stock_need(way, &found.piece), way, density: found.density, is_bought, is_sheet });
             }
             Err(EngineError::Geometry { reason }) => trouble = Some(reason),
@@ -444,8 +467,9 @@ fn row(
         }
     }
     let line = bom_line(false, trouble.is_none(), way);
-    if line == BomLine::NotBuilt {
-        of = None;
+    // It takes something all the same, which is missing from the amount.
+    if let (BomLine::NotBuilt, Some(way)) = (line, way) {
+        of = Some(Made { row: 0, need: StockNeed::Unknown, way, density: 0.0, is_bought, is_sheet: None });
     }
     // Of what is bought by its looks alone the size is all there is to go by.
     let size = match line {
@@ -459,10 +483,9 @@ fn row(
     let said = |word: &str| book.facts.of_piece(first, word);
     // What is written on an order is the same for every use of a part of the warehouse.
     let ordered = |word: &str| item.map_or_else(|| said(word), |item| book.facts.of(BomAbout::Item, item, word).map(str::to_owned));
-    // A model of one part has no name for it but its own.
-    let model = groups.first().and_then(|group| project.models.get(group.model));
-    let alone = || model.map(|model| if model.item == Item::FIRST { model.plan.title.clone() } else { model.title.clone() }).unwrap_or_default();
-    let title = if needed.package.is_some() { needed.line.title.clone() } else { alone() };
+    // A model of one part has no name for it but its own. Any other is called after its pieces once they are together.
+    let alone = groups.first().and_then(|group| group.title.as_deref()).map(name_words).unwrap_or_default();
+    let title = if needed.package.is_some() { needed.line.title.clone() } else { alone };
     let mut names: Vec<String> = groups.iter().map(|group| group.thing.clone()).collect();
     names.dedup();
     let entry = BomEntry {
@@ -532,11 +555,13 @@ struct Sum {
     about: String,
     title: String,
     sum: StockSum,
-    /// Of sheets, the largest piece that one has to hold.
+    /// Of sheets, the least size that holds each of the pieces.
     largest: [u32; 2],
     need: StockNeed,
     way: PartWay,
     pieces: u32,
+    /// Whether nobody said the material of one of them.
+    is_assumed: bool,
 }
 
 /// What is bought for all that is made, and where the timber is sold. Writes into the rows what their wood is sawn from.
@@ -578,12 +603,13 @@ fn taken(rows: &mut [Row], made: &[Made], book: &Book) -> (Vec<BomStock>, Option
         };
         let about = selector(BomAbout::Stock, &joined([way.word(), material.as_str(), size.as_str()]));
         let at = sums.iter().position(|sum| sum.about == about).unwrap_or_else(|| {
-            sums.push(Sum { about, title, sum: StockSum::default(), largest: [0; 2], need: *need, way: *way, pieces: 0 });
+            sums.push(Sum { about, title, sum: StockSum::default(), largest: [0; 2], need: *need, way: *way, pieces: 0, is_assumed: false });
             sums.len() - 1
         });
         let sum = &mut sums[at];
         sum.sum = sum.sum.with(part);
         sum.pieces += 1;
+        sum.is_assumed |= entry.is_assumed;
         if let StockNeed::Plate { long, wide, .. } = need {
             sum.largest = [sum.largest[0].max(*long), sum.largest[1].max(*wide)];
         }
@@ -599,7 +625,8 @@ fn taken(rows: &mut [Row], made: &[Made], book: &Book) -> (Vec<BomStock>, Option
             Ok(cut) => {
                 row.entry.size = Some(cut_words(&cut));
                 // Pieces that are cut alike are one line, whatever they are for and however their joints are cut (D1004).
-                row.key = format!("{cut:?}");
+                // A part of the library has an order of its own.
+                row.key = format!("{cut:?} {:?}", row.entry.item);
             }
             Err(why) => row.entry.trouble = Some(why),
         }
@@ -636,7 +663,7 @@ fn of_stock(book: &Book, about: String, title: String, amount: String) -> BomSto
 
 impl Sum {
     fn told(self, book: &Book) -> BomStock {
-        let Sum { about, title, sum, largest, need, way, pieces } = self;
+        let Sum { about, title, sum, largest, need, way, pieces, is_assumed } = self;
         let claim = stock_claim(sum);
         let least = match claim {
             StockClaim::Exact => "",
@@ -650,11 +677,12 @@ impl Sum {
             (_, StockNeed::Plate { .. }) => {
                 // In hundredths of a square metre, from square tenths of a millimetre.
                 let area = round_up(sum.amount, 1_000_000) as f64 / 100.0;
-                format!("{least}{area} m², the largest piece {} x {} mm", round_up(largest[0].into(), 10), round_up(largest[1].into(), 10))
+                format!("{least}{area} m², in sheets of at least {} x {} mm", round_up(largest[0].into(), 10), round_up(largest[1].into(), 10))
             }
             (_, StockNeed::Block { sides: [a, b, c] }) => {
                 count = u32::try_from(sum.amount).ok();
-                format!("{} x {} x {} mm", a / 10, b / 10, c / 10)
+                let assumed = if sum.guessed > 0 && is_assumed { ", material assumed" } else { "" };
+                format!("{} x {} x {} mm{assumed}", a / 10, b / 10, c / 10)
             }
             _ if matches!(way, PartWay::Printing | PartWay::Resin) => format!("{least}{} g", grams_to_buy(sum.amount)),
             _ => String::new(),
@@ -676,12 +704,16 @@ fn together(rows: Vec<Row>) -> Vec<(BomEntry, Map<String, Value>)> {
             continue;
         };
         known.count += 1;
+        // Two models of one shape may have two names.
+        if known.title != entry.title && !known.title.split(", ").any(|title| title == entry.title) {
+            known.title = format!("{}, {}", known.title, entry.title);
+        }
         known.names.extend(entry.names);
         known.pieces.extend(entry.pieces);
     }
     for (entry, _) in &mut entries {
         entry.names.dedup();
-        if entry.package.is_none() {
+        if entry.package.is_none() && entry.title.is_empty() {
             entry.title = title(entry);
         }
         entry.packs = entry.pack.map(|pack| packs_for(entry.count, pack));
@@ -692,9 +724,6 @@ fn together(rows: Vec<Row>) -> Vec<(BomEntry, Map<String, Value>)> {
 /// What an entry is called: each name once and without its number, so `Joist, Head` for wood that is cut alike. What is of one
 /// shape has one name for all.
 fn title(entry: &BomEntry) -> String {
-    if entry.pieces.iter().all(|piece| listing::own(piece).is_empty()) {
-        return name_words(&entry.title);
-    }
     if entry.size.is_none() || entry.line != BomLine::Make {
         return name_words(&listing::title(&entry.pieces));
     }

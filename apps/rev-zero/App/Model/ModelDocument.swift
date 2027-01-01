@@ -949,6 +949,13 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// What another device's version asks about parts, in words.
     func partQuestions(of question: OtherVersion) async -> [PartsAsked] { await stage.said(question.parts) }
 
+    /// What the project says of its parts.
+    func facts() async -> Data? {
+        await answered()
+        guard let file = await stage.main()?.others[PartFacts.file] else { return nil }
+        return await stage.content(file)
+    }
+
     // MARK: - What to buy and to make
 
     /// The list for the model as it is now. `nil` when it could not be made.
@@ -1010,17 +1017,18 @@ final class ModelDocument: Identifiable, ModelInWords {
     }
 
     /// An older app kept how parts are made beside the model. Here the model says it, so that it is undone, shared and brought
-    /// together like the rest. What the model has no part for any more goes.
+    /// together like the rest. What the model has no part for any more goes, and what it says already stays.
     private func movePicks() async {
         await caughtUp()
         guard isMain, !isFixed, let made = project.made else { return }
-        var names = picked.isEmpty ? made.filter { partWayNamed(word: $0.value) != nil } : [:]
+        let ways = Ways(design: .realistic, picked: picked)
+        var names = made.filter { partWayNamed(word: $0.value) != nil && partPick(ways: ways, name: $0.key, within: nil) == nil }
         while !names.isEmpty {
             let edits = names.sorted { $0.key < $1.key }.map { BomEdit(of: .pieces(names: [$0.key]), word: "way", value: $0.value) }
             switch await said(edits, designedFor: project.design?.rule ?? .realistic) {
             case .done: names = [:]
-            case .refused(.noPiece(let gone)) where !Set(gone).isDisjoint(with: names.keys): gone.forEach { names[$0] = nil }
-            // Such as a model that does not build. The next time it is opened it may.
+            case .refused(.noPiece(let gone, isSure: true)) where !Set(gone).isDisjoint(with: names.keys): gone.forEach { names[$0] = nil }
+            // Such as a model that cannot be read. The next time it is opened it may.
             case .refused, .notDone: return
             }
         }

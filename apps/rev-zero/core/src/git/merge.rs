@@ -190,8 +190,12 @@ type Text = Option<Vec<u8>>;
 /// word, or one cannot be read, the first one's is taken. `None` is no file.
 #[uniffi::export]
 pub fn bring_facts(old: Option<Vec<u8>>, first: Option<Vec<u8>>, other: Option<Vec<u8>>) -> Option<Vec<u8>> {
-    let texts = [old, first, other];
-    records(FILE, &texts, Leave::Cloud).map_or_else(|| texts[1].clone(), |(text, _)| text)
+    join_facts(old, first.clone(), other).unwrap_or(first)
+}
+
+/// The same, and `None` when one cannot be read.
+pub(crate) fn join_facts(old: Option<Vec<u8>>, first: Option<Vec<u8>>, other: Option<Vec<u8>>) -> Option<Option<Vec<u8>>> {
+    records(FILE, &[old, first, other], Leave::Cloud).map(|(text, _)| text)
 }
 
 /// The same for an idea that is taken in, `None` when somebody has to choose: both changed the same word, or one cannot be read.

@@ -67,8 +67,8 @@ extension AppModel {
     }
 
     /// What the person picked for single parts, for the assistant.
-    func pickedBrief(in document: ModelDocument?) -> String? {
-        guard let picked = document?.picked, !picked.isEmpty else { return nil }
+    func pickedBrief(_ picked: [String: PartWay]) -> String? {
+        guard !picked.isEmpty else { return nil }
         let lines = Dictionary(grouping: picked.keys) { bomTitle(about: $0) }.sorted { $0.key < $1.key }.prefix(20).map { title, parts in
             "\(title.isEmpty ? "the model" : title): \(Set(parts.compactMap { picked[$0].map { partWayWord(way: $0) } }).sorted().joined(separator: " and "))"
         }

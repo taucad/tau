@@ -952,6 +952,12 @@ final class AppModel {
         return (shown, await picture(await tryOut(project, files)))
     }
 
+    /// What the other version says of who makes the parts where this one says something else, such as “Rafter: Carpenter, and there Shed saw”.
+    func factsApart(_ question: OtherVersion, in document: ModelDocument) async -> [String] {
+        guard question.files.contains(where: { $0.path == PartFacts.file }), let (_, files) = try? await store.other(question, of: document.id) else { return [] }
+        return bomDifferences(here: await document.facts(), there: files.first { $0.path == PartFacts.file }?.bytes)
+    }
+
     /// Build a model that is not the open one. It has an engine of its own for as long as that takes.
     private func tryOut(_ project: Project, _ files: [ProjectFile]) async -> ModelScene? {
         guard let renderer, let text = files.first(where: { $0.path == project.start })?.bytes.flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
@@ -1588,7 +1594,7 @@ final class AppModel {
     }
 
     /// What models are to be designed for, for everyone who works on them. The rules for it are in the content pack.
-    func designBrief(in session: AgentSession) -> String {
+    func designBrief(in session: AgentSession, picked: [String: PartWay]? = nil) -> String {
         let design = design(in: session.document)
         let open = session.document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
         var lines = [design.brief]
@@ -1599,7 +1605,7 @@ final class AppModel {
             let here = timberHere(region: Locale.current.region?.identifier ?? "")
             lines.append("The timber sold here is timber('\(here.market)')\(here.isKnown ? "" : ". The sizes sold where the person lives are not known, so say once that theirs may differ").")
         }
-        if let picked = pickedBrief(in: session.document) { lines.append(picked) }
+        if let picked = pickedBrief(picked ?? session.document?.picked ?? [:]) { lines.append(picked) }
         return lines.joined(separator: " ")
     }
 
@@ -1666,7 +1672,7 @@ final class AppModel {
         // A model on the device has steps of its own and no tool for exact shapes.
         if !isLeading, let brief = ModelCatalog.isOnDevice(pick.model) ? kernel.brief : kernelBrief(in: session) { lines.append(brief) }
         if !isLeading, !ModelCatalog.isOnDevice(pick.model), let brief = exactBrief(in: document) { lines.append(brief) }
-        if !ModelCatalog.isOnDevice(pick.model) { lines.append(designBrief(in: session)) }
+        if !ModelCatalog.isOnDevice(pick.model) { lines.append(designBrief(in: session, picked: now?.plain.picked)) }
         lines.append("The assistant's model is \(models.name(of: pick.model))\(models.choice(content.pack, in: document?.about) == nil ? ", which Auto picked for this request" : ""), with \(pick.effort.title.lowercased()) effort.")
         guard isInSight else { return "<screen>\n\(lines.joined(separator: "\n"))\n</screen>" }
         if showsSettings {

@@ -11,6 +11,8 @@ struct OtherVersionCard: View {
     @State private var isAway = false
     /// The parts that it is about.
     @State private var parts: [PartsAsked] = []
+    /// Where the two do not say the same of who makes the parts.
+    @State private var words: [String] = []
 
     var body: some View {
         if !isAway {
@@ -21,6 +23,7 @@ struct OtherVersionCard: View {
                     .accessibilityAddTraits(.isHeader)
             } below: {
                 if !parts.isEmpty { about }
+                if !words.isEmpty { said }
                 HStack(spacing: Theme.gap) {
                     choice("Keep this", pictures?.shown) { choose(other: false) }
                     choice("Use the other", pictures?.other) { choose(other: true) }
@@ -33,6 +36,7 @@ struct OtherVersionCard: View {
             .transition(.opacity)
             .task(id: question.version) {
                 parts = await document.partQuestions(of: question)
+                words = await app.factsApart(question, in: document)
                 pictures = await app.pictures(of: question, in: document)
             }
             .onAppear { AccessibilityNotification.Announcement("This was also changed somewhere else.").post() }
@@ -47,6 +51,14 @@ struct OtherVersionCard: View {
                 if let mine = asked.mine { Text("If you keep this: \(mine)").styled(.detail) }
                 if let theirs = asked.theirs { Text("If you use the other: \(theirs)").styled(.detail) }
             }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var said: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(words.prefix(3), id: \.self) { Text($0).styled(.detail) }
+            if words.count > 3 { Text("And \(words.count - 3) more").styled(.detail) }
         }
         .fixedSize(horizontal: false, vertical: true)
     }

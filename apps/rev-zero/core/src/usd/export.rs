@@ -1075,6 +1075,7 @@ pub(super) fn whole(regions: &[Region]) -> Mesh {
 struct Known {
     meshes: Vec<Mesh>,
     errors: Vec<String>,
+    warnings: Vec<String>,
     /// What the list of parts tells each of its regions by.
     regions: Vec<(u64, Option<[f32; 4]>, Option<Bulk>)>,
 }
@@ -1100,7 +1101,7 @@ impl<'a> Placed<'a> {
                 stop.check()?;
                 let kept = self.store.and_then(|store| store.read(Kind::Shape, key, Shape::decode));
                 let shape = kept.map_or_else(|| part.recipe.build(stop), Ok)?;
-                let mut known = Known { errors: shape.errors, ..Known::default() };
+                let mut known = Known { errors: shape.errors, warnings: shape.warnings, ..Known::default() };
                 for (index, region) in shape.regions.iter().enumerate().filter(|(_, region)| is_solid(region)) {
                     known.meshes.push(solid(&region.mesh));
                     known.regions.push((key.mesh_key(index), region.color, region.bulk));
@@ -1123,6 +1124,11 @@ impl<'a> Placed<'a> {
             );
         }
         Ok((placed, errors))
+    }
+
+    /// What a part that was asked for before says of itself, such as a file that it could not open.
+    pub fn warnings(&self, part: &Part) -> &[String] {
+        self.known.get(&part.recipe.key()).map_or(&[], |known| &known.warnings)
     }
 
     /// The same as the list of parts compares it, piece by piece. Without any there is nothing of it.

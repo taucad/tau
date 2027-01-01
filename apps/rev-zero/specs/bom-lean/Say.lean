@@ -12,7 +12,7 @@ is meant for it. Words do not touch each other and nor do rows, so this is all t
 that the model gets later has it too (`later_copy_has_it`). When nobody is meant, nothing is written (`nobody_changes_nothing`).
 Setting a word never adds one to a piece that it was not meant for (`set_writes_only_meant`).
 -/
-namespace BillOfMaterials
+namespace Say
 
 variable {β : Type}
 
@@ -112,4 +112,13 @@ theorem set_writes_only_meant (ps : List (One β)) (row : Option β) (v : β) (i
   | false => simp [say, any]
   | true => simp [say, any, ownAfter, rowAfter, handsDown, notAll, m]
 
-end BillOfMaterials
+#print axioms Say.say_length
+#print axioms Say.say_at
+#print axioms Say.any_of
+#print axioms Say.meant_has_it
+#print axioms Say.others_keep_theirs
+#print axioms Say.later_copy_has_it
+#print axioms Say.nobody_changes_nothing
+#print axioms Say.set_writes_only_meant
+
+end Say

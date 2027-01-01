@@ -14,7 +14,7 @@ with `=`, `+`, `-` or `@`; (3) the apostrophe can be taken off again without los
 for (3); `row_is_one_line` and `no_control_left` for (4). Left alone, a field can begin a formula
 (`unguarded_is_a_formula`), and without quotes a comma in a name makes two fields of one (`unquoted_splits`).
 -/
-namespace BillOfMaterials
+namespace Say
 
 /-- A character that draws nothing and can break a line or a field. -/
 def isControl (c : Char) : Bool := decide (c.toNat < 32) || decide (c.toNat = 127)
@@ -281,4 +281,24 @@ theorem unguarded_is_a_formula : (firstSeen (clean "  =1+1".toList)).map startsF
 /-- **A mistake that must show**: written without quotes, a comma in a name makes two fields of one. -/
 theorem unquoted_splits : ("Bolt, long".toList.splitOn ',').length = 2 := by decide
 
-end BillOfMaterials
+#print axioms Say.inside_escape
+#print axioms Say.readField_field
+#print axioms Say.readCells_cells
+#print axioms Say.field_length
+#print axioms Say.cells_length
+#print axioms Say.read_written
+#print axioms Say.firstSeen_guarded
+#print axioms Say.never_a_formula
+#print axioms Say.unguard_guard
+#print axioms Say.clean_no_control
+#print axioms Say.no_control_left
+#print axioms Say.escape_no_control
+#print axioms Say.field_no_control
+#print axioms Say.cells_no_control
+#print axioms Say.row_is_one_line
+#print axioms Say.formula_is_guarded
+#print axioms Say.awkward_row
+#print axioms Say.unguarded_is_a_formula
+#print axioms Say.unquoted_splits
+
+end Say

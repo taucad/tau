@@ -206,7 +206,7 @@ fn a_claim_is_what_the_counts_say() {
 }
 
 /// A weight is the volume times the density, for volumes to a sixteenth of a cubic metre and densities to 65,535 kg/m3.
-/// `rounding_never_fails` has that larger numbers give `None` and never a wrong weight.
+/// Above them it is the same `checked_mul`, which gives `None` where the number does not hold it. Kani does not finish on all 96 bits.
 #[kani::proof]
 fn a_weight_is_volume_times_density() {
     let (cubic_mm, density): (u64, u32) = (kani::any(), kani::any());

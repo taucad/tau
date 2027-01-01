@@ -434,9 +434,9 @@ actor SceneKeeper {
         (try? await asked { host in try host.bomSay(version: version, design: design, edits: edits) }) ?? nil
     }
 
-    /// What is still said of parts that `before` has and `after` has no more.
-    func lost(from before: String, to after: String) async -> [String] {
-        (try? await asked { host in try host.bomLost(before: before, after: after) }) ?? []
+    /// What is still said of parts that `before` has and `after` has no more. `nil` while some of `after` cannot be read.
+    func lost(from before: String, to after: String) async -> [String]? {
+        (try? await asked { host in try host.bomLost(before: before, after: after) }) ?? nil
     }
 
     /// The project's own model in a version, made by a second kernel too. It throws when it does not build, or is of no kind that two
@@ -1004,7 +1004,8 @@ final class ModelPage {
     func say(_ edits: [BomEdit], of reading: Reading, designedFor design: Design) async -> BomSaid? { await stage.say(edits, of: reading.version, designedFor: design) }
 
     /// What is still said of parts that an earlier version has and this one has no more.
-    func lost(since before: String, in reading: Reading) async -> [String] {
+    /// `nil` while nobody can say.
+    func lost(since before: String, in reading: Reading) async -> [String]? {
         reading.plain.others[PartFacts.file] == nil ? [] : await stage.lost(from: before, to: reading.version)
     }
 

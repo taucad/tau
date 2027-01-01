@@ -15,7 +15,7 @@ no shape (`bought_needs_no_shape`). The list is the tally of those places: each 
 lines and gaps together are the number of pieces (`nothing_dropped`). Stock is asked only of what is on a line to
 make (`stock_only_of_made`).
 -/
-namespace BillOfMaterials
+namespace Say
 
 /-- How a piece is got. -/
 inductive Got where
@@ -97,20 +97,26 @@ theorem no_way_is_never_made (p : Part κ) (k : κ) (h : p.way = none) : line p 
 theorem bought_needs_no_shape (p : Part κ) (hi : p.inside = false) (h : p.way = some .bought) : line p = .buy p.key := by
   simp [line, hi, h]
 
-/-- Whether stock is asked of a piece: it is on a line to make, and its material is the person's to buy. -/
+/-- Whether stock is asked of a piece: it is counted, it is made, and its material is the person's to buy. What could not be
+built is asked too, and adds to the number of those that are missing from the amount (`missing_is_told` of `Stock.lean`). -/
 def asksStock (p : Part κ) (takes : Bool) : Bool :=
-  takes && match line p with
-    | .make _ => true
+  takes && !p.inside && match p.way with
+    | some (.made _) => true
     | _ => false
 
-/-- **Stock is asked only of what is made**: never of what is inside something bought, of what is bought, or of what
-could not be built. -/
+/-- **Stock is asked only of what is made**: never of what is inside something bought, of what is bought, or of what nobody
+said how to make. -/
 theorem stock_only_of_made (p : Part κ) (takes : Bool) (h : asksStock p takes = true) :
-    p.inside = false ∧ p.built = true ∧ ∃ w, p.way = some (.made w) := by
-  unfold asksStock line at h
-  cases hi : p.inside <;> cases hb : p.built <;> cases hw : p.way with
-  | none => simp [hi, hb, hw] at h
-  | some g => cases g <;> simp [hi, hb, hw] at h ⊢
+    p.inside = false ∧ ∃ w, p.way = some (.made w) := by
+  unfold asksStock at h
+  cases hi : p.inside <;> cases hw : p.way with
+  | none => simp [hi, hw] at h
+  | some g => cases g <;> simp [hi, hw] at h ⊢
+
+/-- **And of all that is**, built or not. -/
+theorem unbuilt_is_asked_too (p : Part κ) (hi : p.inside = false) (w) (hw : p.way = some (.made w)) :
+    asksStock p true = true := by
+  simp [asksStock, hi, hw]
 
 /-! ## The list is the tally of the places -/
 
@@ -269,4 +275,27 @@ theorem list_no_empty_line [DecidableEq κ] (ps : List (Part κ)) (entry : Line 
   obtain ⟨p, hp, e⟩ := List.mem_map.mp this
   exact ⟨p, hp, e⟩
 
-end BillOfMaterials
+#print axioms Say.on_line
+#print axioms Say.one_line
+#print axioms Say.no_way_is_never_made
+#print axioms Say.bought_needs_no_shape
+#print axioms Say.stock_only_of_made
+#print axioms Say.unbuilt_is_asked_too
+#print axioms Say.count_bump
+#print axioms Say.total_bump
+#print axioms Say.count_foldl
+#print axioms Say.total_foldl
+#print axioms Say.tally_counts
+#print axioms Say.tally_total
+#print axioms Say.tally_append
+#print axioms Say.mem_bump
+#print axioms Say.oneLine_bump
+#print axioms Say.oneLine_foldl
+#print axioms Say.tally_one_line
+#print axioms Say.tally_no_empty_line
+#print axioms Say.line_counts
+#print axioms Say.nothing_dropped
+#print axioms Say.list_one_line
+#print axioms Say.list_no_empty_line
+
+end Say

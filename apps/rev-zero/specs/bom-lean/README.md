@@ -23,6 +23,8 @@ scripts/specs.sh quick
 
 ## What it assumes
 
-- That the Rust is the same rule was checked by reading. Kani holds the Rust to the same statements at its bounds.
+- That the Rust is the same rule was checked by reading. Kani holds the functions in `bom_*.rs` to the same statements at its bounds, one piece, one sum or one row at a time.
+- Counting the pieces into lines (`nothing_dropped`) is the walk of `part_bom.rs`, which has a proof of its own, and then the grouping in `core/src/bom/mod.rs`, which has none. Going through all pieces of wood (`saw_*`) is a loop in `core/src/wood.rs` around the steps of `timber.rs` that Kani has. The example `bill` holds both to a small project.
+- Looking up names, renaming, merging two files and writing words for the person are in `core/src/bom` and `core/src/git/merge.rs`. They are tried by the same example and not proved.
 - Numbers are whole and have no largest one. That no sum or product in the Rust goes over its type is proved there.
 - What a piece measures, and how it is made, is given.

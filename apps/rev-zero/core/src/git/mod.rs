@@ -16,7 +16,7 @@ mod work;
 
 pub use bring::{Arrival, Elsewhere, Found, Landed, Meeting};
 pub use merge::{SetAside, bring_facts, bring_text};
-pub(crate) use merge::meet_facts;
+pub(crate) use merge::{join_facts, meet_facts};
 pub use question::{OtherFile, OtherVersion};
 pub use record::{Change, Prepared, VersionAuthor, Versions};
 pub use seal::{Unsealed, is_seal_due, seal_pause};

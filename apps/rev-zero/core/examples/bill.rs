@@ -6,7 +6,8 @@
 use std::process::ExitCode;
 
 use rev_zero_core::{
-    BomEdit, BomLine, BomList, BomPlaced, BomRefusal, BomSaid, BomSubject, BomUnread, Design, Engine, ProjectFile, bom_table, bring_facts,
+    BomEdit, BomLine, BomList, BomPlaced, BomRefusal, BomSaid, BomSubject, BomUnread, Design, Engine, ProjectFile, SceneAnswer, SceneChange, SceneHost, SceneItemChange,
+    SceneTrait, bom_table, bring_facts,
 };
 use serde_json::{Value, json};
 
@@ -14,13 +15,25 @@ type Failure = Box<dyn std::error::Error>;
 type File = Option<Vec<u8>>;
 
 const HEAD: &str = "#usda 1.0\n(\n    defaultPrim = \"World\"\n    metersPerUnit = 0.001\n    upAxis = \"Z\"\n)\n\ndef Xform \"World\"\n{\n";
-const SHAPES: [(&str, &str); 5] = [
+const SHAPES: [(&str, &str); 7] = [
     ("post.scad", "cube([90, 45, 1200]);\n"),
     ("rail.scad", "cube([800, 45, 90]);\n"),
     ("knob.scad", "cylinder(d = 20, h = 15);\n"),
     ("block.scad", "cube([40, 30, 12.3]);\n"),
     ("motor.scad", "cube([28, 28, 20]);\n"),
+    ("broken.scad", "assert(false, \"too thin\"); cube(10);\n"),
+    ("nowhere.scad", "linear_extrude(5) import(\"nope.svg\");\n"),
 ];
+
+/// What is said of a name of a piece, or of `<kind>:<name>`. Without a word all of it is taken back.
+fn said_of(edits: &[(&str, &str, Option<&str>)]) -> Vec<BomEdit> {
+    let edit = |(of, word, value): &(&str, &str, Option<&str>)| BomEdit {
+        of: if of.contains(':') { BomSubject::Fact { about: (*of).to_owned() } } else { BomSubject::Pieces { names: vec![(*of).to_owned()] } },
+        word: (!word.is_empty()).then(|| (*word).to_owned()),
+        value: value.map(str::to_owned),
+    };
+    edits.iter().map(edit).collect()
+}
 
 struct Project {
     engine: Engine,
@@ -43,12 +56,7 @@ impl Project {
     }
 
     fn say(&self, file: &File, edits: &[(&str, &str, Option<&str>)]) -> Result<BomSaid, Failure> {
-        let edit = |(of, word, value): &(&str, &str, Option<&str>)| BomEdit {
-            of: if of.contains(':') { BomSubject::Fact { about: (*of).to_owned() } } else { BomSubject::Pieces { names: vec![(*of).to_owned()] } },
-            word: (!word.is_empty()).then(|| (*word).to_owned()),
-            value: value.map(str::to_owned),
-        };
-        Ok(self.engine.bom_say(self.text.clone(), Vec::new(), file.clone(), Design::Realistic, edits.iter().map(edit).collect())?)
+        Ok(self.engine.bom_say(self.text.clone(), Vec::new(), file.clone(), Design::Realistic, said_of(edits))?)
     }
 
     /// The file with all of it said.
@@ -114,7 +122,7 @@ fn run() -> Result<bool, Failure> {
     checks.same("what is said of all copies is said of their row", facts(&file)["row:/World/Post"].clone(), json!({ "way": "woodworking" }));
     let made = project.list(&file)?;
     checks.same("each way has its lines", lines(&made), all(&["3 Post Make", "1 Rail Make", "2 Knob Make", "1 Block Make", "1 Motor Buy"]));
-    checks.same("and what they are made from", stock(&made), all(&["PLA, filament: about 6 g", "1 Aluminium 6061, block: 19 x 36 x 46 mm", "1 90 x 45: 4.8 m"]));
+    checks.same("and what they are made from", stock(&made), all(&["PLA, filament: about 6 g", "1 Aluminium 6061, block: 19 x 36 x 46 mm, material assumed", "1 90 x 45: 4.8 m"]));
     checks.same("a pack is bought whole", made.entries.last().map(|entry| (entry.pack, entry.packs, entry.sku.clone())), Some((Some(4), Some(1), Some("M-28".to_owned()))));
     checks.same("what is assumed is told as that", made.entries.iter().map(|entry| entry.is_assumed).collect::<Vec<_>>(), vec![true, true, true, true, false]);
 
@@ -133,6 +141,7 @@ fn run() -> Result<bool, Failure> {
     let some = project.said(&back, &[("/World/Post_1", "to", None)])?;
     checks.same("taken back for one, it stays for the others", [1, 2, 3].map(|at| facts(&some)[format!("piece:/World/Post_{at}")]["to"].clone()).to_vec(), vec![Value::Null, json!("nobody"), json!("nobody")]);
     let gone = project.list(&project.said(&given, &[("target:Carpenter", "", None)])?)?;
+    checks.same("nothing goes to it as usual any more", gone.makers.iter().map(|maker| maker.name.clone()).collect::<Vec<_>>(), all(&["Shed saw"]));
     let missing = gone.entries.iter().find(|entry| entry.to.as_deref() == Some("Carpenter")).map(|entry| entry.placed);
     checks.same("what goes to one that is no more is told, and its wood is bought", (missing, stock(&gone).last().cloned()), (Some(BomPlaced::Missing), Some("1 90 x 45: 4.8 m".to_owned())));
 
@@ -140,7 +149,7 @@ fn run() -> Result<bool, Failure> {
     checks.same("another name takes along what goes there", lines(&project.list(&renamed)?)[1].clone(), "1 Post Make to Bob & Co".to_owned());
     for (name, why) in [("Shed saw", "one that there is"), ("nobody", "the word for none")] {
         let refused = project.say(&given, &[("target:Carpenter", "name", Some(name))])?;
-        checks.same(&format!("no two have one name, and {why} is refused"), matches!(refused, BomSaid::Refused { why: BomRefusal::Unclear { .. } }), true);
+        checks.same(&format!("no two have one name, and {why} is refused"), matches!(refused, BomSaid::Refused { why: BomRefusal::Taken { .. } }), true);
     }
 
     // Later versions of the model.
@@ -150,7 +159,7 @@ fn run() -> Result<bool, Failure> {
 
     // What is refused.
     let unknown = project.say(&given, &[("Lid", "to", Some("Carpenter"))])?;
-    checks.same("a piece that is not there is refused", unknown, BomSaid::Refused { why: BomRefusal::NoPiece { names: all(&["Lid"]) } });
+    checks.same("a piece that is not there is refused", unknown, BomSaid::Refused { why: BomRefusal::NoPiece { names: all(&["Lid"]), is_sure: true } });
     checks.same("so is a pack of none", matches!(project.say(&given, &[("Motor", "pack", Some("0"))])?, BomSaid::Refused { why: BomRefusal::Unclear { .. } }), true);
     for (text, why) in [("{\"schema\":2,\"facts\":{}}", BomUnread::Newer), ("[]", BomUnread::Broken), ("{\"facts\":[]}", BomUnread::Broken)] {
         let file = Some(text.as_bytes().to_vec());
@@ -173,10 +182,116 @@ fn run() -> Result<bool, Failure> {
     let all_back: Vec<_> = ["Post", "Rail", "Knob", "Block", "Motor"].map(|name| (name, "", None)).to_vec();
     checks.same("nothing said is no file", project.said(&file, &all_back)?, None);
 
-    let table = String::from_utf8(bom_table(&project.list(&project.said(&given, &[("Rail", "note", Some("=1+1, \"x\""))])?)?))?;
+    let table = String::from_utf8(bom_table(&project.list(&project.said(&given, &[("Rail", "note", Some("=1+1, \"x\""))])?)?, "Shed"))?;
     checks.same("the table starts no formula", table.lines().find(|line| line.contains("Rail")).is_some_and(|line| line.ends_with("\"'=1+1, \"\"x\"\"\"")), true);
     checks.same("and has every line", table.lines().count(), 1 + list.entries.len() + list.stock.len());
+    words(&mut checks)?;
+    names(&mut checks)?;
+    unseen(&mut checks)?;
+    scene(&mut checks)?;
     Ok(checks.0)
+}
+
+/// Every word that is taken is one that the list reads, and every other one is refused.
+fn words(checks: &mut Checks) -> Result<(), Failure> {
+    let project = Project::of(&[("Post", "post.scad"), ("Knob", "knob.scad"), ("Motor", "motor.scad")]);
+    let first = [
+        ("target:Saw", "kind", Some("machine")), ("target:Shop", "kind", Some("supplier")), ("extra:Glue", "count", Some("1")), ("Motor", "way", Some("bought")),
+        ("Knob", "way", Some("3d-printing")),
+    ];
+    let file = project.said(&None, &first)?;
+    let before = project.list(&file)?;
+    let filament = before.stock.first().map(|one| one.about.clone()).ok_or("no filament")?;
+    let values = [
+        ("to", "Shop"), ("way", "woodworking"), ("note", "n"), ("sku", "s"), ("url", "https://a.b"), ("pack", "4"), ("count", "9"), ("unit", "l"), ("kind", "supplier"),
+        ("woodworking", "yes"), ("bought", "yes"), ("colour", "red"),
+    ];
+    let takes: [(&str, &[&str]); 7] = [
+        ("/World/Motor", &["to", "way", "note", "sku", "url", "pack"]), ("row:/World/Motor", &["to", "way", "note", "sku", "url", "pack"]), ("way:3d-printing", &["to"]),
+        ("target:Saw", &["kind", "url", "woodworking", "bought"]), (&filament, &["to", "note", "sku", "url"]), ("extra:Glue", &["to", "count", "unit", "note", "sku", "url"]),
+        ("item:rev0/iso-4762|M3", &["sku", "url", "pack"]),
+    ];
+    let mut wrong = Vec::new();
+    for (about, words) in takes {
+        for (word, value) in values {
+            let is_heard = match project.say(&file, &[(about, word, Some(value))])? {
+                // This project has no part of the library, so that it is said has to do.
+                BomSaid::File { bytes } => about.starts_with("item:") || project.list(&bytes)?.json != before.json,
+                _ => false,
+            };
+            if is_heard != words.contains(&word) {
+                wrong.push(format!("{about} {word}"));
+            }
+        }
+    }
+    checks.same("every word that is taken changes the list, and no other is taken", wrong, Vec::new());
+    for about in ["target:Nobody yet", "extra:Paint"] {
+        checks.same("what is not there is not made by a word of it alone", matches!(project.say(&file, &[(about, "url", Some("https://a.b"))])?, BomSaid::Refused { why: BomRefusal::NoSuch { .. } }), true);
+        checks.same("and cannot be taken away", matches!(project.say(&file, &[(about, "", None)])?, BomSaid::Refused { why: BomRefusal::NoSuch { .. } }), true);
+    }
+    checks.same("a space before a name is none", project.say(&file, &[("target: Saw", "kind", Some("machine"))])?, BomSaid::Same);
+    checks.same("there is no such way", matches!(project.say(&file, &[("way:3d printing", "to", Some("Saw"))])?, BomSaid::Refused { .. }), true);
+    Ok(())
+}
+
+/// Whom a name means.
+fn names(checks: &mut Checks) -> Result<(), Failure> {
+    let project = Project::of(&[("Rafter", "post.scad"), ("Rafter_1", "post.scad"), ("Rafter_2", "post.scad")]);
+    let all_of = project.said(&None, &[("Rafter", "way", Some("woodworking"))])?;
+    checks.same("a name means every copy, also where the first has no number", lines(&project.list(&all_of)?), all(&["3 Rafter Make"]));
+    let one = project.said(&all_of, &[("Rafter 2", "note", Some("short"))])?;
+    checks.same("and with its number that one", facts(&one)["piece:/World/Rafter_2"].clone(), json!({ "note": "short" }));
+    let first = project.said(&all_of, &[("/World/Rafter", "note", Some("first"))])?;
+    checks.same("the whole name means that one alone", project.list(&first)?.entries.iter().map(|entry| entry.pieces.len()).collect::<Vec<_>>(), vec![1, 2]);
+    Ok(())
+}
+
+/// What cannot be looked at is never left out without a word.
+fn unseen(checks: &mut Checks) -> Result<(), Failure> {
+    let project = Project::of(&[("Knob", "knob.scad"), ("Lid", "nowhere.scad"), ("Cap", "broken.scad")]);
+    let list = project.list(&None)?;
+    checks.same("what fails and what comes out empty is named", list.gaps.len(), 2);
+    let table = String::from_utf8(bom_table(&list, "Box"))?;
+    checks.same("and is in the table", table.lines().filter(|line| line.starts_with("\"Missing from this list\"")).count(), list.gaps.len());
+    let refused = project.say(&None, &[("Hinge", "note", Some("x"))])?;
+    checks.same("nobody is told for sure that a part is gone then", refused, BomSaid::Refused { why: BomRefusal::NoPiece { names: all(&["Hinge"]), is_sure: false } });
+    Ok(())
+}
+
+/// Several models in one scene, and an idea of it.
+fn scene(checks: &mut Checks) -> Result<(), Failure> {
+    let folder = std::env::temp_dir().join(format!("bill-{}", std::process::id()));
+    let files = |pairs: &[(&str, &[u8])]| pairs.iter().map(|(path, bytes)| ProjectFile { path: (*path).to_owned(), bytes: Some(bytes.to_vec()) }).collect();
+    let nothing = || SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+    let plain = SceneChange { files: files(&SHAPES.map(|(path, text)| (path, text.as_bytes()))), start: Some("post.scad".to_owned()), ..nothing() };
+    let host = SceneHost::open(folder.to_string_lossy().into(), None, 64 << 20, "bill".into(), b"bill".to_vec(), plain)?;
+    let main = host.page().view;
+    let item = host.new_item();
+    let says = [SceneTrait::There { is: true }, SceneTrait::Model { path: Some("knob.scad".to_owned()) }, SceneTrait::Name { name: Some("Door knob".to_owned()) }];
+    host.change(main.clone(), SceneChange { items: says.into_iter().map(|change| SceneItemChange { item: item.clone(), change }).collect(), ..nothing() })?;
+    let version = |view: &str| host.page_in(view.to_owned()).map(|page| page.version).unwrap_or_default();
+    let list = |view: &str| host.bom_at(version(view), Design::Realistic)?.ok_or_else(|| Failure::from("no list"));
+    let say = |view: &str, edits: &[(&str, &str, Option<&str>)]| match host.bom_say(version(view), Design::Realistic, said_of(edits))? {
+        Some(BomSaid::File { bytes }) => Ok::<_, Failure>(host.change(view.to_owned(), SceneChange { files: vec![ProjectFile { path: "bom.json".to_owned(), bytes }], ..nothing() })?),
+        other => Err(format!("{edits:?} came to {other:?}").into()),
+    };
+    say(&main, &[("Door knob", "way", Some("3d-printing"))])?;
+    checks.same("a model in the scene goes by the name that it has there", list(&main)?.entries.last().map(|entry| (entry.title.clone(), entry.way.is_some())), Some(("Door knob".to_owned(), true)));
+
+    let SceneAnswer::Started { view: idea, .. } = host.fork(None, main.clone(), "Idea".to_owned(), Some(version(&main)))? else { return Err("no idea".into()) };
+    let before = version(&main);
+    say(&main, &[("target:Bob", "kind", Some("supplier")), ("target:Bob", "3d-printing", Some("yes")), ("extra:Glue", "count", Some("1")), ("Door knob", "to", Some("Bob"))])?;
+    say(&idea, &[("target:Ana", "kind", Some("supplier")), ("target:Ana", "3d-printing", Some("yes")), ("Door knob", "to", Some("Ana"))])?;
+    checks.same("one word said in two ways is asked", matches!(host.adopt(None, idea.clone(), false)?, SceneAnswer::Conflict { .. }), true);
+    host.adopt(None, idea, true)?;
+    let both = list(&main)?;
+    checks.same("the idea's word is taken, and nothing else of the main one goes", (both.entries.last().and_then(|entry| entry.to.clone()), both.makers.len(), both.extras.len()), (Some("Ana".to_owned()), 2, 1));
+    checks.same("nothing is lost while the parts are there", host.bom_lost(before, version(&main))?, Some(Vec::new()));
+    let there = version(&main);
+    host.change(main.clone(), SceneChange { items: vec![SceneItemChange { item, change: SceneTrait::There { is: false } }], ..nothing() })?;
+    checks.same("and what was said of one that goes is told", host.bom_lost(there, version(&main))?.map(|lost| lost.len()), Some(1));
+    std::fs::remove_dir_all(folder)?;
+    Ok(())
 }
 
 fn main() -> ExitCode {

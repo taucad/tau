@@ -150,6 +150,80 @@ pub enum BomAbout {
     Extra,
 }
 
+/// What a word holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BomValue {
+    Text,
+    /// A whole number from 1 ([`bom_count`]).
+    Count,
+    /// It begins with `https://`.
+    Link,
+    /// A way of making, in its word.
+    Way,
+    /// `machine` or `supplier`.
+    Kind,
+    /// Only `yes`. Without it, it is not so.
+    Yes,
+}
+
+/// What a word holds where it is said of this, and `None` where the list would not read it: nobody is told that something is said
+/// which nothing comes of. This is the table of D1022.
+pub fn bom_takes(about: BomAbout, word: &str) -> Option<BomValue> {
+    let (is_piece, is_ordered, is_given) = match about {
+        BomAbout::Piece | BomAbout::Row => (true, true, true),
+        BomAbout::Item => (false, true, false),
+        BomAbout::Stock | BomAbout::Extra => (false, true, true),
+        BomAbout::Way | BomAbout::Target => (false, false, false),
+    };
+    match word {
+        "to" if is_given || matches!(about, BomAbout::Way) => Some(BomValue::Text),
+        "note" if is_given => Some(BomValue::Text),
+        "sku" if is_ordered => Some(BomValue::Text),
+        "url" if is_ordered || matches!(about, BomAbout::Target) => Some(BomValue::Link),
+        "pack" if is_piece || matches!(about, BomAbout::Item) => Some(BomValue::Count),
+        "way" if is_piece => Some(BomValue::Way),
+        "count" if matches!(about, BomAbout::Extra) => Some(BomValue::Count),
+        "unit" if matches!(about, BomAbout::Extra) => Some(BomValue::Text),
+        "kind" if matches!(about, BomAbout::Target) => Some(BomValue::Kind),
+        _ => match PartWay::named(word) {
+            Some(_) if matches!(about, BomAbout::Target) => Some(BomValue::Yes),
+            _ => None,
+        },
+    }
+}
+
+/// Why a name may mean a piece, the closest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BomCalled {
+    /// It is the piece's whole name.
+    Itself,
+    /// It is that of the thing that the piece is in.
+    Within,
+    /// It is what people call all copies, so it means all of them, also where the first copy has no number of its own.
+    Copies,
+    /// It is what people call this one, with its number.
+    Alone,
+}
+
+/// Which pieces a name means: those that it is closest to, and all that are as close. `meant` has a place for every piece.
+pub fn bom_meant(called: &[Option<BomCalled>], meant: &mut [bool]) {
+    let (mut closest, mut at) = (None, 0);
+    while at < called.len() {
+        if let Some(this) = called[at] {
+            closest = Some(match closest {
+                Some(known) if known <= this => known,
+                _ => this,
+            });
+        }
+        at += 1;
+    }
+    at = 0;
+    while at < called.len() && at < meant.len() {
+        meant[at] = called[at].is_some() && called[at] == closest;
+        at += 1;
+    }
+}
+
 /// Whether a fact is told as about nothing in the model. `is_there` is whether the model has what it names. Material comes and
 /// goes with who makes the pieces, and the last three stand by themselves. `None` is a kind that a newer app wrote, which is kept
 /// and not judged.

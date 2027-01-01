@@ -15,7 +15,7 @@ nobody can say the amount. The sum keeps count of each kind (`sum_is`), so it do
 (`whole_when_none_missing`). A sum is called exact only when every amount in it was stated (`exact_iff`), a thing
 without an amount always shows (`missing_is_told`), and so does an assumption (`guess_is_told`).
 -/
-namespace BillOfMaterials
+namespace Say
 
 /-! ## Rounding -/
 
@@ -283,4 +283,26 @@ theorem silent_drop_is_exact :
       claim (sumOf [Part.sure 13, .missing]) = .atLeast false := by
   decide
 
-end BillOfMaterials
+#print axioms Say.roundUp_enough
+#print axioms Say.roundUp_least
+#print axioms Say.roundUp_exact
+#print axioms Say.roundUp_nothing
+#print axioms Say.packs_enough
+#print axioms Say.packs_of_one
+#print axioms Say.nearest_understates
+#print axioms Say.foldl_with
+#print axioms Say.sum_is
+#print axioms Say.perm_sum
+#print axioms Say.sum_reordered
+#print axioms Say.sum_counts_all
+#print axioms Say.never_overstated_as_known
+#print axioms Say.whole_when_none_missing
+#print axioms Say.countP_pos_iff
+#print axioms Say.countP_zero_iff
+#print axioms Say.exact_iff
+#print axioms Say.missing_is_told
+#print axioms Say.guess_is_told
+#print axioms Say.worked_sum
+#print axioms Say.silent_drop_is_exact
+
+end Say

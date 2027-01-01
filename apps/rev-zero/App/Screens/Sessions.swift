@@ -250,7 +250,7 @@ struct SessionPage: View {
             Text(team.isAtWork(session.id) ? "\(starter) gives this \(team.word.one) its work. Write there to change it." : "\(ending) Write in \(starter) to go on from here.")
                 .styled(.detail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if team.isAtWork(session.id) {
+            if team.offersStop(session) {
                 Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Stop this \(team.word.one)")

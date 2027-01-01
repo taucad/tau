@@ -86,7 +86,7 @@ struct AgentBar: View {
     private var strip: Binding<[Attachment]> { Binding(get: { pictures }, set: { pictures = $0 }) }
 
     /// Whether the one the words are for is at work.
-    private var isWorking: Bool { recipient.map { $0.team.isAtWork($0.session.id) } ?? app.agent.isWorking }
+    private var isWorking: Bool { recipient.map { $0.team.offersStop($0.session) } ?? app.agent.isWorking }
     /// The microphone hears for one card at a time, and two can be in sight beside each other.
     private var dictation: Dictation.Phase { app.dictation.phase(for: recipient?.id) }
     /// A spoken conversation is with the project's assistant alone.

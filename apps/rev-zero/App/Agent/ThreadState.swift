@@ -77,6 +77,9 @@ extension Team {
     /// Whether it gets on at this moment.
     func isMoving(_ member: TeamMember) -> Bool { standing(of: member) == .open(status: .working) }
 
+    /// Whether its composer offers to stop it. What stands still has nothing to stop: words or “Go on” take it up again.
+    func offersStop(_ member: TeamMember) -> Bool { isAtWork(member.id) && [.working, .needsYou].contains(standing(of: member).status) }
+
     /// The sessions that one of them started, the oldest first. `0` is the project's own conversation, which also has those
     /// whose starter is gone for good.
     func sessions(of id: UInt32) -> [TeamMember] {

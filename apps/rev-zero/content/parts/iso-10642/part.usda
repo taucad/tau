@@ -24,11 +24,11 @@ def Xform "Part" (
     custom string tau:part:designation = "ISO 10642 - {thread} x {length} - {material}"
     custom token tau:part:made = "bought"
     custom token tau:part:fidelity = "detailed"
-    custom string[] tau:part:omits = ["helical thread", "blunt edge of the head", "fillet under the head", "cone at the bottom of the socket"]
-    custom string[] tau:part:dimensions = ["ISO 10642, table of dimensions: dk theoretical max, k max, s nominal, t min of the editions of 1997 and 2004, and the lengths of each thread", "ISO 261: pitch"]
+    custom string[] tau:part:omits = ["helical thread", "unthreaded length of a long screw", "cone at the bottom of the socket"]
+    custom string[] tau:part:dimensions = ["ISO 10642, table of dimensions: dk theoretical max and actual min, r min, b reference, k max, s nominal, t min of the editions of 1997 and 2004, and the lengths of each thread", "ISO 261: pitch"]
     custom string tau:part:licence = "Apache-2.0"
     custom string tau:part:author = "Rev0"
-    custom string tau:part:version = "1"
+    custom string tau:part:version = "2"
 
     custom string tau:part:params:thread (
         doc = "Thread size"
@@ -99,6 +99,33 @@ def Xform "Part" (
             }
         }
     )
+    custom double tau:part:params:dka (
+        doc = "Diameter of the head as it is made, with its edge blunt"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:r (
+        doc = "Fillet under the head"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:b (
+        doc = "Length of the thread, on a screw that is longer than that"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
 
     variantSet "thread" = {
         "M3" {
@@ -109,6 +136,9 @@ def Xform "Part" (
             custom double tau:part:params:k = 1.86
             custom double tau:part:params:s = 2
             custom double tau:part:params:t = 1.1
+            custom double tau:part:params:dka = 5.54
+            custom double tau:part:params:r = 0.1
+            custom double tau:part:params:b = 18
             custom double tau:part:params:length = 12 (
                 customData = {
                     dictionary tau = {
@@ -126,6 +156,9 @@ def Xform "Part" (
             custom double tau:part:params:k = 2.48
             custom double tau:part:params:s = 2.5
             custom double tau:part:params:t = 1.5
+            custom double tau:part:params:dka = 7.53
+            custom double tau:part:params:r = 0.2
+            custom double tau:part:params:b = 20
             custom double tau:part:params:length = 16 (
                 customData = {
                     dictionary tau = {
@@ -143,6 +176,9 @@ def Xform "Part" (
             custom double tau:part:params:k = 3.1
             custom double tau:part:params:s = 3
             custom double tau:part:params:t = 1.9
+            custom double tau:part:params:dka = 9.43
+            custom double tau:part:params:r = 0.2
+            custom double tau:part:params:b = 22
             custom double tau:part:params:length = 20 (
                 customData = {
                     dictionary tau = {
@@ -160,6 +196,9 @@ def Xform "Part" (
             custom double tau:part:params:k = 3.72
             custom double tau:part:params:s = 4
             custom double tau:part:params:t = 2.2
+            custom double tau:part:params:dka = 11.34
+            custom double tau:part:params:r = 0.25
+            custom double tau:part:params:b = 24
             custom double tau:part:params:length = 20 (
                 customData = {
                     dictionary tau = {
@@ -177,6 +216,9 @@ def Xform "Part" (
             custom double tau:part:params:k = 4.96
             custom double tau:part:params:s = 5
             custom double tau:part:params:t = 3
+            custom double tau:part:params:dka = 15.24
+            custom double tau:part:params:r = 0.4
+            custom double tau:part:params:b = 28
             custom double tau:part:params:length = 30 (
                 customData = {
                     dictionary tau = {
@@ -194,6 +236,9 @@ def Xform "Part" (
             custom double tau:part:params:k = 6.2
             custom double tau:part:params:s = 6
             custom double tau:part:params:t = 3.6
+            custom double tau:part:params:dka = 19.22
+            custom double tau:part:params:r = 0.4
+            custom double tau:part:params:b = 32
             custom double tau:part:params:length = 40 (
                 customData = {
                     dictionary tau = {
@@ -211,6 +256,9 @@ def Xform "Part" (
             custom double tau:part:params:k = 7.44
             custom double tau:part:params:s = 8
             custom double tau:part:params:t = 4.3
+            custom double tau:part:params:dka = 23.12
+            custom double tau:part:params:r = 0.6
+            custom double tau:part:params:b = 36
             custom double tau:part:params:length = 50 (
                 customData = {
                     dictionary tau = {

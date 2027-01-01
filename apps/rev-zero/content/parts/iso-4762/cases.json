@@ -32,7 +32,14 @@
       "kind": "standard's preview",
       "address": "https://cdn.standards.iteh.ai/samples/24643/ff479778e7af4f3eb742ad5ca38881f2/ISO-4762-1997.pdf",
       "read": "2026-12-31",
-      "note": "Table 1: all of these again, M1.6 to M12, with the shortest and the longest length of each; the property classes and how a screw is designated"
+      "note": "Table 1: all of these again, M1.6 to M12, with the shortest and the longest length of each; the property classes and how a screw is designated; b, r, v and dw"
+    },
+    {
+      "name": "Westfield Fasteners, hexagon socket head cap screws",
+      "kind": "public table",
+      "address": "https://westfieldfasteners.co.uk/Standards/ScrewBolt-SHCap-M.pdf",
+      "read": "2027-01-01",
+      "note": "b, r, v and dw of M1.6 to M12: all equal. Both allow an edge that is rounded or chamfered, and a point of M4 and below as it is rolled"
     }
   ],
   "limits": {
@@ -40,7 +47,7 @@
     "first_build_ms": 500,
     "build_again_ms": 100,
     "mesh_ms": 100,
-    "triangles": 4000,
+    "triangles": 10000,
     "kept_bytes": 2000000,
     "package_bytes": 65536
   },
@@ -55,14 +62,14 @@
       "size": [3, 3, 4.1],
       "solids": 1,
       "volume": {
-        "from": 14.6728,
-        "to": 15.122,
-        "why": "Head pi x 1.5^2 x 1.6 = 11.31; less the socket (sqrt(3)/2) x 1.5^2 x 0.7 = 1.36; shank pi x 0.8^2 x 2.5 = 5.03; together 14.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 14.3786,
+        "to": 14.8188,
+        "why": "Head pi x 1.5^2 x 1.6 = 11.31, less its two edges, 0.16 on top and 0.14 below: 0.206; less the socket (sqrt(3)/2) x 1.5^2 x 0.7 = 1.36. Shank d 1.6, 2.5 long, less its end chamfer of 0.6134 x 0.35: 4.92; with the fillet of 0.1: 0.011. Together 14.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 3, k max 1.6, s 1.5, t min 0.7, d 1.6; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 3, k max 1.6, s 1.5, t min 0.7, d 1.6, v max 0.16, dw min 2.72, r min 0.1; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -74,14 +81,14 @@
       "size": [3, 3, 17.6],
       "solids": 1,
       "volume": {
-        "from": 41.2733,
-        "to": 42.5368,
-        "why": "Head pi x 1.5^2 x 1.6 = 11.31; less the socket (sqrt(3)/2) x 1.5^2 x 0.7 = 1.36; shank pi x 0.8^2 x 16 = 32.17; together 42.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 40.9791,
+        "to": 42.2336,
+        "why": "Head pi x 1.5^2 x 1.6 = 11.31, less its two edges, 0.16 on top and 0.14 below: 0.206; less the socket (sqrt(3)/2) x 1.5^2 x 0.7 = 1.36. Shank d 1.6, 16 long, less its end chamfer of 0.6134 x 0.35: 32.06; with the fillet of 0.1: 0.011. Together 41.82 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 3, k max 1.6, s 1.5, t min 0.7, d 1.6; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 3, k max 1.6, s 1.5, t min 0.7, d 1.6, v max 0.16, dw min 2.72, r min 0.1; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -93,14 +100,14 @@
       "size": [3.8, 3.8, 5],
       "solids": 1,
       "volume": {
-        "from": 29.5553,
-        "to": 30.4601,
-        "why": "Head pi x 1.9^2 x 2 = 22.68; less the socket (sqrt(3)/2) x 1.5^2 x 1 = 1.95; shank pi x 1^2 x 3 = 9.42; together 30.16 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 29.0273,
+        "to": 29.9159,
+        "why": "Head pi x 1.9^2 x 2 = 22.68, less its two edges, 0.2 on top and 0.16 below: 0.379; less the socket (sqrt(3)/2) x 1.5^2 x 1 = 1.95. Shank d 2, 3 long, less its end chamfer of 0.6134 x 0.4: 9.25; with the fillet of 0.1: 0.014. Together 29.62 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 3.8, k max 2, s 1.5, t min 1, d 2; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 3.8, k max 2, s 1.5, t min 1, d 2, v max 0.2, dw min 3.48, r min 0.1; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -112,14 +119,14 @@
       "size": [3.8, 3.8, 22],
       "solids": 1,
       "volume": {
-        "from": 81.8943,
-        "to": 84.4013,
-        "why": "Head pi x 1.9^2 x 2 = 22.68; less the socket (sqrt(3)/2) x 1.5^2 x 1 = 1.95; shank pi x 1^2 x 20 = 62.83; together 83.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 81.3663,
+        "to": 83.8571,
+        "why": "Head pi x 1.9^2 x 2 = 22.68, less its two edges, 0.2 on top and 0.16 below: 0.379; less the socket (sqrt(3)/2) x 1.5^2 x 1 = 1.95. Shank d 2, 20 long, less its end chamfer of 0.6134 x 0.4: 62.66; with the fillet of 0.1: 0.014. Together 83.03 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 3.8, k max 2, s 1.5, t min 1, d 2; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 3.8, k max 2, s 1.5, t min 1, d 2, v max 0.2, dw min 3.48, r min 0.1; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -131,14 +138,14 @@
       "size": [4.5, 4.5, 6.5],
       "solids": 1,
       "volume": {
-        "from": 54.4735,
-        "to": 56.1411,
-        "why": "Head pi x 2.25^2 x 2.5 = 39.76; less the socket (sqrt(3)/2) x 2^2 x 1.1 = 3.81; shank pi x 1.25^2 x 4 = 19.63; together 55.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 53.6286,
+        "to": 55.2703,
+        "why": "Head pi x 2.25^2 x 2.5 = 39.76, less its two edges, 0.25 on top and 0.16 below: 0.602; less the socket (sqrt(3)/2) x 2^2 x 1.1 = 3.81. Shank d 2.5, 4 long, less its end chamfer of 0.6134 x 0.45: 19.36; with the fillet of 0.1: 0.017. Together 54.72 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 4.5, k max 2.5, s 2, t min 1.1, d 2.5; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 4.5, k max 2.5, s 2, t min 1.1, d 2.5, v max 0.25, dw min 4.18, r min 0.1; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -150,14 +157,14 @@
       "size": [4.5, 4.5, 27.5],
       "solids": 1,
       "volume": {
-        "from": 155.4954,
-        "to": 160.2554,
-        "why": "Head pi x 2.25^2 x 2.5 = 39.76; less the socket (sqrt(3)/2) x 2^2 x 1.1 = 3.81; shank pi x 1.25^2 x 25 = 122.72; together 158.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 154.6505,
+        "to": 159.3847,
+        "why": "Head pi x 2.25^2 x 2.5 = 39.76, less its two edges, 0.25 on top and 0.16 below: 0.602; less the socket (sqrt(3)/2) x 2^2 x 1.1 = 3.81. Shank d 2.5, 25 long, less its end chamfer of 0.6134 x 0.45: 122.44; with the fillet of 0.1: 0.017. Together 157.81 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 4.5, k max 2.5, s 2, t min 1.1, d 2.5; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 4.5, k max 2.5, s 2, t min 1.1, d 2.5, v max 0.25, dw min 4.18, r min 0.1; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -169,14 +176,14 @@
       "size": [5.5, 5.5, 8],
       "solids": 1,
       "volume": {
-        "from": 97.5897,
-        "to": 100.5772,
-        "why": "Head pi x 2.75^2 x 3 = 71.27; less the socket (sqrt(3)/2) x 2.5^2 x 1.3 = 7.04; shank pi x 1.5^2 x 5 = 35.34; together 99.58 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 96.0896,
+        "to": 99.0311,
+        "why": "Head pi x 2.75^2 x 3 = 71.27, less its two edges, 0.3 on top and 0.215 below: 1.138; less the socket (sqrt(3)/2) x 2.5^2 x 1.3 = 7.04. Shank d 3, 5 long, less its end chamfer of 0.6134 x 0.5: 34.93; with the fillet of 0.1: 0.021. Together 98.05 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 5.5, k max 3, s 2.5, t min 1.3, d 3; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 5.5, k max 3, s 2.5, t min 1.3, d 3, v max 0.3, dw min 5.07, r min 0.1; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -188,14 +195,14 @@
       "size": [5.5, 5.5, 33],
       "solids": 1,
       "volume": {
-        "from": 270.77,
-        "to": 279.0589,
-        "why": "Head pi x 2.75^2 x 3 = 71.27; less the socket (sqrt(3)/2) x 2.5^2 x 1.3 = 7.04; shank pi x 1.5^2 x 30 = 212.06; together 276.30 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 269.2699,
+        "to": 277.5128,
+        "why": "Head pi x 2.75^2 x 3 = 71.27, less its two edges, 0.3 on top and 0.215 below: 1.138; less the socket (sqrt(3)/2) x 2.5^2 x 1.3 = 7.04. Shank d 3, 30 long, less its end chamfer of 0.6134 x 0.5: 211.64; with the fillet of 0.1: 0.021. Together 274.77 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 5.5, k max 3, s 2.5, t min 1.3, d 3; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 5.5, k max 3, s 2.5, t min 1.3, d 3, v max 0.3, dw min 5.07, r min 0.1; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -207,14 +214,14 @@
       "size": [7, 7, 10],
       "solids": 1,
       "volume": {
-        "from": 209.4729,
-        "to": 215.8853,
-        "why": "Head pi x 3.5^2 x 4 = 153.94; less the socket (sqrt(3)/2) x 3^2 x 2 = 15.59; shank pi x 2^2 x 6 = 75.40; together 213.75 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 206.2867,
+        "to": 212.6016,
+        "why": "Head pi x 3.5^2 x 4 = 153.94, less its two edges, 0.4 on top and 0.235 below: 2.286; less the socket (sqrt(3)/2) x 3^2 x 2 = 15.59. Shank d 4, 6 long, less its end chamfer of 0.6134 x 0.7: 74.32; with the fillet of 0.2: 0.110. Together 210.50 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 7, k max 4, s 3, t min 2, d 4; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 7, k max 4, s 3, t min 2, d 4, v max 0.4, dw min 6.53, r min 0.2; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -226,14 +233,14 @@
       "size": [7, 7, 44],
       "solids": 1,
       "volume": {
-        "from": 628.1843,
-        "to": 647.4145,
-        "why": "Head pi x 3.5^2 x 4 = 153.94; less the socket (sqrt(3)/2) x 3^2 x 2 = 15.59; shank pi x 2^2 x 40 = 502.65; together 641.00 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 624.9982,
+        "to": 644.1308,
+        "why": "Head pi x 3.5^2 x 4 = 153.94, less its two edges, 0.4 on top and 0.235 below: 2.286; less the socket (sqrt(3)/2) x 3^2 x 2 = 15.59. Shank d 4, 40 long, less its end chamfer of 0.6134 x 0.7: 501.58; with the fillet of 0.2: 0.110. Together 637.75 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 7, k max 4, s 3, t min 2, d 4; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 7, k max 4, s 3, t min 2, d 4, v max 0.4, dw min 6.53, r min 0.2; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -245,14 +252,14 @@
       "size": [8.5, 8.5, 13],
       "solids": 1,
       "volume": {
-        "from": 398.0404,
-        "to": 410.2253,
-        "why": "Head pi x 4.25^2 x 5 = 283.73; less the socket (sqrt(3)/2) x 4^2 x 2.5 = 34.64; shank pi x 2.5^2 x 8 = 157.08; together 406.16 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 392.5906,
+        "to": 404.6086,
+        "why": "Head pi x 4.25^2 x 5 = 283.73, less its two edges, 0.5 on top and 0.235 below: 3.931; less the socket (sqrt(3)/2) x 4^2 x 2.5 = 34.64. Shank d 5, 8 long, less its end chamfer of 0.6134 x 0.8: 155.31; with the fillet of 0.2: 0.137. Together 400.60 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 8.5, k max 5, s 4, t min 2.5, d 5; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 8.5, k max 5, s 4, t min 2.5, d 5, v max 0.5, dw min 8.03, r min 0.2; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -264,14 +271,14 @@
       "size": [8.5, 8.5, 55],
       "solids": 1,
       "volume": {
-        "from": 1206.2151,
-        "to": 1243.1401,
-        "why": "Head pi x 4.25^2 x 5 = 283.73; less the socket (sqrt(3)/2) x 4^2 x 2.5 = 34.64; shank pi x 2.5^2 x 50 = 981.75; together 1230.83 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 1200.7653,
+        "to": 1237.5234,
+        "why": "Head pi x 4.25^2 x 5 = 283.73, less its two edges, 0.5 on top and 0.235 below: 3.931; less the socket (sqrt(3)/2) x 4^2 x 2.5 = 34.64. Shank d 5, 50 long, less its end chamfer of 0.6134 x 0.8: 979.98; with the fillet of 0.2: 0.137. Together 1225.27 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 8.5, k max 5, s 4, t min 2.5, d 5; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 8.5, k max 5, s 4, t min 2.5, d 5, v max 0.5, dw min 8.03, r min 0.2; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -283,14 +290,14 @@
       "size": [10, 10, 16],
       "solids": 1,
       "volume": {
-        "from": 675.2497,
-        "to": 695.9206,
-        "why": "Head pi x 5^2 x 6 = 471.24; less the socket (sqrt(3)/2) x 5^2 x 3 = 64.95; shank pi x 3^2 x 10 = 282.74; together 689.03 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 665.4948,
+        "to": 685.8671,
+        "why": "Head pi x 5^2 x 6 = 471.24, less its two edges, 0.6 on top and 0.31 below: 6.907; less the socket (sqrt(3)/2) x 5^2 x 3 = 64.95. Shank d 6, 10 long, less its end chamfer of 0.6134 x 1: 279.44; with the fillet of 0.25: 0.258. Together 679.08 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 10, k max 6, s 5, t min 3, d 6; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 10, k max 6, s 5, t min 3, d 6, v max 0.6, dw min 9.38, r min 0.25; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -302,14 +309,14 @@
       "size": [10, 10, 66],
       "solids": 1,
       "volume": {
-        "from": 2060.6921,
-        "to": 2123.7745,
-        "why": "Head pi x 5^2 x 6 = 471.24; less the socket (sqrt(3)/2) x 5^2 x 3 = 64.95; shank pi x 3^2 x 60 = 1696.46; together 2102.75 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 2050.9372,
+        "to": 2113.721,
+        "why": "Head pi x 5^2 x 6 = 471.24, less its two edges, 0.6 on top and 0.31 below: 6.907; less the socket (sqrt(3)/2) x 5^2 x 3 = 64.95. Shank d 6, 60 long, less its end chamfer of 0.6134 x 1: 1693.16; with the fillet of 0.25: 0.258. Together 2092.79 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 10, k max 6, s 5, t min 3, d 6; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 10, k max 6, s 5, t min 3, d 6, v max 0.6, dw min 9.38, r min 0.25; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -321,14 +328,14 @@
       "size": [13, 13, 20],
       "solids": 1,
       "volume": {
-        "from": 1509.5297,
-        "to": 1555.7398,
-        "why": "Head pi x 6.5^2 x 8 = 1061.86; less the socket (sqrt(3)/2) x 6^2 x 4 = 124.71; shank pi x 4^2 x 12 = 603.19; together 1540.34 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 1489.1274,
+        "to": 1534.7129,
+        "why": "Head pi x 6.5^2 x 8 = 1061.86, less its two edges, 0.8 on top and 0.335 below: 14.785; less the socket (sqrt(3)/2) x 6^2 x 4 = 124.71. Shank d 8, 12 long, less its end chamfer of 0.6134 x 1.25: 596.27; with the fillet of 0.4: 0.882. Together 1519.52 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 13, k max 8, s 6, t min 4, d 8; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 13, k max 8, s 6, t min 4, d 8, v max 0.8, dw min 12.33, r min 0.4; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -340,14 +347,14 @@
       "size": [13, 13, 88],
       "solids": 1,
       "volume": {
-        "from": 4859.2215,
-        "to": 5007.9731,
-        "why": "Head pi x 6.5^2 x 8 = 1061.86; less the socket (sqrt(3)/2) x 6^2 x 4 = 124.71; shank pi x 4^2 x 80 = 4021.24; together 4958.39 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 4838.8191,
+        "to": 4986.9463,
+        "why": "Head pi x 6.5^2 x 8 = 1061.86, less its two edges, 0.8 on top and 0.335 below: 14.785; less the socket (sqrt(3)/2) x 6^2 x 4 = 124.71. Shank d 8, 80 long, less its end chamfer of 0.6134 x 1.25: 4014.32; with the fillet of 0.4: 0.882. Together 4937.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 13, k max 8, s 6, t min 4, d 8; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 13, k max 8, s 6, t min 4, d 8, v max 0.8, dw min 12.33, r min 0.4; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -359,14 +366,14 @@
       "size": [16, 16, 26],
       "solids": 1,
       "volume": {
-        "from": 2930.3257,
-        "to": 3020.0295,
-        "why": "Head pi x 8^2 x 10 = 2010.62; less the socket (sqrt(3)/2) x 8^2 x 5 = 277.13; shank pi x 5^2 x 16 = 1256.64; together 2990.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 2892.8396,
+        "to": 2981.3959,
+        "why": "Head pi x 8^2 x 10 = 2010.62, less its two edges, 1 on top and 0.335 below: 26.867; less the socket (sqrt(3)/2) x 8^2 x 5 = 277.13. Shank d 10, 16 long, less its end chamfer of 0.6134 x 1.5: 1244.15; with the fillet of 0.4: 1.098. Together 2951.88 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 16, k max 10, s 8, t min 5, d 10; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 16, k max 10, s 8, t min 5, d 10, v max 1, dw min 15.33, r min 0.4; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -378,14 +385,14 @@
       "size": [16, 16, 110],
       "solids": 1,
       "volume": {
-        "from": 9395.7233,
-        "to": 9683.3475,
-        "why": "Head pi x 8^2 x 10 = 2010.62; less the socket (sqrt(3)/2) x 8^2 x 5 = 277.13; shank pi x 5^2 x 100 = 7853.98; together 9587.47 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 9358.2373,
+        "to": 9644.7139,
+        "why": "Head pi x 8^2 x 10 = 2010.62, less its two edges, 1 on top and 0.335 below: 26.867; less the socket (sqrt(3)/2) x 8^2 x 5 = 277.13. Shank d 10, 100 long, less its end chamfer of 0.6134 x 1.5: 7841.50; with the fillet of 0.4: 1.098. Together 9549.22 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 16, k max 10, s 8, t min 5, d 10; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 16, k max 10, s 8, t min 5, d 10, v max 1, dw min 15.33, r min 0.4; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -397,14 +404,14 @@
       "size": [18, 18, 32],
       "solids": 1,
       "volume": {
-        "from": 4700.0403,
-        "to": 4843.9191,
-        "why": "Head pi x 9^2 x 12 = 3053.63; less the socket (sqrt(3)/2) x 10^2 x 6 = 519.62; shank pi x 6^2 x 20 = 2261.95; together 4795.96 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 4640.766,
+        "to": 4782.8302,
+        "why": "Head pi x 9^2 x 12 = 3053.63, less its two edges, 1.2 on top and 0.385 below: 43.037; less the socket (sqrt(3)/2) x 10^2 x 6 = 519.62. Shank d 12, 20 long, less its end chamfer of 0.6134 x 1.75: 2241.52; with the fillet of 0.6: 2.978. Together 4735.48 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 18, k max 12, s 10, t min 6, d 12; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 18, k max 12, s 10, t min 6, d 12, v max 1.2, dw min 17.23, r min 0.6; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -416,14 +423,14 @@
       "size": [18, 18, 132],
       "solids": 1,
       "volume": {
-        "from": 15783.5792,
-        "to": 16266.75,
-        "why": "Head pi x 9^2 x 12 = 3053.63; less the socket (sqrt(3)/2) x 10^2 x 6 = 519.62; shank pi x 6^2 x 120 = 13571.68; together 16105.69 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 15724.3048,
+        "to": 16205.6611,
+        "why": "Head pi x 9^2 x 12 = 3053.63, less its two edges, 1.2 on top and 0.385 below: 43.037; less the socket (sqrt(3)/2) x 10^2 x 6 = 519.62. Shank d 12, 120 long, less its end chamfer of 0.6134 x 1.75: 13551.26; with the fillet of 0.6: 2.978. Together 16045.21 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 18, k max 12, s 10, t min 6, d 12; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 18, k max 12, s 10, t min 6, d 12, v max 1.2, dw min 17.23, r min 0.6; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {
@@ -434,14 +441,14 @@
       "size": [7, 7, 20],
       "solids": 1,
       "volume": {
-        "from": 332.6233,
-        "to": 342.8056,
-        "why": "Head pi x 3.5^2 x 4 = 153.94; less the socket (sqrt(3)/2) x 3^2 x 2 = 15.59; shank pi x 2^2 x 16 = 201.06; together 339.41 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 329.4372,
+        "to": 339.522,
+        "why": "Head pi x 3.5^2 x 4 = 153.94, less its two edges, 0.4 on top and 0.235 below: 2.286; less the socket (sqrt(3)/2) x 3^2 x 2 = 15.59. Shank d 4, 16 long, less its end chamfer of 0.6134 x 0.7: 199.99; with the fillet of 0.2: 0.110. Together 336.16 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
       },
-      "from": "dk max 7, k max 4, s 3, t min 2, d 4; the seat is at Z = 0, so the height is k + length"
+      "from": "dk max 7, k max 4, s 3, t min 2, d 4, v max 0.4, dw min 6.53, r min 0.2; the seat is at Z = 0, so the height is k + length"
     },
     {
       "set": {

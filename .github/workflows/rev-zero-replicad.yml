@@ -22,6 +22,9 @@ on:
       - apps/rev-zero/core/src/faces/**
       - apps/rev-zero/core/examples/study-scripts/**
       - apps/rev-zero/core/examples/tried.rs
+      - apps/rev-zero/core/examples/stalled.rs
+      - apps/rev-zero/core/src/laned.rs
+      - apps/rev-zero/core/src/protocol/lane.rs
       - apps/rev-zero/core/examples/sizes.rs
       - apps/rev-zero/core/examples/size-models/**
       - apps/rev-zero/core/analysis/src/size.rs
@@ -48,7 +51,7 @@ jobs:
   kernel:
     name: Kernel (${{ matrix.target }})
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 85
     strategy:
       fail-fast: false
       matrix:

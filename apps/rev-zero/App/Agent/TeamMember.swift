@@ -113,7 +113,7 @@ final class TeamMember: Identifiable {
     var number: UInt32 { threadNumber(numbers: numbers) }
     var numbers: ThreadNumbers { ThreadNumbers(now: id, former: former) }
 
-    /// Its own choice of a model, if it has one. In the app's files Auto is a word, and for the core it is an empty name.
+    /// The model it has since it started, where it has one of its own. In the app's files Auto is a word, and for the core it is an empty name.
     var ownChoice: ThreadChoice {
         get { ThreadChoice(chosen: asked.model.map { $0 == ModelCatalog.auto ? "" : $0 }, since: askedSince, flight: nil) }
         set { (asked.model, askedSince) = (newValue.chosen.map { $0.isEmpty ? ModelCatalog.auto : $0 }, newValue.since) }

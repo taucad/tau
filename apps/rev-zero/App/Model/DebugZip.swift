@@ -133,7 +133,7 @@ extension AppModel {
         let about = DebugZip.About(
             project: id, name: project.name, start: project.start,
             values: document.map { open in Dictionary(open.parameters.map { ($0.name, open.literal(of: $0)) }) { first, _ in first } },
-            failure: document?.failure, team: (project.team ?? usualTeam).rawValue, variants: project.variants ?? usualVariants, app: AboutPage.version,
+            failure: document?.failure, team: team(of: project).rawValue, variants: makesVariants(in: project), app: AboutPage.version,
             instructions: content.pack.version, service: "\(TauService.current)",
             device: Report.model, system: Host.system,
             memory: ProcessInfo.processInfo.physicalMemory, madeAt: .now

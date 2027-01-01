@@ -35,12 +35,12 @@ enum Demo {
     /// Whether the bar of a session, or of the project or a page, is the one that this view writes in.
     static func writes(toSession isSession: Bool, hasProject: Bool) -> Bool {
         guard let view else { return false }
-        if view.hasPrefix("threads-") { return isSession }
-        return !isSession && ["composer", "composer-pictures", "photos", "working-typing", "models-project"].contains(view) == hasProject
+        if view.hasPrefix("threads-"), view != "threads-model-new" { return isSession }
+        return !isSession && ["composer", "composer-pictures", "photos", "working-typing", "models-project", "threads-model-new"].contains(view) == hasProject
     }
 
     static func composer() async -> Composer? {
-        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "composer-projects", "threads-writing", "threads-model"].contains(view) else { return nil }
+        guard let view, ["composer", "composer-pictures", "photos", "working-typing", "models", "models-project", "more-models", "effort", "designs", "kernels", "teams", "composer-projects", "threads-writing", "threads-model", "threads-model-new"].contains(view) else { return nil }
         while prepared == nil {
             do { try await Task.sleep(for: .milliseconds(200)) } catch { return nil }
         }
@@ -372,6 +372,8 @@ enum Demo {
         await takeShape()
         // Kept between runs, so set for each.
         (app.showsLines, app.showsGrid) = (view != "plain", view != "plain")
+        // The settings of a project tell what is the same as the app's default.
+        app.models.choose(view.hasPrefix("project-setup-") ? "claude-opus-5-6" : nil)
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
         app.turn(.debugging, on: ["project-debug", "room-bright"].contains(view))
         app.roomBrightness = view == "room-bright" ? 1 : 0
@@ -741,8 +743,19 @@ enum Demo {
                     print("models: \(app.gitHubProjects.problem ?? "\(app.gitHubProjects.choice?.models.contains { $0.folder == vase } == true ? "found" : "missed") the vase")") // lint: allow read by CI
                     try await Task.sleep(for: .seconds(1))
                 }
-            case "project-general", "project-setup", "project-usage":
+            case "project-general", "project-setup", "project-setup-threads", "project-setup-workers", "project-usage":
                 guard let id = app.document?.id else { break }
+                if view != "project-setup", view.hasPrefix("project-setup") {
+                    // The coordinator's model, and for threads another one that new ones start with.
+                    let isThreads = view.hasSuffix("threads")
+                    await app.note(id) { $0.team = isThreads ? .threaded : .flat }
+                    // As the two rows of the settings choose.
+                    func pick(_ model: String, _ scope: SwitchScope) { ModelScope(app: app, project: id, scope: scope, isInSettings: true).choose(model) }
+                    pick("claude-opus-5-6", .project)
+                    if isThreads { pick("claude-sonnet-5-6", .started) }
+                    let own = app.project(id)
+                    print("setup: coordinator \(own?.model ?? "none"), new ones \(own?.threadsModel ?? "the same")") // lint: allow read by CI
+                }
                 await app.note(id) { $0.instructions = "It stands on a shelf 90 mm deep, so keep it shallow. Round every edge that a hand touches." }
                 let note = ContextItem(name: "Shelf sizes.txt", isPicture: false)
                 try await app.add(note, Data("The shelf is 90 mm deep and 240 mm wide.".utf8), to: id)
@@ -751,7 +764,7 @@ enum Demo {
                     try await app.add(new.item, new.data, to: id)
                 }
                 // What the assistant would be sent, for CI to read.
-                let blocks = await app.store.blocks(of: app.project(id) ?? Project(name: name))
+                let blocks = await app.store.blocks(of: app.project(id) ?? Project(name: name, with: nil))
                 print("context: \(blocks.count) blocks, \(blocks.compactMap { $0["text"]?.string }.joined(separator: " ").replacing("\n", with: " "))") // lint: allow read by CI
                 print("instructions: \(app.standingInstructions(in: app.document).replacing("\n", with: " "))") // lint: allow read by CI
                 let model = AppleProvider.id, pack = app.content.pack
@@ -2015,7 +2028,7 @@ enum Demo {
             ),
         ]
         // It is no command, and then the kernel is asked about, which only a design for printing leaves open.
-        app.usualDesign = .printing
+        app.design = .printing
         picks = ["None of these", "From simple solids"]
         try await play("Make a mug", in: app)
         print("kernel: \(app.agent.making)") // lint: allow read by CI

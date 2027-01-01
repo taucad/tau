@@ -31,7 +31,7 @@ nonisolated struct Trial: Sendable {
         do {
             guard let origin = example.folder else { throw AppError.noExample }
             let store = ProjectStore(root: folder.appending(path: "Projects", directoryHint: .isDirectory))
-            let project = Project(name: example.name, entry: example.entry)
+            let project = Project(name: example.name, entry: example.entry, with: nil)
             try await store.add(project, from: origin)
             let files = try await store.files(of: project)
             let source = files.first { $0.path == project.start }?.bytes.flatMap { String(data: $0, encoding: .utf8) } ?? ""

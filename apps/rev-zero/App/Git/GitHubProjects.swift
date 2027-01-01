@@ -82,7 +82,7 @@ final class GitHubProjects {
             return try await app.open(known)
         }
         let opened = try await Self.read(model, at: main.version, from: place(of: repository))
-        var project = Project(name: opened.start.name ?? model.title(in: repository.name))
+        var project = Project(name: opened.start.name ?? model.title(in: repository.name), with: .now)
         project.start = opened.entry
         project.overrides = opened.start.overrides
         let person = gitHub.connections.first { $0.id == repository.connection }

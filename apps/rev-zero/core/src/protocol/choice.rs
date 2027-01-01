@@ -82,35 +82,27 @@ pub fn route(chosen: bool, named: bool, ready: bool) -> Route {
     }
 }
 
-/// What was chosen in one place, in a project or in the settings.
+/// Where a setting of a project is read: its model, how hard that thinks, what it designs for, its team and its variants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
-pub enum MadeChoice {
-    Nothing,
-    /// Auto, for this place alone.
-    Auto,
-    Model { is_on_device: bool },
-}
-
-/// Whose choice of a model holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Enum))]
-pub enum WhoseChoice {
+pub enum SettingFrom {
+    /// The project has its own.
     Project,
-    Settings,
-    Auto,
+    /// The app's default as it was when projects began to keep their own (D818). It never changes.
+    Before,
+    /// The app's default now.
+    Default,
 }
 
-/// Which choice is the project's model (`usual` in `switching.rs`): the project's own, then the one in the settings, then
-/// Auto. A model that the person chose holds whether or not it can answer now (D803): nothing gives way
-/// behind their back. Work on a model that cannot answer ends as failed, and the card asks them for another. Only a place
-/// where nothing was chosen passes the choice on.
+/// A project has every setting of its own since it was made, so the app's default is read only where there is no project
+/// yet. One from an older app may lack a setting, because it followed the default. It keeps the default that there was then.
+/// `is_project`: it is asked for a project. `has_own`: the project has this setting.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn whose_choice(project: MadeChoice, settings: MadeChoice) -> WhoseChoice {
-    match (project, settings) {
-        (MadeChoice::Model { .. }, _) => WhoseChoice::Project,
-        (MadeChoice::Nothing, MadeChoice::Model { .. }) => WhoseChoice::Settings,
-        (MadeChoice::Auto, _) | (MadeChoice::Nothing, _) => WhoseChoice::Auto,
+pub fn setting_from(is_project: bool, has_own: bool) -> SettingFrom {
+    match (is_project, has_own) {
+        (true, true) => SettingFrom::Project,
+        (true, false) => SettingFrom::Before,
+        (false, _) => SettingFrom::Default,
     }
 }
 
@@ -125,22 +117,19 @@ pub fn may_be_named(is_private: bool, is_on_device: bool, is_allowed: bool, can_
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 pub enum SaidEffort {
-    Nothing,
-    /// As the work needs, whatever the settings say.
+    /// As the work needs.
     Usual,
     Level { step: u8 },
 }
 
-/// How hard a model is to think, in steps above the least. The person comes first, then the kind of work, then what is
-/// `usual`.
+/// How hard a model is to think, in steps above the least. What the person `said` comes first, for the project or, before
+/// there is one, as the app's default ([`setting_from`]). Then comes the kind of work, then what is `usual`.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn wanted_effort(project: SaidEffort, settings: Option<u8>, route: Option<u8>, usual: u8) -> u8 {
-    let picked = match project {
-        SaidEffort::Level { step } => Some(step),
-        SaidEffort::Usual => None,
-        SaidEffort::Nothing => settings,
-    };
-    picked.or(route).unwrap_or(usual)
+pub fn wanted_effort(said: SaidEffort, route: Option<u8>, usual: u8) -> u8 {
+    match said {
+        SaidEffort::Level { step } => step,
+        SaidEffort::Usual => route.unwrap_or(usual),
+    }
 }
 
 /// The most that a model takes and that is not above what is wanted, or else its least. While nobody knows what it takes,

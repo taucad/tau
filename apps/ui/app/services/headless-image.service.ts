@@ -10,6 +10,7 @@ import type { runtime } from '#runtime/ui-runtime.definition.js';
 import { recordHeadlessImageTiming } from '#services/headless-image-debug.js';
 import { headlessImageBackend } from '#services/headless-image-backend.js';
 import { isDesktopTarget } from '#lib/build-target.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 type GlbTranscodeInput = Parameters<RuntimeClient<typeof imageRuntime>['transcode']>[0];
 type SvgTranscodeInput = Extract<Parameters<RuntimeClient<typeof runtime>['transcode']>[0], { readonly from: 'svg' }>;
@@ -31,7 +32,7 @@ type ImageClient = Pick<RuntimeClient, 'connect' | 'terminate'> & {
 type HeadlessImageJobBase = {
   readonly kind: 'automatic-thumbnail' | 'manual-thumbnail' | 'capture';
   readonly identity: string;
-  readonly projectId?: string;
+  readonly projectId?: WorkingCopyId;
   /** Ephemeral caller cancellation; never serialized or included in cache identity. */
   readonly signal?: AbortSignal;
 };

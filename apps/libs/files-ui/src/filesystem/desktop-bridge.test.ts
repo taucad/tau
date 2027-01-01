@@ -11,6 +11,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import type * as DesktopBridgeModule from '#filesystem/desktop-bridge.js';
 import { machineCeremonyIdSchema } from '@taucad/runtime/machine';
+import { exampleId } from '@taucad/ids/testing';
+import { runIdSchema } from '@taucad/project-core/chat-history-id';
+import { projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { agentHostHoldIdSchema } from '@taucad/types/desktop-ids';
+
+const projectWidget = exampleId(projectIdSchema, 'proj_widget');
+const projectWidgetId = exampleId(projectIdSchema, 'project-widget');
+const projectExample = exampleId(projectIdSchema, 'p');
+const runExample = exampleId(runIdSchema, 'r');
 
 /** The build target the modules under test resolve; each case sets it before loading them. */
 const buildTarget = vi.hoisted(() => ({ desktop: false }));
@@ -34,6 +43,7 @@ const installShellGlobal = (
   options: {
     foreign?: boolean;
     slicers?: unknown;
+    agentInstalls?: unknown;
     directories?: DesktopBridgeModule.DesktopBridge['directories'];
   } = {},
 ) => {
@@ -81,6 +91,7 @@ const installShellGlobal = (
     dialog: { selectDirectory },
     ...(options.directories === undefined ? {} : { directories: options.directories }),
     ...(options.slicers === undefined ? {} : { slicers: options.slicers }),
+    ...(options.agentInstalls === undefined ? {} : { agentInstalls: options.agentInstalls }),
   });
   return {
     port,
@@ -145,6 +156,27 @@ describe('desktopBridge', () => {
     expect(reveal).toHaveBeenCalledWith('/picked/project/main.ts');
   });
 
+  it('reports an agent CLI entry it cannot read, keeps the others, and refuses an answer that is no list', async () => {
+    const claude = {
+      agentId: 'claude',
+      displayName: 'Claude Code',
+      copies: [{ path: '/opt/homebrew/bin/claude', version: '2.1.358', method: 'homebrew', isInUse: true }],
+      areUpdatesOff: false,
+      isLatestKnown: true,
+    };
+    const list = vi.fn(async (): Promise<unknown> => [{ agentId: 'codex' }, claude]);
+    installShellGlobal({ agentInstalls: { list, check: list, choose: list, onChanged: () => () => undefined } });
+    const reported = vi.spyOn(console, 'error').mockReturnValue(undefined);
+    const { desktopBridge } = await loadBridge();
+    const installs = desktopBridge()?.agentInstalls;
+
+    await expect(installs?.list()).resolves.toEqual([claude]);
+    expect(reported).toHaveBeenCalledOnce();
+    list.mockResolvedValueOnce({ message: 'no list' });
+    await expect(installs?.list()).rejects.toThrow();
+    reported.mockRestore();
+  });
+
   it('builds the contract from the preload-exposed object and memoises it', async () => {
     const { selectDirectory } = installShellGlobal();
     const { desktopBridge, nodeHomeRoot } = await loadBridge();
@@ -202,15 +234,15 @@ describe('desktopBridge', () => {
     await expect(
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
-        projectId: 'proj_widget',
-        routeKey: 'wc_widget',
+        projectId: projectWidget,
+        routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
         computeMode: 'durable',
       }),
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
-      projectId: 'proj_widget',
-      routeKey: 'wc_widget',
+      projectId: projectWidget,
+      routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
       computeMode: 'durable',
     });
   });
@@ -222,15 +254,15 @@ describe('desktopBridge', () => {
     await expect(
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
-        projectId: 'proj_widget',
-        routeKey: 'wc_widget',
+        projectId: projectWidget,
+        routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
         computeMode: 'durable',
       }),
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
-      projectId: 'proj_widget',
-      routeKey: 'wc_widget',
+      projectId: projectWidget,
+      routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
       computeMode: 'durable',
     });
   });
@@ -243,16 +275,16 @@ describe('desktopBridge', () => {
     await expect(
       desktopBridge()?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
-        projectId: 'proj_widget',
-        routeKey: 'wc_widget',
+        projectId: projectWidget,
+        routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
         computeMode: 'memory',
         machines: 'on',
       }),
     ).resolves.toBe(port);
     expect(requestServicesPort).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'agentHost', {
       workspaceRoot: '/Users/tester/Projects/widget',
-      projectId: 'proj_widget',
-      routeKey: 'wc_widget',
+      projectId: projectWidget,
+      routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
       computeMode: 'memory',
       machines: 'on',
       machinesAsOf: requestServicesPort.mock.calls[0]![2]?.['machinesAsOf'],
@@ -336,11 +368,11 @@ describe('desktopBridge', () => {
     const { desktopBridge } = await loadBridge();
     const agentHost = desktopBridge()?.agentHost;
 
-    await agentHost?.retain('/projects/widget', 'project-widget', 'window-1');
-    await agentHost?.release('/projects/widget', 'project-widget', 'window-1');
+    await agentHost?.retain('/projects/widget', projectWidgetId, agentHostHoldIdSchema.parse('window-1'));
+    await agentHost?.release('/projects/widget', projectWidgetId, agentHostHoldIdSchema.parse('window-1'));
 
-    expect(retainAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'project-widget', 'window-1');
-    expect(releaseAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', 'project-widget', 'window-1');
+    expect(retainAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', projectWidgetId, 'window-1');
+    expect(releaseAgentHost).toHaveBeenCalledExactlyOnceWith('/projects/widget', projectWidgetId, 'window-1');
   });
 
   /* LW8: the desktop host that ran a turn reports its rating, so a rating made here reaches it through main. */
@@ -348,10 +380,10 @@ describe('desktopBridge', () => {
     const { rateAgentRun } = installShellGlobal();
     const { desktopBridge } = await loadBridge();
     const rating = {
-      projectId: 'project-widget',
-      routeKey: 'wc_widget',
+      projectId: projectWidgetId,
+      routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
       chatId: chatIdSchema.parse('chat-1'),
-      runId: 'run-1',
+      runId: exampleId(runIdSchema, 'run-1'),
       value: 'positive',
       at: 1,
     } as const;
@@ -370,10 +402,10 @@ describe('desktopBridge', () => {
 
     await expect(
       desktopBridge()?.agentHost.rated({
-        projectId: 'p',
-        routeKey: 'w',
+        projectId: projectExample,
+        routeKey: exampleId(workingCopyIdSchema, 'w'),
         chatId: chatIdSchema.parse('c'),
-        runId: 'r',
+        runId: runExample,
         value: 'negative',
         at: 1,
       }),
@@ -390,10 +422,10 @@ describe('desktopBridge', () => {
 
     await expect(
       desktopBridge()?.agentHost.rated({
-        projectId: 'p',
-        routeKey: 'w',
+        projectId: projectExample,
+        routeKey: exampleId(workingCopyIdSchema, 'w'),
         chatId: chatIdSchema.parse('c'),
-        runId: 'r',
+        runId: runExample,
         value: 'negative',
         at: 1,
       }),
@@ -409,8 +441,8 @@ describe('desktopBridge', () => {
       bridge?.nodeFs.connect(),
       bridge?.agentHost.connect({
         workspaceRoot: '/Users/tester/Projects/widget',
-        projectId: 'proj_widget',
-        routeKey: 'wc_widget',
+        projectId: projectWidget,
+        routeKey: exampleId(workingCopyIdSchema, 'wc_widget'),
         computeMode: 'off',
       }),
     ]);

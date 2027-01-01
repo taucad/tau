@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import type { EditorDocument, DocumentChange, DocumentTransaction } from '@taucad/editor-ui/lib/editor-document';
 import type { FileContentResult } from '@taucad/fs-client/file-content-service';
+import type { EditorPaneId } from '@taucad/ui-core/types/editor-pane-id';
 
 export type FileViewerProbe = {
-  readonly paneId: string;
+  readonly paneId: EditorPaneId;
   readonly path: string;
   readonly name: string;
   readonly content:
@@ -23,7 +24,7 @@ export type FileViewerPaneContent = {
 };
 
 export type FileViewerRenderRequest = {
-  readonly paneId: string;
+  readonly paneId: EditorPaneId;
   readonly path: string;
   readonly name: string;
   readonly readOnly: boolean;

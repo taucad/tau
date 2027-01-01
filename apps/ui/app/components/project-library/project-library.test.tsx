@@ -31,6 +31,7 @@ import type {
 import { workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
+import { journaledOperationIdSchema } from '@taucad/project-library/types/journal-ids';
 
 const listedCloudProject = projectIdSchema.parse('proj_cloud1000000000000000');
 const recoveryProject = projectIdSchema.parse('proj_recovery0000000000000');
@@ -784,7 +785,7 @@ describe('ProjectLibrary', () => {
       ...createUseProjectsResult(),
       recoveries: [
         {
-          operationId: 'req_recovery',
+          operationId: journaledOperationIdSchema.parse('req_recovery'),
           routeId: migratedWorkingCopyId(recoveryProject),
           projectId: recoveryProject,
           kind: 'create',
@@ -1144,7 +1145,7 @@ describe('ProjectLibrary', () => {
       ...createUseProjectsResult(),
       recoveries: [
         {
-          operationId: 'req_recovery',
+          operationId: journaledOperationIdSchema.parse('req_recovery'),
           routeId: migratedWorkingCopyId(recoveryProject),
           projectId: recoveryProject,
           kind: 'create',
@@ -1263,7 +1264,7 @@ describe('ProjectLibrary', () => {
   /* FW3, the operator's "cancel and say so": a delete that removed nothing because no other copy holds the project. */
   describe('a cancelled delete', () => {
     const cancellation = {
-      operationId: 'req_cancelled00000000000',
+      operationId: journaledOperationIdSchema.parse('req_cancelled00000000000'),
       /* The route its delete addressed: the row of Gearbox Alpha, keyed by its working copy (project identity W2). */
       routeId: mockProjects[0]!.id,
       projectId: 'proj_aaaaaaaaaaaaaaaaaaaaa',
@@ -1821,7 +1822,7 @@ describe('ProjectLibrary', () => {
         async (id: string): Promise<PermanentDeleteOutcome> => ({
           status: 'cancelled',
           cancellation: {
-            operationId: 'req_cancelledpermanent0000',
+            operationId: journaledOperationIdSchema.parse('req_cancelledpermanent0000'),
             /* The route the delete was asked of: the row itself (project identity W2). */
             routeId: mockProjects.find((project) => project.id === id)!.id,
             projectId: mockProjects.find((project) => project.id === id)!.projectId,

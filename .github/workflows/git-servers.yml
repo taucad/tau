@@ -1,0 +1,124 @@
+# Compares the Rust Git server, `tau-git`, with the API's former way of running Git, on the same repositories. Manual
+# dispatch only: for staging from `main`, for production at an `api@x.y.z` tag, which is all that environment admits.
+#
+# The work is done by `git-servers-command.js` (apps/api/app/git-servers-command.ts) from the image the API runs, on a
+# Machine of the API's app made for this and gone afterwards. Only such a Machine holds the grant key and can reach
+# `tau-git`, and one of its own takes no memory from the API's. The command starts the former server on it (`--old here`).
+#
+# This repository is public and so are its run logs. Only the command's own JSON lines are printed: project ids, counts
+# and times.
+
+name: Git servers
+run-name: Git servers, ${{ inputs.command }} on ${{ inputs.environment }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Whose repositories'
+        required: true
+        type: choice
+        default: staging
+        options:
+          - staging
+          - production
+      command:
+        description: 'compare every repository (changes nothing), try pushes to the test repository, or settle'
+        required: true
+        type: choice
+        default: compare
+        options:
+          - compare
+          - try
+          - settle --dry-run
+          - settle
+
+permissions:
+  contents: read
+
+concurrency:
+  group: git-servers-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: ${{ inputs.command }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: ${{ inputs.environment }}
+      deployment: false
+    steps:
+      - name: Setup Fly.io CLI
+        uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # master
+
+      - name: Start a Machine of the API's app
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          API_APP: ${{ inputs.environment == 'production' && 'tau-api' || 'tau-api-staging' }}
+          NAME: git-servers-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          echo "API_APP=$API_APP" >> "$GITHUB_ENV"
+          flyctl machines list --app "$API_APP" --json \
+            | jq -c '[.[] | select(.config.metadata.fly_process_group == "app")][0] | {image: .config.image, region}' > "$RUNNER_TEMP/api.json"
+          image=$(jq -r .image "$RUNNER_TEMP/api.json")
+          case "$image" in
+            "registry.fly.io/${API_APP}"[:@]*) ;;
+            *) echo "::error::${API_APP} runs no image of its own."; exit 1 ;;
+          esac
+          # It holds the app's secrets, serves nothing, and stops by itself if this run is cut off.
+          flyctl machine run "$image" sleep 3900 --app "$API_APP" --name "$NAME" --region "$(jq -r .region "$RUNNER_TEMP/api.json")" \
+            --vm-cpu-kind shared --vm-cpus 2 --vm-memory 2048 --restart no --rm --detach > /dev/null
+          for _ in $(seq 1 30); do
+            machine=$(flyctl machines list --app "$API_APP" --json | jq -r --arg name "$NAME" '.[] | select(.name == $name and .state == "started") | .id')
+            if [ -n "$machine" ]; then
+              echo "MACHINE=$machine" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 4
+          done
+          echo "::error::The Machine did not start."
+          exit 1
+
+      - name: Run the command
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          COMMAND: ${{ inputs.command }}
+          NEW_SERVER: ${{ inputs.environment == 'production' && 'http://tau-git.flycast' || 'http://tau-git-staging.flycast' }}
+        run: |
+          set -uo pipefail
+          case "$COMMAND" in
+            # Every repository: the command alone stops after 200, and leaves out those above 100 MB.
+            compare) COMMAND='compare --limit 10000 --max-bytes 1100000000' ;;
+            try | settle | 'settle --dry-run') ;;
+            *) echo "::error::Unknown command."; exit 1 ;;
+          esac
+          remote="node /app/dist/git-servers-command.js ${COMMAND} --old here --new ${NEW_SERVER}"
+          flyctl ssh console --app "$API_APP" --machine "$MACHINE" --quiet --command "$remote" 2>&1 < /dev/null \
+            | tr -d '\r' | grep --line-buffered '^{"event":"git_servers\.' | tee "$RUNNER_TEMP/events"
+          status=${PIPESTATUS[0]}
+          {
+            echo "## Git servers on ${{ inputs.environment }}: ${COMMAND}"
+            echo
+            echo '```json'
+            cat "$RUNNER_TEMP/events"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # A command that never ran prints nothing, whatever the connection answered.
+          if [ "$status" != 0 ] || [ ! -s "$RUNNER_TEMP/events" ]; then
+            echo "::error::${COMMAND} exited ${status} on ${MACHINE}."
+            exit 1
+          fi
+
+      - name: Remove the Machine
+        if: always()
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          NAME: git-servers-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          [ -n "${API_APP:-}" ] || exit 0
+          for id in $(flyctl machines list --app "$API_APP" --json | jq -r --arg name "$NAME" '.[] | select(.name == $name) | .id'); do
+            flyctl machine destroy "$id" --app "$API_APP" --force
+          done

@@ -7,6 +7,7 @@
   "implicitDependencies": [
     "workbench",
     "kinematics",
+    "params",
     "spatial",
     "geometry-core",
     "types",
@@ -82,6 +83,21 @@
         "sharedGlobals"
       ],
       "outputs": ["{projectRoot}/src/generated/kinematics"]
+    },
+    "extract-params": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsx src/extract-params-types.ts",
+        "cwd": "libs/api-extractor"
+      },
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/src/extract-params-types.ts",
+        "{projectRoot}/src/emit-package-declarations.ts",
+        "{workspaceRoot}/packages/params/src/**/*",
+        "sharedGlobals"
+      ],
+      "outputs": ["{projectRoot}/src/generated/params"]
     },
     "extract-kcl": {
       "executor": "nx:run-commands",
@@ -210,6 +226,7 @@
         "{workspaceRoot}/packages/plugins/smlibpy/agent/cad-smlibpy",
         "{workspaceRoot}/packages/plugins/zoo/agent/cad-zoo",
         "{workspaceRoot}/packages/plugins/tscircuit/agent/cad-tscircuit",
+        "{workspaceRoot}/packages/plugins/usd/agent/usd-assembly",
         "{workspaceRoot}/packages/plugins/wgsl/agent/cad-wgsl",
         "{workspaceRoot}/packages/workbench/agent/workbench",
         "{workspaceRoot}/packages/workbench/agent/resources.js",

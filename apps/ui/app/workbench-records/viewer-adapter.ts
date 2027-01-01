@@ -22,7 +22,7 @@ import { Topic } from '@taucad/events';
 import type { ActorRefFrom, CallbackActorLogic } from 'xstate';
 import type { DockviewApi, SerializedDockview } from 'dockview-react';
 import { generateWorkbenchViewId } from '@taucad/workbench';
-import type { ViewerNode, WorkbenchEntries, WorkbenchView } from '@taucad/workbench';
+import type { ViewerNode, WorkbenchEntries, WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import type { Evaluation } from '@taucad/runtime';
 import { defaultGraphicsSettings } from '@taucad/viewer/graphics/graphics-settings';
 import { graphicsSettingsForView, newViewRecord } from '@taucad/workbench-panes/records/view-record';
@@ -37,14 +37,15 @@ import { resolvedViewFields } from '#workbench-records/view-record-binding-chang
 import { viewTabTitle } from '#workbench-records/view-titles.js';
 import type { ObservablePort } from '#runtime/project-runtime.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** Params passed to each viewer panel via Dockview. */
 export type ViewerPanelParameters = {
-  viewId: string;
+  viewId: WorkbenchViewId;
   entryPath: string | undefined;
 };
 
-/** Whether a panel's params are a viewer panel's. */
+/** Whether a panel's params are a viewer panel's. Only parsed layout records and mints name the panels, so any text does. */
 export const isViewerPanelParameters = (parameters: unknown): parameters is ViewerPanelParameters =>
   typeof (parameters as Partial<ViewerPanelParameters> | undefined)?.viewId === 'string';
 
@@ -64,12 +65,14 @@ export function viewerPanelTitle(
 }
 
 /** Adopt the record and return only view IDs genuinely removed from the arrangement. */
-export function adoptViewerRecordNode(api: DockviewApi, node: ViewerNode): string[] {
+export function adoptViewerRecordNode(api: DockviewApi, node: ViewerNode): WorkbenchViewId[] {
   const ids = (current: ViewerNode): string[] =>
     current.kind === 'group' ? current.tabs.map((tab) => tab.view) : current.children.flatMap(ids);
   const desired = new Set(ids(node));
   const existing = api.panels.flatMap((panel) =>
-    isViewerPanelParameters(panel.params) ? [{ id: panel.id, title: panel.title, params: panel.params }] : [],
+    isViewerPanelParameters(panel.params)
+      ? [{ id: panel.id, viewId: panel.params.viewId, title: panel.title, params: panel.params }]
+      : [],
   );
   const dimensions = { width: Math.max(1, api.width), height: Math.max(1, api.height) };
   const projection = toDockview('viewer', node, { dimensions });
@@ -87,7 +90,7 @@ export function adoptViewerRecordNode(api: DockviewApi, node: ViewerNode): strin
     return [];
   }
   api.fromJSON(projection, { reuseExistingPanels: true });
-  return existing.filter(({ id }) => !desired.has(id)).map(({ id }) => id);
+  return existing.filter(({ id }) => !desired.has(id)).map(({ viewId }) => viewId);
 }
 
 /**
@@ -196,7 +199,7 @@ export function ensureViewerGroup(api: DockviewApi): void {
 }
 
 /** The view a new view is made from: the active viewer's id and record. */
-export type ViewSource = Readonly<{ viewId: string; record: WorkbenchView }>;
+export type ViewSource = Readonly<{ viewId: WorkbenchViewId; record: WorkbenchView }>;
 
 /**
  * The view a new view is made from: the active viewer panel's record. With no viewer panel tracked as active yet, the
@@ -214,7 +217,7 @@ export const viewSourceOf = (
     return undefined;
   }
   const record = viewRecords.get(panel.id);
-  return record ? { viewId: panel.id, record } : undefined;
+  return record ? { viewId: panel.params.viewId, record } : undefined;
 };
 
 type ProjectRef = ActorRefFrom<typeof projectMachine>;
@@ -253,14 +256,14 @@ export type ViewerAdapterFacts = Readonly<{
   /** The project's geometry units, by entry: a panel's title reads its build's offers. */
   geometryUnits: ReadonlyMap<string, CadRef>;
   viewCommands: Readonly<{
-    edit: (viewId: string, change: (current: WorkbenchView | undefined) => WorkbenchView) => Promise<boolean>;
-    remove: (viewId: string) => Promise<boolean>;
+    edit: (viewId: WorkbenchViewId, change: (current: WorkbenchView | undefined) => WorkbenchView) => Promise<boolean>;
+    remove: (viewId: WorkbenchViewId) => Promise<boolean>;
   }>;
   /** The project's entry path for a view: `null` is a view with no entry, `undefined` forgets it (`useProject`). */
   // oxlint-disable-next-line typescript/no-restricted-types -- The project's view entry map names an entry-less view with `null`.
-  setViewEntryPath: (viewId: string, path: string | null | undefined) => void;
+  setViewEntryPath: (viewId: WorkbenchViewId, path: string | null | undefined) => void;
   /** Write a new view's record, made from `source` (V8). */
-  createViewRecord: (viewId: string, entryPath: string, source: ViewSource | undefined) => void;
+  createViewRecord: (viewId: WorkbenchViewId, entryPath: string, source: ViewSource | undefined) => void;
 }>;
 
 /** The facts port the page feeds: a value it replaces, which the adapter follows. */
@@ -292,7 +295,7 @@ export function createViewerAdapterFactsPort(initial: ViewerAdapterFacts): Viewe
 /** The viewer adapter's ports: what it sends demand to and reads from, besides the Dockview. */
 export type ViewerAdapterPorts = Readonly<{
   profile: 'editor' | 'shared';
-  projectId: string;
+  projectId: WorkingCopyId;
   project: Pick<ProjectRef, 'send' | 'on'>;
   /**
    * The project's layout, on a page that has one (the editor profile of a live project). A port, not a fact: a dock
@@ -370,7 +373,7 @@ export const createViewerAdapterLogic = (): CallbackActorLogic<ViewerAdapterEven
     /* Demand (Y9): graphics owners created, geometry units created, and the entry each visible panel demands. */
     const admittedGraphics = new Set<string>();
     const admittedGeometry = new Map<string, string>();
-    const visibleGeometryDemand = new Map<string, string>();
+    const visibleGeometryDemand = new Map<WorkbenchViewId, string>();
     const visibilitySubscriptions = new Map<string, Disposable>();
 
     const shownNode = (): ViewerNode => fromDockview('viewer', api.toJSON());
@@ -472,7 +475,7 @@ export const createViewerAdapterLogic = (): CallbackActorLogic<ViewerAdapterEven
 
     // ── Demand, derived from what the arrangement shows (Y8, Y9) ───────────────────────────────
 
-    const releaseDemand = (viewId: string): void => {
+    const releaseDemand = (viewId: WorkbenchViewId): void => {
       if (visibleGeometryDemand.delete(viewId)) {
         project.send({ type: 'setViewerGeometryDemand', viewId });
       }
@@ -483,7 +486,7 @@ export const createViewerAdapterLogic = (): CallbackActorLogic<ViewerAdapterEven
       if (!current.admitsView || !isViewerPanelParameters(panel.params)) {
         return;
       }
-      const viewId = panel.id;
+      const { viewId } = panel.params;
       const visible = panel.api.isVisible;
       // Editor tabs need their record owner even when graphics rendering is hidden.
       if ((isEditor || visible) && !admittedGraphics.has(viewId)) {
@@ -561,7 +564,7 @@ export const createViewerAdapterLogic = (): CallbackActorLogic<ViewerAdapterEven
         if (panel.params.entryPath !== nextPath) {
           panel.api.updateParameters({ entryPath: nextPath });
         }
-        setViewEntryPath(panel.id, record.entryPath);
+        setViewEntryPath(panel.params.viewId, record.entryPath);
         const evaluation = geometryUnits.get(record.entryPath ?? '')?.getSnapshot().context.evaluation;
         const title = viewerPanelTitle(record, counts.get(record.entryPath ?? '') ?? 0, evaluation);
         if (panel.title !== title) {
@@ -580,7 +583,7 @@ export const createViewerAdapterLogic = (): CallbackActorLogic<ViewerAdapterEven
     listen(
       api.onDidRemovePanel((panel) => {
         if (isViewerPanelParameters(panel.params)) {
-          const viewId = panel.id;
+          const { viewId } = panel.params;
           setLocalInstanceChoice(viewId, undefined);
           const current = facts.get();
           current.setViewEntryPath(viewId, undefined);
@@ -588,12 +591,12 @@ export const createViewerAdapterLogic = (): CallbackActorLogic<ViewerAdapterEven
           if (!isApplying && isEditor) {
             void current.viewCommands.remove(viewId);
           }
+          releaseDemand(viewId);
         }
         visibilitySubscriptions.get(panel.id)?.dispose();
         visibilitySubscriptions.delete(panel.id);
         admittedGraphics.delete(panel.id);
         admittedGeometry.delete(panel.id);
-        releaseDemand(panel.id);
         if (activeViewerId === panel.id) {
           activeViewerId = undefined;
         }

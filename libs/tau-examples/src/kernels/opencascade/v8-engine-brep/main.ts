@@ -34,7 +34,6 @@ export const defaultParams = {
   mainJournalLen: 28,
   crankpinDia: 52,
   crankpinLen: 30,
-  crankThrow: 45,
   webThickness: 22,
   webHubMainDia: 68,
   webHubPinDia: 60,
@@ -108,6 +107,9 @@ const BANKS = [
   { side: 'L', deckAngle: 135, xShift: 0 },
   { side: 'R', deckAngle: 45, xShift: 15 },
 ] as const;
+
+// The crankpin sits half a stroke from the crankshaft's axis.
+const crankThrow = (p: Params): number => p.stroke / 2;
 
 const cosd = (deg: number): number => Math.cos((deg * Math.PI) / 180);
 const sind = (deg: number): number => Math.sin((deg * Math.PI) / 180);
@@ -412,11 +414,11 @@ const stations = (p: Params): CrankStations => {
 const web = (p: Params, xStart: number, phaseDeg: number): TopoDS_Shape => {
   const y = cosd(phaseDeg);
   const z = sind(phaseDeg);
-  const pinY = p.crankThrow * y;
-  const pinZ = p.crankThrow * z;
+  const pinY = crankThrow(p) * y;
+  const pinZ = crankThrow(p) * z;
   const cwY = -p.counterweightOffset * y;
   const cwZ = -p.counterweightOffset * z;
-  const beamLength = p.crankThrow + p.webHubPinDia / 2;
+  const beamLength = crankThrow(p) + p.webHubPinDia / 2;
   const beamW = p.webHubPinDia * 0.55;
   const beam = rotate(
     box(
@@ -469,8 +471,8 @@ const crankshaft = (p: Params): TopoDS_Shape => {
         p.crankpinLen,
         [
           arrayValue(st.pinStart, index, 'pinStart'),
-          p.crankThrow * cosd(phase),
-          p.crankThrow * sind(phase),
+          crankThrow(p) * cosd(phase),
+          crankThrow(p) * sind(phase),
         ],
         [1, 0, 0],
       ),
@@ -489,8 +491,8 @@ const crankshaft = (p: Params): TopoDS_Shape => {
     const phase = phaseAt(index);
     const pin: Vec3 = [
       arrayValue(st.pinCenter, index, 'pinCenter'),
-      p.crankThrow * cosd(phase),
-      p.crankThrow * sind(phase),
+      crankThrow(p) * cosd(phase),
+      crankThrow(p) * sind(phase),
     ];
     const main: Vec3 = [
       arrayValue(st.mainCenter, index + 1, 'mainCenter'),
@@ -934,8 +936,8 @@ export default function main(
         (bank.side === 'R' ? 15 : 0) -
         7;
       const phase = phaseAt(index);
-      const crankY = p.crankThrow * cosd(phase);
-      const crankZ = p.crankThrow * sind(phase);
+      const crankY = crankThrow(p) * cosd(phase);
+      const crankZ = crankThrow(p) * sind(phase);
       const a = crankY;
       const b = crankZ - baseZ;
       const k = ny * a + nz * b;

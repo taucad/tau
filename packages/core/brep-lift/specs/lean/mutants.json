@@ -1,0 +1,290 @@
+[
+  {
+    "id": "several-before-own-point",
+    "drift": "one of several places is taken where the vertex has a point of its own (fault 3)",
+    "file": "src/owner.ts",
+    "find": "  const [at, ...marks] = indicesOf(points, ({ isOwn, holds }) => isOwn && holds);",
+    "replace": "  const [at, ...marks] = faces === 'several' ? [] : indicesOf(points, ({ isOwn, holds }) => isOwn && holds);",
+    "test": "src/owner.differential.test.ts"
+  },
+  {
+    "id": "point-of-another",
+    "drift": "the outline of another solid places a vertex that it goes through by chance",
+    "file": "src/owner.ts",
+    "find": "({ isOwn, holds }) => isOwn && holds",
+    "replace": "({ holds }) => holds",
+    "test": "src/owner.differential.test.ts"
+  },
+  {
+    "id": "point-off-its-faces",
+    "drift": "a point of its outline places a vertex that leaves it",
+    "file": "src/owner.ts",
+    "find": "({ isOwn, holds }) => isOwn && holds",
+    "replace": "({ isOwn }) => isOwn",
+    "test": "src/owner.differential.test.ts"
+  },
+  {
+    "id": "points-may-part",
+    "drift": "two points of an outline may part though one alone places the vertex",
+    "file": "src/owner.ts",
+    "find": "{ by: 'point', at, marks }",
+    "replace": "{ by: 'point', at, marks: [] }",
+    "test": "src/owner.differential.test.ts"
+  },
+  {
+    "id": "diameter-of-another",
+    "drift": "the diameter of another solid's circle places a vertex",
+    "file": "src/owner.ts",
+    "find": "({ isOwn, isDiameter }) => isOwn && isDiameter",
+    "replace": "({ isDiameter }) => isDiameter",
+    "test": "src/owner.differential.test.ts"
+  },
+  {
+    "id": "own-plane-is-enough",
+    "drift": "a plane of the vertex's own solid places it though it holds no axis",
+    "file": "src/owner.ts",
+    "find": "({ isOwn, isDiameter }) => isOwn && isDiameter",
+    "replace": "({ isOwn }) => isOwn",
+    "test": "src/owner.differential.test.ts"
+  },
+  {
+    "id": "chance-is-not-marked",
+    "drift": "planes that go through a vertex by chance place it without a mark",
+    "file": "src/owner.ts",
+    "find": "planes: all, marks: all",
+    "replace": "planes: all, marks: []",
+    "test": "src/owner.differential.test.ts"
+  },
+  {
+    "id": "one-mark-of-many",
+    "drift": "only the first of the planes by chance is marked",
+    "file": "src/owner.ts",
+    "find": "planes: all, marks: all",
+    "replace": "planes: all, marks: all.slice(0, 1)",
+    "test": "src/owner.differential.test.ts"
+  },
+  {
+    "id": "one-blend-forgotten",
+    "drift": "the blend at the other end of a wall is not taken off (fault 6)",
+    "file": "src/room.ts",
+    "find": "for (const trim of trims) {",
+    "replace": "for (const trim of trims.slice(0, 1)) {",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "trim-of-a-slight-turn",
+    "drift": "the length a blend takes ignores how far the corner turns",
+    "file": "src/room.ts",
+    "find": "add(1, cosine)",
+    "replace": "term(1)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "trim-of-a-hollow-corner",
+    "drift": "a corner that turns the other way gives length back",
+    "file": "src/room.ts",
+    "find": "mul(radius, abs(sine))",
+    "replace": "mul(radius, sine)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "rim-within-tolerance",
+    "drift": "a rim that moves by less than the tolerance passes (fault 8)",
+    "file": "src/room.ts",
+    "find": "sub(2e-4, mul(shift, 1e6))",
+    "replace": "sub(2e-4, mul(shift, 1e-1))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "arc-grows-with-nothing",
+    "drift": "the limit of an arc through a point does not grow with the numbers (fault 7)",
+    "file": "src/room.ts",
+    "find": "add(mul(squares, 1e-9), 1e-6)",
+    "replace": "add(mul(squares, 0), 1e-6)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "arc-met-twice",
+    "drift": "an arc may reach the face it touched at both crossings (a tie to the kernel)",
+    "file": "src/room.ts",
+    "find": "sub(past, mul(rest, 0.1))",
+    "replace": "sub(past, mul(rest, 0))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "arc-met-from-behind",
+    "drift": "the other crossing may be on the far end of an arc of almost a whole turn",
+    "file": "src/room.ts",
+    "find": "sub(mul(rest, 0.9), past)",
+    "replace": "sub(rest, past)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "ring-first-tube",
+    "drift": "only the last torus has to be a ring, and not those that it is the offset of",
+    "file": "src/room.ts",
+    "find": "widest = max(widest, minor)",
+    "replace": "widest = widest.v > 0 ? widest : minor",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "box-looser",
+    "drift": "a face may be a tenth as wide as its 32 bits need (fault 4)",
+    "file": "src/room.ts",
+    "find": "const leastSpan = 1.2e-3;",
+    "replace": "const leastSpan = 1.2e-4;",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "no-room-for-the-hollows",
+    "drift": "two hollows may come to touch (fault 2)",
+    "file": "src/rules/booleans.ts",
+    "find": "const end = room ? add(last, room) : last;",
+    "replace": "const end = room ? last : last;",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "blend-forgotten",
+    "drift": "a cut keeps off an edge and not off its blend (fault 5)",
+    "file": "src/rules/booleans.ts",
+    "find": "hull: [...hull, ...blends.flatMap((blend) => blend.hull)],",
+    "replace": "hull,",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "credit-for-all",
+    "drift": "a side of one shell answers for the others (fault 1)",
+    "file": "src/credit.ts",
+    "find": "for (const { shell, wall } of sides) {\n      credits.set(shell,",
+    "replace": "for (const { wall } of sides) {\n      const { shell } = sides[0]!;\n      credits.set(shell,",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "credit-without-a-word",
+    "drift": "a face that does not tell whose it is answers for all",
+    "file": "src/credit.ts",
+    "find": "faces.filter(({ says }) => says)",
+    "replace": "faces",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "hollow-that-runs-backwards",
+    "drift": "a side of a hollow counts by its length, whichever way it runs (fault 9)",
+    "file": "src/room.ts",
+    "find": "return div(dot2(sub2(moved.b, moved.a), way), hypot(...way));",
+    "replace": "return hypot(...sub2(moved.b, moved.a));",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "owner-by-one-face",
+    "drift": "a solid that has a surface on one face of a piece is taken for its owner (fault 9)",
+    "file": "src/credit.ts",
+    "find": "faces.every((surfaces)",
+    "replace": "faces.some((surfaces)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "said-by-one-of-several",
+    "drift": "a face says what is true of one of the solids it may be of",
+    "file": "src/credit.ts",
+    "find": "owners.every((solid)",
+    "replace": "owners.some((solid)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "said-of-nobody",
+    "drift": "a face of no known solid says all the same",
+    "file": "src/credit.ts",
+    "find": "owners.length > 0 &&",
+    "replace": "true &&",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "residual-of-the-contract",
+    "drift": "a root may leave as much as the contract allows, 1e-6 mm (fault 10)",
+    "file": "src/solve.ts",
+    "find": "export const rootResidualLimit = 4e-11;",
+    "replace": "export const rootResidualLimit = 1e-6;",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "residual-of-tangent-faces",
+    "drift": "the limit that only vertices on tangent faces had, for all",
+    "file": "src/solve.ts",
+    "find": "export const rootResidualLimit = 4e-11;",
+    "replace": "export const rootResidualLimit = 1e-10;",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "residual-of-six-for-more",
+    "drift": "more than six equations may each leave as much as six",
+    "file": "src/solve.ts",
+    "find": "const limit = rootResidualLimit * Math.min(1, 6 / list.length);",
+    "replace": "const limit = rootResidualLimit;",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "residual-with-its-sign",
+    "drift": "a residual under zero counts as none",
+    "file": "src/solve.ts",
+    "find": "residual = max(residual, abs(equation.f(x)));",
+    "replace": "residual = max(residual, equation.f(x));",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "residual-of-the-last",
+    "drift": "only the last equation is held to the limit",
+    "file": "src/solve.ts",
+    "find": "residual = max(residual, abs(equation.f(x)));",
+    "replace": "residual = abs(equation.f(x));",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "isolation-of-the-other-root",
+    "drift": "the root on the other side of the tangency counts as isolated",
+    "file": "src/solve.ts",
+    "find": "const sameSide = math.held(div(side, abs(side)));",
+    "replace": "const sameSide = term(1);",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "isolation-without-a-minor",
+    "drift": "one of the three minors is left out, which makes a root seem more isolated",
+    "file": "src/solve.ts",
+    "find": "add(add(minor(0, 1), minor(0, 2)), minor(1, 2))",
+    "replace": "add(minor(0, 1), minor(0, 2))",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "isolation-without-its-radius",
+    "drift": "the isolation does not count the radius",
+    "file": "src/solve.ts",
+    "find": "mul(sqrt(max(least, term(0))), radius)",
+    "replace": "sqrt(max(least, term(0)))",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "seam-without-the-tolerance",
+    "drift": "a cut may end within the tolerance of a shell of the seam of its hollow",
+    "file": "src/room.ts",
+    "find": "sub(min(past, sub(quarter, past)), div(shellTolerance, radius))",
+    "replace": "min(past, sub(quarter, past))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "seam-of-one-side",
+    "drift": "only the quarter point before the end is kept off",
+    "file": "src/room.ts",
+    "find": "sub(min(past, sub(quarter, past)), div(shellTolerance, radius))",
+    "replace": "sub(past, div(shellTolerance, radius))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "flat-whatever-the-length",
+    "drift": "a long cone may be as good as flat",
+    "file": "src/room.ts",
+    "find": "sub(rise, mul(length, 2e-7))",
+    "replace": "rise",
+    "test": "src/room.differential.test.ts"
+  }
+]

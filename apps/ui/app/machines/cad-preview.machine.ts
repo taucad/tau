@@ -8,12 +8,10 @@ import type { cadMachine } from '#machines/cad.machine.js';
  */
 export type PrepareFilesInput = {
   readonly files?: Record<string, { content: Uint8Array<ArrayBuffer> }>;
-  readonly projectId: string;
 };
 
 type CadPreviewContext = {
   cadRef: ActorRefFrom<typeof cadMachine>;
-  projectId: string;
   mainFile: string;
   files?: Record<string, { content: Uint8Array<ArrayBuffer> }>;
   /** Bytes the first render stages; set only where the kernel cannot read the preview mount. */
@@ -24,7 +22,6 @@ type CadPreviewContext = {
 
 type CadPreviewInput = {
   cadRef: ActorRefFrom<typeof cadMachine>;
-  projectId: string;
   mainFile: string;
   files?: Record<string, { content: Uint8Array<ArrayBuffer> }>;
   stage?: Record<string, Uint8Array<ArrayBuffer>>;
@@ -68,7 +65,6 @@ export const cadPreviewMachine = setup({
   id: 'cadPreview',
   context: ({ input }) => ({
     cadRef: input.cadRef,
-    projectId: input.projectId,
     mainFile: input.mainFile,
     files: input.files,
     stage: input.stage,
@@ -87,7 +83,6 @@ export const cadPreviewMachine = setup({
         src: 'prepareFiles',
         input: ({ context }): PrepareFilesInput => ({
           files: context.files,
-          projectId: context.projectId,
         }),
         onDone: ({ context }, enq) => {
           enq.sendTo(context.cadRef, {

@@ -14,6 +14,8 @@ import { createGitExecution, gitExecutionKey } from '@taucad/api-git-core/forwar
 import type { GitExecution } from '@taucad/api-git-core/forwarding/git-execution';
 import { gitExecutorKey } from '@taucad/api-git-core/forwarding/git-executor';
 import type { GitExecutor } from '@taucad/api-git-core/forwarding/git-executor';
+import { pendingRecordsKey, redisPendingRecords } from '@taucad/api-git-core/forwarding/pending-records';
+import type { PendingRecords } from '@taucad/api-git-core/forwarding/pending-records';
 import { inProcessPreviewWriter } from '@taucad/api-git-core/forwarding/in-process-executor';
 import { memoryReceiptLedger, redisReceiptLedger } from '@taucad/api-git-core/forwarding/receipt-ledger';
 import { GitRepositoryService, receiptVerificationKey } from '#api/git/git.service.js';
@@ -68,6 +70,13 @@ export const gitExecutorProvider: Provider = {
   provide: gitExecutorKey,
   useFactory: (execution: GitExecution): GitExecutor => execution.executor,
   inject: [gitExecutionKey],
+};
+
+/** The marks of pushes answered before their record, in the Redis every API Machine shares. */
+export const pendingRecordsProvider: Provider = {
+  provide: pendingRecordsKey,
+  useFactory: (redis: RedisService): PendingRecords => redisPendingRecords(redis.client),
+  inject: [RedisService],
 };
 
 /**

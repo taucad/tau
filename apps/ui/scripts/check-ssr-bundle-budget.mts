@@ -28,11 +28,14 @@ import { fileURLToPath } from 'node:url';
  * Raised later that day, with the same room, from 33,940,967 to 34,083,591 measured: `main` had grown to 34,065,837
  * (0d1081be0d, 2,106 bytes under the limit), and reusing a model's unchanged meshes in the viewer added 17,688.
  *
+ * Raised on 2026-12-28, with the same room, from 34,083,591 to 34,211,635 measured in CI: `main`'s growth since had used
+ * most of the room, and the update prompt, terminal dialog and settings group for agent CLIs went 1,068 bytes past it.
+ *
  * Before that: re-based in RR0 (React Router 8 migration) on the cleaned output, once no worker bundle, WASM file or
  * client asset is left in it (`check-server-output.mts`), and raised by 128 KiB for the shared close glyph
  * (`CloseIcon`, OP30).
  */
-const ssrBundleByteBudget = 34_083_591 + 126_976;
+const ssrBundleByteBudget = 34_211_635 + 126_976;
 
 /** Main SSR entry path — cap cold-parse surface even when code splits into `assets/`. */
 const ssrIndexFileByteBudget = 3 * 1024 * 1024;

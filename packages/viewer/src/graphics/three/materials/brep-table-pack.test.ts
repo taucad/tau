@@ -406,8 +406,8 @@ describe('loadBrepTable', () => {
   });
 
   it('should drop the trim indices of a table whose host block is over the budget only with them', () => {
-    // 145 instances of a ten-sided face: a host block just under 4,096 words, and an index that takes it over.
-    const { bytes } = polygonTable(10, 145);
+    // 140 instances of a ten-sided face: a host block just under 4,096 words, and an index that takes it over.
+    const { bytes } = polygonTable(10, 140);
     const whole = loadBrepTable(new Uint8Array(bytes));
     const tight = loadBrepTable(new Uint8Array(bytes), { budgetBytes: 4096 * 4 });
     if (!whole.ok || !tight.ok) {

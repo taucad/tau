@@ -30,7 +30,9 @@ test('manifest types', () => {
   expectTypeOf<ParameterSchemaProjectionOptions['dialect']>().toEqualTypeOf<JsonSchemaDialect | undefined>();
 
   // Every public signature names only exported types, and the Draft-07-only projection is gone.
-  expectTypeOf(projectParameterSchema).parameter(0).toEqualTypeOf<Pick<ParameterManifest, 'schema' | 'bindings'>>();
+  expectTypeOf(projectParameterSchema)
+    .parameter(0)
+    .toEqualTypeOf<Pick<ParameterManifest, 'schema' | 'bindings' | 'authoring'>>();
   expectTypeOf<typeof parameters>().not.toHaveProperty('projectParameterSchemaToDraft7');
   // Only the dialects admission reads are projected.
   expectTypeOf<{ dialect: '2019-09' }>().not.toExtend<ParameterSchemaProjectionOptions>();

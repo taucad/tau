@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["3QUK8Y33AC.com.taucad.revzero"],
+        "components": [{ "/": "/s/git~*", "comment": "Links to one exact version of a project" }]
+      }
+    ]
+  }
+}

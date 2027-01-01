@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { installSectionClip } from '#graphics/three/materials/section-clip.js';
 import type { SectionClip } from '#graphics/three/materials/section-clip.js';
-import { hasSceneTag, sceneTag } from '#graphics/three/utils/scene-tags.js';
+import { hasSceneTag, hasSceneTagInHierarchy, sceneTag } from '#graphics/three/utils/scene-tags.js';
 
 export type ClippableTargets = {
   readonly meshes: THREE.Mesh[];
@@ -10,13 +10,16 @@ export type ClippableTargets = {
   readonly points: readonly THREE.Points[];
 };
 
-// Both backends' fat lines extend `Mesh`; the type names them.
-const isLineTarget = (object: THREE.Object3D): object is THREE.Line | LineSegments2 =>
+/** Whether an object draws lines. Both backends' fat lines extend `Mesh`; the type names them. */
+export const isLineTarget = (object: THREE.Object3D): object is THREE.Line | LineSegments2 =>
   object instanceof THREE.Line || object.type === 'LineSegments2';
 
 const isMesh = (object: THREE.Object3D): object is THREE.Mesh => object instanceof THREE.Mesh;
 
 const isPoints = (object: THREE.Object3D): object is THREE.Points => object instanceof THREE.Points;
+
+/** A table's boxes and grids carry the tag on the one they all hang from. */
+const tracedTables = new Set([sceneTag.brepTablePresentation]);
 
 /**
  * The surfaces, lines and points under `rootGroup` that the section clip cuts, skipping objects tagged
@@ -31,10 +34,11 @@ export function collectClippableTargets(rootGroup: THREE.Object3D): ClippableTar
   const points: THREE.Points[] = [];
 
   rootGroup.traverse((child: THREE.Object3D) => {
-    // A field clips its ray in its own entry (WP-07), not through the mesh clip.
+    // A field clips its ray in its own entry (WP-07), and a table in its own programs, not through the mesh clip.
     if (
       hasSceneTag(child, sceneTag.sectionViewHelper) ||
       hasSceneTag(child, sceneTag.fieldPresentation) ||
+      hasSceneTagInHierarchy(child, tracedTables) ||
       !(child as Partial<THREE.Mesh>).material
     ) {
       return;

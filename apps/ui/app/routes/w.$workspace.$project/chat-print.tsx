@@ -11,8 +11,8 @@ import { searchParameterName } from '@taucad/ui-core/constants/search-parameter.
 import { stringParameter } from '@taucad/ui-core/utils/search-parameter.codecs';
 
 import { Printer } from 'lucide-react';
-import { fffProcessOf } from '@taucad/runtime/machine';
-import type { MachineClient, MachineDirectoryEntry, MachineJob } from '@taucad/runtime/machine';
+import { fffProcessOf, machineJobIdSchema } from '@taucad/runtime/machine';
+import type { MachineClient, MachineDirectoryEntry, MachineJob, MachineId } from '@taucad/runtime/machine';
 import type { RuntimeTransportFacet } from '@taucad/runtime/transport';
 import { PanelEmptyState } from '@taucad/ui/components/panel-empty-state';
 import { useModelAvailability } from '#hooks/use-project-availability.js';
@@ -142,7 +142,7 @@ function ConnectedPrintPanel({
       : undefined
     : stored.selected;
   const select = useCallback(
-    (machineId: string): void => {
+    (machineId: MachineId): void => {
       stored.select(machineId);
       setSearchParams(
         (previous) => {
@@ -204,7 +204,7 @@ function ConnectedPrintPanel({
           openJob={openJob}
           header={header}
           errors={errors}
-          selectedJobId={linkedJob || undefined}
+          selectedJobId={machineJobIdSchema.safeParse(linkedJob).data}
         />
       ) : (
         <>

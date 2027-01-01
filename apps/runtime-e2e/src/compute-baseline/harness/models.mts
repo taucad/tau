@@ -100,7 +100,7 @@ export const models: Record<string, ModelSpec> = {
     params: { base: {}, late: { loftHeight: 22 }, early: { baseLength: 130 } },
     unrelated: comment('main.ts', '// lane-b unrelated edit'),
     notes:
-      'Heavy sequential feature tree (fuse ribs, 30 circular cuts, grid cuts, pockets, lofts, sphere cuts, helical sweep, fillets, chamfer). Steps 10-11 (fillets) are try/catch and fail on this geometry (see trace `failed`), and the step-9 helical channel cut leaves the BRep unchanged (channelRadius edit = identical BRep digest), so the last effective parameterised feature is step 7 (corner lofts): late = loftHeight; steps 8 (hemisphere cuts), 10-11 (failing fillets, ~2.8 s wasted) and 12 (hard-coded chamfer) always recompute after it.',
+      'Heavy sequential feature tree (boss fillet, chamfered ribs, 30 circular cuts, grid cuts, pockets, lofts, sphere cuts, underside fillets, helical sweep). Every step works and none is caught, so a step that fails fails the model. late = loftHeight, a parameter of step 7 (corner lofts): steps 8 (hemisphere cuts), 9 (underside fillets) and 10 (helical channel cut) always recompute after it.',
   },
   drone: {
     name: 'drone',

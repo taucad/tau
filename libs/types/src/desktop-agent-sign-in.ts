@@ -21,6 +21,12 @@ export const desktopAgentSignInChannels = {
   port: 'tau:agent-sign-in:port',
 } as const;
 
+/** The same routes for an agent CLI's own update (ACP agent policy rule 16). @public */
+export const desktopAgentUpdateChannels = {
+  open: 'tau:agent-update:open',
+  port: 'tau:agent-update:port',
+} as const;
+
 /** Characters in an agent id, matching the descriptor's bound. @public */
 export const signInAgentCharacters = 128;
 

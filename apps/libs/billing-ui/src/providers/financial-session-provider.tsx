@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { appMetaConfig } from '@taucad/ui-core/constants/meta.constants';
 import { userIdSchema } from '@taucad/types/user-id';
 import type { UserId } from '@taucad/types/user-id';
+import { recordedBillingIdOf } from '@taucad/billing/recorded-billing-id';
 import { purgeSavedUsage } from '#db/billing-snapshot-database.js';
 import { purgePendingPaymentActions } from '#lib/pending-payment-actions-purge.js';
 import type { SavedUsageKeep, SavedUsageScope } from '#db/billing-snapshot-database.js';
@@ -46,7 +47,7 @@ const billingKey = ['billing'] as const;
  */
 const purgeChannelName = `${appMetaConfig.databasePrefix}financial-session-purge`;
 const purgeMessageSchema = z.object({
-  keep: z.object({ environment: z.string(), ownerId: z.string() }).nullable(),
+  keep: z.object({ environment: z.string(), ownerId: recordedBillingIdOf(userIdSchema) }).nullable(),
 });
 
 const removeBillingState = (queryClient: QueryClient): void => {

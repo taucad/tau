@@ -9,6 +9,7 @@ import type { ChatMessageQueueProps } from '@taucad/chat-ui/components/chat-mess
 import { ChatMessageQueueView } from '@taucad/chat-ui/components/chat-message-queue-view';
 import { testRunId } from '#services/agent-ids.fixture.js';
 import { askIdSchema } from '@taucad/chat';
+import { messageIdSchema } from '@taucad/project-core/chat-history-id';
 
 /* Send now explains itself with a shared Tooltip, which needs the app's provider. */
 const render = (ui: React.ReactElement): ReturnType<typeof renderBare> => renderBare(ui, { wrapper: TooltipProvider });
@@ -51,7 +52,7 @@ const ask: Ask = {
   ],
 };
 const items = ['one', 'two'].map<ChatMessageQueueProps['items'][number]>((id) => ({
-  id,
+  id: messageIdSchema.parse(id),
   requestId: testRunId(id),
   message: { id, role: 'user', parts: [{ type: 'text', text: `Update the engine task ${id}` }] },
 }));

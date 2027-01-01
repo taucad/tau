@@ -25,8 +25,27 @@ Pick kernels by source language or import format, and install only the packages 
 | `@taucad/picogk`      | C# using PicoGK                           | Native C# voxel engineering, materials and mechanisms |
 | `@taucad/tscircuit`   | TSX using tscircuit                       | Electronics: 3D board, schematic, PCB, BOM            |
 | `@taucad/wgsl`        | WGSL and WESL                             | Signed distance fields drawn on the GPU               |
+| `@taucad/usd`         | USDA                                      | Assemblies of files from any other kernel             |
 
 There is no catch-all Tau kernel. Every first-party import extension has an explicit owner; `.py` files go to SMLibPy when they import `smlibpy` and to Build123d otherwise.
+
+## Combine kernels in one assembly
+
+`usd()` opens a `.usda` file whose payloads name model files, and each part goes to its own kernel:
+
+```text
+def Xform "Lamp"
+{
+    def Xform "Arm" ( prepend payload = @./arm.scad@ )
+    {
+        double tau:part:params:length = 80
+        double3 xformOp:translate = (0, 0, 20)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+```
+
+List the parts' kernels beside `usd()`, and `usd()` before `assimp()`, which also reads `.usda`.
 
 ## Compose toolkits
 

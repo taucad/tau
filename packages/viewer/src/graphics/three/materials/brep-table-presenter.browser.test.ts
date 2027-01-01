@@ -45,7 +45,7 @@ import {
   Scene,
   Vector3,
 } from 'three';
-import type { Camera, Material } from 'three';
+import type { Camera, Material, Vector4 } from 'three';
 import { MeshBasicNodeMaterial, StorageBufferAttribute, WebGPURenderer } from 'three/webgpu';
 import type { Node } from 'three/webgpu';
 import {
@@ -84,6 +84,8 @@ import { createBrepTablePreview } from '#graphics/three/materials/brep-table-pre
 import type { BrepTablePreview } from '#graphics/three/materials/brep-table-preview.js';
 import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
 import { getModelOwnMaterials } from '#graphics/three/materials/model-own-materials.js';
+import { namedUniformArray } from '#graphics/three/materials/named-uniform-array.js';
+import { createSectionClip } from '#graphics/three/materials/section-clip.js';
 import { setModelPickId } from '#graphics/three/materials/model-pick.material.js';
 import {
   brepHostDrawWords,
@@ -361,6 +363,12 @@ const meshGeometryOf = (glb: Uint8Array<ArrayBuffer>): BufferGeometry => {
   return geometry;
 };
 
+/**
+ * What a frame writes for the section: Three writes a uniform array of an object each time it draws it, changed or not, so
+ * both half-spaces of its eight pieces go to each of a table's four draws.
+ */
+const sectionBytes = 4 * 2 * 8 * 16;
+
 /** What the wrapped device counted, as running totals. */
 type DeviceCounts = {
   shaderModules: number;
@@ -369,8 +377,11 @@ type DeviceCounts = {
   bindGroups: number;
   buffers: number;
   textures: number;
+  /** Writes of what a table is in: every buffer but the uniform ones. */
   writes: number;
   bytes: number;
+  /** Bytes written to uniform buffers. */
+  uniformBytes: number;
   /** Storage buffers destroyed (`GPUBuffer.destroy`). */
   destroyed: number;
 };
@@ -404,6 +415,7 @@ const createInstrumentedDevice = async (): Promise<InstrumentedDevice> => {
     textures: 0,
     writes: 0,
     bytes: 0,
+    uniformBytes: 0,
     destroyed: 0,
   };
   const modules: Array<{ code: string; module: any }> = [];
@@ -468,8 +480,14 @@ const createInstrumentedDevice = async (): Promise<InstrumentedDevice> => {
     const sizeArgument = parameters[4] as number | undefined;
     const element = ArrayBuffer.isView(data) ? ((data as any).BYTES_PER_ELEMENT ?? 1) : 1;
     const length = ArrayBuffer.isView(data) ? data.byteLength / element : (data as ArrayBuffer).byteLength;
+    const bytes = (sizeArgument ?? length - dataOffset) * element;
+    // oxlint-disable-next-line no-bitwise -- GPUBufferUsage.UNIFORM (0x40) of a bit field.
+    if ((parameters[0].usage & 0x40) !== 0) {
+      counts.uniformBytes += bytes;
+      return;
+    }
     counts.writes += 1;
-    counts.bytes += (sizeArgument ?? length - dataOffset) * element;
+    counts.bytes += bytes;
   });
   return { device, counts, modules, errors };
 };
@@ -1102,9 +1120,12 @@ const probePass = async (
 ): Promise<Float32Array> => {
   const words = new StorageBufferAttribute(new Uint32Array(pack.words), 1);
   const host = new StorageBufferAttribute(new Uint32Array(pack.host), 1);
+  const section = createSectionClip('webgpu');
   const library = wgsl(brepTableLibrary, [
     storage(words, 'uint', words.count).toReadOnly().setName('tau_brep_words'),
     storage(host, 'uint', host.count).toReadOnly().setName('tau_brep_host'),
+    namedUniformArray(section.first as Vector4[], 'tauSectionFirst'),
+    namedUniformArray(section.second as Vector4[], 'tauSectionSecond'),
   ]);
   const material = new MeshBasicNodeMaterial({ toneMapped: false, fog: false });
   material.lights = false;
@@ -1145,6 +1166,9 @@ const probeHits = async (
         ro: vec3(...(origin as [number, number, number])),
         rd: vec3(...(direction as [number, number, number])),
         near: float(0),
+        wo: vec3(0),
+        wd: vec3(0),
+        cut: vec2(0),
       }) as unknown as Node<'vec4'>,
   );
 };
@@ -2846,6 +2870,7 @@ describe('BRep table presenter in the scene pass', () => {
         buffers: 0,
         writes: 2,
         bytes: 9 * 4,
+        uniformBytes: sectionBytes,
       });
     }
 
@@ -3096,6 +3121,7 @@ describe('BRep table presenter in the scene pass', () => {
       bindGroups: 0,
       writes: 1,
       bytes: stepWords * 4,
+      uniformBytes: sectionBytes,
     });
   });
 });

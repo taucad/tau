@@ -53,6 +53,7 @@
     "#*": "./src/*"
   },
   "devDependencies": {
+    "@taucad/ids": "workspace:*",
     "@taucad/types": "workspace:*",
     "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "catalog:",

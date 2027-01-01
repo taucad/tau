@@ -22,6 +22,7 @@ import type { ProjectChoices } from '#runtime/choices.js';
 import { createHostConnectorLogic } from '#runtime/host-connector.js';
 import type { HostConnectorChatStore } from '#runtime/host-connector.js';
 import { testChatId } from '#services/agent-ids.fixture.js';
+import { exampleId } from '@taucad/ids/testing';
 
 const agentHost = vi.hoisted(() => ({
   browserOptions: [] as Array<Readonly<Record<string, unknown>>>,
@@ -595,8 +596,8 @@ describe('host connector', () => {
     expect(await extras?.stoppability?.(testChatId('daemon-chat'))).toBe('background-window');
     expect(agentHost.dialed).toEqual(['hst_daemon', 'hst_daemon']);
 
-    await extras?.presented?.(testChatId('browser-chat'), 'run-browser', 1);
-    await extras?.presented?.(testChatId('daemon-chat'), 'run-daemon', 2);
+    await extras?.presented?.(testChatId('browser-chat'), exampleId(storedRunIdSchema, 'run-browser'), 1);
+    await extras?.presented?.(testChatId('daemon-chat'), exampleId(storedRunIdSchema, 'run-daemon'), 2);
     expect(agentHost.presented).toEqual(['run-browser']);
 
     session.stop();

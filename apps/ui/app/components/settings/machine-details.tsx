@@ -37,6 +37,7 @@ import type {
   MachineMillingProcess,
   MachineProvider,
   MachineRemedy,
+  MachineId,
 } from '@taucad/runtime/machine';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@taucad/ui/components/accordion';
 import { cn } from '@taucad/ui/utils/cn';
@@ -706,7 +707,7 @@ export const MachineDetails = memo(function MachineDetails({
   firmware,
 }: {
   readonly provider: MachineProvider;
-  readonly machineId: string;
+  readonly machineId: MachineId;
   readonly firmware: string;
 }): React.JSX.Element {
   const { manifest } = provider;

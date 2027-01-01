@@ -298,7 +298,7 @@ let commandSequence = 0;
 /** Publish a working copy's host connector, whose client answers through `hostCommand`. */
 const connectHost = (
   store: Store,
-  routeKey: string,
+  routeKey: WorkingCopyId,
   hostCommand: ReturnType<typeof vi.fn<AgentHostClient['hostCommand']>>,
 ): (() => void) =>
   store.publishProjectHostConnector(

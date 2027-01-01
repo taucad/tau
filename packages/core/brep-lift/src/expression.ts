@@ -72,12 +72,15 @@ const binary = {
  * @param resolve - The slot of a parameter node, or `undefined` for a parameter with no live slot.
  * @param exact - Refuse what the program would round otherwise than JavaScript does, by as little as one bit: near
  * equality a script test decided on such a value could go the other way.
+ * @param read - The number behind a value read from evaluated geometry, by its label.
  * @returns The lowering function.
  */
+// oxlint-disable-next-line max-params -- what a node of each kind stands for.
 export function createLowering(
   math: Arithmetic,
   resolve: SlotResolver,
   exact = false,
+  read?: (label: string) => Term | undefined,
 ): (value: LiftExpression) => Term {
   const memo = new Map<LiftNode, Term>();
   const lower = (value: LiftExpression): Term => {
@@ -93,7 +96,11 @@ export function createLowering(
     if (value.op === 'parameter') {
       out = resolve(value, exact) ?? math.term(value.value);
     } else if (value.op === 'read') {
-      throw new Unliftable('geometry-read', `A value read from evaluated geometry (${String(value.label)}).`);
+      const known = read?.(String(value.label));
+      if (!known) {
+        throw new Unliftable('geometry-read', `A value read from evaluated geometry (${String(value.label)}).`);
+      }
+      out = known;
     } else if (value.op in unary) {
       out = math.tape.op(unary[value.op as keyof typeof unary], operands()[0]!);
     } else if (value.op in binary) {

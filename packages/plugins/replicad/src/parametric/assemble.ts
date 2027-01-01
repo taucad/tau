@@ -8,7 +8,7 @@
  *
  * @internal
  */
-import { writeParametricArtifact, writeParametricArtifactSteps } from '@taucad/brep-table-core';
+import { unsoundSlots, writeParametricArtifact, writeParametricArtifactSteps } from '@taucad/brep-table-core';
 import type { ArtifactOutput, FaceTable, ParametricInput, TracedArtifact } from '@taucad/brep-table-core';
 import { liftSteps } from '@taucad/brep-lift-core';
 import type { Shadows } from '@taucad/brep-lift-core';
@@ -182,6 +182,19 @@ function* withPose(
 const lowered = (slot: ScalarSlot, reason: ScalarReason, detail: string): ScalarSlot =>
   slot.level === 'structural' ? slot : { ...slot, level: 'first-order', reason, detail };
 
+/** The levels where the lift does not answer for a test of evaluated geometry that the trace left to it. */
+const answered = (slots: readonly ScalarSlot[], held: ReadonlySet<string>): ScalarSlot[] =>
+  slots.map((slot) =>
+    held.has(slot.pointer) && slot.level !== 'exact' && (slot.level !== 'structural' || slot.reason === 'at-base')
+      ? {
+          ...slot,
+          level: 'structural',
+          reason: 'geometry-read',
+          detail: 'a value read from evaluated geometry reaches an operation or a test',
+        }
+      : slot,
+  );
+
 type Refusal = Readonly<{ reason: ScalarReason; detail: string }>;
 
 /**
@@ -192,6 +205,28 @@ type Refusal = Readonly<{ reason: ScalarReason; detail: string }>;
  */
 const curveLimit = 8192;
 const curveWords = 8;
+
+/**
+ * The levels after the step check has read the base table: a step that it would refuse there is not a drag to offer.
+ * Where two faces lie over each other the base itself is not sound, so `at-base` goes as well; a step that is
+ * only too large to check takes nothing back from it, for no drag is drawn from that reason.
+ */
+const sound = (table: FaceTable, program: Omit<AssembledProgram, 'structural'>): readonly ScalarSlot[] => {
+  const unsound = unsoundSlots({ table, ...program });
+  return program.slots.map((slot) => {
+    const test = unsound.find(({ pointers }) => pointers.includes(slot.pointer))?.test;
+    const isClaimed =
+      slot.level === 'exact' || slot.level === 'pose' || (test === 'overlap' && slot.reason === 'at-base');
+    if (test === undefined || !isClaimed) {
+      return slot;
+    }
+    const [reason, detail] =
+      test === 'limit'
+        ? (['program-too-large', 'the faces it moves are too many to check at every step'] as const)
+        : (['check-failed', 'two faces of the base lie over each other'] as const);
+    return { ...slot, level: slot.level === 'structural' ? 'structural' : 'first-order', reason, detail };
+  });
+};
 
 type TableInput = Readonly<{
   table: ReadTable;
@@ -242,23 +277,35 @@ const notWorthLifting = (trace: ReplicadTrace, shadows: Shadows): Refusal | unde
     : undefined;
 };
 
+type Limit = NonNullable<ReplicadTrace['stream']>['limits'][number];
+
+/** A slot no better than a limit allows. */
+const under = (slot: ScalarSlot, { level, reason, detail }: Limit): ScalarSlot => {
+  // `unused-at-base` says only that no operation read the parameter; a limit says where its value went. `at-base` says
+  // that the program is right at the base, which a limit takes back.
+  const isOpen = slot.reason === 'at-base' || (slot.reason === 'unused-at-base' && level === 'structural');
+  if (!isOpen && (slot.level === level || slot.level === 'structural')) {
+    return slot;
+  }
+  return { ...slot, level: slot.level === 'structural' ? 'structural' : level, reason, detail };
+};
+
 /** The levels the stream's limits and the commit's demotions leave. */
-const limited = (
-  slots: readonly ScalarSlot[],
-  limits: NonNullable<ReplicadTrace['stream']>['limits'],
-  demoted: ReadonlySet<string>,
-): ScalarSlot[] =>
+const limited = (slots: readonly ScalarSlot[], limits: readonly Limit[], demoted: ReadonlySet<string>): ScalarSlot[] =>
   demoteSlots(
     slots.map((slot) => {
-      const limit = limits
-        .filter(({ pointer }) => pointer === slot.pointer)
-        .toSorted((a, b) => Number(b.level === 'structural') - Number(a.level === 'structural'))[0];
-      // `unused-at-base` says only that no operation read the parameter; a limit says where its value went.
-      const settled = slot.level === limit?.level || slot.level === 'structural';
-      if (limit === undefined || (settled && !(limit.level === 'structural' && slot.reason === 'unused-at-base'))) {
-        return slot;
+      const own = limits.filter(({ pointer }) => pointer === slot.pointer);
+      const [limit] = own
+        .filter(({ isBeside }) => !isBeside)
+        .toSorted((a, b) => Number(b.level === 'structural') - Number(a.level === 'structural'));
+      const next = limit ? under(slot, limit) : slot;
+      const beside = own.find(({ isBeside }) => isBeside);
+      if (!beside) {
+        return next;
       }
-      return { ...slot, level: limit.level, reason: limit.reason, detail: limit.detail };
+      // The faces follow the parameter, and what is returned beside them does not.
+      const isRight = next.level === 'exact' || next.level === 'pose' || next.reason === 'at-base';
+      return isRight ? { ...next, level: 'structural', reason: 'at-base', detail: beside.detail } : under(next, beside);
     }),
     [...demoted],
   );
@@ -296,9 +343,11 @@ export function* assembleParametricArtifact(input: AssembleInput): Steps<Assembl
 
   /** Write a traced artifact, or note why it was refused. */
   const writeTraced = function* (program: Omit<AssembledProgram, 'structural'>): Steps<AssembledArtifact | undefined> {
+    const slots = sound(table, program);
+    yield;
     const traced = {
       ...program,
-      slots: limited(program.slots, stream.limits, demoted),
+      slots: limited(slots, stream.limits, demoted),
       structural: common.structural,
     };
     const written = yield* write({ ...common, ...traced, capability: 'traced' }, traced);
@@ -326,7 +375,7 @@ export function* assembleParametricArtifact(input: AssembleInput): Steps<Assembl
         guards: stream.guards,
       });
       // The lift reads a posed shape at its base placement, so a pose parameter is unused there by construction.
-      const slots = artifact.slots.map((slot, index) => {
+      const slots = answered(artifact.slots, stream.held).map((slot, index) => {
         const own = trace.slots[index]!;
         return own.level === 'pose' && (slot.level !== 'structural' || slot.reason === 'unused-at-base') ? own : slot;
       });
@@ -348,14 +397,16 @@ export function* assembleParametricArtifact(input: AssembleInput): Steps<Assembl
   }
   const { reason, detail } = refusal ?? { reason: 'no-rule', detail: 'the lift gave no program' };
   if (pose) {
-    const slots = trace.slots.map((slot) => (slot.level === 'pose' ? slot : lowered(slot, reason, detail)));
+    const slots = answered(trace.slots, stream.held).map((slot) =>
+      slot.level === 'pose' ? slot : lowered(slot, reason, detail),
+    );
     const written = yield* writeTraced({ slots, ...(yield* withPose({ pose, slots, instances })) });
     if (written) {
       return written;
     }
   }
   const slots = limited(
-    trace.slots.map((slot) => lowered(slot, reason, detail)),
+    answered(trace.slots, stream.held).map((slot) => lowered(slot, reason, detail)),
     stream.limits,
     demoted,
   );

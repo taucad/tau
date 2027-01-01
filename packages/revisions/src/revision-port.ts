@@ -15,13 +15,8 @@
 import type { ChangeId } from '#change-id.js';
 import type { GithubRepositoryId } from '#github-repository-id.js';
 import type { ImmutableRevisionTree, RevisionId } from '#algorithms/index.js';
-import type {
-  RecordedProvenance,
-  RevisionActor,
-  RevisionBranchName,
-  RevisionProvenance,
-  RevisionSummary,
-} from '#revision-authority.js';
+import type { RecordedProvenance, RevisionActor, RevisionProvenance, RevisionSummary } from '#revision-authority.js';
+import type { RevisionBranchName } from '#revision-branch-id.js';
 import type {
   RevisionDiffKind as ComparisonDiffKind,
   RevisionDiffEntry as ComparisonDiffEntry,

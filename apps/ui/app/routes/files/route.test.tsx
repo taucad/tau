@@ -8,6 +8,8 @@ import FilesRoute from '#routes/files/route.js';
 import { TooltipProvider } from '@taucad/ui/components/tooltip';
 import type { RootStatus } from '@taucad/filesystem';
 import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { operationIdSchema } from '@taucad/project-core/operation-id';
 
 type ToastSuccessOptions = {
   readonly action: { readonly label: string; readonly onClick: () => void | Promise<void> };
@@ -217,7 +219,7 @@ describe('FilesRoute workspace disconnect', () => {
   it('shows selected-workspace conflicts instead of unrelated Home projects as ready', async () => {
     workspaceConnectionState.current = {
       phase: 'ready',
-      operationId: 'req_connection',
+      operationId: exampleId(operationIdSchema, 'req_connection'),
       workspace,
       projectCount: 0,
       candidateCount: 47,

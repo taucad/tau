@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { Topic } from '@taucad/events';
 import { canonicalJson } from '@taucad/utils/hash';
+import type { WorkbenchViewId } from '@taucad/workbench';
 
 /**
  * View options a pane shows before its record has them. The options panel writes here on every change, so the
@@ -20,16 +21,16 @@ const drafts = new Map<string, LiveViewOptions>();
 const changes = new Topic<void>({ name: 'viewer-live-view-options' });
 const subscribe = (listener: () => void): (() => void) => changes.subscribe(listener);
 
-export const useLiveViewOptions = (paneId: string): LiveViewOptions | undefined =>
+export const useLiveViewOptions = (paneId: WorkbenchViewId): LiveViewOptions | undefined =>
   useSyncExternalStore(
     subscribe,
     () => drafts.get(paneId),
     () => undefined,
   );
 
-export const getLiveViewOptions = (paneId: string): LiveViewOptions | undefined => drafts.get(paneId);
+export const getLiveViewOptions = (paneId: WorkbenchViewId): LiveViewOptions | undefined => drafts.get(paneId);
 
-export const setLiveViewOptions = (paneId: string, draft: LiveViewOptions | undefined): void => {
+export const setLiveViewOptions = (paneId: WorkbenchViewId, draft: LiveViewOptions | undefined): void => {
   if (draft) {
     drafts.set(paneId, draft);
   } else {
@@ -42,7 +43,11 @@ export const setLiveViewOptions = (paneId: string, draft: LiveViewOptions | unde
  * Retire a pane's draft once its record holds the same options for the same kernel view, so the pane's options never
  * step back to an older record on the way. Only the draft the pane rendered is retired, never a newer one.
  */
-export const settleLiveViewOptions = (paneId: string, draft: LiveViewOptions, record: LiveViewOptions): void => {
+export const settleLiveViewOptions = (
+  paneId: WorkbenchViewId,
+  draft: LiveViewOptions,
+  record: LiveViewOptions,
+): void => {
   if (
     drafts.get(paneId) === draft &&
     draft.viewId === record.viewId &&
@@ -53,7 +58,7 @@ export const settleLiveViewOptions = (paneId: string, draft: LiveViewOptions, re
 };
 
 /** Drop a draft that never reached the record (a refused or failed write), unless a newer draft replaced it. */
-export const discardLiveViewOptions = (paneId: string, draft: LiveViewOptions): void => {
+export const discardLiveViewOptions = (paneId: WorkbenchViewId, draft: LiveViewOptions): void => {
   if (drafts.get(paneId) === draft) {
     setLiveViewOptions(paneId, undefined);
   }

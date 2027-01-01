@@ -61,9 +61,10 @@ import type { FileSystemBridgeConnection } from '@taucad/fs-bridge';
 import { createPortRevisionsClient } from '@taucad/agent-host-ui/workers/agent-host-revisions';
 import { mayCreateChat } from '#runtime/project-runtime.helpers.js';
 import type { ReportingConsent } from '@taucad/telemetry/client';
-import { workingCopyIdSchema } from '@taucad/project-core/project-id';
+import { workingCopyIdSchema, migratedWorkingCopyId } from '@taucad/project-core/project-id';
 import { IndexedDbStorageProvider } from '#db/indexeddb-storage.js';
 import type { ChatId } from '@taucad/project-core/chat-id';
+import { revisionIdSchema } from '@taucad/project-core/revision-id';
 
 /* The options each root hands the shared revisions actor, so a test can raise what a fetch reports. */
 const actorOptions = vi.hoisted(
@@ -159,6 +160,8 @@ const cloudAlpha = testProjectId('proj_AlphaCloudProject0000');
 
 /* The projects most suites open; a root opens only for a project id (ID3). */
 const alphaKey = testProjectId('alpha');
+/* A migrated copy's route key is its project id. */
+const alphaRoute = migratedWorkingCopyId(alphaKey);
 const betaKey = testProjectId('beta');
 
 const harness = (
@@ -711,7 +714,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       expect(alpha.frames.findLast((frame) => frame.type === 'status')?.status.headRevisionId).toBeDefined();
     });
     const head = alpha.frames.findLast((frame) => frame.type === 'status')!.status.headRevisionId!;
-    const made = await root.tag({ name: 'Ready for print', revisionId: head });
+    const made = await root.tag(head, { name: 'Ready for print' });
     await vi.waitFor(
       () => {
         expect(offers.some((names) => names.includes('refs/tags/v2'))).toBe(true);
@@ -721,7 +724,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
     /* The rename writes the same ref, and on its own is enough to offer it again. */
     const offered = offers.length;
-    await root.tag({ name: 'Lid fit', revisionId: head, number: made.number });
+    await root.tag(head, { name: 'Lid fit', number: made.number });
     await vi.waitFor(
       () => {
         expect(offers.slice(offered).some((names) => names.includes('refs/tags/v2'))).toBe(true);
@@ -1145,7 +1148,13 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       /* W4 review 7: a comparison against the checkout reads through a placeholder too, never its pointer text. */
       const head = second.frames.findLast((frame) => frame.type === 'status')?.status.headRevisionId;
       await project.writeFile('models/copy.step', bytes);
-      second.send({ command: 'compare', id: 73, revisionId: head!, path: 'models/copy.step', against: 'checkout' });
+      second.send({
+        command: 'compare',
+        id: 73,
+        revisionId: revisionIdSchema.parse(head!),
+        path: 'models/copy.step',
+        against: 'checkout',
+      });
       await vi.waitFor(() => {
         expect(second.frames.find((frame) => 'id' in frame && frame.id === 73)).toMatchObject({
           type: 'error',
@@ -1214,7 +1223,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
      * detaches, and the dirty bytes are one row back. */
     await project.writeFile('main.scad', 'cube(30);');
     const before = await root.log();
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     /* Two cuts and a plan through a real store: the default 1 s bound flaked under load. */
     await vi.waitFor(
       async () => {
@@ -1269,7 +1278,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
 
     await project.writeFile('main.scad', 'cube(30);');
     const before = await root.log();
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       async () => {
         expect(await root.log()).toHaveLength(before.length + 2);
@@ -1376,7 +1385,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       atEntryReady['lib/a.scad'] = await disk.readFile('lib/a.scad', 'utf8');
       heldRead = project.readFile('lib/a.scad', 'utf8');
     };
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       async () => {
         expect(await root.log()).toHaveLength(before.length + 2);
@@ -1478,7 +1487,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         { timeout: 5000 },
       );
     };
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       async () => {
         expect(await root.log()).toHaveLength(before.length + 2);
@@ -1553,7 +1562,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const statusesBefore = alpha.frames.filter((frame) => frame.type === 'status').length;
 
     failNext = true;
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       () => {
         expect(failNext).toBe(false);
@@ -1590,7 +1599,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     ).toBe(false);
 
     /* The next tree write speaks for itself again. */
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       async () => {
         expect(await project.readFile('lib/a.scad', 'utf8')).toBe('a();');
@@ -1679,7 +1688,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         { timeout: 5000 },
       );
     };
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       () => {
         expect(failNext).toBe(false);
@@ -1701,7 +1710,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         { timeout: 5000 },
       );
     };
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       async () => {
         expect(await project.readFile('lib/a.scad', 'utf8')).toBe('a();');
@@ -1792,7 +1801,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       inWindow = latest();
     };
     failNext = true;
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       () => {
         expect(window).toBeUndefined();
@@ -1847,7 +1856,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const statusesBefore = alpha.frames.filter((frame) => frame.type === 'status').length;
 
     failNext = true;
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       () => {
         expect(failNext).toBe(false);
@@ -1905,7 +1914,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     });
     const before = await root.log();
 
-    alpha.send({ command: 'restore', revisionId: head! });
+    alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
     await vi.waitFor(
       async () => {
         expect(await root.log()).toHaveLength(before.length + 2);
@@ -1939,7 +1948,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const before = await root.log();
     const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     try {
-      alpha.send({ command: 'restore', revisionId: head! });
+      alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(head!) });
       await vi.waitFor(
         async () => {
           expect(await root.log()).toHaveLength(before.length + 2);
@@ -2131,7 +2140,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     await expect(root.diff(head!, '')).rejects.toMatchObject(refused);
     await expect(root.divergence(head!, 'a/b')).rejects.toMatchObject(refused);
     await expect(root.divergence('-x', head!)).rejects.toMatchObject(refused);
-    await expect(root.tag({ name: 'v1', revisionId: '-not a revision' })).rejects.toMatchObject(refused);
+    await expect(root.tag('-not a revision', { name: 'v1' })).rejects.toMatchObject(refused);
     expect(asked).toEqual([]);
   });
 
@@ -3054,7 +3063,8 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const statuses = (): RevisionStatusFrame[] =>
       alpha.frames.flatMap((frame) => (frame.type === 'status' ? [frame.status] : []));
 
-    alpha.send({
+    /* Text on the wire, as a page that never parsed it would post. */
+    alpha.port.postMessage({
       command: 'connectRemote',
       kind: 'git',
       url: 'https://git.example.invalid/owner/repository.git',
@@ -3157,10 +3167,10 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     try {
-      alpha.send({ command: 'restore', revisionId: '-x' });
-      alpha.send({ command: 'undoMerge', revisionId: 'a b', before: 'c' });
-      alpha.send({ command: 'finishResolution', revisionId: '' });
-      alpha.send({ command: 'publishProject', revisionId: '../head', apiBaseUrl: 'https://api.test' });
+      alpha.port.postMessage({ command: 'restore', revisionId: '-x' });
+      alpha.port.postMessage({ command: 'undoMerge', revisionId: 'a b', before: 'c' });
+      alpha.port.postMessage({ command: 'finishResolution', revisionId: '' });
+      alpha.port.postMessage({ command: 'publishProject', revisionId: '../head', apiBaseUrl: 'https://api.test' });
       await vi.waitFor(() => {
         expect(warn).toHaveBeenCalledTimes(4);
       });
@@ -3195,8 +3205,8 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
       alpha.send({ command: 'switch', branch: 'my branch' });
       alpha.send({ command: 'mergeBranch', branch: 'a..b' });
       alpha.send({ command: 'renameBranch', branch: 'main~1', name: 'other' });
-      alpha.send({ command: 'discardBranch', branch: 'main', checkoutId: '../outside' });
-      alpha.send({ command: 'pinTo', checkoutId: 'a b' });
+      alpha.port.postMessage({ command: 'discardBranch', branch: 'main', checkoutId: '../outside' });
+      alpha.port.postMessage({ command: 'pinTo', checkoutId: 'a b' });
       await vi.waitFor(() => {
         expect(warn).toHaveBeenCalledTimes(5);
       });
@@ -3224,8 +3234,8 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
         ['branch', 'discard', 'main', 'INVALID_REVISION_REQUEST'],
         ['branch', undefined, undefined, 'INVALID_REVISION_REQUEST'],
       ]);
-      alpha.send({ command: 'readContent', id: 81, checkoutId: '../outside', path: 'main.scad' });
-      alpha.send({ command: 'materialize', id: 82, checkoutId: 'a b', paths: ['main.scad'] });
+      alpha.port.postMessage({ command: 'readContent', id: 81, checkoutId: '../outside', path: 'main.scad' });
+      alpha.port.postMessage({ command: 'materialize', id: 82, checkoutId: 'a b', paths: ['main.scad'] });
       alpha.send({ command: 'log', id: 83, branch: 'my branch' });
       await vi.waitFor(() => {
         expect(alpha.frames.filter((frame) => 'id' in frame && [81, 82, 83].includes(frame.id))).toHaveLength(3);
@@ -3258,7 +3268,7 @@ describe('the file-manager worker revision root (north star S48 jsdom 1–4)', (
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('', { status: 503 }));
 
     try {
-      alpha.send({ command: 'publishProject', tag: 'v1', revisionId: '', apiBaseUrl: 'https://api.test' });
+      alpha.port.postMessage({ command: 'publishProject', tag: 'v1', revisionId: '', apiBaseUrl: 'https://api.test' });
       alpha.send({
         command: 'confirmPublish',
         draft: { tag: 'v1', projectName: 'alpha', entryPath: 'main.scad', visibility: 'public' },
@@ -3397,7 +3407,7 @@ describe('the placement session (W8 TS-S5)', () => {
   it('should keep a project root open while a placement session is live with no page port', async () => {
     const { fixture, served } = placementHarness();
     const page = await fixture.open(alphaKey);
-    fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
+    fixture.registry.connectPlacement(new MessageChannel().port1, alphaRoute);
     await settle();
     const root = await fixture.root(alphaKey);
 
@@ -3421,7 +3431,7 @@ describe('the placement session (W8 TS-S5)', () => {
   it('should answer admit with the clock frozen', async () => {
     const { fixture, served } = placementHarness();
     await fixture.open(alphaKey);
-    fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
+    fixture.registry.connectPlacement(new MessageChannel().port1, alphaRoute);
     await settle();
     /* No timer fires from here on: an answer that only a bound could give never comes (B1). */
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
@@ -3442,7 +3452,7 @@ describe('the placement session (W8 TS-S5)', () => {
   it('should revoke the tool port when complete is answered', async () => {
     const { fixture, served } = placementHarness();
     await fixture.open(alphaKey);
-    fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
+    fixture.registry.connectPlacement(new MessageChannel().port1, alphaRoute);
     await settle();
     const { session } = served[0]!;
     const admitted = await session.admit({ requestId: exampleId(placementRequestIdSchema, 'admit:run-1:1'), key });
@@ -3473,7 +3483,7 @@ describe('the placement session (W8 TS-S5)', () => {
       },
     });
 
-    fixture.registry.connectPlacement(new MessageChannel().port1, alphaKey);
+    fixture.registry.connectPlacement(new MessageChannel().port1, alphaRoute);
     await settle();
 
     expect(ports).toBe(0);
@@ -3489,7 +3499,7 @@ describe('the placement session (W8 TS-S5)', () => {
 
 describe('the revisions reader port (W6.r1 finding 9)', () => {
   /** The resident agent host's revisions port, as the worker hands it to `connectReader`. */
-  const reader = (fixture: Harness, projectId: string) => {
+  const reader = (fixture: Harness, projectId: WorkingCopyId) => {
     const channel = new MessageChannel();
     let closed = false;
     const frames: WorkerRevisionResponse[] = [];
@@ -3516,7 +3526,7 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
     await project.writeFile('main.scad', 'cube(10);');
     const page = await fixture.open(alphaKey);
     await settle(20);
-    const agent = reader(fixture, alphaKey);
+    const agent = reader(fixture, alphaRoute);
     await settle();
     const root = await fixture.root(alphaKey);
     const before = await root.log();
@@ -3542,7 +3552,7 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
       },
     });
 
-    const agent = reader(fixture, alphaKey);
+    const agent = reader(fixture, alphaRoute);
     await settle();
 
     expect(agent.closed()).toBe(true);
@@ -3553,7 +3563,7 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
   it("should keep the root open when a reader closes, and never take the page's credential from it", async () => {
     const fixture = harness([alphaKey]);
     const page = await fixture.open(alphaKey);
-    const agent = reader(fixture, alphaKey);
+    const agent = reader(fixture, alphaRoute);
     await settle();
     const root = await fixture.root(alphaKey);
 
@@ -3594,7 +3604,7 @@ describe('the revisions reader port (W6.r1 finding 9)', () => {
       { timeout: 10_000 },
     );
     const channel = new MessageChannel();
-    fixture.registry.connectReader(channel.port1, alphaKey);
+    fixture.registry.connectReader(channel.port1, alphaRoute);
     const client = createPortRevisionsClient(channel.port2);
 
     const conflict = await client.conflict(undefined);
@@ -4032,12 +4042,12 @@ describe('readiness liveness over every writer (INV)', () => {
                   frame.toast.message.includes('something else changed this project first'))),
           ).length;
         let asked = lost();
-        alpha.send({ command: 'restore', revisionId: saved ?? '' });
+        alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(saved ?? '') });
         await vi.waitFor(
           async () => {
             if (lost() > asked) {
               asked = lost();
-              alpha.send({ command: 'restore', revisionId: saved ?? '' });
+              alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(saved ?? '') });
             }
             expect(await project.readFile('main.ts', 'utf8')).toBe('b');
           },
@@ -4054,7 +4064,7 @@ describe('readiness liveness over every writer (INV)', () => {
           async () => {
             if (lost() > asked) {
               asked = lost();
-              alpha.send({ command: 'restore', revisionId: saved ?? '' });
+              alpha.send({ command: 'restore', revisionId: revisionIdSchema.parse(saved ?? '') });
             }
             expect(root.status().restore.busy).toBe(false);
             const local = ports.at(-1);

@@ -6,6 +6,7 @@ import type {
   MachineObservationDriverInput,
   MachineObservationMachineContext,
 } from '#machines/machine-observation.machine.js';
+import type { HostInstanceId } from '@taucad/runtime/job';
 
 const empty: MachineObservationMachineContext = {
   machineId: undefined,
@@ -23,7 +24,7 @@ const owners = new WeakMap<MachineClient, Map<string | undefined, Owner>>();
 export const machineObservation = (
   client: MachineClient,
   machineId?: MachineId,
-  hostId?: string,
+  hostId?: HostInstanceId,
 ): {
   getSnapshot: () => MachineObservationMachineContext;
   refresh: () => void;

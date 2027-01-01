@@ -176,11 +176,11 @@ describe('createBrepTablePreview', () => {
       outputs: Float64Array.from(outputs),
       moved,
     });
-    const refusing = (table: FaceTable, outputs: readonly ArtifactOutput[]) => {
+    const refusing = (table: FaceTable, outputs: readonly ArtifactOutput[], options = {}) => {
       const pack = packBrepTable(table);
       const words = new Uint32Array(pack.words);
       const presenter = createBrepTablePresenter(pack);
-      const { draw } = createBrepTablePreview(presenter, outputs);
+      const { draw } = createBrepTablePreview(presenter, outputs, options);
       return { draw, isUnchanged: () => pack.words.every((word, index) => word === words[index]) };
     };
 
@@ -201,6 +201,14 @@ describe('createBrepTablePreview', () => {
       expect(isUnchanged()).toBe(false);
     });
 
+    it('should bend a net for an estimate, which is off by more than the grid is', () => {
+      const pole = net.length + 24;
+      const table = bezierTable(net, 2);
+      const { draw } = refusing(table, [{ reg: 0, part: 0, section: 'surfaces', word: pole }], { isEstimate: true });
+
+      expect(draw(planOf([table.floats(0, 'surfaces')[pole]! + 1], [0]))).toBe('drawn');
+    });
+
     it('should refuse to enlarge an instance that draws a net, and draw it turned or smaller', () => {
       const outputs = [0, 1, 3, 4, 8].map((component, reg): ArtifactOutput => ({ reg, instance: 0, component }));
       const scaled = (scale: number, angle: number): readonly number[] => {
@@ -213,6 +221,28 @@ describe('createBrepTablePreview', () => {
       expect(isUnchanged()).toBe(true);
       expect(draw(planOf(scaled(1, 0.3), [0, 1, 2, 3]))).toBe('drawn');
       expect(draw(planOf(scaled(0.5, 0.3), [0, 1, 2, 3, 4]))).toBe('drawn');
+    });
+
+    it('should refuse a step whose trims leave their face, keep the picture on show and draw the next', () => {
+      const { pack, artifact, builds } = tracedOf(examples, 'hollow-box');
+      const presenter = createBrepTablePresenter(pack);
+      const preview = createBrepTablePreview(presenter, artifact.outputs);
+      const plan = planAt(artifact, builds[0]!.values)!;
+      expect(preview.draw(plan)).toBe('drawn');
+      const words = new Uint32Array(pack.words);
+      // The upper end of a face's box, without the trims that go with it: what a rule with a mistake would write.
+      const end = artifact.outputs.findIndex(({ section, word }) => section === 'faces' && word % 16 === 8);
+      const outputs = Float64Array.from(plan.outputs);
+      outputs[end]! -= 1;
+
+      expect(preview.draw({ ...plan, outputs })).toBe('refused');
+      expect(pack.words).toEqual(words);
+      expect(preview.draw(planAt(artifact, {})!)).toBe('drawn');
+      expect(pack.words).not.toEqual(words);
+      // An estimate is not tested.
+      const estimate = createBrepTablePreview(presenter, artifact.outputs, { isEstimate: true });
+      expect(estimate.draw({ ...plan, outputs })).toBe('drawn');
+      presenter.dispose();
     });
 
     it('should refuse a value that is no finite f32, and a plan of another artifact', () => {

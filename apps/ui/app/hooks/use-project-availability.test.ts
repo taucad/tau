@@ -31,6 +31,7 @@ import { canOpenCloudProject } from '#lib/tau-cloud-intent.js';
 import { followCloudOpen } from '@taucad/ui-core/lib/cloud-open-lock';
 import { noteManifestReconciled } from '#lib/manifest-reconciliation.js';
 import { sha256Bytes } from '@taucad/utils/hash';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
 vi.mock('#hooks/use-project.js', () => ({ useProject: vi.fn() }));
 /* A store of frames, for the cases that count renders: while `live`, both hooks subscribe to it as the client does. */
@@ -743,7 +744,7 @@ describe('a model surface during a Tau Cloud open', () => {
     const encoder = new TextEncoder();
     const real = encoder.encode('{"assets":{"main":{"entryPath":"model/main.ts"}}}');
     const stub = encoder.encode('{"assets":{"main":{"entryPath":"main.scad"}}}');
-    const projectId = 'project-model-1';
+    const projectId = routeKeyFixture('project-model-1');
     const projection = {
       ...applying,
       remote: { kind: 'tau', phase: 'connected' },

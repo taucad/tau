@@ -23,7 +23,7 @@ import type {
 } from 'dockview-react';
 import { positionToDirection } from 'dockview-react';
 import { generateWorkbenchViewId, withViewField } from '@taucad/workbench';
-import type { ViewerTab, ViewFieldPath, WorkbenchView } from '@taucad/workbench';
+import type { ViewerTab, ViewFieldPath, WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import { AlertTriangle, Box, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { CapabilitiesManifest } from '@taucad/runtime';
@@ -92,6 +92,7 @@ import { openWaitContext, useOpenWaitStart } from '#hooks/use-wait-start.js';
 import { OpeningPill } from '#routes/w.$workspace.$project/opening-pill.js';
 import { Button } from '@taucad/ui/components/button';
 import { useAdmissionCommitRef, useAdmissionGate, useAdmissionKit } from '#hooks/use-admission.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 let viewerChunk: Promise<typeof ChatViewerModule> | undefined;
 
@@ -418,8 +419,8 @@ export function replaceViewerNewTabWithFile({
   readonly api: DockviewApi;
   readonly placeholderId: string;
   readonly path: string;
-  readonly viewId?: string;
-  readonly onViewCreated: (viewId: string, path: string) => void;
+  readonly viewId?: WorkbenchViewId;
+  readonly onViewCreated: (viewId: WorkbenchViewId, path: string) => void;
 }): void {
   const placeholder = api.panels.find((panel) => panel.id === placeholderId);
   if (!placeholder) {
@@ -447,7 +448,7 @@ export function handleViewerDrop<Source>({
   readonly event: DockviewDidDropEvent;
   /** The view a new one is made from, read when the view is made. */
   readonly getViewSource: () => Source;
-  readonly onViewCreated: (viewId: string, entryPath: string, source: Source) => void;
+  readonly onViewCreated: (viewId: WorkbenchViewId, entryPath: string, source: Source) => void;
 }): void {
   const dataTransfer = getDragDataTransfer(event.nativeEvent);
   const addViewer = (entryPath: string): void => {
@@ -732,7 +733,7 @@ function ViewerEmptyState({
 
   const handleSelect = useCallback(
     (path: string) => {
-      const onViewCreated = (viewId: string, entryPath: string): void => {
+      const onViewCreated = (viewId: WorkbenchViewId, entryPath: string): void => {
         void viewCommands.edit(viewId, (current) => current ?? newViewRecord(entryPath));
         projectRef.send({
           type: 'createGeometryUnit',
@@ -852,7 +853,11 @@ export const newViewRecordFrom = (entryPath: string, source: WorkbenchView | und
 };
 
 /* Put a view's exceptions back to `leaves`, as they were before a copy onto it. */
-const restoreViewExceptions = (projectId: string, viewId: string, leaves: readonly ViewFieldPath[]): void => {
+const restoreViewExceptions = (
+  projectId: WorkingCopyId,
+  viewId: WorkbenchViewId,
+  leaves: readonly ViewFieldPath[],
+): void => {
   viewExceptions.clearView(projectId, viewId);
   for (const leaf of leaves) {
     viewExceptions.add(projectId, viewId, leaf);
@@ -875,11 +880,11 @@ export const recordNewView = async ({
   source,
   edit,
 }: Readonly<{
-  projectId: string;
-  viewId: string;
+  projectId: WorkingCopyId;
+  viewId: WorkbenchViewId;
   entryPath: string;
   source: ViewSource | undefined;
-  edit: (viewId: string, change: (current: WorkbenchView | undefined) => WorkbenchView) => Promise<boolean>;
+  edit: (viewId: WorkbenchViewId, change: (current: WorkbenchView | undefined) => WorkbenchView) => Promise<boolean>;
 }>): Promise<boolean> => {
   const write = async (): Promise<boolean> =>
     edit(viewId, (current) => current ?? newViewRecordFrom(entryPath, source?.record));
@@ -922,7 +927,7 @@ export function ViewerProjectionCommandItems({
   entryPath,
 }: {
   readonly cadActor: ActorRefFrom<typeof cadMachine>;
-  readonly viewId: string;
+  readonly viewId: WorkbenchViewId;
   readonly entryPath: string;
 }): undefined {
   const evaluation = useSelector(cadActor, selectCadEvaluation);
@@ -1147,7 +1152,7 @@ export const ViewerDockview = memo(function ({
   /* A new view's record, made from the active view: its file values and grid unit, and this device's exceptions for
    * it copied first, so the new view reads as set exactly where the source does (V8). */
   const createViewRecord = useCallback(
-    (viewId: string, entryPath: string, source: ViewSource | undefined): void => {
+    (viewId: WorkbenchViewId, entryPath: string, source: ViewSource | undefined): void => {
       if (profile !== 'editor') {
         return;
       }

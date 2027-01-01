@@ -47,6 +47,7 @@ import { lifecycleRow, logRow } from '#machines/chat-projection.fixture.js';
 import { createLiveAnchor } from '#chat-clients/_internal/live-anchor.js';
 import type { LiveVerdict } from '#chat-clients/_internal/live-anchor.js';
 import { storedRunIdSchema } from '@taucad/agent-host/wire';
+import { exampleId } from '@taucad/ids/testing';
 
 const specs = import.meta.dirname;
 const workspace = path.resolve(specs, '../../../..');
@@ -324,7 +325,7 @@ const page = (kind: 'text' | 'thinking' = 'text') => {
       send({ type: 'unanchor-live' });
     },
     lost: () => {
-      send({ type: 'clear-live', runId: 'run_1' });
+      send({ type: 'clear-live', runId: exampleId(storedRunIdSchema, 'run_1') });
       anchor = createLiveAnchor();
     },
     checkpoint: (text: string) => {

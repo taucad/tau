@@ -63,6 +63,7 @@ const bundledWorkspaceDependencies = [
   '@taucad/solidcraft',
   '@taucad/tscircuit',
   '@taucad/types',
+  '@taucad/usd',
   '@taucad/zoo',
   'pino-pretty',
   'zod',

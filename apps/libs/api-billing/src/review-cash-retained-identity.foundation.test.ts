@@ -4,6 +4,17 @@ import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '@taucad/api-database/schema';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeAccountIdSchema,
+  stripeBalanceTransactionIdSchema,
+  stripeChargeIdSchema,
+  stripeDisputeIdSchema,
+  stripePaymentIntentIdSchema,
+  stripeRefundIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { stripeSourceClaimIdSchema } from '@taucad/billing/ledger-ids';
+import { billingSubjectIdSchema } from '@taucad/billing/billing-ids';
 import { cashProjectionDigest } from '#billing-payment-contract.js';
 import type { CashProjectionEvidence } from '#billing-payment-contract.js';
 import { BillingPolicyService } from '#billing-policy.service.js';
@@ -69,11 +80,11 @@ function projectionOf(
 ): CashProjectionEvidence {
   return {
     version: 'stripe-cash-projection-v1',
-    stripeAccountId,
+    stripeAccountId: exampleId(stripeAccountIdSchema, stripeAccountId),
     livemode: false,
     customerId: value.purchase.proof.paidEvidence.customerId,
-    paymentIntentId: value.purchase.proof.paymentIntentId,
-    chargeId: value.purchase.proof.chargeId,
+    paymentIntentId: exampleId(stripePaymentIntentIdSchema, value.purchase.proof.paymentIntentId),
+    chargeId: exampleId(stripeChargeIdSchema, value.purchase.proof.chargeId),
     currency: 'usd',
     originalPrincipalMinor: '500',
     originalTaxMinor: '0',
@@ -81,18 +92,20 @@ function projectionOf(
     principalLossMinor: input.principalLossMinor,
     taxLossMinor: '0',
     grossLossMinor: input.principalLossMinor,
-    refundIds: [...input.refundIds].sort(),
-    disputeIds: [...input.disputeIds].sort(),
-    balanceTransactionIds: [...input.balanceTransactionIds].sort(),
+    refundIds: [...input.refundIds].sort().map((id) => exampleId(stripeRefundIdSchema, id)),
+    disputeIds: [...input.disputeIds].sort().map((id) => exampleId(stripeDisputeIdSchema, id)),
+    balanceTransactionIds: [...input.balanceTransactionIds]
+      .sort()
+      .map((id) => exampleId(stripeBalanceTransactionIdSchema, id)),
   };
 }
 
 async function apply(value: Fixture, projection: CashProjectionEvidence, generation: bigint) {
   return ledger.applyCashDisposition({
-    accountId: value.accountId,
+    accountId: exampleId(billingSubjectIdSchema, value.accountId),
     causeId: value.purchase.purchaseId,
     source: 'purchased',
-    sourceClaimId: value.claimId,
+    sourceClaimId: exampleId(stripeSourceClaimIdSchema, value.claimId),
     sourceGeneration: generation,
     projectionDigest: cashProjectionDigest(projection),
     principalLossMinor: BigInt(projection.principalLossMinor),

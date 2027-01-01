@@ -9,9 +9,10 @@ import {
   machineRunIdSchema,
 } from '@taucad/runtime/machine';
 import { z } from 'zod';
+import type { InterruptId } from '@taucad/agent-host/wire';
 
 /** A pending interrupt as the chat answers it: the approval and the id the answer names. @public */
-export type ActionInterrupt = AgentHostApproval & { readonly approvalId: string };
+export type ActionInterrupt = AgentHostApproval & { readonly approvalId: InterruptId };
 
 /** One declared action an agent asked to apply, waiting for the person's approval. @public */
 export type PendingMachineAction = Readonly<{
@@ -159,7 +160,7 @@ export const answerMachineAction = async ({
   client: MachineClient;
   pending: PendingMachineAction;
   approved: boolean;
-  respond: (approvalId: string, approved: boolean) => Promise<void>;
+  respond: (approvalId: InterruptId, approved: boolean) => Promise<void>;
 }>): Promise<void> => {
   const record = async (): Promise<void> => recordMachineAction(client, pending, approved);
   const answer = async (): Promise<void> => respond(pending.approval.approvalId, approved);

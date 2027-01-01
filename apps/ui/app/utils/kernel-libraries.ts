@@ -7,7 +7,7 @@ import type { KernelId } from '@taucad/types/constants';
  */
 export const kernelLibraries: Partial<Record<KernelId, Readonly<Record<string, string>>>> = {
   replicad: {
-    replicad: 'npm:@taulabs/replicad@1.2.1-taulabs.4',
+    replicad: 'npm:@taulabs/replicad@1.2.1-taulabs.5',
     'replicad-opencascadejs': 'npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.7',
   },
   opencascadejs: { libcascade: '3.1.0' },

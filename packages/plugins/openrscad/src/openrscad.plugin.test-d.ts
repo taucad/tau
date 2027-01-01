@@ -1,13 +1,14 @@
 import { expectTypeOf, test } from 'vitest';
 import type { ExpandPluginKernels } from '@taucad/runtime/plugin';
 import { resolveRuntimePluginDefinition } from '@taucad/runtime/plugin';
+import type { fieldKernel } from '#index.js';
 import { plugin, openrscad, openrscadKernel } from '#index.js';
 
 test('openrscad.plugin types', async () => {
   const selected = plugin();
 
   expectTypeOf<ExpandPluginKernels<readonly [typeof selected]>>().toEqualTypeOf<
-    readonly [ReturnType<typeof openrscadKernel>]
+    readonly [ReturnType<typeof openrscadKernel>, ReturnType<typeof fieldKernel>]
   >();
 
   expectTypeOf(openrscad).toEqualTypeOf(plugin);

@@ -23,6 +23,7 @@
     "dist",
     "python/interpreter.json",
     "python/tau_kernel",
+    "python/taucad",
     "LICENSE",
     "README.md",
     "CHANGELOG.md"
@@ -85,7 +86,9 @@
   },
   "dependencies": {
     "@taucad/archive-core": "workspace:*",
-    "@taucad/native-process-core": "workspace:*"
+    "@taucad/native-process-core": "workspace:*",
+    "@taucad/parameters": "workspace:*",
+    "@taucad/params": "workspace:*"
   },
   "taucad": {
     "hostTarget": "node"

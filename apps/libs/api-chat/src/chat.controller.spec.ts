@@ -10,6 +10,7 @@ import type { ChatService } from '#chat.service.js';
 import { ChatMessagesValidationPipe } from '#chat.dto.js';
 import { generateProjectId } from '@taucad/project-core/project-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { creditOperationIdSchema } from '@taucad/project-core/credit-operation-id';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
 import { chatIdSchema } from '@taucad/project-core/chat-id';
 import { checkoutIdSchema } from '@taucad/project-core/checkout-id';
@@ -66,7 +67,7 @@ const fastifyRequest = (): FastifyRequest => {
 const streamResult = () =>
   ({
     state: 'streaming',
-    operationId: 'operation',
+    operationId: creditOperationIdSchema.parse('operation'),
     response: new Response(
       new ReadableStream({
         start(controller) {

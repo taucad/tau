@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- GitHub OAuth and REST wire fields retain provider names. */
 /* eslint-disable @typescript-eslint/member-ordering -- OAuth lifecycle helpers stay beside the flow they protect. */
 /* eslint-disable max-params-no-constructor/max-params-no-constructor -- identity and catalog coordinates remain explicit security inputs. */
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   BadGatewayException,
   BadRequestException,
@@ -23,14 +23,23 @@ import type { Environment } from '@taucad/api-core';
 import { DatabaseService } from '@taucad/api-database';
 import { githubConnection, githubRepositoryWrite } from '@taucad/api-database/schema';
 import { RedisService } from '@taucad/api-redis';
-import { generateGithubConnectionId } from '@taucad/types/github-connection-id';
-import type { GithubConnectionId } from '@taucad/types/github-connection-id';
+import {
+  generateGithubConnectionId,
+  githubAttemptIdSchema,
+  readGithubConnectionId,
+} from '@taucad/types/github-connection-id';
+import type { GithubConnectionId, GithubAttemptId } from '@taucad/types/github-connection-id';
 import { authSessionIdSchema } from '@taucad/api-auth';
 import type { AuthSessionId } from '@taucad/api-auth';
 import { userIdSchema } from '@taucad/types/user-id';
 import type { UserId } from '@taucad/types/user-id';
 
 const apiVersion = '2026-03-10';
+/**
+ * Where an `app` attempt ends. iOS hands an address of this scheme only to the sign-in sheet Rev0 itself opened, as
+ * with `rev0RedirectUri`.
+ */
+const appCompletionUrl = 'com.taucad.revzero:/github';
 const startTtlSeconds = 600;
 const completionTtlSeconds = 300;
 /** Pages of 100 read to find a repository's installation; past 1,000 installations or repositories access is `unknown`. */
@@ -39,7 +48,6 @@ const refreshSkewMilliseconds = 60_000;
 const refreshLockMilliseconds = 10_000;
 const refreshWaitMilliseconds = 100;
 const refreshWaitAttempts = 50;
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const oauthValuePattern = /^[A-Za-z0-9._~-]{20,1024}$/u;
 const releaseLockLua = `
 if redis.call('GET', KEYS[1]) == ARGV[1] then
@@ -74,7 +82,7 @@ const tokenErrorSchema = z.object({ error: z.string().min(1) });
 const attemptSchema = z.object({
   userId: userIdSchema,
   sessionId: authSessionIdSchema,
-  attemptId: z.string(),
+  attemptId: githubAttemptIdSchema,
   state: z.string(),
 });
 const callbackFailureCodes = [
@@ -142,13 +150,16 @@ const blobSchema = z.object({
   size: z.number().int().nonnegative(),
 });
 
+const completionModes = ['browser', 'desktop-poll', 'app'] as const;
+type CompletionMode = (typeof completionModes)[number];
+
 type StartRecord = Readonly<{
-  userId: string;
-  sessionId: string;
+  userId: UserId;
+  sessionId: AuthSessionId;
   verifier: string;
-  attemptId: string;
+  attemptId: GithubAttemptId;
   returnTo: string;
-  completionMode: 'browser' | 'desktop-poll';
+  completionMode: CompletionMode;
 }>;
 type PendingRecord = StartRecord &
   Readonly<{
@@ -159,20 +170,24 @@ type PendingRecord = StartRecord &
     refreshToken?: string;
     accessTokenExpiresAt: string;
     refreshTokenExpiresAt?: string;
+    /** SHA-256 of the proof the app's return address carried; only an `app` attempt has one. */
+    proofHash?: string;
   }>;
 
 type ConnectionRow = typeof githubConnection.$inferSelect;
 
 const startKey = (state: string): string => `github:connection:start:${state}`;
-const pendingKey = (attemptId: string): string => `github:connection:pending:${attemptId}`;
-const attemptKey = (attemptId: string): string => `github:connection:attempt:${attemptId}`;
-const cancelledKey = (attemptId: string): string => `github:connection:cancelled:${attemptId}`;
-const failedKey = (attemptId: string): string => `github:connection:failed:${attemptId}`;
-const completionLockKey = (attemptId: string): string => `github:connection:complete:${attemptId}`;
+const pendingKey = (attemptId: GithubAttemptId): string => `github:connection:pending:${attemptId}`;
+const attemptKey = (attemptId: GithubAttemptId): string => `github:connection:attempt:${attemptId}`;
+const cancelledKey = (attemptId: GithubAttemptId): string => `github:connection:cancelled:${attemptId}`;
+const failedKey = (attemptId: GithubAttemptId): string => `github:connection:failed:${attemptId}`;
+const completionLockKey = (attemptId: GithubAttemptId): string => `github:connection:complete:${attemptId}`;
 const refreshKey = (connectionId: GithubConnectionId): string => `github:connection:refresh:${connectionId}`;
 const base64url = (value: Uint8Array<ArrayBuffer>): string => Buffer.from(value).toString('base64url');
-const oauthChallenge = (verifier: string): string =>
-  base64url(Uint8Array.from(createHash('sha256').update(verifier).digest()));
+const sha256 = (value: string): Uint8Array<ArrayBuffer> => Uint8Array.from(createHash('sha256').update(value).digest());
+const provesReturn = (proof: string | undefined, proofHash: string | undefined): boolean =>
+  proof !== undefined && proofHash !== undefined && timingSafeEqual(sha256(proof), Buffer.from(proofHash, 'base64url'));
+const oauthChallenge = (verifier: string): string => base64url(sha256(verifier));
 const reconnectRequired = (): UnauthorizedException =>
   new UnauthorizedException({ code: 'GITHUB_RECONNECT_REQUIRED', message: 'Reconnect GitHub to continue.' });
 const pause = async (): Promise<void> =>
@@ -444,7 +459,7 @@ export class GithubService {
    * connection to renew (D81). A record sealed under a retired key still asks
    * for reconnect.
    */
-  private openPending(raw: string, userId: string, attemptId: string): PendingRecord {
+  private openPending(raw: string, userId: UserId, attemptId: GithubAttemptId): PendingRecord {
     try {
       return this.open<PendingRecord>(raw, userId, `pending:${attemptId}`);
     } catch (error) {
@@ -461,9 +476,10 @@ export class GithubService {
     sessionId: AuthSessionId,
     returnTo: unknown = '/import',
     completionMode: unknown = 'browser',
-  ): Promise<{ attemptId: string; authorizationUrl: string }> {
+  ): Promise<{ attemptId: GithubAttemptId; authorizationUrl: string }> {
     const configuration = this.requireConfiguration();
-    if (completionMode !== 'browser' && completionMode !== 'desktop-poll') {
+    const mode = completionModes.find((known) => known === completionMode);
+    if (mode === undefined) {
       throw new BadRequestException({ code: 'GITHUB_COMPLETION_MODE_INVALID' });
     }
     if (
@@ -479,8 +495,8 @@ export class GithubService {
     }
     const state = base64url(Uint8Array.from(randomBytes(32)));
     const verifier = base64url(Uint8Array.from(randomBytes(48)));
-    const attemptId = randomUUID();
-    const record: StartRecord = { userId, sessionId, verifier, attemptId, returnTo, completionMode };
+    const attemptId = githubAttemptIdSchema.parse(randomUUID());
+    const record: StartRecord = { userId, sessionId, verifier, attemptId, returnTo, completionMode: mode };
     const stored = await this.redisService.client.set(
       startKey(state),
       JSON.stringify(record),
@@ -531,8 +547,13 @@ export class GithubService {
       if (typeof parameters.code !== 'string' || !oauthValuePattern.test(parameters.code)) {
         throw new BadRequestException({ code: 'GITHUB_CALLBACK_FAILED' });
       }
-      await this.storePending(start, parameters.code);
-      return this.completionUrl(start);
+      /*
+       * Without this, whoever starts an attempt could send its GitHub address to somebody else and collect the
+       * connection. The proof goes only to the phone GitHub was approved on.
+       */
+      const proof = start.completionMode === 'app' ? base64url(Uint8Array.from(randomBytes(32))) : undefined;
+      await this.storePending(start, parameters.code, proof);
+      return this.completionUrl(start, { proof });
     } catch (error) {
       const code = callbackFailureCode(error);
       this.logger.warn(
@@ -552,11 +573,11 @@ export class GithubService {
           // The redirect still carries the code; an unrecorded failure only makes a poller wait for expiry.
         }
       }
-      return this.completionUrl(start, code);
+      return this.completionUrl(start, { error: code });
     }
   }
 
-  private async storePending(start: StartRecord, code: string): Promise<void> {
+  private async storePending(start: StartRecord, code: string, proof: string | undefined): Promise<void> {
     const configuration = this.requireConfiguration();
     const token = this.tokenResponse(
       await this.githubJson('https://github.com/login/oauth/access_token', {
@@ -578,6 +599,7 @@ export class GithubService {
     const now = Date.now();
     const pending: PendingRecord = {
       ...start,
+      ...(proof === undefined ? {} : { proofHash: base64url(sha256(proof)) }),
       githubSubject: profile.id,
       login: profile.login,
       ...(profile.avatar_url === null ? {} : { avatarUrl: profile.avatar_url }),
@@ -604,12 +626,10 @@ export class GithubService {
   public async complete(
     userId: UserId,
     sessionId: AuthSessionId,
-    attemptId: string,
+    attemptId: GithubAttemptId,
+    proof?: string,
   ): Promise<{ id: string; subject: number; login: string; avatarUrl?: string; generation: number }> {
     this.requireConfiguration();
-    if (!uuidPattern.test(attemptId)) {
-      throw new BadRequestException({ code: 'GITHUB_COMPLETION_INVALID' });
-    }
     const key = pendingKey(attemptId);
     const raw = await this.redisService.client.get(key);
     if (raw === null) {
@@ -617,6 +637,9 @@ export class GithubService {
     }
     const pending = this.openPending(raw, userId, attemptId);
     if (pending.userId !== userId || pending.sessionId !== sessionId || pending.attemptId !== attemptId) {
+      throw new UnauthorizedException({ code: 'GITHUB_COMPLETION_OWNER_MISMATCH' });
+    }
+    if (pending.completionMode === 'app' && !provesReturn(proof, pending.proofHash)) {
       throw new UnauthorizedException({ code: 'GITHUB_COMPLETION_OWNER_MISMATCH' });
     }
     const lockKey = completionLockKey(attemptId);
@@ -687,7 +710,7 @@ export class GithubService {
    * `GITHUB_COMPLETION_PENDING` while the owned attempt is unresolved (GitHub has not redirected back, or the
    * callback is still exchanging the code), otherwise expiry.
    */
-  private async unfinished(userId: string, sessionId: string, attemptId: string): Promise<never> {
+  private async unfinished(userId: UserId, sessionId: AuthSessionId, attemptId: GithubAttemptId): Promise<never> {
     const owns = (record: Readonly<{ userId: string; sessionId: string }>): boolean =>
       record.userId === userId && record.sessionId === sessionId;
     const failedRaw = await this.redisService.client.get(failedKey(attemptId));
@@ -711,10 +734,7 @@ export class GithubService {
     throw new BadRequestException({ code: 'GITHUB_COMPLETION_EXPIRED' });
   }
 
-  public async cancel(userId: UserId, sessionId: AuthSessionId, attemptId: string): Promise<void> {
-    if (!uuidPattern.test(attemptId)) {
-      throw new BadRequestException({ code: 'GITHUB_COMPLETION_INVALID' });
-    }
+  public async cancel(userId: UserId, sessionId: AuthSessionId, attemptId: GithubAttemptId): Promise<void> {
     const raw = await this.redisService.client.get(attemptKey(attemptId));
     if (raw === null) {
       return;
@@ -733,7 +753,7 @@ export class GithubService {
   }
 
   public async list(
-    userId: string,
+    userId: UserId,
   ): Promise<ReadonlyArray<{ id: string; subject: number; login: string; avatarUrl?: string; generation: number }>> {
     const rows = await this.databaseService.database
       .select({
@@ -749,7 +769,7 @@ export class GithubService {
   }
 
   /** Revokes the grant at GitHub (best effort, never blocking removal), then deletes the connection row. */
-  public async remove(userId: string, connectionId: GithubConnectionId): Promise<void> {
+  public async remove(userId: UserId, connectionId: GithubConnectionId): Promise<void> {
     try {
       const { accessToken } = await this.token(userId, connectionId);
       await this.revokeGrant(accessToken);
@@ -800,7 +820,7 @@ export class GithubService {
   }
 
   public async token(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
   ): Promise<{ accessToken: string; expiresAt: string; generation: number }> {
     for (let attempt = 0; attempt < refreshWaitAttempts; attempt += 1) {
@@ -839,7 +859,7 @@ export class GithubService {
 
   /** Fresh provider evidence and the separate Tau write-use decision. */
   public async repositoryAccess(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     repositoryId: number,
   ): Promise<RepositoryAccess> {
@@ -910,7 +930,7 @@ export class GithubService {
 
   /** A setting change never obtains a write credential or pushes project bytes. */
   public async setRepositoryWrite(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     input: { repositoryId: number; enabled: boolean },
   ): Promise<{ writeEnabled: boolean }> {
@@ -951,9 +971,31 @@ export class GithubService {
     return { writeEnabled: true };
   }
 
+  /** Opens one repository for reading, by the first of the person's accounts that GitHub lets read it. */
+  public async readLease(userId: UserId, repositoryId: number): Promise<string | undefined> {
+    for (const { id } of await this.list(userId)) {
+      const connectionId = readGithubConnectionId(id);
+      if (connectionId === undefined) {
+        continue;
+      }
+      try {
+        // oxlint-disable-next-line no-await-in-loop -- the next account is asked only when this one may not read.
+        const { accessToken } = await this.repositoryToken(userId, connectionId, { repositoryId, operation: 'read' });
+        return accessToken;
+      } catch (error) {
+        /* This account may not, or its connection has ended. Anything else says nothing about access. */
+        const status = error instanceof HttpException ? error.getStatus() : 500;
+        if (![401, 403, 404, 409].includes(status)) {
+          throw error;
+        }
+      }
+    }
+    return undefined;
+  }
+
   /** The root credential is never returned over HTTP; each client lease names one repository and operation. */
   public async repositoryToken(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     input: { repositoryId: number; operation: 'read' | 'write' },
   ): Promise<{ accessToken: string; expiresAt: string; generation: number }> {
@@ -1120,12 +1162,21 @@ export class GithubService {
     };
   }
 
-  private completionUrl(start: StartRecord | undefined, error?: CallbackFailureCode): string {
-    const url = new URL('/github/complete', this.frontendUrl);
+  private completionUrl(
+    start: StartRecord | undefined,
+    { proof, error }: { proof?: string | undefined; error?: CallbackFailureCode },
+  ): string {
+    const isApp = start?.completionMode === 'app';
+    const url = isApp ? new URL(appCompletionUrl) : new URL('/github/complete', this.frontendUrl);
     if (start !== undefined) {
       url.searchParams.set('attempt', start.attemptId);
-      url.searchParams.set('returnTo', start.returnTo);
-      url.searchParams.set('mode', start.completionMode);
+      if (!isApp) {
+        url.searchParams.set('returnTo', start.returnTo);
+        url.searchParams.set('mode', start.completionMode);
+      }
+    }
+    if (proof !== undefined) {
+      url.searchParams.set('proof', proof);
     }
     if (error !== undefined) {
       url.searchParams.set('error', error);
@@ -1138,7 +1189,7 @@ export class GithubService {
     return { installUrl: `https://github.com/apps/${encodeURIComponent(appSlug)}/installations/new` };
   }
 
-  public async installations(userId: string, connectionId: GithubConnectionId, page: number): Promise<unknown> {
+  public async installations(userId: UserId, connectionId: GithubConnectionId, page: number): Promise<unknown> {
     const { accessToken, generation } = await this.token(userId, connectionId);
     const path = `/user/installations?per_page=100&page=${String(page)}`;
     const body = z
@@ -1163,7 +1214,7 @@ export class GithubService {
   }
 
   public async repositories(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     installationId: number,
     page: number,
@@ -1185,7 +1236,7 @@ export class GithubService {
    * for any repository the user can see (a public one included) with the *user's* permissions, so the access is
    * reported only for a repository one of the connection's App installations holds, and is `unknown` otherwise.
    */
-  public async repository(userId: string, connectionId: GithubConnectionId, repositoryId: number): Promise<unknown> {
+  public async repository(userId: UserId, connectionId: GithubConnectionId, repositoryId: number): Promise<unknown> {
     const { accessToken, generation } = await this.token(userId, connectionId);
     const cacheScope = `${userId}:${connectionId}:${String(generation)}`;
     const path = `/repositories/${String(repositoryId)}`;
@@ -1253,7 +1304,7 @@ export class GithubService {
 
   /** One branch by exact name; names may contain `/`. */
   public async branch(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     repositoryId: number,
     name: unknown,
@@ -1271,7 +1322,7 @@ export class GithubService {
   }
 
   public async branches(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     repositoryId: number,
     page: number,
@@ -1285,7 +1336,7 @@ export class GithubService {
   }
 
   public async tree(
-    userId: string,
+    userId: UserId,
     connectionId: GithubConnectionId,
     repositoryId: number,
     head: string,
@@ -1372,6 +1423,25 @@ export class GithubService {
     );
   }
 
+  /** Calls GitHub as the person, for what Tau changes in their account. */
+  public async asPerson(
+    accessToken: string,
+    path: string,
+    { method = 'GET', body }: Readonly<{ method?: 'GET' | 'POST' | 'DELETE'; body?: unknown }> = {},
+  ): Promise<unknown> {
+    return this.githubJson(`https://api.github.com${path}`, {
+      method,
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${accessToken}`,
+        'x-github-api-version': apiVersion,
+        'user-agent': 'tau-github-app',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  }
+
   private async githubJson(url: string, init: RequestInit, cacheKey?: string): Promise<unknown> {
     const cached = cacheKey === undefined ? undefined : this.responseCache.get(cacheKey);
     const headers = new Headers(init.headers);
@@ -1397,6 +1467,9 @@ export class GithubService {
     }
     if (!response.ok) {
       throw upstreamRefusal(response);
+    }
+    if (response.status === 204) {
+      return undefined;
     }
     const body: unknown = await response.json();
     const etag = response.headers.get('etag');

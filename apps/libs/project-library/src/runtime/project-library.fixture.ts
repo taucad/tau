@@ -55,6 +55,7 @@ import type {
 } from '#types/project-library.types.js';
 import type { PendingProjectOperation, PendingProjectStorage } from '#types/pending-project-operation.types.js';
 import type { ChatStorage } from '#types/chat-storage.types.js';
+import { journaledProjectIdSchema } from '#types/journal-ids.js';
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Listed rows (project identity blueprint, OQ3). */
@@ -808,7 +809,7 @@ export const createLibraryProfile = (shape: LibraryProfileShape = operatorLibrar
       journal.push({
         operationId,
         kind: 'permanent-delete',
-        projectId,
+        projectId: journaledProjectIdSchema.parse(projectId),
         routeId: options.routeId,
         storage,
         ...(options.copy === true ? { copy: true } : {}),

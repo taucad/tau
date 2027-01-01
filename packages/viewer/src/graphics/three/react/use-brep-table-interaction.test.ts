@@ -23,9 +23,10 @@ vi.mock('#hooks/use-graphics.jsx', async (importActual) => ({
   useModelInteractionSelector: () => ({ hiddenComponentIds: [], isolatedComponentIds: [], selectedComponentIds: [] }),
 }));
 vi.mock('#graphics/three/react/use-model-gpu-pick.js', () => ({ useModelGpuPick: () => ({ pick: vi.fn() }) }));
+vi.mock('#graphics/three/use-section-view.js', () => ({ useSectionPieces: () => [] }));
 vi.mock('#graphics/three/react/section-clipping-group.jsx', () => ({ useSectionClip: () => undefined }));
 vi.mock('#graphics/three/materials/brep-table-component-meshes.js', () => ({
-  createBrepTableComponentMeshes: () => ({ empty: [], of: () => [], follow: () => undefined }),
+  createBrepTableComponentMeshes: () => ({ empty: [], of: () => [], withEachSet: () => [], follow: () => undefined }),
 }));
 vi.mock('#graphics/three/materials/brep-table-edges.js', () => ({ createBrepTableEdges: () => stage.edges }));
 
@@ -39,7 +40,13 @@ describe('useBrepTableInteraction', () => {
       abandon: () => calls.push('abandon'),
     });
     const shown = {
-      presenter: { mesh: {}, freeformMeshes: [], setHiddenInstances: () => undefined },
+      presenter: {
+        mesh: {},
+        freeformMeshes: [],
+        setHiddenInstances: () => undefined,
+        setOpacities: () => undefined,
+        setMatcap: () => undefined,
+      },
       pack: {},
       components: { componentIds: new Map(), manifest: {} },
       hasProgram: true,
@@ -54,6 +61,7 @@ describe('useBrepTableInteraction', () => {
           unitId: 'unit',
           enableSurfaces: true,
           enableLines: true,
+          enableMatcap: false,
         }),
       { initialProps: { isReplaced: false } },
     );

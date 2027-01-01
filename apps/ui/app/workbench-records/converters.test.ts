@@ -5,6 +5,8 @@ import type { WorkbenchViewId, WorkbenchLaneNode, WorkbenchLaneTab, ViewerNode }
 import { generateWorkbenchViewId, paneIds, workbenchViewIdSchema } from '@taucad/workbench';
 import { fromDockview, toDockview } from '#workbench-records/converters.js';
 import persistedEditorRow from '#workbench-records/fixtures/persisted-editor-row.json';
+import { exampleId } from '@taucad/ids/testing';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 
 const dockviews: Array<{ element: HTMLElement; dockview: DockviewComponent }> = [];
 const createDockview = (layout: SerializedDockview, disableFloatingGroups = false): DockviewComponent => {
@@ -67,7 +69,7 @@ const workbench: WorkbenchLaneNode = {
     { kind: 'group', size: 2, tabs: [{ kind: 'pane', pane: 'print' }] },
   ],
 };
-const files = { 'docs/readme.md': { paneId: 'pane_real_1', filesWidth: 288 } };
+const files = { 'docs/readme.md': { paneId: exampleId(editorPaneIdSchema, 'pane_real_1'), filesWidth: 288 } };
 
 function shape(node: ViewerNode | WorkbenchLaneNode): Record<string, unknown> {
   if (node.kind === 'group') {
@@ -89,7 +91,10 @@ describe('workbench Dockview converters', () => {
           { kind: 'file', path: 'models/MainPart.ts' },
         ],
       },
-      { dimensions: { width: 800, height: 500 }, files: { 'models/MainPart.ts': { paneId: 'pane-main' } } },
+      {
+        dimensions: { width: 800, height: 500 },
+        files: { 'models/MainPart.ts': { paneId: exampleId(editorPaneIdSchema, 'pane-main') } },
+      },
     );
 
     expect(mount(layout).panels).toMatchObject({
@@ -363,7 +368,9 @@ describe('workbench Dockview converters', () => {
     const workbenchTree = fromDockview('workbench', row.workbenchLayout);
     expect(legacyIds.get('view_legacy')).toMatch(/^v-[a-z0-9]{8}$/u);
     expect(JSON.stringify(workbenchTree)).toContain('"filesOpen":true');
-    const files = Object.fromEntries(row.openFiles.map(({ path, paneId }) => [path, { paneId, filesWidth: 256 }]));
+    const files = Object.fromEntries(
+      row.openFiles.map(({ path, paneId }) => [path, { paneId: editorPaneIdSchema.parse(paneId), filesWidth: 256 }]),
+    );
     for (const dimensions of [
       { width: 1180, height: 740 },
       { width: 520, height: 1080 },

@@ -10,6 +10,7 @@ import type {
   WorkerRevisionResult,
 } from '@taucad/revisions-ui/types/revision-worker-protocol';
 import { revisionIdSchema } from '@taucad/project-core/revision-id';
+import { requestedRevisionId } from '@taucad/revisions-ui/lib/requested-revision-id';
 
 type RevisionStatus = Extract<WorkerRevisionResponse, { type: 'status' }>['status'];
 
@@ -102,7 +103,7 @@ export const createPortRevisionsClient = (port: MessagePort): PortRevisionsClien
     },
     diff: async (from, to) => {
       const { entries } = await ask(
-        { command: 'diff', revisionId: to, ...(from === undefined ? {} : { from }) },
+        { command: 'diff', revisionId: requestedRevisionId(to, 'revisionId'), ...(from === undefined ? {} : { from }) },
         'diff',
       );
       return entries;
@@ -132,7 +133,10 @@ export const createPortRevisionsClient = (port: MessagePort): PortRevisionsClien
       if (id === undefined) {
         return undefined;
       }
-      const result = await ask({ command: 'readConflict', revisionId: id }, 'conflict');
+      const result = await ask(
+        { command: 'readConflict', revisionId: requestedRevisionId(id, 'revisionId') },
+        'conflict',
+      );
       return result.conflict;
     },
     close: () => {

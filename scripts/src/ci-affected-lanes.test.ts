@@ -168,7 +168,7 @@ describe('ci.yml affected-only lanes', () => {
       billing: { targets: ['test:billing-foundation'], pr: 'queue' },
       'cli-e2e': { targets: ['test:scenarios'], pr: 'queue' },
       size: { targets: ['size'] },
-      formal: { targets: ['formal:tla'], pr: 'queue' },
+      formal: { targets: ['formal:tla', 'formal:lean'], pr: 'queue' },
       'formal-nightly': { targets: ['formal:nightly'], pr: 'queue', queue: 'touched' },
       'geospec-examples': { targets: ['test-geospec'], pr: 'queue' },
       browser: { tags: ['ci:browser'], targets: ['verify-browser'], pr: 'touched' },
@@ -355,6 +355,7 @@ describe('ci.yml affected-only lanes', () => {
     expect(Object.keys(planStep?.env ?? {}).sort()).toEqual([
       'COMPUTE_QUALIFY_LANE_PATHS',
       'COMPUTE_QUALIFY_LANE_PROJECTS',
+      'FORMAL_NIGHTLY_LANE_PATHS',
       'LANE_SELECTORS',
       'NATIVE_DARWIN_LANE_PATHS',
       'QUEUE_HUBS',
@@ -1251,6 +1252,7 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
       tags: ['ci:browser', 'ci:desktop'],
       targets: ['verify-browser', 'size', 'test:viewer-parity', 'formal:tla'],
     },
+    'git-engine': { root: 'libs/git-engine', type: 'lib', targets: ['formal:lean'] },
     cli: {
       root: 'packages/cli',
       type: 'lib',
@@ -1412,6 +1414,7 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
           ['REUSED', ''],
           ['LANE_SELECTORS', selectors],
           ['SHELL_LANE_PATHS', planStep?.env?.['SHELL_LANE_PATHS'] ?? '[]'],
+          ['FORMAL_NIGHTLY_LANE_PATHS', planStep?.env?.['FORMAL_NIGHTLY_LANE_PATHS'] ?? '[]'],
           ['NATIVE_DARWIN_LANE_PATHS', planStep?.env?.['NATIVE_DARWIN_LANE_PATHS'] ?? '[]'],
           ['COMPUTE_QUALIFY_LANE_PROJECTS', planStep?.env?.['COMPUTE_QUALIFY_LANE_PROJECTS'] ?? '[]'],
           ['COMPUTE_QUALIFY_LANE_PATHS', planStep?.env?.['COMPUTE_QUALIFY_LANE_PATHS'] ?? '[]'],
@@ -1439,6 +1442,19 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     });
     expect(status, stderr).toBe(0);
     expect(outputs).toMatchObject({ api: 'true', billing: 'true', formal: 'true', browser: 'true', 'cli-e2e': 'true' });
+  });
+
+  it.each([
+    ['a TLA+ model and no Lean one', 'ui', 'true'],
+    ['a Lean model and no TLA+ one', 'git-engine', 'true'],
+    ['neither', 'api', 'false'],
+  ])('should run the formal lane in the merge queue for a project with %s', (_case, project, expected) => {
+    const { status, stderr, outputs } = plan('merge_group', {
+      affected: [project],
+      files: [`${nodes[project]!.root}/src/index.ts`],
+    });
+    expect(status, stderr).toBe(0);
+    expect(outputs['formal']).toBe(expected);
   });
 
   describe('package-check shards (ST-3, ST-4)', () => {
@@ -1821,6 +1837,25 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     expect(unrelated.status, unrelated.stderr).toBe(0);
     expect(unrelated.outputs['formal-nightly']).toBe('false');
   });
+
+  it.each(['tools/formal/src/tlc.ts', 'tools/formal/toolchain.lock'])(
+    'should run every formal nightly project in the merge queue when %s changes, since the gate only repeats its verdicts',
+    (file) => {
+      const queue = plan('merge_group', { affected: [], files: [file] });
+      expect(queue.status, queue.stderr).toBe(0);
+      expect(queue.outputs['formal-nightly']).toBe('true');
+      const owners = Object.entries(nodes)
+        .filter(([, node]) => node.targets?.includes('formal:nightly') === true)
+        .map(([name]) => name)
+        .toSorted();
+      expect(owners.length).toBeGreaterThan(1);
+      expect(JSON.parse(queue.outputs['formal-nightly-projects'] ?? 'null')).toEqual(owners);
+      const readme = plan('merge_group', { affected: [], files: ['tools/formal/README.md'] });
+      expect(readme.outputs['formal-nightly']).toBe('false');
+      const pullRequest = plan('pull_request', { affected: [], files: [file] });
+      expect(pullRequest.outputs['formal-nightly']).toBe('false');
+    },
+  );
 
   it('should run the shell rows in the merge queue only for the shell projects the entry touches (flake reset WP7)', () => {
     // A hub change (`agent-host` reaching `host`) selects no shell row (merge-queue defects MQ-2).
@@ -2352,7 +2387,7 @@ describe('ci.yml formal nightly lane (CI throughput review Q-4 step 2)', () => {
 
   it('should take ref, projects and seed as workflow_call inputs and give each caller its own group', () => {
     const inputs = nightly.on.workflow_call?.inputs ?? {};
-    expect(Object.keys(inputs).toSorted()).toEqual(['projects', 'ref', 'seed', 'uncached']);
+    expect(Object.keys(inputs).toSorted()).toEqual(['checker', 'projects', 'ref', 'seed', 'uncached']);
     expect(inputs['ref']).toMatchObject({ type: 'string', required: true });
     expect(inputs['projects']).toMatchObject({ type: 'string', required: false });
     expect(inputs['seed']).toMatchObject({ type: 'string', required: false });

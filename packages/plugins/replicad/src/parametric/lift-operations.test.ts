@@ -138,10 +138,10 @@ describe('liftStream', () => {
       { op: 'Pen.close', args: [] },
     ]);
     const unknown = streamOf(
-      [start, step('Pen.hLine', a), step('Pen.sagittaArc', 4, 0, b), close],
+      [start, step('Pen.hLine', a), step('Pen.smoothSplineTo', [4, b]), close],
       [drawing],
     ).operations;
-    expect(unknown.map(({ op }) => op)).toEqual(['Pen.sagittaArc (no rule)']);
+    expect(unknown.map(({ op }) => op)).toEqual(['Pen.smoothSplineTo (no rule)']);
     expect(labelsOf(unknown[0]!.args)).toEqual([0, 1]);
   });
 
@@ -154,7 +154,7 @@ describe('liftStream', () => {
     expect(labelsOf(last.args)).toEqual([0, 1]);
   });
 
-  it('fuses a drawing with its own mirror, and has no rule for a mirror of another', () => {
+  it('writes a drawing that is fused with its own mirror twice', () => {
     const [left, right] = [box('left', a), box('right', b)];
     const mirror = item('mirror');
     const fused = item('fused');
@@ -163,8 +163,74 @@ describe('liftStream', () => {
     const mirrorOf = (receiver: unknown) => record('Drawing.mirror', { receiver, args: [[0, 0]], result: mirror });
     const names = (receiver: unknown) =>
       streamOf([...drawings, mirrorOf(receiver), fuse], [fused]).operations.map(({ op }) => op);
-    expect(names(left.drawing)).toEqual(['drawRectangle', 'Drawing.mirror', 'Drawing.fuse']);
-    expect(names(right.drawing)).toEqual(['Drawing.fuse (no rule)']);
+    const written = ['drawRectangle', 'drawRectangle', 'Drawing.mirror', 'Drawing.fuse'];
+    expect(names(left.drawing)).toEqual(written);
+    expect(names(right.drawing)).toEqual(written);
+  });
+
+  it('should write a box as the extrusion of its floor, as high as its corners are apart', () => {
+    const result = item('box');
+    const made = (...args: readonly unknown[]) => streamOf([record('makeBox', { args, result })], [result]).operations;
+    const operations = made([0, 0, a], [10, 20, b]);
+    expect(operations.map(({ op }) => op)).toEqual([
+      'draw',
+      'Pen.hLineTo',
+      'Pen.vLineTo',
+      'Pen.hLineTo',
+      'Pen.close',
+      'Drawing.sketchOnPlane',
+      'Sketch.extrude',
+    ]);
+    expect(operations.at(-1)!.args).toEqual([{ value: 1, op: 'sub', operands: [nodeB, nodeA] }]);
+    expect(made([0, 0, 2], [10, 20, 12]).at(-1)!.args).toEqual([10]);
+    expect(made([0, 0], [10, 20])).toMatchObject([{ op: 'makeBox (no rule)' }]);
+  });
+
+  it.each<[unknown, string | undefined]>([
+    [undefined, 'XY'],
+    ['X', 'YZ'],
+    [[-2, 0, 0], 'ZY'],
+    ['Y', 'ZX'],
+    [[0, -1, 0], 'XZ'],
+    [[0, 0, -1], 'YX'],
+    [[0, 0, 0], undefined],
+    // Along no axis: drawn upright, and turned.
+    [[1, 1, 0], 'XY'],
+    [[1, 0], undefined],
+    [[a, 0, 0], undefined],
+  ])('should draw a cylinder along %j on the plane %s', (direction, plane) => {
+    const result = item('cylinder');
+    const { operations } = streamOf([record('makeCylinder', { args: [a, 9, [0, 0, 0], direction], result })], [result]);
+    expect(operations.find(({ op }) => op === 'Drawing.sketchOnPlane')?.args).toEqual(plane && [plane]);
+  });
+
+  it('should turn an upright cylinder to a direction along no axis', () => {
+    const result = item('cylinder');
+    const { operations } = streamOf([record('makeCylinder', { args: [a, 9, [1, 2, 3], [0, 1, 1]], result })], [result]);
+    expect(operations.map(({ op }) => op)).toEqual([
+      'drawCircle',
+      'Drawing.sketchOnPlane',
+      'Sketch.extrude',
+      'Shape.rotate',
+      'Shape.translate',
+    ]);
+    expect(operations.at(-2)!.args).toEqual([45, [0, 0, 0], [-1, 0, 0]]);
+  });
+
+  it('should draw a polygon of a constant number of straight sides, and no other', () => {
+    const result = item('polygon');
+    const made = (...args: readonly unknown[]) =>
+      streamOf([record('drawPolysides', { args, result })], [result]).operations;
+    const operations = made(a, 4);
+    expect(operations.map(({ op }) => op)).toEqual(['draw', 'Pen.lineTo', 'Pen.lineTo', 'Pen.lineTo', 'Pen.close']);
+    // It ends on the axis the library starts from.
+    expect(operations[1]!.args).toEqual([
+      expect.arrayContaining([{ value: nodeA!.value, op: 'mul', operands: [nodeA, 1] }]),
+    ]);
+    expect(made(a, 4, 0)).toHaveLength(5);
+    expect(made(a, 4, b)).toMatchObject([{ op: 'drawPolysides (no rule)' }]);
+    expect(made(a, b)).toMatchObject([{ op: 'drawPolysides (no rule)' }]);
+    expect(made(a, 2)).toMatchObject([{ op: 'drawPolysides (no rule)' }]);
   });
 
   it('certifies a selection only when the clauses account for every filter', () => {
@@ -188,6 +254,32 @@ describe('liftStream', () => {
     // A third filter: a predicate or a clause the seam did not show.
     expect(clause(3).args[0]).toBe('no rule for this selection');
     expect(labelsOf(clause(3).args.slice(1))).toEqual([0]);
+  });
+
+  it('should hand a callback over with what it was asked, or not at all', () => {
+    const { solid, records } = box('body', 5);
+    const result = item('result');
+    const ask = (asked?: TracedOperation['asked']) =>
+      streamOf(
+        [
+          ...records,
+          record('Shape.fillet', {
+            receiver: solid,
+            args: [1, () => undefined],
+            clauses: [{ op: 'Finder.when', args: [() => undefined] }],
+            filters: 1,
+            asked,
+            result,
+          }),
+        ],
+        [result],
+      );
+    const asked = [{ point: [1, 0, 0], kept: true, tests: [nodeA!] }];
+    expect(ask(asked).operations.at(-1)).toEqual({ op: 'EdgeFinder.when', args: asked });
+    // Only the lift can hold that test.
+    expect([...ask(asked).held]).toEqual(['/a']);
+    expect(ask().operations.at(-1)!.args[0]).toBe('no rule for this selection');
+    expect([...ask().held]).toEqual([]);
   });
 
   it('has no rule for a shape changed after it was made', () => {

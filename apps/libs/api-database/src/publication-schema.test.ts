@@ -4,9 +4,10 @@ import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import type { PublicationOwnerSnapshot } from '@taucad/types';
+import { userIdSchema } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
 import * as schema from '#schema/index.js';
 import { databaseReachable } from '#testing/database-reachable.js';
-import { userIdSchema } from '@taucad/project-core/user-id';
 
 const rawDatabaseEnv = process.env.DATABASE_URL;
 const databaseConnectionString =
@@ -257,7 +258,7 @@ describe.skipIf(!publicationSchemaDbReachable)('publication schema (integration)
     const ownerId = `user_owner_snap_${Date.now()}`;
     const projectId = `proj_owner_snap_${Date.now()}`;
     const publicationId = `pub_owner_snap_${Date.now()}`;
-    const snapshot: PublicationOwnerSnapshot = { id: userIdSchema.parse(ownerId), name: 'Snapshot Owner' };
+    const snapshot: PublicationOwnerSnapshot = { id: exampleId(userIdSchema, ownerId), name: 'Snapshot Owner' };
 
     await db.insert(schema.user).values({
       id: ownerId,

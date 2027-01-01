@@ -10,7 +10,7 @@ import type { ProjectId as CoreProjectId } from '@taucad/project-core/project-id
 import type { PublicationId as CorePublicationId } from '@taucad/project-core/publication-id';
 import type { RevisionId as ProjectRevisionId } from '@taucad/project-core/revision-id';
 import type { LeasedShellExecutionName as CoreLeasedShellExecutionName } from '@taucad/project-core/shell-execution-id';
-import type { RevisionBranchName as AuthorityBranchName } from '#revision-authority.js';
+import type { RevisionBranchName as AuthorityBranchName } from '#revision-branch-id.js';
 
 /*
  * The id kinds the revision machines carry, as types only: a machine takes them
@@ -26,7 +26,7 @@ export type TreeId = CheckoutTreeId;
 /** One checkout of a project, `live` or one derived from a branch (`@taucad/project-core/checkout-id`). @public */
 export type CheckoutId = ProjectCheckoutId;
 
-/** A branch name git accepts (`#revision-authority.js`'s `revisionBranchNameSchema`). @public */
+/** A branch name git accepts (`#revision-branch-id.js`'s `revisionBranchNameSchema`). @public */
 export type RevisionBranchName = AuthorityBranchName;
 
 /** One chat of a project (`@taucad/project-core/chat-id`). @public */

@@ -19,7 +19,7 @@ describe('build123d project libraries', () => {
       expect(requirements).toMatch(new RegExp(`^${name}==${version.replaceAll('.', String.raw`\.`)}$`, 'mu'));
     }
     expect(libraryVersionMismatches(template)).toEqual([]);
-    expect(template).toContain('dependencies = [\n  "build123d==0.13.0",\n  "cadquery-ocp-novtk==8.0.1.0.0",\n]');
+    expect(template).toContain('dependencies = [\n  "build123d==0.13.0",\n  "cadquery-ocp-novtk==8.0.1.2.0",\n]');
   });
 });
 
@@ -38,7 +38,7 @@ describe('libraryVersionMismatches', () => {
       manifest: 'pyproject.toml',
       library: 'cadquery-ocp-novtk',
       declared: '7.8.0',
-      runs: '8.0.1.0.0',
+      runs: '8.0.1.2.0',
     });
     expect([first]).toEqual([
       {

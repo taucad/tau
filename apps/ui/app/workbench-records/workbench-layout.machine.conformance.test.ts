@@ -63,6 +63,9 @@ import type {
   WorkbenchLayoutEmitted,
   WorkbenchLayoutEvent,
 } from '#workbench-records/workbench-layout.machine.js';
+import { exampleId } from '@taucad/ids/testing';
+import { contentDigestSchema } from '@taucad/cache-core';
+import type { ContentDigest } from '@taucad/cache-core';
 
 const specs = path.resolve(import.meta.dirname, '../../specs/layout-apply');
 const graph = readSpecGraph(path.join(specs, 'LayoutApply/graph.json'));
@@ -99,7 +102,7 @@ const bytesOf = (layout: WorkbenchLayout | undefined): string =>
     : sameLayout(layout, layoutOf('b'))
       ? 'b'
       : `unexpected ${JSON.stringify(layout)}`;
-const digestOf = (bytes: string): `sha256:${string}` => `sha256:${bytes}`;
+const digestOf = (bytes: string): ContentDigest => exampleId(contentDigestSchema, bytes);
 
 /** A small deterministic generator (Park and Miller's minimal standard), so a walk's failure replays from its seed. */
 const seeded = (seed: number): (() => number) => {
@@ -182,7 +185,7 @@ const changedIntent = (before: SpecState, after: SpecState): number =>
   after.intent.findIndex((entry, index) => entry.state !== before.intent[index]?.state);
 
 const changedAdapter = (before: SpecState, after: SpecState): LayoutAdapterId => {
-  const adapter = (Object.keys(after.adapter) as LayoutAdapterId[]).find(
+  const adapter = (['workbench', 'viewer'] as const).find(
     (candidate) => after.adapter[candidate] !== before.adapter[candidate],
   );
   if (adapter === undefined) {

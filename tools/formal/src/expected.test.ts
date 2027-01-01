@@ -90,6 +90,17 @@ describe('lintExpectedFile', () => {
       'A.huge.cfg: heapGigabytes is a whole number from 1 to 4',
     ]);
   });
+
+  it('should let a configuration name TLC as its checker and nothing else', () => {
+    const file = {
+      configs: {
+        'A.slow.cfg': { tier: 'nightly', expect: 'pass', checker: 'tlc' },
+        'A.fast.cfg': { tier: 'nightly', expect: 'pass', checker: 'tlx' },
+      },
+    } as unknown as ExpectedFile;
+
+    expect(lintExpectedFile(file)).toEqual(['A.fast.cfg: checker is tlc or absent']);
+  });
 });
 
 describe('knownFailures', () => {

@@ -123,6 +123,16 @@
         "cwd": "."
       }
     },
+    "validate-proofs": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "metadata": {
+        "description": "Rejects a Rust crate without a proofs.json, Kani harnesses that no workflow runs, a Lean model that formal:lean does not check and a new Rust unit test (formal verification policy, rule 15). Uncached: it scans every tracked Rust source."
+      },
+      "options": {
+        "command": "node scripts/src/validate-proofs.ts"
+      }
+    },
     "validate-license-partitions": {
       "executor": "nx:run-commands",
       "options": {
@@ -241,6 +251,7 @@
             "project-core",
             "units",
             "parameters",
+            "params",
             "field-core",
             "runtime",
             "archive-core",
@@ -270,6 +281,7 @@
             "smlib",
             "tscircuit",
             "tscircuit",
+            "usd",
             "rpc",
             "kinematics",
             "filesystem",

@@ -10,6 +10,9 @@ import { eq, inArray } from 'drizzle-orm';
 import postgres from 'postgres';
 import type { DatabaseService } from '@taucad/api-database';
 import * as schema from '@taucad/api-database/schema';
+import { userIdSchema } from '@taucad/types/user-id';
+import { exampleId } from '@taucad/ids/testing';
+import { authSessionIdSchema } from '@taucad/api-auth';
 import { AccountService } from '#api/account/account.service.js';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -104,7 +107,7 @@ describe('AccountService desktop sign-ins', () => {
   });
 
   it('should list only live sign-ins inside their 90 days, newest activity first, with their end', async () => {
-    const signIns = await service.listDesktopSignIns(owner);
+    const signIns = await service.listDesktopSignIns(exampleId(userIdSchema, owner));
 
     expect(signIns.map(({ id, client: app }) => [id, app])).toEqual([
       ['family-live', 'Tau Desktop'],
@@ -118,13 +121,17 @@ describe('AccountService desktop sign-ins', () => {
   });
 
   it("should not reveal or revoke another account's sign-in", async () => {
-    await expect(service.revokeDesktopSignIn(owner, 'family-stranger')).resolves.toBe(false);
-    const strangers = await service.listDesktopSignIns(stranger);
+    await expect(
+      service.revokeDesktopSignIn(exampleId(userIdSchema, owner), exampleId(authSessionIdSchema, 'family-stranger')),
+    ).resolves.toBe(false);
+    const strangers = await service.listDesktopSignIns(exampleId(userIdSchema, stranger));
     expect(strangers.map((signIn) => signIn.id)).toEqual(['family-stranger']);
   });
 
   it('should revoke every refresh token of the family and delete its access tokens', async () => {
-    await expect(service.revokeDesktopSignIn(owner, 'family-live')).resolves.toBe(true);
+    await expect(
+      service.revokeDesktopSignIn(exampleId(userIdSchema, owner), exampleId(authSessionIdSchema, 'family-live')),
+    ).resolves.toBe(true);
 
     const refreshRows = await database
       .select({ revoked: schema.oauthRefreshToken.revoked })
@@ -136,13 +143,17 @@ describe('AccountService desktop sign-ins', () => {
       .where(eq(schema.oauthAccessToken.authorizationCodeId, 'family-live'));
     expect(refreshRows.every((row) => row.revoked !== null)).toBe(true);
     expect(accessRows).toEqual([]);
-    const remaining = await service.listDesktopSignIns(owner);
+    const remaining = await service.listDesktopSignIns(exampleId(userIdSchema, owner));
     expect(remaining.map((signIn) => signIn.id)).toEqual(['family-phone']);
-    await expect(service.revokeDesktopSignIn(owner, 'family-phone')).resolves.toBe(true);
-    expect(await service.listDesktopSignIns(owner)).toEqual([]);
+    await expect(
+      service.revokeDesktopSignIn(exampleId(userIdSchema, owner), exampleId(authSessionIdSchema, 'family-phone')),
+    ).resolves.toBe(true);
+    expect(await service.listDesktopSignIns(exampleId(userIdSchema, owner))).toEqual([]);
   });
 
   it('should answer false for an unknown sign-in', async () => {
-    await expect(service.revokeDesktopSignIn(owner, 'family-unknown')).resolves.toBe(false);
+    await expect(
+      service.revokeDesktopSignIn(exampleId(userIdSchema, owner), exampleId(authSessionIdSchema, 'family-unknown')),
+    ).resolves.toBe(false);
   });
 });

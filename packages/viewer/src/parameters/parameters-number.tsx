@@ -74,6 +74,8 @@ type ParametersNumberProps = {
   readonly min?: number;
   readonly max?: number;
   readonly step?: number;
+  /** Lines the unit chip shows, such as the rule that ends the range. */
+  readonly details?: readonly string[];
   readonly id?: string;
   // oxlint-disable-next-line react-js/boolean-prop-naming -- Mirrors the native input prop.
   readonly autoFocus?: boolean;
@@ -161,6 +163,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
   min,
   max,
   step,
+  details,
   id,
   autoFocus,
   readOnly,
@@ -465,6 +468,7 @@ export const ParametersNumber = React.memo(function ParametersNumber({
       hasMinimum={min !== undefined}
       hasMaximum={max !== undefined}
       step={currentStep}
+      details={details}
       id={id}
       shouldAutoFocus={autoFocus}
       isReadOnly={readOnly}

@@ -10,6 +10,8 @@ import { parseCommercialOverlay, syncPolicy } from '#billing-policy.sync.js';
 import type { PolicySyncResult } from '#billing-policy.sync.js';
 import type { BillingPolicyService, PolicyPublicationResult } from '#billing-policy.service.js';
 import type { DatabaseType } from '@taucad/api-database';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
+import { policyActivationIdSchema } from '@taucad/billing/billing-ids';
 
 const commandInstantSchema = z.iso.datetime({ offset: true });
 
@@ -63,7 +65,12 @@ export const runBillingPolicyCommand = async (
     if (requiredValue(values['cancelled-at'], 'cancelled-at') !== 'now') {
       throw new Error('--cancelled-at must be now; cancellation authority is the database clock');
     }
-    return service.cancelPendingActivation({ environment, activationId, jobKey, expectedHeadRevision });
+    return service.cancelPendingActivation({
+      environment,
+      activationId: recordedBillingId(policyActivationIdSchema, activationId),
+      jobKey,
+      expectedHeadRevision,
+    });
   }
   if (action !== 'publish') {
     throw new Error('expected billing policy command publish or cancel');
@@ -78,12 +85,16 @@ export const runBillingPolicyCommand = async (
   return service.publishPolicy({
     policyJson: await loadFile(requiredValue(values.file, 'file')),
     environment,
-    activationId,
+    activationId: recordedBillingId(policyActivationIdSchema, activationId),
     jobKey,
     expectedHeadRevision,
-    expectedPredecessorActivationId: predecessor === 'none' ? undefined : predecessor,
+    expectedPredecessorActivationId:
+      predecessor === 'none' ? undefined : recordedBillingId(policyActivationIdSchema, predecessor),
     effectiveAt,
-    replica: { schemaVersion: 1, meterContractIds: [...qualifiedMeterContracts.keys()] },
+    replica: {
+      schemaVersion: 1,
+      meterContractIds: [...qualifiedMeterContracts.keys()],
+    },
   });
 };
 
@@ -116,6 +127,9 @@ export const runBillingPolicySyncCommand = async (
   return syncPolicy(service, database, {
     environment,
     overlay: parseCommercialOverlay(document, environment),
-    replica: { schemaVersion: 1, meterContractIds: [...qualifiedMeterContracts.keys()] },
+    replica: {
+      schemaVersion: 1,
+      meterContractIds: [...qualifiedMeterContracts.keys()],
+    },
   });
 };

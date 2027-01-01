@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { SettingsGroup, SettingsItem, SettingsRow } from '@taucad/settings-ui/components/settings/settings-item';
-import type { SettingId } from '@taucad/settings-ui/components/settings/settings-catalogue';
+import type { SettingKey } from '@taucad/settings-ui/components/settings/settings-catalogue';
 import { Switch } from '@taucad/ui/components/switch';
 import { formatKeyCombination } from '@taucad/ui/utils/keys';
 import { usePlatform } from '@taucad/ui/hooks/use-platform';
@@ -9,12 +9,15 @@ import { useCookie } from '#hooks/use-cookie.js';
 import { chatTestingEnabledDefault, cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { useDeploymentMode } from '#cloud/use-deployment-mode.js';
 import { DefaultPermissionsSetting } from '#components/settings/default-permissions-setting.js';
+import { ExternalAgentSettings } from '#components/settings/external-agent-settings.js';
+import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { desktopPermissions } from '@taucad/files-ui/filesystem/desktop-permissions';
 import { SetupAnswersRow } from '@taucad/settings-ui/components/settings/setup-answers-row';
 import type { SetupAnswerNames } from '@taucad/settings-ui/components/settings/setup-answers-row';
 import { PersonSettingsHost } from '#components/settings/person-settings-host.js';
 import { goalCopy, languageCopy, toolCopy } from '#components/onboarding/setup-copy.js';
 import { setupAnswersCopy } from '@taucad/settings-ui/components/settings/setup-answers-copy';
+import { isDesktopTarget } from '#lib/build-target.js';
 import { useFeatureState } from '#flags/use-feature.js';
 import { useOnboardingTelemetry } from '#telemetry/onboarding-telemetry.js';
 
@@ -29,7 +32,7 @@ function SwitchSetting({
   isChecked,
   onIsCheckedChange,
 }: {
-  readonly settingId: SettingId;
+  readonly settingId: SettingKey;
   readonly title: string;
   readonly description: string;
   readonly info?: React.ReactNode;
@@ -144,6 +147,8 @@ export function AgentSettings(): React.JSX.Element {
       </SettingsGroup>
 
       {isOnboardingEnabled ? <SetupAnswersGroup /> : null}
+
+      {isDesktopTarget() && desktopBridge()?.agentInstalls !== undefined ? <ExternalAgentSettings /> : null}
 
       {desktopPermissions() === undefined ? null : (
         <SettingsItem settingId='default-permissions'>

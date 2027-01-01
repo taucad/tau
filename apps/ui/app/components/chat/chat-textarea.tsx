@@ -350,7 +350,7 @@ export const ChatTextarea = memo(function ({
 
   const { treeService } = useFileManager();
   const imageService = useHeadlessImageService();
-  const { chats } = useChatRecords(projectContext?.routeKey ?? '');
+  const { chats } = useChatRecords(projectContext?.routeKey);
   const { session } = useChatComposer();
   const acpAgentId = composerExecution.kind === 'acp' ? composerExecution.agentId : undefined;
   const acpSessionData = useActiveAcpSessionData();

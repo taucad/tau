@@ -9,6 +9,9 @@ import type { OpenWait } from '#hooks/use-wait-start.js';
 import { SharedProjectHydrator, SharedProjectWorkbench } from '#components/share/shared-project-workbench.js';
 import { killMemory, modelKeyOf } from '#lib/kill-memory.js';
 import { readBuildId } from '#lib/build-identity.js';
+import { exampleId } from '@taucad/ids/testing';
+import { projectIdSchema } from '@taucad/project-core/project-id';
+import { publicationIdSchema } from '@taucad/project-core/publication-id';
 import type { ParsedPublication } from '@taucad/publish-ui/components/share/parsed-publication';
 
 const fileManager = vi.hoisted(() => {
@@ -159,8 +162,9 @@ const sharedFiles = {
   '.tau/parameters/main.ts.json': { content: new Uint8Array([5]) },
 };
 
+const projectId = exampleId(projectIdSchema, 'shared-test');
 const publication: ParsedPublication = {
-  id: 'pub_workbench',
+  id: exampleId(publicationIdSchema, 'pub_workbench'),
   title: 'Workbench fixture',
   visibility: 'public',
   viewerRole: 'public',
@@ -229,7 +233,7 @@ const renderWorkbench = (viewedPublication: ParsedPublication = publication): Re
       <MemoryRouter>
         <SharedProjectWorkbench
           shouldTrackView
-          projectId='shared-test'
+          projectId={projectId}
           publication={viewedPublication}
           hydratedFiles={sharedFiles}
         />
@@ -305,7 +309,7 @@ describe('SharedProjectWorkbench', () => {
           <openWaitContext.Provider value={pageOpen}>
             <MemoryRouter>
               <SharedProjectWorkbench
-                projectId='shared-test'
+                projectId={projectId}
                 publication={{ ...publication, viewerRole }}
                 hydratedFiles={sharedFiles}
               />

@@ -20,6 +20,7 @@ const builtInKernelIds = [
   'replicad',
   'opencascade',
   'openrscad',
+  'field',
   'jscad',
   'manifold',
   'picovoxel',
@@ -32,6 +33,7 @@ const builtInKernelIds = [
   'smlibpy',
   'build123d',
   'picogk',
+  'usd',
   'assimp',
 ];
 

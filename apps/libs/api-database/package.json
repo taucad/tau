@@ -38,6 +38,7 @@
     "./service-roles": "./src/service-roles.ts",
     "./testing/database-reachable": "./src/testing/database-reachable.ts",
     "./testing/scratch-database": "./src/testing/scratch-database.ts",
+    "./testing/together": "./src/testing/together.ts",
     "./package.json": "./package.json"
   },
   "imports": {
@@ -59,6 +60,7 @@
   },
   "devDependencies": {
     "@nestjs/testing": "catalog:",
+    "@taucad/ids": "workspace:*",
     "@taucad/utils": "workspace:*",
     "dotenv": "catalog:",
     "drizzle-kit": "^0.31.10",

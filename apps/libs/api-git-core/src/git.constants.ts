@@ -18,6 +18,7 @@ export const projectFileLimitBytes = 100 * 1024 * 1024;
  * — are refused by `pre-receive` and never leave a host (N28). Conflict lines,
  * `refs/heads/conflicts/*`, are branches and travel (charter D14). A device's
  * operation log, `refs/tau/ops/<device>`, is a Records ref and travels (D15).
+ * `refs/tau/seals/<device>` holds a device's signatures over history.
  */
 export const pushableRefPrefixes = [
   'refs/heads/',
@@ -26,6 +27,7 @@ export const pushableRefPrefixes = [
   'refs/tau/evidence/',
   'refs/tau/artifacts/',
   'refs/tau/ops/',
+  'refs/tau/seals/',
 ] as const;
 
 /**

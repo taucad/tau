@@ -3,9 +3,11 @@ import { randomBytes } from 'node:crypto';
 import process from 'node:process';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { exampleId } from '@taucad/ids/testing';
 import { drainInFlight, MemoryInFlightRegistry, RedisInFlightRegistry } from '#routing/in-flight.js';
 import type { InFlightRegistry } from '#routing/in-flight.js';
 import { testProjectId } from '#testing/project-id.fixture.js';
+import { gitInstanceIdSchema } from '#git-ids.js';
 
 const redisReachable = async (url: string): Promise<boolean> => {
   const probe = new Redis(url, {
@@ -160,7 +162,7 @@ describe.skipIf(!(await redisReachable(process.env.REDIS_URL)))('the Redis regis
     } = {},
   ) => {
     const registry = new RedisInFlightRegistry(client, {
-      instanceId: `test-${randomBytes(4).toString('hex')}`,
+      instanceId: exampleId(gitInstanceIdSchema, `test-${randomBytes(4).toString('hex')}`),
       keyPrefix: `test:dw1:${randomBytes(4).toString('hex')}`,
       ...options,
     });

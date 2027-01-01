@@ -177,7 +177,7 @@ export type CombinedChatState = {
    * The newest request in `messages` while it is still on its way to the host: shown as sent, but not yet a turn of
    * the transcript, so it cannot be edited or rated yet.
    */
-  departingMessageId: string | undefined;
+  departingMessageId: MessageId | undefined;
   /** What the chat says while a send waits for its host to take it (PERF-5). */
   hostWait: string | undefined;
   /** The run phase, else the command in flight (T3). */

@@ -5,6 +5,9 @@ import { memoryPendingStore } from '@taucad/agent-observability/delivery';
 import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@taucad/project-core/project-id';
 import { createWorkerEvidence } from '#workers/agent-host-evidence.js';
 import { chatIdSchema, storedRunIdSchema } from '@taucad/agent-host/wire';
+import { exampleId } from '@taucad/ids/testing';
+
+const project1 = exampleId(projectIdSchema, 'project-1');
 
 const queueNames = vi.hoisted(() => [] as string[]);
 vi.mock('@taucad/agent-observability/pending-stores', async () => {
@@ -73,7 +76,7 @@ const purposes = (allowed: readonly string[]) =>
   new Response(
     JSON.stringify({
       epoch: 'policy-1',
-      projectId: 'project-1',
+      projectId: project1,
       purposes: ['summary', 'feedback', 'content'].map((purpose) => ({
         purpose,
         allowed: allowed.includes(purpose),
@@ -101,7 +104,7 @@ const setup = (allowed: readonly string[]) => {
   const evidence = createWorkerEvidence({
     apiBaseUrl: 'https://api.test',
     principal: 'user-1',
-    projectId: 'project-1',
+    projectId: project1,
     workingCopyId: workingCopyIdSchema.parse('wc_evidencesetup00000000'),
     hostBuild: 'abc1234',
     readEvents: readEventsOver(rows()),
@@ -163,7 +166,7 @@ describe('createWorkerEvidence', () => {
     /* A first-party tool is named, with its class (LW5); the browser host says what it is on the outcome. */
     expect(sent).toMatchObject([
       {
-        scope: { principal: 'user-1', project: 'project-1', policyEpoch: 'policy-1' },
+        scope: { principal: 'user-1', project: project1, policyEpoch: 'policy-1' },
         semantic: { kind: 'tool' },
         payload: { plane: 'summary', fact: { name: 'read_file', toolClass: 'read' } },
       },

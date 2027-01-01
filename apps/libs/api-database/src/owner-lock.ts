@@ -1,12 +1,36 @@
 import { sql, eq, and, isNull } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 import type { DatabaseService } from '#database.service.js';
 import { project, projectGit, projectDeletion } from '#schema/index.js';
 
 /** The Drizzle handle every caller holds. */
 export type Database = DatabaseService['database'];
 
+/**
+ * A project's owner as a value inside another statement, so a question about the owner need not wait for a first
+ * statement to name them.
+ *
+ * @param projectId - The project.
+ * @returns A scalar subquery; null when there is no such project, which equals no account.
+ */
+export const projectOwner = (projectId: (typeof project.$inferSelect)['id']): SQL<string> =>
+  sql<string>`(select ${project.ownerId} from ${project} where ${project.id} = ${projectId})`;
+
 /** The handle inside a transaction, which is what a locked body is given. */
 export type OwnerLockTransaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+/**
+ * Takes the lock {@link withOwnerLock} holds, for a caller that is in a transaction already.
+ *
+ * @param transaction - The transaction, which holds the lock until it ends.
+ * @param ownerId - The account whose storage state is being serialized.
+ */
+export async function lockOwner(
+  transaction: Pick<Database, 'execute'>,
+  ownerId: (typeof project.$inferSelect)['ownerId'],
+): Promise<void> {
+  await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${ownerId}, 0))`);
+}
 
 /**
  * Runs `body` holding the owner-keyed PostgreSQL advisory lock (D18).
@@ -34,11 +58,11 @@ export type OwnerLockTransaction = Parameters<Parameters<Database['transaction']
  */
 export async function withOwnerLock<T>(
   database: Database,
-  ownerId: string,
+  ownerId: (typeof project.$inferSelect)['ownerId'],
   body: (transaction: OwnerLockTransaction) => Promise<T>,
 ): Promise<T> {
   return database.transaction(async (transaction) => {
-    await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${ownerId}, 0))`);
+    await lockOwner(transaction, ownerId);
     return body(transaction);
   });
 }
@@ -55,7 +79,7 @@ export async function withOwnerLock<T>(
  */
 export async function readOwnerUsage(
   transaction: OwnerLockTransaction,
-  ownerId: string,
+  ownerId: (typeof project.$inferSelect)['ownerId'],
 ): Promise<{ storageBytes: number; lfsBytes: number }> {
   const rows = await transaction
     .select({

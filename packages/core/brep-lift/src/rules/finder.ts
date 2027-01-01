@@ -8,9 +8,10 @@
 import { createLowering, isLiftExpression, pointersOf } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
 import { arithmetic } from '#tape.js';
-import type { Term, Tape, Vec, Vec2 } from '#tape.js';
-import { axisNamed, numbersOf, planeNormal } from '#rules/interpret.js';
-import type { FinderUse, LiftMark } from '#rules/interpret.js';
+import type { Arithmetic, Term, Tape, Vec, Vec2 } from '#tape.js';
+import { axisNamed, numbersOf, planeNormal, quoted } from '#rules/interpret.js';
+import type { Blended, FinderUse, LiftMark, Rim } from '#rules/interpret.js';
+import { trimOf, wallRoom } from '#room.js';
 import { axisOf, meridianIn, revolvesAbout } from '#surfaces.js';
 import type { Axis, MeridianCircle, MeridianLine, RuleSurface } from '#surfaces.js';
 import type { LiftInput } from '#types.js';
@@ -19,6 +20,8 @@ import type { LiftInput } from '#types.js';
  * The distance below which a finder clause holds, in mm (or in the sine of an angle for directions).
  */
 export const finderClauseTolerance = 1e-6;
+/** Replicad's `inBox` does not find an edge that is all inside the box, but nearer than this (mm) to a side of it. */
+export const insideDepth = 1e-3;
 
 type Atom = Readonly<{ value: Term; kind: 'eq' | 'le' }>;
 type Element =
@@ -33,11 +36,60 @@ type Element =
       exists?: Term;
     }>;
 
-class Uncertified extends Error {}
+/** Raised for what no guard describes. */
+export class Uncertified extends Error {}
+
+/** What the arguments of a clause say, as numbers of the program. */
+export type ClauseReader = Readonly<{
+  scalar: (value: unknown) => Term;
+  vector: (value: unknown) => Vec;
+  /** The unit normal of a named plane. */
+  planeOf: (value: unknown) => Vec;
+}>;
+
+/**
+ * Read the arguments of clauses.
+ * @param math - The arithmetic.
+ * @param resolve - The slot of a parameter node.
+ * @returns The readers; each raises `Uncertified` for what it cannot carry.
+ */
+export function clauseReader(math: Arithmetic, resolve: SlotResolver): ClauseReader {
+  const lower = createLowering(math, resolve);
+  const scalar = (value: unknown): Term => {
+    if (!isLiftExpression(value)) {
+      throw new Uncertified(`expected a number, got ${quoted(value)}`);
+    }
+    return lower(value);
+  };
+  return {
+    scalar,
+    vector(value) {
+      if (typeof value === 'string') {
+        const axis = axisNamed(value);
+        if (axis.some(Boolean)) {
+          return math.kv(axis);
+        }
+      }
+      if (!Array.isArray(value) || value.length < 3) {
+        throw new Uncertified(`expected a direction or a point, got ${quoted(value)}`);
+      }
+      return [scalar(value[0]), scalar(value[1]), scalar(value[2])];
+    },
+    planeOf(value) {
+      const normal = planeNormal(value);
+      if (!normal) {
+        throw new Uncertified(`plane ${quoted(value)} has no clause rule`);
+      }
+      return math.kv(normal);
+    },
+  };
+}
 
 /** Guards and marks produced for the finders of a build. */
 export type FinderGuards = Readonly<{
   guards: ReadonlyArray<Readonly<{ name: string; value: Term }>>;
+  /** Values a clause has at its limit at the base: identities, or coincidences a parameter breaks. */
+  coincidences: ReadonlyArray<Readonly<{ value: Term; detail: string }>>;
   marks: readonly LiftMark[];
   /** Finders certified by a complete guard set. */
   certified: number;
@@ -49,53 +101,30 @@ export type FinderContext = Readonly<{
   input: LiftInput;
   resolve: SlotResolver;
   finders: readonly FinderUse[];
+  /** The fillets of solids of revolution. */
+  blended: ReadonlyArray<readonly Blended[]>;
   /** Whether a candidate surface of an operand exists (it needs no shell or fillet, or is matched in the table). */
   exists: (surface: RuleSurface) => boolean;
-  /** Whether a value is zero for every slot value, not only at the base. */
-  identical: (value: Term) => boolean;
+  /** The walls with an offset side in the table, by the operation that made it. */
+  offset: ReadonlyMap<RuleSurface['offer'], ReadonlySet<RuleSurface | undefined>>;
 }>;
 
 /**
  * Guard every finder whose selection an operation consumed.
- * @param context - The tape, the input, the slot resolver, the finders and the existence and identity tests.
- * @returns The guards and the marks of uncertified finders.
+ * @param context - The tape, the input, the slot resolver, the finders and the existence test.
+ * @returns The guards, the coincidences and the marks of uncertified finders.
  */
 // oxlint-disable-next-line max-lines-per-function -- clause semantics in one place.
 export function* guardFinders(context: FinderContext): Generator<undefined, FinderGuards> {
-  const { tape, input, resolve, finders, exists, identical } = context;
+  const { tape, input, resolve, finders, blended, exists, offset } = context;
   const math = arithmetic(tape);
-  const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, kv, sqrt, add, div, neg, sub2, dot2, cross2, along2 } =
-    math;
-  const lower = createLowering(math, resolve);
+  const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, sqrt, add, div, neg, sub2, dot2, cross2, along2 } = math;
+  const { scalar, vector, planeOf } = clauseReader(math, resolve);
   const guards: Array<{ name: string; value: Term }> = [];
+  const coincidences: Array<{ value: Term; detail: string }> = [];
   const marks: LiftMark[] = [];
   let certified = 0;
 
-  const scalar = (value: unknown): Term => {
-    if (!isLiftExpression(value)) {
-      throw new Uncertified('a clause argument that is not a number');
-    }
-    return lower(value);
-  };
-  const vector = (value: unknown): Vec => {
-    if (typeof value === 'string') {
-      const axis = axisNamed(value);
-      if (axis.some(Boolean)) {
-        return kv(axis);
-      }
-    }
-    if (!Array.isArray(value) || value.length < 3) {
-      throw new Uncertified('a direction or point that has no rule');
-    }
-    return [scalar(value[0]), scalar(value[1]), scalar(value[2])];
-  };
-  const planeOf = (value: unknown): Vec => {
-    const normal = planeNormal(value);
-    if (!normal) {
-      throw new Uncertified(`plane ${String(value)} has no clause rule`);
-    }
-    return kv(normal);
-  };
   // 1 − |cos| between two unit vectors: 0 when parallel.
   const parallel = (a: Vec, b: Vec): Term => sub(1, abs(vdot(vunit(a), vunit(b))));
 
@@ -104,7 +133,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       .map((surface) => axisOf(math, surface.shape))
       .find((item): item is Axis => item !== undefined);
     if (!axis || !surfaces.every((surface) => revolvesAbout(math, surface.shape, axis))) {
-      throw new Uncertified('a solid of no revolution has no rule for edges');
+      throw new Uncertified('a solid that is neither extruded nor turned about one axis has no rule for its edges');
     }
     const meridians = surfaces.map((surface) => ({
       surface,
@@ -212,7 +241,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       );
     });
     if (axisIndex === undefined) {
-      throw new Uncertified('edges.inBox has no clause rule for a circle about another axis');
+      throw new Uncertified('edges.inBox has no rule for a circle about a slanted axis');
     }
     const [i, j] = [0, 1, 2].filter((k) => k !== axisIndex) as [number, number];
     const low = (k: number): Term => math.min(a[k]!, b[k]!);
@@ -241,15 +270,27 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
     const flat = isFace ? element.surface.shape : ({ kind: 'plane', n: element.axis, p: element.centre } as const);
     const isDirection = name === 'inDirection';
     if (isDirection || name === 'inPlane' || name === 'parallelTo') {
-      if (flat.kind !== 'plane' || (isDirection && !isFace)) {
-        // A curved face is never in a plane, in a direction or parallel to a plane, and a circle has no single
-        // direction: false by their kind.
+      if (flat.kind !== 'plane') {
+        // A curved face is never in a plane, in a direction or parallel to a plane: false by its kind.
         return [{ value: term(1), kind: 'eq' }];
       }
       const other = isDirection ? vector(args[0]) : planeOf(args[0]);
-      const offset = scalar(name === 'inPlane' ? (args[1] ?? 0) : 0);
       const turned: Atom = { value: parallel(flat.n, other), kind: 'eq' };
-      return name === 'inPlane' ? [turned, { value: sub(vdot(flat.p, other), offset), kind: 'eq' }] : [turned];
+      const off = sub(vdot(flat.p, other), scalar(name === 'inPlane' ? (args[1] ?? 0) : 0));
+      if (!isFace && (turned.value.v > finderClauseTolerance || (isDirection && tape.live(turned.value)))) {
+        // The kernel reads the tangent of a circle at one point and the place of another: a plane that is not the
+        // circle's own can hold both, unless it is clear of the whole circle.
+        const clear = sub(abs(off), abs(element.radius));
+        if (name !== 'inPlane' || clear.v <= finderClauseTolerance) {
+          throw new Uncertified(`${rule} has no rule beside a circle, whose first point the kernel reads`);
+        }
+        return [{ value: clear, kind: 'le' }];
+      }
+      if (isDirection) {
+        // No tangent of a circle is along its axis.
+        return [{ value: term(1), kind: 'eq' }];
+      }
+      return name === 'inPlane' ? [turned, { value: off, kind: 'eq' }] : [turned];
     }
     if (!isFace && name === 'ofLength') {
       return [
@@ -262,44 +303,43 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
     if (!isFace && name === 'inBox') {
       return touchesBox(element, vector(args[0]), vector(args[1]));
     }
-    throw new Uncertified(`${rule} has no clause rule`);
+    throw new Uncertified(`${rule} has no rule on this solid`);
   };
 
   for (const use of finders) {
     const label = `finder:${use.operation}`;
-    const consumed: Term[] = [...use.consumes];
     const pointers = new Set<string>();
     for (const clause of use.clauses) {
       pointersOf(clause.args, input, pointers);
     }
     try {
+      if (use.refused !== undefined) {
+        throw new Uncertified(use.refused);
+      }
       const candidates = use.operand.surfaces.filter((surface) => exists(surface));
       const elements: Element[] =
         use.elements === 'faces' ? candidates.map((surface) => ({ kind: 'face', surface })) : edgesOf(candidates);
       const pending: Array<{ name: string; value: Term }> = [];
+      let isFound = use.elements === 'edges';
       for (const element of elements) {
         yield;
+        let isChosen = true;
         const elementLabel = element.kind === 'face' ? element.surface.label : `edge ${element.label}`;
         for (const clause of use.clauses) {
           const list = atoms(clause.rule, clause.args, element);
           const violation = (atom: Atom): Term =>
             atom.kind === 'eq' ? sub(abs(atom.value), finderClauseTolerance) : sub(atom.value, finderClauseTolerance);
           const holds = list.every((atom) => violation(atom).v <= 0);
+          isChosen &&= holds;
           if (holds) {
-            for (const atom of list) {
-              const v = violation(atom);
-              if (atom.kind === 'le') {
-                pending.push({ name: `${label}: ${elementLabel} keeps ${clause.rule}`, value: neg(v) });
-              } else if (tape.live(v) && !identical(atom.value)) {
-                // An equality that holds only at the base: a coincidence the parameter breaks. Zero for every slot
-                // value (the cap at `height` in the plane at `height`) needs no guard.
-                consumed.push(v);
-                marks.push({
-                  values: [v],
-                  pointers: [],
-                  reason: 'equality',
-                  detail: `${label}: ${elementLabel} ${clause.rule}`,
-                });
+            for (const { value } of list) {
+              const detail = `${label}: ${elementLabel} keeps ${clause.rule}`;
+              if (Math.abs(value.v) <= finderClauseTolerance) {
+                // At its limit (the cap at `height` in the plane at `height`): an identity, or a coincidence.
+                coincidences.push({ value, detail });
+              } else {
+                // In a box, and not on its side.
+                pending.push({ name: detail, value: sub(-insideDepth, value) });
               }
             }
           } else {
@@ -314,6 +354,15 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
             pending.push({ name: `${label}: ${elementLabel} stays outside ${clause.rule}`, value: worst });
           }
         }
+        isFound ||= isChosen;
+        if (element.kind === 'face' && !isChosen && !offset.get(use.offer)?.has(element.surface)) {
+          // The kernel lost a side of the hollow, or all of it: nothing says from which shape on it is there.
+          throw new Uncertified(`a shell that made no side of ${element.surface.label}`);
+        }
+      }
+      if (!isFound) {
+        // A shell that opens no face leaves the hollow alone.
+        throw new Uncertified('a shell that opens no face');
       }
       guards.push(...pending);
       certified += 1;
@@ -324,12 +373,81 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       // The candidates' own numbers decide the selection as much as the clause arguments do (D27 as amended): every
       // slot that moves the operand is at most first-order.
       marks.push({
-        values: [...consumed, ...numbersOf(use.operand)],
+        values: [...use.consumes, ...numbersOf(use.operand)],
         pointers: [...pointers],
         reason: 'no-guard',
         detail: `${label}: ${error.message}`,
       });
     }
   }
-  return { guards, marks, certified };
+  /** Whether a fillet rounds a rim: it is an edge there, and every clause holds for it at the base. */
+  const isRounded = ({ clauses }: Blended, { turn, ...circle }: Rim): boolean =>
+    circle.radius.v > 1e-9 &&
+    Math.abs(turn()[0].v) > 1e-9 &&
+    clauses.every(({ rule, args }) =>
+      atoms(rule, args, { kind: 'circle', label: '', ...circle }).every(
+        ({ kind, value }) => (kind === 'eq' ? Math.abs(value.v) : value.v) <= finderClauseTolerance,
+      ),
+    );
+  /**
+   * Room for the last of some fillets of a solid of revolution. A face about the axis runs between two rims: the ends of
+   * one side of an outline, or, round an opened face, a rim of the solid and one of its hollow. The blends of both must
+   * leave some of it.
+   */
+  const guardBlends = function* (fillets: readonly Blended[]): Generator<undefined, void> {
+    const { operation, walls } = fillets.at(-1)!;
+    const trims = new Map<string, Term>();
+    for (const fillet of fillets) {
+      for (const [name, rim] of fillet.rims) {
+        yield;
+        if (!trims.has(name) && isRounded(fillet, rim)) {
+          trims.set(name, trimOf(math, fillet.radius, rim.turn()));
+        }
+      }
+    }
+    type End = Readonly<{ q: Vec2; rim: string }>;
+    const lines: Array<Readonly<{ from: Vec2; way: readonly [number, number]; ends: End[] }>> = [];
+    for (const { ends, rims: names } of walls) {
+      const [a, b] = ends;
+      const length = Math.hypot(b[0].v - a[0].v, b[1].v - a[1].v);
+      const isOn = ({ from, way }: (typeof lines)[number]): boolean =>
+        ends.every((q) => Math.abs((q[0].v - from[0].v) * way[1] - (q[1].v - from[1].v) * way[0]) < 1e-6);
+      let line = lines.find((known) => isOn(known));
+      if (!line) {
+        line = { from: a, way: [(b[0].v - a[0].v) / length, (b[1].v - a[1].v) / length], ends: [] };
+        lines.push(line);
+      }
+      line.ends.push({ q: a, rim: names[0] }, { q: b, rim: names[1] });
+    }
+    for (const { from, way, ends } of lines) {
+      const along = ({ q }: End): number => (q[0].v - from[0].v) * way[0] + (q[1].v - from[1].v) * way[1];
+      const sorted = ends.toSorted((a, b) => along(a) - along(b));
+      // A side of the solid and the mouth of its hollow on one line leave a face where one of the two is alone.
+      for (let index = 0; index < sorted.length; index += 2) {
+        const [a, b] = [sorted[index]!, sorted[index + 1]!];
+        const taken = [a, b].flatMap(({ rim }) => trims.get(rim) ?? []);
+        if (taken.length > 0) {
+          const length = math.hypot(...sub2(b.q, a.q));
+          guards.push({ name: `${operation}: room for a fillet`, value: wallRoom(math, length, taken) });
+        }
+      }
+    }
+  };
+  for (const fillets of blended) {
+    const { operation, radius, operand } = fillets.at(-1)!;
+    try {
+      yield* guardBlends(fillets);
+    } catch (error) {
+      if (!(error instanceof Uncertified)) {
+        throw error;
+      }
+      marks.push({
+        values: [radius, ...numbersOf(operand)],
+        pointers: [],
+        reason: 'no-guard',
+        detail: `${operation}: ${error.message}`,
+      });
+    }
+  }
+  return { guards, coincidences, marks, certified };
 }

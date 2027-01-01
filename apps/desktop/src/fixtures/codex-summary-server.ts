@@ -41,6 +41,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       result = { data: [], nextCursor: null };
       break;
     }
+    case 'permissionProfile/list': {
+      result = { data: [], nextCursor: null };
+      break;
+    }
     case 'model/list': {
       result = {
         data: [
@@ -108,6 +112,35 @@ for await (const line of createInterface({ input: process.stdin })) {
     });
     notify('item/completed', {
       item: { type: 'reasoning', id: 'raw', summary: [], content: ['**Raw formatting is not a summary**'] },
+    });
+    const command = {
+      type: 'commandExecution',
+      id: 'command',
+      command: 'echo hello && false',
+      cwd: '/project',
+      processId: null,
+      source: 'agent',
+      status: 'inProgress',
+      commandActions: [{ type: 'unknown', command: 'echo hello && false' }],
+      aggregatedOutput: null,
+      exitCode: null,
+      durationMs: null,
+    };
+    notify('item/started', { item: command });
+    notify('item/commandExecution/outputDelta', { itemId: 'command', delta: 'hello\n' });
+    notify('item/completed', { item: { ...command, status: 'failed', aggregatedOutput: 'hello\n', exitCode: 1 } });
+    notify('item/started', {
+      item: {
+        type: 'mcpToolCall',
+        id: 'mcp',
+        server: 'tau',
+        tool: 'get_print_profiles',
+        status: 'inProgress',
+        arguments: {},
+        result: null,
+        error: null,
+        durationMs: null,
+      },
     });
     notify('turn/completed', { turn: { ...turn, status: 'completed' } });
   }

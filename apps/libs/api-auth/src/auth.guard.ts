@@ -4,6 +4,8 @@ import { ForbiddenException, Inject, Injectable, Logger, UnauthorizedException }
 import { Reflector } from '@nestjs/core';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { UserId } from '@taucad/types/user-id';
+import type { ProjectId } from '@taucad/project-core/project-id';
+import type { PairedDeviceId } from '@taucad/project-core/paired-device-id';
 import { isAuthoritativeSession, isOptionalAuth, isPublicAuth, isWebSessionRequired } from '#auth.constant.js';
 import type { AuthClientKind } from '#desktop-grant.js';
 import { hasAuthorizationHeader, SessionResolver } from '#session-resolver.js';
@@ -13,8 +15,8 @@ import type { SessionResolution } from '#session-resolver.js';
 /** A cloud host acting for its owner on one project's git routes (D21). */
 export type HostDevicePrincipal = {
   readonly ownerId: UserId;
-  readonly deviceId: string;
-  readonly projectId: string;
+  readonly deviceId: PairedDeviceId;
+  readonly projectId: ProjectId;
 };
 
 /*

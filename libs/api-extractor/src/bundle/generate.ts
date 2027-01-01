@@ -725,6 +725,16 @@ export const bundleOwners: readonly BundleOwner[] = [
     whenToUse: 'Use when creating or editing .tsx models that import solidcraft, or when SolidCraft is asked for.',
   },
   {
+    slug: 'usd-assembly',
+    packageDirectory: 'packages/plugins/usd',
+    name: 'USD assembly authoring',
+    title: 'USD assembly authoring',
+    description:
+      'Guides .usda assemblies: parts of any kernel, placement, shared parameters, variants, joints, materials. Use when creating or editing .usda files.',
+    whenToUse:
+      'Use when creating or editing .usda assemblies, when parts made in different languages or files have to be put together, or when USD is asked for.',
+  },
+  {
     slug: 'cad-wgsl',
     packageDirectory: 'packages/plugins/wgsl',
     name: 'WGSL field authoring',

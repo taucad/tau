@@ -151,6 +151,7 @@
   "devDependencies": {
     "@taucad/ids": "workspace:*",
     "@taucad/project-core": "workspace:*",
+    "@taucad/runtime": "workspace:*",
     "@taucad/viewer": "workspace:*",
     "@taucad/xstate-testing": "workspace:*",
     "@testing-library/dom": "catalog:",

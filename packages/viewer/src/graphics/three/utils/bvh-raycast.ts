@@ -283,26 +283,34 @@ const surfacePast = (
   return { winding, exit: crossings[0]?.at ?? Number.POSITIVE_INFINITY, bodyFace };
 };
 
+/** Where a ray passes a cut face from removed space into kept space: a cap is in view there if a solid holds the point. */
+export type SectionOpening = Readonly<{
+  distance: number;
+  point: THREE.Vector3;
+  cutId: string;
+  /** The cut face's normal, turned against the ray. */
+  normal: THREE.Vector3;
+}>;
+
 /**
- * The nearest section cap along the ray before `before`: where the ray passes a cut face from removed space into kept
- * space inside a solid. The solid is the one whose next surface along the ray is nearest, the innermost when parts
- * nest. A cap on an open surface is found where its winding still counts it inside.
+ * The places where a ray passes into kept space through a cut face, nearest first.
+ *
+ * @param options - The ray, the section, what it keeps and the distance to stop before.
+ * @returns Each place, whether or not a solid is there.
  */
-const raycastSectionCap = ({
+export const sectionOpenings = ({
   raycaster,
-  solids,
   pieces,
   isKept,
   before,
 }: {
   readonly raycaster: THREE.Raycaster;
-  readonly solids: readonly THREE.Mesh[];
   readonly pieces: readonly SectionPiece[];
   readonly isKept: (point: THREE.Vector3) => boolean;
   readonly before: number;
-}): { hit: THREE.Intersection<THREE.Mesh>; cutId: string; bodyFace: number | undefined } | undefined => {
+}): readonly SectionOpening[] => {
   const { ray } = raycaster;
-  let best: { hit: THREE.Intersection<THREE.Mesh>; cutId: string; bodyFace: number | undefined } | undefined;
+  const openings: SectionOpening[] = [];
   for (const piece of pieces) {
     for (const face of piece.faces) {
       const [nx, ny, nz] = face.plane.normal;
@@ -312,11 +320,7 @@ const raycastSectionCap = ({
         continue;
       }
       const distance = (face.plane.constant - capNormal.dot(ray.origin)) / facing;
-      if (
-        !(distance > raycaster.near) ||
-        distance >= before ||
-        distance >= (best?.hit.distance ?? Number.POSITIVE_INFINITY)
-      ) {
+      if (!(distance > raycaster.near) || distance >= before) {
         continue;
       }
       ray.at(distance, capPoint);
@@ -325,42 +329,59 @@ const raycastSectionCap = ({
       if (isKept(ray.at(distance - step, capProbe)) || !isKept(ray.at(distance + step, capProbe))) {
         continue;
       }
-      let solid: THREE.Mesh | undefined;
-      let solidExit = Number.POSITIVE_INFINITY;
-      let solidBodyFace: number | undefined;
-      for (const mesh of solids) {
-        if (
-          !capBounds.copy(getBvhGeometryBounds(mesh.geometry)).applyMatrix4(mesh.matrixWorld).containsPoint(capPoint)
-        ) {
-          continue;
-        }
-        const { winding, exit, bodyFace } = surfacePast(mesh, ray, distance);
-        if (winding > 0 && exit < solidExit) {
-          solid = mesh;
-          solidExit = exit;
-          solidBodyFace = bodyFace;
-        }
-      }
-      if (solid === undefined) {
-        continue;
-      }
-      /* The cap faces the viewer, against the ray; the face normal is in the solid's frame like a mesh hit's. */
-      const worldNormal = capNormal.clone().multiplyScalar(facing > 0 ? -1 : 1);
-      const localNormal = worldNormal
-        .clone()
-        .transformDirection(capInverse.copy(solid.matrixWorld).invert())
-        .normalize();
-      best = {
+      openings.push({
+        distance,
+        point: capPoint.clone(),
         cutId: face.cutId,
-        bodyFace: solidBodyFace,
-        hit: {
-          distance,
-          point: capPoint.clone(),
-          object: solid,
-          face: { a: 0, b: 0, c: 0, normal: localNormal, materialIndex: 0 },
-        },
-      };
+        normal: capNormal.clone().multiplyScalar(facing > 0 ? -1 : 1),
+      });
     }
   }
-  return best;
+  return openings.sort((left, right) => left.distance - right.distance);
+};
+
+/**
+ * The nearest section cap along the ray before `before`: where the ray passes a cut face from removed space into kept
+ * space inside a solid. The solid is the one whose next surface along the ray is nearest, the innermost when parts
+ * nest. A cap on an open surface is found where its winding still counts it inside.
+ */
+const raycastSectionCap = ({
+  solids,
+  ...section
+}: Parameters<typeof sectionOpenings>[0] & { readonly solids: readonly THREE.Mesh[] }):
+  | { hit: THREE.Intersection<THREE.Mesh>; cutId: string; bodyFace: number | undefined }
+  | undefined => {
+  const { ray } = section.raycaster;
+  for (const { distance, point, cutId, normal } of sectionOpenings(section)) {
+    let solid: THREE.Mesh | undefined;
+    let solidExit = Number.POSITIVE_INFINITY;
+    let solidBodyFace: number | undefined;
+    for (const mesh of solids) {
+      if (!capBounds.copy(getBvhGeometryBounds(mesh.geometry)).applyMatrix4(mesh.matrixWorld).containsPoint(point)) {
+        continue;
+      }
+      const { winding, exit, bodyFace } = surfacePast(mesh, ray, distance);
+      if (winding > 0 && exit < solidExit) {
+        solid = mesh;
+        solidExit = exit;
+        solidBodyFace = bodyFace;
+      }
+    }
+    if (solid === undefined) {
+      continue;
+    }
+    /* The cap faces the viewer, against the ray; the face normal is in the solid's frame like a mesh hit's. */
+    const localNormal = normal.clone().transformDirection(capInverse.copy(solid.matrixWorld).invert()).normalize();
+    return {
+      cutId,
+      bodyFace: solidBodyFace,
+      hit: {
+        distance,
+        point,
+        object: solid,
+        face: { a: 0, b: 0, c: 0, normal: localNormal, materialIndex: 0 },
+      },
+    };
+  }
+  return undefined;
 };

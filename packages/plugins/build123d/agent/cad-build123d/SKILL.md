@@ -13,6 +13,33 @@ description: Guides native Build123d BRep authoring in main.py. Use for trusted 
 4. Use static project-relative Python imports. Declare non-Python assets in `__tau__ = {"dependencies": [...]}` using paths from the project root. Imported modules may declare resources; texture-only edits must invalidate the model.
 5. Labels are display text; repeated instances need distinct native objects. Tau owns tessellation and exact BRep edges; UVs are native face-local charts, not a whole-part atlas.
 
+## Parameters
+
+```python
+from dataclasses import dataclass
+from taucad.params import count, mm
+
+
+@dataclass(frozen=True)
+class Params:
+    # Outer width
+    width: float = mm(80, (40, 160), step=1)
+    # Wall thickness
+    wall: float = mm(3, (1.2, 6))
+    # Number of holes
+    holes: int = count(4, (0, 8))
+
+
+# Shown with the sliders. A line with a comparison is a rule that has to hold.
+def facts(p, made):
+    return {
+        "room inside": p.width - 2 * p.wall,
+        "holes fit": p.holes * mm(12) <= p.width - 2 * p.wall,
+    }
+```
+
+Give every dimension its unit and range: `mm`, `cm`, `inch`, `deg`, `count`, `share` (0 to 1), `grams` and others. The comment above is the label, `# [Look]` starts a group. The helpers return plain numbers in mm, degrees and grams. Work sizes out from other parameters instead of adding bare millimetres, and declare no parameter that the model does not read. `facts` is optional and only calculates. Only a model that also has to run outside Tau leaves `taucad.params` out.
+
 ## Tessellation
 
 Views and exports take `options.tessellation` as a preset or an explicit object, never both. Presets scale with the shape's bounding-box diagonal D: `low` (D/500, 30°) for a first look or a large assembly; `medium` (D/2000, 20°) for a quicker look at a heavy model; `high` (D/8000, 12°), the default for `evaluate_model`, `screenshot`, the viewer and exports; `extra-high` (D/32000, 6°) only when asked. The explicit `{ linearTolerance, angularTolerance }` is absolute, in millimetres and degrees, and does not scale with size; an omitted field keeps the kernel default (0.02 mm and 20° to view, 0.01 mm and 20° to export). Both forms together, such as `{ quality: 'high', linearTolerance: 0.01 }`, fail with `VALIDATION_ERROR`. A model cannot declare a tessellation hint yet, so keep it out of model parameters. Results report the effective `tessellation` (requested form, tolerances, triangles, vertices, elapsed). Views and exports mesh at exactly the requested tolerance with no triangle limit, so choose a coarser preset yourself for a very large model.
@@ -242,6 +269,15 @@ class Axis
   # Return self as Location
   location: Location
   # … 14 more members in the API reference: wrapped, position, direction, located, is_coaxial, is_normal, is_opposite, is_parallel, is_skew, angle_between, reverse, __neg__, __and__, intersect
+
+# Color object based on OCCT Quantity_ColorRGBA
+class Color
+  Color(color_like: ColorLike)
+  Color(name: str, alpha: float = 1.0)
+  Color(red: float, green: float, blue: float, alpha: float = 1.0)
+  Color(color_code: int, alpha: int = 255)
+  # Generate a palette of evenly spaced colors
+  categorical_set(color_count: int, starting_hue: ColorLike | float = 0.0, alpha: float | Iterable[float] = 1.0) -> list[Color]
 ```
 
 ### build_common
@@ -251,8 +287,12 @@ class Axis
 class Locations(LocationList)
   Locations(*pts: VectorLike | Vertex | Location | Face | Plane | Axis | Iterable[VectorLike | Vertex | Location | Face | Plane | Axis])
 
-# Return Edges
-edges(select: Select = Select.ALL) -> ShapeList[Edge]
+# Location Context
+class PolarLocations(LocationList)
+  PolarLocations(radius: float, count: int, start_angle: float = 0.0, angular_range: float = 360.0, rotate: bool = True, endpoint: bool = False)
+
+# Return Edge
+edge(select: Select = Select.ALL) -> Edge
 ```
 
 ### operations_part
@@ -415,27 +455,6 @@ class Edge(Mixin1D)
 class AngularDirection(Enum)
   CLOCKWISE
   COUNTER_CLOCKWISE
-
-# A Wire in build123d is a topological entity representing a connected sequence
-class Wire(Mixin1D)
-  Wire(obj: TopoDS_Wire, label: str = '', color: Color | None = None, parent: Compound | None = None)
-  Wire(edge: Edge, label: str = '', color: Color | None = None, parent: Compound | None = None)
-  Wire(wire: Wire, label: str = '', color: Color | None = None, parent: Compound | None = None)
-  Wire(wire: Curve, label: str = '', color: Color | None = None, parent: Compound | None = None)
-  Wire(edges: Iterable[Edge], sequenced: bool = False, label: str = '', color: Color | None = None, parent: Compound | None = None)
-  # extrude - invalid operation for Wire
-  extrude(obj: Shape, direction: VectorLike) -> Wire
-  # make_circle
-  make_circle(radius: float, plane: Plane = Plane.XY) -> Wire
-  # make ellipse
-  make_ellipse(x_radius: float, y_radius: float, plane: Plane = Plane.XY, start_angle: float = 360.0, end_angle: float = 360.0, angular_direction: AngularDirection = AngularDirection.COUNTER_CLOCKWISE, closed: bool = True) -> Wire
-  # make_polygon
-  make_polygon(vertices: Iterable[VectorLike], close: bool = True) -> Wire
-  # edges - all the edges in this Shape, in connection order
-  edges(select: Select = Select.ALL) -> ShapeList[Edge]
-  # fillet_2d
-  fillet_2d(radius: float, vertices: Iterable[Vertex]) -> Wire
-  # … 15 more members in the API reference: combine, make_convex_hull, make_rect, order_chamfer_edges, chamfer_2d, close, fix_degenerate_edges, geom_adaptor, order_edges, geom_equal, param_at, param_at_point, project_to_shape, stitch, trim
 ```
 
 ## API reference

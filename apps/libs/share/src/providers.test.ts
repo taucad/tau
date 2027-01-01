@@ -4,6 +4,8 @@ import { directShareProvider } from '#direct.js';
 import { tauShareProvider } from '#tau.js';
 import type { ShareProviderContext } from '#provider.js';
 import type { ShareProjectSnapshot } from '#snapshot.js';
+import { exampleId } from '@taucad/ids/testing';
+import { projectShareIdSchema } from '@taucad/project-core/publication-id';
 
 const snapshot: ShareProjectSnapshot = { entryPath: 'main.ts', files: [], warnings: [] };
 const opened: ShareOpenedArtifact = { archive: new Uint8Array([1]), files: [] };
@@ -69,18 +71,28 @@ describe('direct and Tau share providers', () => {
   });
 
   it('adapts cloud link publication and resolution through the injected transport only', async () => {
-    const publish = vi.fn(async () => ({ shareId: 'shr_1' }));
+    const shareId = exampleId(projectShareIdSchema, 'one');
+    const publish = vi.fn(async () => ({ shareId }));
     const resolve = vi.fn(async () => opened);
     const providerContext = context({ tau: { publish, resolve } });
     await expect(tauShareProvider.publish!({ snapshot }, providerContext)).resolves.toMatchObject({
-      locator: { providerId: 'tau', reference: 'shr_1' },
+      locator: { providerId: 'tau', reference: shareId },
       secrets: {},
     });
     await expect(
-      tauShareProvider.resolve!({ locator: { providerId: 'tau', reference: 'shr_1' }, secrets: {} }, providerContext),
+      tauShareProvider.resolve!({ locator: { providerId: 'tau', reference: shareId }, secrets: {} }, providerContext),
     ).resolves.toBe(opened);
     expect(publish).toHaveBeenCalledWith({ snapshot, signal: undefined });
-    expect(resolve).toHaveBeenCalledWith({ shareId: 'shr_1', signal: undefined });
+    expect(resolve).toHaveBeenCalledWith({ shareId, signal: undefined });
+  });
+
+  it('answers a cloud link whose reference is no link id without asking the cloud', async () => {
+    const resolve = vi.fn(async () => opened);
+    const providerContext = context({ tau: { publish: vi.fn(), resolve } });
+    await expect(
+      tauShareProvider.resolve!({ locator: { providerId: 'tau', reference: 'shr_1' }, secrets: {} }, providerContext),
+    ).rejects.toMatchObject({ code: 'SHARE_PROVIDER_UNAVAILABLE' });
+    expect(resolve).not.toHaveBeenCalled();
   });
 
   it('fails closed when Tau authority or a direct secret is missing', async () => {

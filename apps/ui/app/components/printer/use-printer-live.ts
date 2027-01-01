@@ -136,7 +136,7 @@ const isFollowable = (entry: MachineDirectoryEntry): boolean =>
 export const selectPrinterLive = (
   entries: readonly MachineDirectoryEntry[] | undefined,
   manifests?: ReadonlyMap<string, MachineManifest>,
-  selection?: Readonly<{ machineId?: string; file?: Readonly<{ digest: string; jobs: readonly MachineJob[] }> }>,
+  selection?: Readonly<{ machineId?: MachineId; file?: Readonly<{ digest: string; jobs: readonly MachineJob[] }> }>,
 ): PrinterLiveState | undefined => {
   const { machineId, file } = selection ?? {};
   const candidates = entries?.filter((entry) => isFollowable(entry)) ?? [];

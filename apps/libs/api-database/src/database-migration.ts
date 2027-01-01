@@ -154,7 +154,14 @@ export async function installDataApiLockdown(client: postgres.Sql): Promise<void
 /** SQLSTATE `lock_not_available`: a statement waited longer than `lock_timeout`. */
 const lockNotAvailable = '55P03';
 
-const isLockTimeout = (error: unknown): boolean => (error as { code?: unknown } | undefined)?.code === lockNotAvailable;
+/** SQLSTATE `deadlock_detected`: PostgreSQL chose this transaction to give way, and rolled it back. */
+const deadlockDetected = '40P01';
+
+/** The migrator wraps PostgreSQL's error and keeps it as the `cause`. */
+const isLockConflict = (error: unknown): boolean => {
+  const { code, cause } = (error ?? {}) as { code?: unknown; cause?: unknown };
+  return code === lockNotAvailable || code === deadlockDetected || (cause !== undefined && isLockConflict(cause));
+};
 
 export type MigrationJobOptions = {
   readonly mirrorPassword?: string;
@@ -226,7 +233,7 @@ const countApplied = async (databaseUrl: string): Promise<number> => {
  * Re-running it applies nothing: the migrator's own bookkeeping table is the fence.
  *
  * Every statement waits at most `lockTimeoutMilliseconds` for a lock. An attempt that
- * times out has rolled back its statement (the migrator applies all pending migrations
+ * times out or loses a deadlock has rolled back its statement (the migrator applies all pending migrations
  * in one transaction, and each install is its own transaction), so it is retried on a
  * fresh connection, a bounded number of times, and then the deploy fails.
  */
@@ -242,7 +249,7 @@ export async function runMigrationJob(
       const after = await migrateOnce(databaseUrl, options);
       return { applied: after.count - before, head: after.head };
     } catch (error) {
-      if (!isLockTimeout(error) || attempt >= attempts) {
+      if (!isLockConflict(error) || attempt >= attempts) {
         throw error;
       }
       // oxlint-disable-next-line no-await-in-loop -- the backoff between attempts

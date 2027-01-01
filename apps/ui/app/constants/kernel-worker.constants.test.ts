@@ -45,6 +45,7 @@ describe('kernel-worker constants', () => {
     expect(resolvedRuntime.kernels.map((kernel) => kernel.id)).toEqual([
       'opencascade',
       'openrscad',
+      'field',
       'picogk',
       'jscad',
       'manifold',
@@ -53,6 +54,7 @@ describe('kernel-worker constants', () => {
       'gltf',
       'brep',
       'cadmpeg',
+      'usd',
       'assimp',
       'replicad',
       'zoo',

@@ -39,6 +39,8 @@ import type {
   PermanentDeleteOutcome,
 } from '#runtime/project-library-commands.js';
 import type { ConnectedWorkspace } from '#runtime/project-library-workspace.js';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
+import type { JournaledOperationId } from '#types/journal-ids.js';
 
 /**
  * What `useProjectManager` returns.
@@ -48,8 +50,8 @@ import type { ConnectedWorkspace } from '#runtime/project-library-workspace.js';
 export type ProjectManagerContextType = {
   discoveryObservationError: string | undefined;
   metadataObservationError: string | undefined;
-  getMetadataObservationError: (resourceId: string) => string | undefined;
-  refreshFilesystemObservations: (resourceId?: string) => void;
+  getMetadataObservationError: (resourceId: WorkingCopyId) => string | undefined;
+  refreshFilesystemObservations: (resourceId?: WorkingCopyId) => void;
   isLoading: boolean;
   error: Error | undefined;
   projectManagerRef: ActorRefFrom<typeof projectManagerMachine>;
@@ -62,7 +64,7 @@ export type ProjectManagerContextType = {
   /** Resolve where a new project named `name` would be created, so an import can stage on that storage root first (W7). */
   prepareImportStaging: (name: string, location?: ProjectCreationLocation) => Promise<ImportStagingTarget>;
   /** Whether a journal row owns an import staging, so a failed create must leave it for its recovery (W7). */
-  ownsImportStaging: (operationId: string) => Promise<boolean>;
+  ownsImportStaging: (operationId: JournaledOperationId) => Promise<boolean>;
   /** Rejects while `tau.json` is degraded: the normalized view is lossy (blueprint R4). */
   updateProject: (routeKey: WorkingCopyId, update: PartialDeep<ProjectManifest>) => Promise<Project | undefined>;
   /** Rewrite a degraded `tau.json` as its normalized strict manifest; refuses a JSON syntax error. */
@@ -123,11 +125,11 @@ export type ProjectManagerContextType = {
   /** Pending operations this session is still settling, or has given up on (DF11). */
   recoveries: readonly PendingProjectRecovery[];
   /** Drop a pending operation the user has given up on (DF11). */
-  discardRecovery: (operationId: string) => Promise<void>;
+  discardRecovery: (operationId: JournaledOperationId) => Promise<void>;
   /** Permanent deletes a replay cancelled because no other copy holds the id, until dismissed (FW3). */
   cancelledDeletes: readonly SoleCopyCancellation[];
   /** The person has read a cancelled delete's notice (FW3). */
-  dismissCancelledDelete: (operationId: string) => void;
+  dismissCancelledDelete: (operationId: JournaledOperationId) => void;
   assertWorkspaceMutationAllowed: (workspaceId: WorkspaceId) => Promise<void>;
   /** Read what a folder picked for Locate holds; reads only (blueprint D2). */
   readFolderEvidence: (target: RelinkTarget) => Promise<FolderEvidence>;
@@ -147,12 +149,12 @@ export type ProjectManagerContextType = {
     },
   ) => Promise<CreatedChat>;
   createNavigationRepairChat: (workingCopyId: WorkingCopyId, projectId: ProjectId) => Promise<CreatedChat>;
-  updateChat: (workingCopyId: WorkingCopyId, chatId: string, update: PartialDeep<Chat>) => Promise<Chat | undefined>;
+  updateChat: (workingCopyId: WorkingCopyId, chatId: ChatName, update: PartialDeep<Chat>) => Promise<Chat | undefined>;
   applyGeneratedChatName: (workingCopyId: WorkingCopyId, chatId: ChatId, name: string) => Promise<Chat | undefined>;
   // oxlint-disable-next-line eslint/max-params -- a chat's key is its working copy and its id (audit row 24); the field write adds the field and its value.
   patchChat: <K extends keyof Chat>(
     workingCopyId: WorkingCopyId,
-    chatId: string,
+    chatId: ChatName,
     key: K,
     value: Chat[K],
   ) => Promise<Chat | undefined>;
@@ -167,7 +169,7 @@ export type ProjectManagerContextType = {
     chatId: ChatId,
     input: CommitCancelledDraftRestoreInput,
   ) => Promise<Chat | undefined>;
-  softDeleteChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<Chat | undefined>;
+  softDeleteChat: (workingCopyId: WorkingCopyId, chatId: ChatName) => Promise<Chat | undefined>;
   /** Every working copy's chats, each with the copy that holds it. */
   getAllChats: (options?: { includeDeleted?: boolean }) => Promise<WorkingCopyChat[]>;
   getChatsForResource: (workingCopyId: WorkingCopyId, options?: { includeDeleted?: boolean }) => Promise<Chat[]>;
@@ -177,7 +179,7 @@ export type ProjectManagerContextType = {
     workingCopyId: WorkingCopyId,
     options?: { includeDeleted?: boolean },
   ) => Promise<ChatRecord[]>;
-  getChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<Chat | undefined>;
+  getChat: (workingCopyId: WorkingCopyId, chatId: ChatName) => Promise<Chat | undefined>;
   /** Adopt a pre-XD2 record's device-relative placement once, on a session's open (`ChatStorage.adoptLegacyChatPlacement`). */
   adoptLegacyChatPlacement: (
     workingCopyId: WorkingCopyId,
@@ -189,8 +191,8 @@ export type ProjectManagerContextType = {
    * names (none, when it wrote only chats under refused ids), and each named chat's own queries are reread.
    */
   invalidateProjectedChats: (routeKey: WorkingCopyId, chatIds: readonly ChatId[]) => void;
-  deleteChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<void>;
-  purgeChat: (workingCopyId: WorkingCopyId, chatId: string) => Promise<void>;
+  deleteChat: (workingCopyId: WorkingCopyId, chatId: ChatName) => Promise<void>;
+  purgeChat: (workingCopyId: WorkingCopyId, chatId: ChatName) => Promise<void>;
 };
 
 /** The project manager's one context; `undefined` outside a provider. @internal */

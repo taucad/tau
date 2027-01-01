@@ -51,6 +51,8 @@ describe('createBrepTableComponents', () => {
         });
         expect(node.parentId).toBe(expected.parentId);
         expect(node.reference).toEqual(expected.reference);
+        // The table view fades a component as the mesh view does, so its menu offers the same actions.
+        expect(node.capabilities).toEqual(expected.capabilities);
         if (id !== gltf.rootId) {
           // The table's box holds its faces' boxes, which can be a little loose; the glTF's holds its vertices.
           const [box, vertices] = [node.bounds!, expected.bounds!];

@@ -31,6 +31,10 @@ import type { CadContext } from '#machines/cad.machine.js';
 import type { AppRuntimeClient, KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 import type { StaleBuildOutcome } from '#lib/stale-build-recovery.js';
 import { runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
+import { exampleId } from '@taucad/ids/testing';
+import { workbenchViewIdSchema } from '@taucad/workbench';
+
+const viewPane2 = exampleId(workbenchViewIdSchema, 'pane-2');
 
 const recoverFromStaleBuild = vi.hoisted(() => vi.fn(async (): Promise<StaleBuildOutcome> => 'transient'));
 vi.mock(import('#lib/stale-build-recovery.js'), async (importOriginal) => ({
@@ -285,7 +289,7 @@ describe('cadMachine watched document', () => {
       const { actor, renders } = edgeRuntimeActor(provider);
       try {
         await waitFor(actor, (snapshot) => snapshot.value === 'idle');
-        actor.send({ type: 'setViewerEdges', viewerId: 'pane-1', shown: false });
+        actor.send({ type: 'setViewerEdges', viewerId: exampleId(workbenchViewIdSchema, 'pane-1'), shown: false });
         actor.send({ type: 'initializeModel', entryPath: 'main.edges' });
         const hidden = await waitFor(actor, (state) => state.context.rendering?.success === true);
         expect(hidden.context.defaultView?.request.content).toEqual({ includeEdges: false });
@@ -293,13 +297,13 @@ describe('cadMachine watched document', () => {
         expect(renders.map((content) => content?.includeEdges === true)).toEqual([false]);
 
         // A second viewer that shows lines asks for them for the shared default view.
-        actor.send({ type: 'setViewerEdges', viewerId: 'pane-2', shown: true });
+        actor.send({ type: 'setViewerEdges', viewerId: viewPane2, shown: true });
         const shown = await waitFor(actor, (state) => hasLinePrimitives(state.context.rendering));
         expect(shown.context.defaultView?.request.content).toEqual({ includeEdges: true });
         expect(renders).toHaveLength(2);
 
         // Once no viewer shows lines the view stops asking for them.
-        actor.send({ type: 'setViewerEdges', viewerId: 'pane-2', shown: undefined });
+        actor.send({ type: 'setViewerEdges', viewerId: viewPane2, shown: undefined });
         const dropped = await waitFor(
           actor,
           (state) => state.context.rendering?.success === true && !hasLinePrimitives(state.context.rendering),

@@ -11,6 +11,10 @@ import { generatePrefixedId } from '@taucad/utils/id';
 import { idPrefix } from '@taucad/types/constants';
 import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const projectTest = routeKeyFixture('project_test');
+const projectOther = routeKeyFixture('project_other');
 
 /* The project route's working copy, with a minted key distinct from its project id (project identity W3). */
 const copy = {
@@ -19,7 +23,7 @@ const copy = {
 };
 
 const makeChat = (overrides: Partial<Chat> & { id: string }): CreatedChat => ({
-  resourceId: storedProjectIdSchema.parse('project_test'),
+  resourceId: storedProjectIdSchema.parse(projectTest),
   name: 'New chat',
   messages: [],
   createdAt: 1000,
@@ -83,7 +87,7 @@ describe('ensureFocusedChatForProject', () => {
     const createNavigationRepairChat = vi.fn<ChatStorage['createNavigationRepairChat']>().mockResolvedValue(
       makeChat({
         id: chatNameSchema.parse('chat_created'),
-        resourceId: storedProjectIdSchema.parse('project_test'),
+        resourceId: storedProjectIdSchema.parse(projectTest),
       }),
     );
     const onCreatedChat = vi.fn();
@@ -198,7 +202,7 @@ describe('ensureFocusedChatForProject', () => {
   describe('a chat stored under a refused id', () => {
     const legacy = (id: string, recencyAt: number): ChatRecord => ({
       id: chatNameSchema.parse(id),
-      resourceId: storedProjectIdSchema.parse('project_test'),
+      resourceId: storedProjectIdSchema.parse(projectTest),
       name: id,
       createdAt: recencyAt,
       updatedAt: recencyAt,
@@ -262,7 +266,7 @@ describe('isKnownChatId', () => {
 
   const clientWithChats = (chats: Chat[]): QueryClient => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(['chats', 'project_test', { includeDeleted: false }], chats);
+    queryClient.setQueryData(['chats', projectTest, { includeDeleted: false }], chats);
     return queryClient;
   };
 
@@ -273,7 +277,7 @@ describe('isKnownChatId', () => {
       isKnownChatId({
         chatId: testChatId('chat_listed'),
         createdChatId: undefined,
-        projectId: 'project_test',
+        projectId: projectTest,
         queryClient,
       }),
     ).toBe(true);
@@ -281,20 +285,20 @@ describe('isKnownChatId', () => {
 
   it('recognises metadata lists while refusing deleted-only and invalidated lists', async () => {
     const queryClient = new QueryClient();
-    queryClient.setQueryData(['chats', 'project_test', 'records', { includeDeleted: false }], [knownChat]);
-    expect(
-      isKnownChatId({ chatId: knownChat.id, createdChatId: undefined, projectId: 'project_test', queryClient }),
-    ).toBe(true);
+    queryClient.setQueryData(['chats', projectTest, 'records', { includeDeleted: false }], [knownChat]);
+    expect(isKnownChatId({ chatId: knownChat.id, createdChatId: undefined, projectId: projectTest, queryClient })).toBe(
+      true,
+    );
 
-    await queryClient.invalidateQueries({ queryKey: ['chats', 'project_test'] });
-    expect(
-      isKnownChatId({ chatId: knownChat.id, createdChatId: undefined, projectId: 'project_test', queryClient }),
-    ).toBe(false);
+    await queryClient.invalidateQueries({ queryKey: ['chats', projectTest] });
+    expect(isKnownChatId({ chatId: knownChat.id, createdChatId: undefined, projectId: projectTest, queryClient })).toBe(
+      false,
+    );
 
-    queryClient.setQueryData(['chats', 'project_test', 'records', { includeDeleted: true }], [knownChat]);
-    expect(
-      isKnownChatId({ chatId: knownChat.id, createdChatId: undefined, projectId: 'project_test', queryClient }),
-    ).toBe(false);
+    queryClient.setQueryData(['chats', projectTest, 'records', { includeDeleted: true }], [knownChat]);
+    expect(isKnownChatId({ chatId: knownChat.id, createdChatId: undefined, projectId: projectTest, queryClient })).toBe(
+      false,
+    );
   });
 
   it('should recognise the chat this render just created', () => {
@@ -304,7 +308,7 @@ describe('isKnownChatId', () => {
       isKnownChatId({
         chatId: testChatId('chat_created'),
         createdChatId: testChatId('chat_created'),
-        projectId: 'project_test',
+        projectId: projectTest,
         queryClient,
       }),
     ).toBe(true);
@@ -317,7 +321,7 @@ describe('isKnownChatId', () => {
       isKnownChatId({
         chatId: testChatId('chat_unknown'),
         createdChatId: undefined,
-        projectId: 'project_test',
+        projectId: projectTest,
         queryClient,
       }),
     ).toBe(false);
@@ -325,7 +329,7 @@ describe('isKnownChatId', () => {
       isKnownChatId({
         chatId: testChatId('chat_listed'),
         createdChatId: undefined,
-        projectId: 'project_other',
+        projectId: projectOther,
         queryClient,
       }),
     ).toBe(false);

@@ -23,7 +23,7 @@
 import { pathTable, unansweredEvents, unreachedStates } from '@taucad/xstate-testing/paths';
 import type { UnansweredEvent } from '@taucad/xstate-testing/paths';
 import { describe, expect, it } from 'vitest';
-import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker.js';
+import { issueMarkerIdSchema } from '#graphics/metadata/issue-marker-id.js';
 import { createActor, createAsyncLogic, createCallbackLogic, matchesState, transition } from 'xstate';
 import type { AnyMachineSnapshot, StateValue } from 'xstate';
 import { getShortestPaths } from 'xstate/graph';

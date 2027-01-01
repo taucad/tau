@@ -1,0 +1,12 @@
+[
+  {
+    "name": "kernel (ESM JS) — measured 27 kB brotlied on 2026-12-31",
+    "path": ["dist/**/*.mjs", "!dist/surfaces/**"],
+    "limit": "32 kB"
+  },
+  {
+    "name": "pictures of oak, carbon and terrazzo, each loaded when a part is made of it — measured 139 kB on 2026-12-31",
+    "path": "dist/surfaces/*.mjs",
+    "limit": "145 kB"
+  }
+]

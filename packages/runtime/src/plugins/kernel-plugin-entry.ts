@@ -84,6 +84,8 @@ export {
   registerKernelModule,
   toVmEntryPath,
 } from '#kernels/kernel-module-helpers.js';
+// What a model says about its parameters with `@taucad/params`.
+export { declareAuthoredParameters, describeModuleParameters, paramsKernelModule } from '@taucad/parameters/authored';
 export type { RuntimeModuleExports } from '#kernels/kernel-module-helpers.js';
 export { checkAbort } from '#framework/cooperative-abort.js';
 export { isRenderAbortedError } from '#framework/runtime-operation-errors.js';

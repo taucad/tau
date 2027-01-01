@@ -3,6 +3,7 @@ import type { ProjectId } from '@taucad/project-core/project-id';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { HttpException } from '@nestjs/common';
 import { Logger } from '@nestjs/common';
+import type { DatabaseType } from '@taucad/api-database';
 import type { MetricsService } from '@taucad/api-observability/metrics';
 import { MemoryInFlightRegistry } from '#routing/in-flight.js';
 import type { InFlightRegistry } from '#routing/in-flight.js';
@@ -22,7 +23,12 @@ import type { Manifest } from '#store/manifest.js';
 export type RouteLookup = {
   lookup(projectId: ProjectId): Promise<RepositoryRoute>;
   lookupAuthoritative(projectId: ProjectId): Promise<RepositoryRoute>;
+  lookupIn(database: DatabaseType, projectId: ProjectId): Promise<RepositoryRoute>;
+  knownFrozen(projectId: ProjectId): boolean;
 };
+
+/** The route as a storage grant carries it. */
+export type GrantRoute = { readonly store: string; readonly frozenUntil?: number; readonly authoritative: boolean };
 
 /** The hold's bounds; the defaults are DW2's (about 5 s, re-checked every 100 ms). */
 export type RouteGuardOptions = {
@@ -67,7 +73,7 @@ export class RepositoryRouteGuard {
   public static open(): RepositoryRouteGuard {
     const route = async (): Promise<RepositoryRoute> => defaultRoute;
     return new RepositoryRouteGuard({
-      routes: { lookup: route, lookupAuthoritative: route },
+      routes: { lookup: route, lookupAuthoritative: route, lookupIn: route, knownFrozen: () => false },
       registry: new MemoryInFlightRegistry(),
     });
   }
@@ -110,13 +116,55 @@ export class RepositoryRouteGuard {
    */
   public async admit(projectId: ProjectId): Promise<() => void> {
     await this.#holdWhileFrozen(projectId);
+    return this.#register(projectId);
+  }
+
+  /**
+   * {@link admit} for a request that reads its route together with its other facts, so nothing waits for a route
+   * alone. It registers in flight first and reads second, which keeps FR13: a write's authoritative route is read
+   * after the drain can see the write.
+   *
+   * `read` runs once for a repository that is not frozen. One that is frozen is released, held as {@link admit}
+   * holds, and read again once admitted. `read` also decides access, before any hold, so a caller without access
+   * is refused at once and never learns of a freeze.
+   *
+   * @param projectId - The repository's project.
+   * @param read - Reads the request's facts, its route among them (`readRoute`), and refuses a caller without access.
+   * @returns What `read` answered last, and the release, which every path must call.
+   * @throws HttpException `429 GIT_REPOSITORY_FROZEN` when the hold is spent or the route names an unserved store.
+   */
+  public async admitWith<T extends { readonly route: RepositoryRoute }>(
+    projectId: ProjectId,
+    read: () => Promise<T>,
+  ): Promise<{ readonly facts: T; readonly release: () => void }> {
+    let release = this.#routes.knownFrozen(projectId) ? undefined : await this.#register(projectId);
     try {
-      return await this.#registry.register(projectId);
+      const facts = await read();
+      if (!isServedStore(facts.route.store)) {
+        throw frozenRefusal();
+      }
+      if (release !== undefined && !isFrozen(facts.route, Date.now())) {
+        return { facts, release };
+      }
+      release?.();
+      release = undefined;
+      release = await this.admit(projectId);
+      return { facts: await read(), release };
     } catch (error) {
-      /* The registry is best effort: the fence, not the drain, keeps a write safe. */
-      this.#logger.warn({ err: error, projectId }, 'A git request could not register in flight; admitting it anyway');
-      return () => undefined;
+      release?.();
+      throw error;
     }
+  }
+
+  /**
+   * One repository's route on the caller's handle, for {@link admitWith}'s `read`.
+   *
+   * @param database - The handle, which may be one `DatabaseService.together` gave.
+   * @param projectId - The repository's project.
+   * @returns The route as Postgres holds it.
+   */
+  public async readRoute(database: DatabaseType, projectId: ProjectId): Promise<RepositoryRoute> {
+    return this.#routes.lookupIn(database, projectId);
   }
 
   /**
@@ -148,13 +196,22 @@ export class RepositoryRouteGuard {
    * @returns The grant's `route`.
    * @throws HttpException `429 GIT_REPOSITORY_FROZEN` for a frozen write or an unserved store.
    */
-  public async grantRoute(
-    projectId: ProjectId,
-    authoritative: boolean,
-  ): Promise<{ readonly store: string; readonly frozenUntil?: number; readonly authoritative: boolean }> {
-    const route = authoritative
-      ? await this.#routes.lookupAuthoritative(projectId)
-      : await this.#routes.lookup(projectId);
+  public async grantRoute(projectId: ProjectId, authoritative: boolean): Promise<GrantRoute> {
+    return this.grantRouteOf(
+      authoritative ? await this.#routes.lookupAuthoritative(projectId) : await this.#routes.lookup(projectId),
+      authoritative,
+    );
+  }
+
+  /**
+   * {@link grantRoute} for a route the request already read after it was admitted.
+   *
+   * @param route - The route.
+   * @param authoritative - Whether the request writes, and so needs a route read past the cache.
+   * @returns The grant's `route`.
+   * @throws HttpException `429 GIT_REPOSITORY_FROZEN` for a frozen write or an unserved store.
+   */
+  public grantRouteOf(route: RepositoryRoute, authoritative: boolean): GrantRoute {
     const now = Date.now();
     if (!isServedStore(route.store) || (authoritative && isFrozen(route, now))) {
       throw frozenRefusal();
@@ -179,6 +236,16 @@ export class RepositoryRouteGuard {
       return isFrozen(await this.#routes.lookupAuthoritative(projectId), Date.now()) ? frozenRefusal() : undefined;
     } catch {
       return undefined;
+    }
+  }
+
+  async #register(projectId: ProjectId): Promise<() => void> {
+    try {
+      return await this.#registry.register(projectId);
+    } catch (error) {
+      /* The registry is best effort: the fence, not the drain, keeps a write safe. */
+      this.#logger.warn({ err: error, projectId }, 'A git request could not register in flight; admitting it anyway');
+      return () => undefined;
     }
   }
 

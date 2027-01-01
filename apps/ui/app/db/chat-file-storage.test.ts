@@ -395,7 +395,7 @@ describe('chat file store — chats scoped by working copy', () => {
     await expect(store.getChatsForResource(copy.workingCopyId)).resolves.toMatchObject([
       { id: 'chat_log_only', resourceId: projectId },
     ]);
-    await store.patchChat(copy.workingCopyId, 'chat_log_only', 'name', 'Named');
+    await store.patchChat(copy.workingCopyId, chatIdSchema.parse('chat_log_only'), 'name', 'Named');
     const record = JSON.parse(
       await files.read(`/projects/${copy.workingCopyId}/.tau/chats/chat_log_only/chat.json`),
     ) as {
@@ -428,9 +428,9 @@ describe('chat file store — chats scoped by working copy', () => {
     await files.write(`/projects/${copy.workingCopyId}/.tau/chats/chat_log_only/events.jsonl`, '{}\n');
     const store = files.reopen(async () => []);
 
-    await expect(store.patchChat(copy.workingCopyId, 'chat_log_only', 'name', 'Named')).rejects.toThrow(
-      'not listed on this device',
-    );
+    await expect(
+      store.patchChat(copy.workingCopyId, chatIdSchema.parse('chat_log_only'), 'name', 'Named'),
+    ).rejects.toThrow('not listed on this device');
     expect(await files.exists(`/projects/${copy.workingCopyId}/.tau/chats/chat_log_only/chat.json`)).toBe(false);
   });
 });
@@ -634,7 +634,7 @@ describe('chat file store', () => {
   describe('updateChat atomic single-transaction semantics', () => {
     it('should return undefined when chat does not exist', async () => {
       const store = createStore();
-      const result = await store.updateChat(copyOf(testProject), 'chat_missing', { name: 'never' });
+      const result = await store.updateChat(copyOf(testProject), chatIdSchema.parse('chat_missing'), { name: 'never' });
       expect(result).toBeUndefined();
     });
 
@@ -794,7 +794,7 @@ describe('chat file store', () => {
         }),
       );
 
-      const loaded = await files.store.getChat(copyOf(testProject), 'chat_bad_envelope');
+      const loaded = await files.store.getChat(copyOf(testProject), chatIdSchema.parse('chat_bad_envelope'));
       expect(loaded?.messages).toEqual([]);
       expect(loaded?.error?.code).toBe('HISTORY_INVALID');
       expect(JSON.parse(await files.read(path))).not.toHaveProperty('error');
@@ -857,14 +857,17 @@ describe('chat file store', () => {
         }),
       );
 
-      await files.store.patchChat(copyOf(testProject), 'chat_malformed', 'name', 'After');
+      await files.store.patchChat(copyOf(testProject), chatIdSchema.parse('chat_malformed'), 'name', 'After');
       const bytes = await files.read(path);
       const persisted: unknown = JSON.parse(bytes);
       expect(persisted).toMatchObject({ name: 'After', startupRequest: { id: testStartupRequestId('pending') } });
       expect(persisted).not.toHaveProperty('error');
-      const loaded = await files.store.getChat(copyOf(testProject), 'chat_malformed');
+      const loaded = await files.store.getChat(copyOf(testProject), chatIdSchema.parse('chat_malformed'));
       expect(loaded?.error?.code).toBe('HISTORY_INVALID');
-      await files.store.updateChat(copyOf(testProject), 'chat_malformed', { ...loaded!, name: 'Again' });
+      await files.store.updateChat(copyOf(testProject), chatIdSchema.parse('chat_malformed'), {
+        ...loaded!,
+        name: 'Again',
+      });
       const updated: unknown = JSON.parse(await files.read(path));
       expect(updated).toMatchObject({ name: 'Again' });
       expect(updated).not.toHaveProperty('error');
@@ -1029,7 +1032,7 @@ describe('chat file store', () => {
 
     it('should return undefined when chat does not exist', async () => {
       const store = createStore();
-      const result = await store.patchChat(copyOf(testProject), 'chat_missing', 'name', 'Whatever');
+      const result = await store.patchChat(copyOf(testProject), chatIdSchema.parse('chat_missing'), 'name', 'Whatever');
       expect(result).toBeUndefined();
     });
 
@@ -1208,7 +1211,7 @@ describe('chat file store', () => {
 
     it('should return undefined when chat does not exist', async () => {
       const store = createStore();
-      const result = await store.softDeleteChat(copyOf(testProject), 'chat_missing');
+      const result = await store.softDeleteChat(copyOf(testProject), chatIdSchema.parse('chat_missing'));
       expect(result).toBeUndefined();
     });
 

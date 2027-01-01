@@ -16,6 +16,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { AuthGuard } from '@taucad/api-auth';
 import type { DatabaseService } from '@taucad/api-database';
+import { stubbedTogether } from '@taucad/api-database/testing/together';
 import { project, projectDeletion } from '@taucad/api-database/schema';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
@@ -45,12 +46,13 @@ import { PublicationRateLimiterService } from '@taucad/api-redis';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { loopbackExecutor, loopbackReceiptChannel } from '@taucad/api-git-core/testing/loopback-executor';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
 import type { UserId } from '@taucad/types/user-id';
+import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -81,7 +83,7 @@ const accessOf = (owner: UserId): GitAccess => ({
   projectId,
   ownerId: owner,
   role: 'owner',
-  callerId: owner,
+  callerId: exampleId(gitCallerIdSchema, owner),
   remainingBytes: 10 * 1024 ** 3,
   storageLimitBytes: 10 * 1024 ** 3,
 });
@@ -111,13 +113,12 @@ const databaseStub = (): DatabaseService => {
     }),
   });
   /* oxlint-enable typescript/promise-function-async -- end of the builder stub */
-  return {
-    database: {
-      select,
-      transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> =>
-        run({ execute: async (): Promise<void> => undefined, select }),
-    },
-  } as unknown as DatabaseService;
+  const database = {
+    select,
+    transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> =>
+      run({ execute: async (): Promise<void> => undefined, select }),
+  };
+  return { database, together: stubbedTogether(database) } as unknown as DatabaseService;
 };
 
 const quietMetrics = (): MetricsService =>
@@ -393,7 +394,7 @@ describe('the owner cap over HTTP (DA6)', () => {
   it('answers 429 with a Retry-After of one to three seconds and a sentence stock git prints', async () => {
     const cap = new MemoryOwnerInFlightCap();
     const service = createService(seeded, new OwnerInFlightGate({ cap }));
-    vi.spyOn(service, 'authorize').mockResolvedValue(access);
+    vi.spyOn(service, 'authorizeRequest').mockResolvedValue(access);
     /* The owner already has ten requests in flight, on this Machine or any other. */
     const slots = await Promise.all(
       Array.from({ length: ownerInFlightRequestCap }, async () => cap.acquire(ownerId, 'request')),

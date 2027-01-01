@@ -2,9 +2,11 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Stripe from 'stripe';
 import { and, eq, isNull } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 import type { Entitlements } from '@taucad/billing';
 import { entitlementsFromTier, financialEnvironmentSchema } from '@taucad/billing';
 import { DatabaseService } from '@taucad/api-database';
+import type { DatabaseType } from '@taucad/api-database';
 import {
   billingOwnerBinding,
   billingStripeCustomer,
@@ -21,6 +23,8 @@ import type { Lifecycle, LifecycleResult } from '#entitlement-lifecycle.js';
 import { assuranceOf, clientLifecycleOf, lifecycleOf, tierOf } from '#entitlement-lifecycle.js';
 import type { TierAssurance } from '#subscription-tier.js';
 import type { UserId } from '@taucad/types/user-id';
+import { stripeCustomerIdSchema } from '@taucad/billing/stripe-ids';
+import { recordedBillingId } from '@taucad/billing/recorded-billing-id';
 
 type SubscriptionRow = typeof subscription.$inferSelect;
 
@@ -49,6 +53,32 @@ const overridableEntitlementKeys = [
   'canCreateGeoSpecEvidenceReports',
   'geospecEvidenceRetentionDays',
 ] as const;
+
+/** The Enterprise overrides a deal's row holds, reduced to the keys and types Tau honours. */
+const sanitizeOverrides = (
+  raw: (typeof subscriptionExtension.$inferSelect)['overrides'] | undefined,
+): Partial<Entitlements> => {
+  const sanitized: Record<string, number | boolean> = {};
+  for (const key of raw ? overridableEntitlementKeys : []) {
+    const value = raw?.[key];
+    if (typeof value === 'number' || typeof value === 'boolean') {
+      sanitized[key] = value;
+    }
+  }
+  return sanitized as Partial<Entitlements>;
+};
+
+/** What a plan allows. The account's own facts are left out: only {@link BillingService.getEntitlements} reads them. */
+export type Plan = Omit<
+  Entitlements,
+  | 'asOf'
+  | 'hasPaymentMethod'
+  | 'lifecycle'
+  | 'nextTransitionAt'
+  | 'paymentCollectionAvailable'
+  | 'paymentMethod'
+  | 'trainingConsent'
+>;
 
 /** Projects paid access from the owned financial deadlines, independent of caches. */
 @Injectable()
@@ -91,6 +121,51 @@ export class BillingService {
       tier: tierOf(read.lifecycle),
       assured: assuranceOf(read.lifecycle),
     };
+  }
+
+  /**
+   * The plan's own facts, without the card, consent and dates {@link getEntitlements} adds: one statement and no call
+   * to Stripe, for a caller that only asks what the plan allows.
+   *
+   * @param database - The handle to read on, which may be one `DatabaseService.together` gave.
+   * @param owner - The account, or an expression that names it.
+   * @returns The tier and everything it, or an Enterprise deal, allows.
+   */
+  public async getPlan(database: DatabaseType, owner: UserId | SQL<string>): Promise<Plan> {
+    const environment = financialEnvironmentSchema.safeParse(
+      this.configService.get('BILLING_ENVIRONMENT', { infer: true }),
+    );
+    if (!environment.success) {
+      return { ...entitlementsFromTier('free'), tier: 'free' };
+    }
+    const rows = await database
+      .select({ subscription, overrides: subscriptionExtension.overrides })
+      .from(billingOwnerBinding)
+      .innerJoin(
+        subscription,
+        and(
+          eq(subscription.accountId, billingOwnerBinding.accountId),
+          eq(subscription.environment, billingOwnerBinding.environment),
+        ),
+      )
+      .leftJoin(subscriptionExtension, eq(subscriptionExtension.subscriptionId, subscription.id))
+      .where(
+        and(
+          eq(billingOwnerBinding.authUserId, owner),
+          eq(billingOwnerBinding.environment, environment.data),
+          isNull(billingOwnerBinding.revokedAt),
+        ),
+      );
+    const read = lifecycleOf(
+      rows.map((row) => row.subscription),
+      this.clock(),
+    );
+    const tier = tierOf(read.lifecycle);
+    const overrides =
+      tier === 'enterprise'
+        ? sanitizeOverrides(rows.find((row) => row.subscription.id === read.row?.id)?.overrides)
+        : {};
+    return { ...entitlementsFromTier(tier), ...overrides, tier };
   }
 
   /**
@@ -139,7 +214,7 @@ export class BillingService {
           });
     const defaultCard =
       customer?.stripeCustomerId && this.isStripeConfigured()
-        ? await resolveDefaultCard(this.stripe, customer.stripeCustomerId)
+        ? await resolveDefaultCard(this.stripe, recordedBillingId(stripeCustomerIdSchema, customer.stripeCustomerId))
         : undefined;
 
     return {
@@ -165,19 +240,7 @@ export class BillingService {
     const extension = await this.databaseService.database.query.subscriptionExtension.findFirst({
       where: eq(subscriptionExtension.subscriptionId, subscriptionId),
     });
-    const raw = extension?.overrides;
-    if (!raw) {
-      return {};
-    }
-
-    const sanitized: Record<string, number | boolean> = {};
-    for (const key of overridableEntitlementKeys) {
-      const value = raw[key];
-      if (typeof value === 'number' || typeof value === 'boolean') {
-        sanitized[key] = value;
-      }
-    }
-    return sanitized as Partial<Entitlements>;
+    return sanitizeOverrides(extension?.overrides);
   }
 
   /**

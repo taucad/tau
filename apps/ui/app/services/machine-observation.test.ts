@@ -3,6 +3,9 @@ import { mock } from 'vitest-mock-extended';
 import type { MachineClient, MachineDirectorySnapshot } from '@taucad/runtime/machine';
 import { machineObservation } from '#services/machine-observation.js';
 import { hostAuthorityIdSchema, hostInstanceIdSchema, machineIdSchema } from '@taucad/runtime/machine';
+import { exampleId } from '@taucad/ids/testing';
+
+const hostInstanceHostA = exampleId(hostInstanceIdSchema, 'host-a');
 
 const snapshot: MachineDirectorySnapshot = {
   cursor: {
@@ -79,9 +82,13 @@ describe('shared machine subscriptions', () => {
       });
       yield* [];
     });
-    const first = machineObservation(client, machineIdSchema.parse('same-id'), 'host-a').subscribe(vi.fn());
-    const second = machineObservation(client, machineIdSchema.parse('same-id'), 'host-a').subscribe(vi.fn());
-    const third = machineObservation(client, machineIdSchema.parse('same-id'), 'host-b').subscribe(vi.fn());
+    const first = machineObservation(client, machineIdSchema.parse('same-id'), hostInstanceHostA).subscribe(vi.fn());
+    const second = machineObservation(client, machineIdSchema.parse('same-id'), hostInstanceHostA).subscribe(vi.fn());
+    const third = machineObservation(
+      client,
+      machineIdSchema.parse('same-id'),
+      exampleId(hostInstanceIdSchema, 'host-b'),
+    ).subscribe(vi.fn());
     await settle();
     expect(client.listJobs).toHaveBeenCalledTimes(2);
     expect(client.watchJobs).toHaveBeenCalledTimes(2);

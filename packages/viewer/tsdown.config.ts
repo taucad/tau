@@ -54,7 +54,7 @@ const baseConfig: UserConfig = {
     'src/graphics/graphics-camera.ts',
     'src/graphics/graphics-settings.ts',
     'src/graphics/metadata/electrical-inspect.ts',
-    'src/graphics/metadata/issue-marker.ts',
+    'src/graphics/metadata/issue-marker-id.ts',
     'src/graphics/metadata/electrical-manifest.ts',
     'src/graphics/metadata/geometry-component-reference.ts',
     'src/graphics/metadata/gltf-component-manifest.ts',

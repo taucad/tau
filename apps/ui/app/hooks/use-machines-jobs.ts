@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { machineObservation } from '#services/machine-observation.js';
 import type { MachineClient, MachineJob, MachineJobState, MachineId } from '@taucad/runtime/machine';
+import type { HostInstanceId } from '@taucad/runtime/job';
 
 const terminalStates: ReadonlySet<MachineJobState> = new Set(['started', 'denied', 'withdrawn', 'rejected', 'failed']);
 
@@ -95,7 +96,7 @@ export const pause = async (milliseconds: number, signal: AbortSignal): Promise<
 export const useMachinesJobs = (
   client: MachineClient | undefined,
   machineId: MachineId | undefined,
-  hostId?: string,
+  hostId?: HostInstanceId,
 ): JobsView => {
   const store = useMemo(
     () => (client === undefined || machineId === undefined ? undefined : machineObservation(client, machineId, hostId)),

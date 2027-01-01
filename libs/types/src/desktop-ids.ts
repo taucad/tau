@@ -31,3 +31,23 @@ export type TerminalAccessRequestId = Id<'TerminalAccessRequestId'>;
 
 /** Parses a {@link TerminalAccessRequestId}: 1 to 128 characters. @public */
 export const terminalAccessRequestIdSchema: IdSchema<TerminalAccessRequestId> = idSchema(desktopIdFormat);
+
+/** One request the page makes of main for a services port; main's answer names it. @public */
+export type ServicesPortRequestId = Id<'ServicesPortRequestId'>;
+
+/** Parses a {@link ServicesPortRequestId}: 1 to 128 characters. @public */
+export const servicesPortRequestIdSchema: IdSchema<ServicesPortRequestId> = idSchema(desktopIdFormat);
+
+/** One question main asks the services host about its machines or terminals; the host's answer names it. @public */
+export type ServicesQuestionId = Id<'ServicesQuestionId'>;
+
+/** Parses a {@link ServicesQuestionId}: 1 to 128 characters. @public */
+export const servicesQuestionIdSchema: IdSchema<ServicesQuestionId> = idSchema(desktopIdFormat);
+
+/** One page session's hold on a project's agent host, which keeps the host running until it is released. @public */
+export type AgentHostHoldId = Id<'AgentHostHoldId'>;
+
+/** Parses an {@link AgentHostHoldId}: 1 to 256 characters, the bound main has always held. @public */
+export const agentHostHoldIdSchema: IdSchema<AgentHostHoldId> = idSchema(
+  opaqueIdFormat({ noun: 'desktop id', maxLength: 256, alphabet: 'any' }),
+);

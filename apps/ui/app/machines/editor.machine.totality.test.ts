@@ -38,6 +38,11 @@ import { fromSafeAsync } from '@taucad/ui-core/lib/xstate.lib';
 import { editorEventTypes, editorIgnoredEvents, editorMachine } from '#machines/editor.machine.js';
 import type { WorkbenchDockReady } from '#workbench-records/workbench-adapter.js';
 import type { EditorStateContext, EditorStateEvent } from '#machines/editor.machine.js';
+import { exampleId } from '@taucad/ids/testing';
+import { workbenchViewIdSchema } from '@taucad/workbench';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const view1 = exampleId(workbenchViewIdSchema, 'view_1');
 
 /* A dock sample's handles: the totality run provides an adapter that touches neither. */
 const dockviewStub = 'dockview' as unknown as WorkbenchDockReady['api'];
@@ -75,7 +80,7 @@ const samples: Samples = {
   setPanelState: [{ type: 'setPanelState', panelState: {} }],
   setPreviousLayout: [{ type: 'setPreviousLayout', layout: undefined }],
   setFileSidebarWidth: [{ type: 'setFileSidebarWidth', path: 'main.ts', width: 240 }],
-  setGraphicsBackendPreference: [{ type: 'setGraphicsBackendPreference', viewId: 'view_1', preference: 'webgl' }],
+  setGraphicsBackendPreference: [{ type: 'setGraphicsBackendPreference', viewId: view1, preference: 'webgl' }],
   flushNow: [{ type: 'flushNow' }],
   editorStateRetrieved: [{ type: 'editorStateRetrieved', state: undefined }],
   focusedChatEnsured: [{ type: 'focusedChatEnsured', focusedChatId: testChatId('chat_1') }],
@@ -128,7 +133,7 @@ const builtInsAt = (snapshot: AnyMachineSnapshot): readonly EditorStateEvent[] =
     ...(snapshot.matches('ready.storing.pending') ? ['xstate.after.storeDebounce.editor.ready.storing.pending'] : []),
   ]);
 const options = {
-  input: { projectId: 'proj_1' },
+  input: { projectId: routeKeyFixture('proj_1') },
   events: (snapshot: AnyMachineSnapshot) => [...events, ...builtInsAt(snapshot)],
   limit: 50_000,
   /* A registered materialiser, the open tabs and a failed write join the projection: each changes which branch

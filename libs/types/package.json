@@ -21,6 +21,7 @@
     "./browser": "./src/browser.ts",
     "./browser-pane-ids": "./src/browser-pane-ids.ts",
     "./desktop": "./src/desktop.ts",
+    "./desktop-agent-installs": "./src/desktop-agent-installs.ts",
     "./desktop-agent-sign-in": "./src/desktop-agent-sign-in.ts",
     "./desktop-field-sampling": "./src/desktop-field-sampling.ts",
     "./desktop-ids": "./src/desktop-ids.ts",

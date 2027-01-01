@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { generateProjectId, generateWorkingCopyId, projectIdSchema } from '@taucad/project-core/project-id';
 import type { ProjectId } from '@taucad/project-core/project-id';
 import { publishCloudProjectPreview, usePublishCloudProjectPreview } from '#hooks/use-publish-cloud-project-preview.js';
+import { userIdSchema } from '@taucad/project-core/user-id';
 
 // This test exercises the producer boundary: the app's session user, thumbnail and API base arrive as inputs.
 const apiBaseUrl = (): string => 'https://api.test/';
@@ -54,7 +55,7 @@ describe('saved catalog preview producer', () => {
           projectId: project,
           enabled,
           captureEnabled: true,
-          userId: 'owner',
+          userId: userIdSchema.parse('owner'),
           thumbnail: readyThumbnail(),
           apiBaseUrl,
         }),
@@ -80,6 +81,7 @@ describe('saved catalog preview producer', () => {
     client.clear();
   });
 
+  const owner = userIdSchema.parse('owner');
   it.each(['account', 'project', 'disconnect'] as const)(
     'should discard a pending capture after its %s scope changes',
     async (change) => {
@@ -91,7 +93,7 @@ describe('saved catalog preview producer', () => {
           projectId: project,
           enabled: false,
           captureEnabled: true,
-          userId: 'owner',
+          userId: owner,
           thumbnail: readyThumbnail(),
           apiBaseUrl,
         },
@@ -100,7 +102,7 @@ describe('saved catalog preview producer', () => {
       act(() => {
         result.current(new Uint8Array([1]));
       });
-      const userId = change === 'account' ? 'other' : 'owner';
+      const userId = change === 'account' ? userIdSchema.parse('other') : owner;
       const projectId = change === 'project' ? otherProject : project;
       const scope = { projectId, userId, thumbnail: readyThumbnail(), apiBaseUrl };
       rerender({ ...scope, enabled: false, captureEnabled: change !== 'disconnect' });
@@ -115,7 +117,11 @@ describe('saved catalog preview producer', () => {
 
   it('should backfill a project the server already holds a preview for once per session, not on every open', async () => {
     // Tau #2012: each open re-sent the create-only backfill and the API answered 412 every time.
-    const scope = { userId: 'owner-2012', thumbnail: readyThumbnail('blob:local-thumbnail'), apiBaseUrl };
+    const scope = {
+      userId: userIdSchema.parse('owner-2012'),
+      thumbnail: readyThumbnail('blob:local-thumbnail'),
+      apiBaseUrl,
+    };
     const urlOf = (input: Parameters<typeof fetch>[0]): string =>
       typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const fetcher = vi.fn<typeof fetch>(async (input) =>
@@ -164,7 +170,7 @@ describe('saved catalog preview producer', () => {
           projectId,
           enabled: true,
           backfill: false,
-          userId: 'owner-s7',
+          userId: userIdSchema.parse('owner-s7'),
           thumbnail: readyThumbnail(),
           apiBaseUrl,
         }),

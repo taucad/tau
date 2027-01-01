@@ -1,5 +1,7 @@
+export { combineAnchors } from '#anchors.js';
+export type { AnchoredWords, TableAnchor } from '#anchors.js';
 export { applyOutputs } from '#apply.js';
-export type { AppliedOutputs, OutputValues, WordRange } from '#apply.js';
+export type { AppliedOutputs, ApplyOutputsInput, OutputValues, WordRange } from '#apply.js';
 export { artifactIssueCodes } from '#artifact.js';
 export type {
   AnchorsArtifact,
@@ -37,6 +39,10 @@ export type { CurveType, FaceKind, PartSection, ProgramSection, SectionElement, 
 export { readContainer } from '#container.js';
 export type { Container } from '#container.js';
 export { recomputeDerived } from '#derived.js';
+export { createDrawnCheck } from '#drawn-check.js';
+export type { DrawnCheck, DrawnFinding } from '#drawn-check.js';
+export { unsoundSlots } from '#drawn-slots.js';
+export type { DrawnProgram, UnsoundSlots } from '#drawn-slots.js';
 export type { Box3, FaceTableHeader, PartCounts, SectionEntry } from '#header.js';
 export { buildFaceHierarchy, buildHierarchy, buildInstanceHierarchy, instanceTransform } from '#hierarchy.js';
 export type { Hierarchy, HierarchyOptions } from '#hierarchy.js';

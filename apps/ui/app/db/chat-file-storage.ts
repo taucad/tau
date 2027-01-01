@@ -590,7 +590,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * its attachment directory together and treats an absent one as done, so a
    * chat that never had a draft deletes exactly as cleanly.
    */
-  const removeComposerRecord = async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
+  const removeComposerRecord = async (workingCopyId: WorkingCopyId, chatId: ChatName): Promise<void> => {
     await createComposerRecordStore(options.client, composerRecordPaths.chat(workingCopyId, chatId)).remove();
     await createChatMessageQueueStore(
       options.client,
@@ -604,7 +604,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * brings it back. One left behind is only delivered once more. Ratings are kept per project, not per copy; a copy
    * this profile does not list names no project to clean.
    */
-  const forgetRatings = async (workingCopyId: WorkingCopyId, chatId: string): Promise<void> => {
+  const forgetRatings = async (workingCopyId: WorkingCopyId, chatId: ChatName): Promise<void> => {
     try {
       const projectId = await projectOf(workingCopyId);
       if (projectId !== undefined) {
@@ -679,7 +679,7 @@ export function createChatFileStore(options: ChatFileStoreOptions): ChatStorage 
    * the chat was already tombstoned — by another device, or a repeated delete —
    * because this device's record travels nowhere and nothing else removes it.
    */
-  const tombstone = async (workingCopyId: WorkingCopyId, chatId: string): Promise<Chat | undefined> => {
+  const tombstone = async (workingCopyId: WorkingCopyId, chatId: ChatName): Promise<Chat | undefined> => {
     const deleted = await patch({ workingCopyId, chatId }, (chat) => {
       if (isDeleted(chat)) {
         return false;

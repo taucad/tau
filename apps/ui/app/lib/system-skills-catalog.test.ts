@@ -21,6 +21,7 @@ const progressiveDisclosureSkillNames = [
   'cad-tscircuit',
   'cad-wgsl',
   'geospec-authoring',
+  'usd-assembly',
 ] as const;
 
 describe('systemSkillsCatalog', () => {
@@ -103,8 +104,8 @@ describe('systemSkillsCatalog', () => {
     expect(catalog).toEqual(configured);
     /* The routing card in the prompt's kernel_skill section replaced /create-model (blueprint E6). */
     expect(systemSkillsCatalog.some(({ slug }) => slug === 'create-model')).toBe(false);
-    // Every configured kernel's cad-* skill plus geospec-authoring.
-    expect(progressiveDisclosureSkillNames).toHaveLength(configured.length + 1);
+    // Every configured kernel's cad-* skill plus geospec-authoring and usd-assembly.
+    expect(progressiveDisclosureSkillNames).toHaveLength(configured.length + 2);
   });
 
   it('preserves JSCAD multi-shape output as one flat array of named geometries', () => {

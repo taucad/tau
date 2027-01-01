@@ -8,6 +8,8 @@ import { redactPersonal } from '@taucad/agent-observability/content-redaction';
 import type { PersonalIdentity } from '@taucad/agent-observability/content-redaction';
 import type { LangfuseScoreName } from '@taucad/api-core';
 import type { SourceProtection } from '#evidence-admission.js';
+import { spanIdSchema, traceIdSchema } from '#trace-ids.js';
+import type { SpanId, TraceId } from '#trace-ids.js';
 
 /** One OTLP attribute value in the JSON encoding Langfuse's v4 endpoint accepts. */
 type OtlpValue = Readonly<
@@ -23,10 +25,10 @@ export type OtlpAttribute = Readonly<{ key: string; value: OtlpValue }>;
 
 /** One OTLP span: one complete, immutable Langfuse observation, exported once. */
 export type OtlpSpan = Readonly<{
-  traceId: string;
-  spanId: string;
+  traceId: TraceId;
+  spanId: SpanId;
   /** The run root's span id on a run's child; absent on a root and on a helper or direct call's generation. */
-  parentSpanId?: string;
+  parentSpanId?: SpanId;
   name: string;
   kind: 1;
   startTimeUnixNano: string;
@@ -51,7 +53,10 @@ export type ObservationContext = Readonly<{
  * invocation, the tool call), never from the receipt, so every projection of one fact names the same object and the
  * outbox can refuse a second send of it.
  */
-export type ObservationIdentity = Readonly<{ traceId: string; spanId: string }>;
+export type ObservationIdentity = Readonly<{ traceId: TraceId; spanId: SpanId }>;
+
+/** An identity as the outbox holds it: the text an earlier mapper may have written, only ever compared or sent on. */
+export type RecordedObservationIdentity = Readonly<Record<keyof ObservationIdentity, string>>;
 
 /** What one receipt is sent as: the object it names, and the spans of its one request (the object first). */
 export type LangfuseObservation = Readonly<{ identity: ObservationIdentity; spans: readonly OtlpSpan[] }>;
@@ -80,8 +85,8 @@ const sha256 = (...parts: readonly string[]): string =>
  * @param run - The run's contract id, as host and API both derive it (`execution.attempt`).
  * @returns 16 hex digits.
  */
-export const runRootSpanId = (environment: string, principal: string, run: string): string =>
-  sha256('tau-run-root', environment, principal, run).slice(0, 16);
+export const runRootSpanId = (environment: string, principal: string, run: string): SpanId =>
+  spanIdSchema.parse(sha256('tau-run-root', environment, principal, run).slice(0, 16));
 
 /**
  * The span id an observation sent under `langfuse-v4.3` or earlier had: a digest of its receipt. Only a send still
@@ -91,12 +96,12 @@ export const runRootSpanId = (environment: string, principal: string, run: strin
  * @param receipt - The durable receipt id.
  * @returns 16 hex digits.
  */
-export const receiptSpanId = (environment: string, receipt: string): string =>
-  sha256('tau-span', environment, receipt).slice(0, 16);
+export const receiptSpanId = (environment: string, receipt: string): SpanId =>
+  spanIdSchema.parse(sha256('tau-span', environment, receipt).slice(0, 16));
 
 /* A trace's id: one per (environment, principal, run), or per helper or direct call. */
-const traceIdOf = (environment: string, principal: string, key: string): string =>
-  sha256('tau-trace', environment, principal, key).slice(0, 32);
+const traceIdOf = (environment: string, principal: string, key: string): TraceId =>
+  traceIdSchema.parse(sha256('tau-trace', environment, principal, key).slice(0, 32));
 
 /**
  * The keyed group a contract id reaches the vendor as: the same id under the same principal always joins, and no
@@ -278,8 +283,8 @@ type Mapping = Readonly<{
   context: ObservationContext;
   group: (value: string) => string;
   kind: CallKind;
-  traceId: string;
-  rootId: string;
+  traceId: TraceId;
+  rootId: SpanId;
   /** The chat, as its keyed group, when the fact names one. */
   chat: string | undefined;
   common: (traceName: string) => OtlpAttribute[];
@@ -334,8 +339,10 @@ const mappingOf = (evidence: Evidence, context: ObservationContext, pseudonym: U
 };
 
 /** A child observation's id: a digest of the fact's semantic key, the same for every projection of the fact. */
-const objectId = ({ evidence, context }: Mapping): string =>
-  sha256('tau-object', context.environment, evidence.scope.principal, evidenceKeys(evidence).semantic).slice(0, 16);
+const objectId = ({ evidence, context }: Mapping): SpanId =>
+  spanIdSchema.parse(
+    sha256('tau-object', context.environment, evidence.scope.principal, evidenceKeys(evidence).semantic).slice(0, 16),
+  );
 
 const startOf = (evidence: Evidence): number => evidence.clocks.occurredAt ?? evidence.retention.originalAt;
 
@@ -715,7 +722,7 @@ const rootSpans = (mapping: Mapping, fact: OutcomeFact, content?: ContentPayload
       ? [
           {
             traceId: mapping.traceId,
-            spanId: sha256('tau-approval', mapping.rootId, String(item.start)).slice(0, 16),
+            spanId: spanIdSchema.parse(sha256('tau-approval', mapping.rootId, String(item.start)).slice(0, 16)),
             parentSpanId: mapping.rootId,
             name: 'wait-for-approval',
             kind: 1,
@@ -873,8 +880,8 @@ export const langfuseObservation = (
  */
 export type LangfuseScore = Readonly<{
   id: string;
-  traceId: string;
-  observationId: string;
+  traceId: TraceId;
+  observationId: SpanId;
   name: LangfuseScoreName;
   value: number | string;
   dataType: 'BOOLEAN' | 'CATEGORICAL';

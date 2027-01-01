@@ -2,6 +2,7 @@ import type { DirectShareProtection } from '@taucad/project-core/share-direct';
 import type { ShareArtifactCodec, ShareOpenedArtifact } from '#artifact.js';
 import type { ShareLocator, ShareLocatorSecrets } from '#locator.js';
 import type { ShareProjectSnapshot } from '#snapshot.js';
+import type { ProjectShareId } from '@taucad/project-core/publication-id';
 
 /** Independent operations a share provider may implement. @public */
 export type ShareProviderCapability = 'project.publish' | 'project.resolve' | 'project.republish' | 'project.unpublish';
@@ -57,9 +58,9 @@ export type TauShareTransport = {
   readonly publish: (input: {
     readonly snapshot: ShareProjectSnapshot;
     readonly signal?: AbortSignal;
-  }) => Promise<{ readonly shareId: string; readonly externalUrl?: string }>;
+  }) => Promise<{ readonly shareId: ProjectShareId; readonly externalUrl?: string }>;
   readonly resolve: (input: {
-    readonly shareId: string;
+    readonly shareId: ProjectShareId;
     readonly signal?: AbortSignal;
   }) => Promise<ShareOpenedArtifact>;
 };
@@ -70,6 +71,12 @@ export type ShareProviderContext = {
   readonly artifactCodec: ShareArtifactCodec;
   readonly fetch: typeof globalThis.fetch;
   readonly githubGist?: GithubGistTransport;
+  /** Absolute address that answers one version's Git objects; without it `git~` links do not open. */
+  readonly gitVersionUrl?: string;
+  /** The same for a repository that only the person's own GitHub accounts may read. */
+  readonly privateGitVersionUrl?: string;
+  /** Absolute address of the projects kept in Tau; without it `git~tau-` links do not open. */
+  readonly projectsUrl?: string;
   readonly tau?: TauShareTransport;
 };
 

@@ -32,7 +32,7 @@ import {
   githubErrorMessage,
 } from '#lib/github-connections.js';
 import { readGithubConnectionId } from '@taucad/types/github-connection-id';
-import type { GithubConnectionId } from '@taucad/types/github-connection-id';
+import type { GithubConnectionId, GithubAttemptId } from '@taucad/types/github-connection-id';
 import { authClient } from '#lib/auth-client.js';
 import { isDesktopTarget } from '@taucad/files-ui/filesystem/desktop-bridge';
 import type {
@@ -146,7 +146,7 @@ export const GithubRepositoryPicker = memo(function GithubRepositoryPicker({
   const [branchesReload, setBranchesReload] = useState<CatalogSelection>();
   const refreshing = useRef<CatalogSelection | undefined>(undefined);
   const oauthAbort = useRef<AbortController | undefined>(undefined);
-  const oauthAttempt = useRef<string | undefined>(undefined);
+  const oauthAttempt = useRef<GithubAttemptId | undefined>(undefined);
   const connectTrigger = useRef<HTMLButtonElement>(null);
   const catalogGeneration = useRef(0);
 

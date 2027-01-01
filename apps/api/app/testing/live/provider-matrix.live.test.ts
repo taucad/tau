@@ -66,7 +66,8 @@ const vertexModelIds = Object.values(modelList.vertexai)
 /** One current model per remaining provider wire, beside every Vertex row. */
 const matrixModelIds: readonly string[] = [
   ...vertexModelIds,
-  'anthropic-claude-sonnet-5.5',
+  'anthropic-claude-sonnet-5.6',
+  'anthropic-claude-opus-5.6',
   'anthropic-claude-fable-5.2',
   'openai-gpt-6.1-terra',
   'xai-grok-4.7',

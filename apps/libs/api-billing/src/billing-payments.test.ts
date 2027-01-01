@@ -10,16 +10,33 @@ import {
 } from '#billing-payments.recovery.js';
 import { cashOccurredAt } from '#billing-payment-contract.js';
 import type { PaymentOfferSnapshot } from '@taucad/api-database/schema/billing-payment.types';
+import { exampleId } from '@taucad/ids/testing';
+import {
+  stripeAccountIdSchema,
+  stripeCustomerIdSchema,
+  stripePaymentIntentIdSchema,
+  stripePaymentMethodIdSchema,
+  stripePriceIdSchema,
+  stripeProductIdSchema,
+  stripeSubscriptionIdSchema,
+} from '@taucad/billing/stripe-ids';
+import {
+  billingPolicyIdSchema,
+  billingPurchaseIdSchema,
+  customerBindingIdSchema,
+  providerLegIdSchema,
+} from '@taucad/billing/ledger-ids';
+import { billingOfferIdSchema, billingSubjectIdSchema, reloadConsentIdSchema } from '@taucad/billing/billing-ids';
 
 /* eslint-disable @typescript-eslint/naming-convention -- Stripe source fixtures preserve provider response field names. */
 
 const offer: PaymentOfferSnapshot = {
   version: 'payment-offer-v1',
-  policyId: 'policy',
-  offerId: 'topup',
+  policyId: exampleId(billingPolicyIdSchema, 'policy'),
+  offerId: exampleId(billingOfferIdSchema, 'topup'),
   environment: 'development',
-  accountId: 'account',
-  stripeAccountId: 'acct_fixture',
+  accountId: exampleId(billingSubjectIdSchema, 'account'),
+  stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
   livemode: false,
   currency: 'usd',
   principalMinor: '537',
@@ -30,10 +47,10 @@ const offer: PaymentOfferSnapshot = {
   ceilingCreditAtoms: null,
   stripePriceId: null,
   quantity: 1,
-  stripeProductId: 'prod_topup',
+  stripeProductId: exampleId(stripeProductIdSchema, 'prod_topup'),
   term: 'one_time',
   taxBasis: 'synthetic_local_zero_tax',
-  paymentMethod: { id: 'pm_card', brand: 'visa', last4: '4242' },
+  paymentMethod: { id: exampleId(stripePaymentMethodIdSchema, 'pm_card'), brand: 'visa', last4: '4242' },
 };
 
 const intent = {
@@ -108,21 +125,21 @@ describe('reload source qualification', () => {
     };
     expect(
       qualifyReloadSetup({
-        consentId: 'consent',
+        consentId: exampleId(reloadConsentIdSchema, 'consent'),
         consentVersion: 1,
-        customerId: 'cus_owned',
+        customerId: exampleId(stripeCustomerIdSchema, 'cus_owned'),
         livemode: false,
-        providerLegId: 'leg_setup',
+        providerLegId: exampleId(providerLegIdSchema, 'leg_setup'),
         source,
       }),
     ).toMatchObject({ status: 'qualified', paymentMethodId: 'pm_reload' });
     expect(
       qualifyReloadSetup({
-        consentId: 'consent',
+        consentId: exampleId(reloadConsentIdSchema, 'consent'),
         consentVersion: 1,
-        customerId: 'cus_owned',
+        customerId: exampleId(stripeCustomerIdSchema, 'cus_owned'),
         livemode: false,
-        providerLegId: 'foreign',
+        providerLegId: exampleId(providerLegIdSchema, 'foreign'),
         source,
       }),
     ).toEqual({ status: 'unsupported', reason: 'setup_source_mismatch' });
@@ -130,9 +147,9 @@ describe('reload source qualification', () => {
 
   it('rejects incomplete, expired, and mismatched reload tax evidence', () => {
     const location = qualifyReloadCustomerLocation({
-      accountId: 'account',
-      customerBindingId: 'binding',
-      customerId: 'cus_owned',
+      accountId: exampleId(billingSubjectIdSchema, 'account'),
+      customerBindingId: exampleId(customerBindingIdSchema, 'binding'),
+      customerId: exampleId(stripeCustomerIdSchema, 'cus_owned'),
       livemode: false,
       customer: {
         id: 'cus_owned',
@@ -186,10 +203,10 @@ describe('reload source qualification', () => {
       tax_behavior: 'exclusive',
     } as unknown as Stripe.Tax.CalculationLineItem;
     const input = {
-      customerId: 'cus_owned',
+      customerId: exampleId(stripeCustomerIdSchema, 'cus_owned'),
       livemode: false,
       principalMinor: 2500,
-      productId: 'prod_topup',
+      productId: exampleId(stripeProductIdSchema, 'prod_topup'),
       reference: 'consent',
       location,
       observedAt: new Date('2026-09-06T00:00:00Z'),
@@ -216,10 +233,10 @@ describe('payment source qualification', () => {
   }) =>
     qualifyManualPayment({
       offer,
-      customerId: 'cus_owned',
-      customerBindingId: 'binding',
-      providerLegId: 'leg',
-      purchaseId: 'purchase',
+      customerId: exampleId(stripeCustomerIdSchema, 'cus_owned'),
+      customerBindingId: exampleId(customerBindingIdSchema, 'binding'),
+      providerLegId: exampleId(providerLegIdSchema, 'leg'),
+      purchaseId: exampleId(billingPurchaseIdSchema, 'purchase'),
       paymentMethod: offer.paymentMethod,
       source,
       sourceAcceptance: { type: 'payment_intent.succeeded', createdAt: new Date('2026-09-06T00:00:00.000Z') },
@@ -250,14 +267,14 @@ describe('payment source qualification', () => {
       isConclusiveNoCharge(
         { paymentIntent: canceled, latestCharge: { ...charge, amount_captured: 1 } },
         {
-          customerId: 'cus_owned',
-          customerBindingId: 'binding',
+          customerId: exampleId(stripeCustomerIdSchema, 'cus_owned'),
+          customerBindingId: exampleId(customerBindingIdSchema, 'binding'),
           grossMinor: 537,
           livemode: false,
-          paymentIntentId: 'pi_paid',
-          paymentMethodId: 'pm_card',
-          providerLegId: 'leg',
-          purchaseId: 'purchase',
+          paymentIntentId: exampleId(stripePaymentIntentIdSchema, 'pi_paid'),
+          paymentMethodId: exampleId(stripePaymentMethodIdSchema, 'pm_card'),
+          providerLegId: exampleId(providerLegIdSchema, 'leg'),
+          purchaseId: exampleId(billingPurchaseIdSchema, 'purchase'),
         },
       ),
     ).toBe(false);
@@ -267,10 +284,10 @@ describe('payment source qualification', () => {
     expect(
       qualifyManualPayment({
         offer,
-        customerId: 'cus_owned',
-        customerBindingId: 'binding',
-        providerLegId: 'leg',
-        purchaseId: 'purchase',
+        customerId: exampleId(stripeCustomerIdSchema, 'cus_owned'),
+        customerBindingId: exampleId(customerBindingIdSchema, 'binding'),
+        providerLegId: exampleId(providerLegIdSchema, 'leg'),
+        purchaseId: exampleId(billingPurchaseIdSchema, 'purchase'),
         paymentMethod: offer.paymentMethod,
         source: { paymentIntent: intent, latestCharge: charge },
       }),
@@ -332,10 +349,10 @@ describe('payment source qualification', () => {
     } as unknown as Stripe.LineItem;
     const result = qualifyManualPayment({
       offer: checkoutOffer,
-      customerId: 'cus_owned',
-      customerBindingId: 'binding',
-      providerLegId: 'leg',
-      purchaseId: 'purchase',
+      customerId: exampleId(stripeCustomerIdSchema, 'cus_owned'),
+      customerBindingId: exampleId(customerBindingIdSchema, 'binding'),
+      providerLegId: exampleId(providerLegIdSchema, 'leg'),
+      purchaseId: exampleId(billingPurchaseIdSchema, 'purchase'),
       paymentMethod: null,
       checkout: { session, lines: [hostedLine], complete: true },
       source: { paymentIntent: intent, latestCharge: { ...charge, payment_method: 'pm_new' } },
@@ -345,10 +362,10 @@ describe('payment source qualification', () => {
     expect(
       qualifyManualPayment({
         offer: checkoutOffer,
-        customerId: 'cus_owned',
-        customerBindingId: 'binding',
-        providerLegId: 'leg',
-        purchaseId: 'purchase',
+        customerId: exampleId(stripeCustomerIdSchema, 'cus_owned'),
+        customerBindingId: exampleId(customerBindingIdSchema, 'binding'),
+        providerLegId: exampleId(providerLegIdSchema, 'leg'),
+        purchaseId: exampleId(billingPurchaseIdSchema, 'purchase'),
         paymentMethod: null,
         checkout: { session, lines: [hostedLine], complete: false },
         source: { paymentIntent: intent, latestCharge: charge },
@@ -360,14 +377,14 @@ describe('payment source qualification', () => {
 
 const monthlyOffer: PaymentOfferSnapshot = {
   ...offer,
-  offerId: 'monthly',
+  offerId: exampleId(billingOfferIdSchema, 'monthly'),
   principalMinor: '2000',
   taxMinor: null,
   grossMinor: null,
   maximumGrossMinor: null,
   creditAtoms: '20000000',
   ceilingCreditAtoms: '40000000',
-  stripePriceId: 'price_monthly',
+  stripePriceId: exampleId(stripePriceIdSchema, 'price_monthly'),
   term: 'month',
   taxBasis: 'stripe_checkout',
   paymentMethod: null,
@@ -442,8 +459,8 @@ describe('subscription invoice source qualification', () => {
   }) =>
     qualifySubscriptionInvoice({
       offer: monthlyOffer,
-      customerId: 'cus_owned',
-      subscriptionId: 'sub_owned',
+      customerId: exampleId(stripeCustomerIdSchema, 'cus_owned'),
+      subscriptionId: exampleId(stripeSubscriptionIdSchema, 'sub_owned'),
       subscription: overrides?.subscription ?? remoteSubscription,
       invoice: {
         invoice: overrides?.invoice ?? invoice,

@@ -25,7 +25,7 @@ import type {
 import type { SyncRefOutcome } from '#sync.types.js';
 import { chatIdsOfNames, parseChatName } from '@taucad/project-core/stored-chat-id';
 import type { ChatName } from '@taucad/project-core/stored-chat-id';
-import { revisionBranchNameSchema } from '#revision-authority.js';
+import { revisionBranchNameSchema } from '#revision-branch-id.js';
 import type { RevisionActorsOptions, RevisionFileSystem } from '#revision-effects.types.js';
 
 /**

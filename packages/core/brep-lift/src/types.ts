@@ -63,10 +63,24 @@ export type LiftRuleName =
   | 'pen.hLineTo'
   | 'pen.vLineTo'
   | 'pen.tangentArc'
+  | 'pen.tangentArcTo'
+  /** An arc to a point through another. */
+  | 'pen.threePointsArcTo'
+  /** An arc by its run along x and y and how far its middle stands off to the left of the chord. */
+  | 'pen.sagittaArc'
+  /** The first point of an outline, before anything is drawn. */
+  | 'pen.moveTo'
+  /** A Bézier curve to a point, and then its poles between, first to last. */
+  | 'pen.bezierTo'
   | 'pen.close'
   | 'pen.closeWithMirror'
   | 'drawing.mirror'
+  /** Mirrored in the line along a direction through a point. */
+  | 'drawing.mirrorInLine'
+  | 'drawing.translate'
   | 'drawing.fuse'
+  | 'drawing.cut'
+  | 'drawing.scale'
   | 'drawing.roundedRectangle'
   | 'drawing.rectangle'
   | 'drawing.circle'
@@ -75,18 +89,41 @@ export type LiftRuleName =
   | 'solid.revolve'
   | 'solid.shell'
   | 'solid.fillet'
+  | 'solid.sphere'
   | 'solid.translate'
+  /** Turned by degrees about the line through a point along a direction. */
+  | 'solid.rotate'
+  /** Mirrored in the plane through a point, by its name. */
+  | 'solid.mirror'
   | 'solid.fuse'
   | 'solid.cut'
+  | 'solid.intersect'
+  /** Two solids side by side in one shape, with nothing done to either. */
+  | 'solid.group'
   | 'faces.inPlane'
-  | 'faces.inDirection'
   | 'faces.parallelTo'
   | 'faces.inBox'
   | 'edges.inPlane'
   | 'edges.inDirection'
   | 'edges.parallelTo'
   | 'edges.inBox'
-  | 'edges.ofLength';
+  | 'edges.ofLength'
+  /** A callback of the script: each edge it was asked about, as an {@link AskedEdge}. */
+  | 'edges.when';
+
+/**
+ * What a script's callback did with one edge at the base. A `read` node in a test whose label ends in `.x`, `.y` or
+ * `.z` is that coordinate of `point`: a caller hands over no test of a number of another edge.
+ * @public
+ */
+export type AskedEdge = Readonly<{
+  /** The middle of the edge. */
+  point: readonly [number, number, number];
+  /** Whether the callback kept the edge. */
+  kept: boolean;
+  /** Values that stay above zero while the tests that led there have their outcome. */
+  tests: readonly LiftExpression[];
+}>;
 
 /**
  * The rule families of `@taucad/brep-lift-core/rules`, opaque to a caller.
@@ -206,7 +243,9 @@ export type LiftFamilyName =
   | 'revolve'
   | 'shell'
   | 'fillet-revolved'
+  | 'sphere'
   | 'translate'
+  | 'turn'
   | 'boolean'
   | 'finder'
   | 'finder-unguarded';

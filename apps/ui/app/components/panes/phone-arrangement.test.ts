@@ -11,6 +11,8 @@ import type { ViewerNode, ViewerTab, WorkbenchLaneNode, WorkbenchLaneTab } from 
 import { fromDockview, toDockview } from '#workbench-records/converters.js';
 import { exitDockPhoneProjection, projectDockForPhone } from '#components/panes/dockview.js';
 import { keepPhoneArrangement } from '#components/panes/phone-arrangement.js';
+import { exampleId } from '@taucad/ids/testing';
+import { editorPaneIdSchema } from '@taucad/ui-core/types/editor-pane-id';
 
 const containers: HTMLElement[] = [];
 
@@ -67,7 +69,7 @@ const showOnPhone = <L extends 'viewer' | 'workbench'>(
   api.fromJSON(
     toDockview(lane, node, {
       dimensions: { width: 390, height: 420 },
-      files: { 'models/main.ts': { paneId: 'file-main' } },
+      files: { 'models/main.ts': { paneId: exampleId(editorPaneIdSchema, 'file-main') } },
     }),
   );
   projectDockForPhone(api);

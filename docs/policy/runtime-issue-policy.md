@@ -3,7 +3,7 @@ title: 'Runtime Issue Policy'
 description: 'Copy rules for every human- or agent-readable message @taucad/runtime emits: fact plus stable code in runtime issues, remediation owned by the audience-aware layer, no UI affordances or destructive advice from library code.'
 status: active
 created: '2026-08-13'
-updated: '2026-08-13'
+updated: '2026-12-29'
 related:
   - docs/research/runtime-issue-copy-migration.md
   - docs/research/runtime-stage-review-closeout-charter.md
@@ -29,6 +29,7 @@ Every runtime-emitted string belongs to exactly one channel, and each channel ha
 | Authoring boundary    | Library/plugin developer holding the code                       | `defineKernel` validation throws, transport setup errors | Fact + fix, may name the library's own APIs (library-api-policy §19 unchanged)                                                                                 |
 | Consumer error class  | Runtime consumer developer                                      | `RenderTimeoutError`, `RuntimeTerminatedError`           | Fact + stable `code` getter; next steps only in the library's own vocabulary (`setRenderTimeout`, "construct a new client") — never app or workflow vocabulary |
 | Runtime issue payload | Unknown: AI agent in loop, end user in viewer, generic consumer | `KernelIssue` on results and `error` events              | **Fact + code only.** No remediation                                                                                                                           |
+| Model annotations     | Whoever edits the model: a person or an agent                   | `INVALID_ANNOTATION` from `@taucad/params`               | Fact + what to write, only in the words of the model's own language (Rule 9)                                                                                   |
 | App-mapped copy       | End user in a specific app                                      | Viewer overlay, editor diagnostics                       | The app maps `code` → its own copy; library text is only the neutral fallback                                                                                  |
 
 **Why**: The runtime-issue channel has an unknown reader by construction; any remediation baked into it is wrong for at least one audience and stales silently.
@@ -111,9 +112,21 @@ export const renderTimeoutIssue = (renderTimeout?: number) =>
   }) as const satisfies KernelIssue;
 ```
 
+### 9. A Mistake in What a Model Says About Its Parameters May Name the Correction
+
+A model that states the units, ranges and rules of its parameters can state them wrongly. The reader of that message is whoever edits the model, and the correction is text of the same model, so the message gives the fact and the text to write. It names parameters, units and functions of the model's language only, never an app or a tool, and Rules 4, 5, 7 and 8 still hold. `details.problem` carries the stable code of the mistake.
+
+CORRECT:
+
+```typescript
+`The range of ${name} is backwards: [${low}, ${high}]. Write [${high}, ${low}]`;
+```
+
+**Why**: The mistake and its correction are in one line of one file, and neither the app nor the agent prompt can say it better without reading the model again.
+
 ## Anti-Patterns
 
-- Remediation in a `KernelIssue` payload (any advice at all — the reader is unknown).
+- Remediation in a `KernelIssue` payload (any advice at all — the reader is unknown), except Rule 9's.
 - UI affordances from library code ("viewer settings", "click", "panel").
 - Destructive verbs as advice in agent-readable channels.
 - Guidance keyed to another audience's capabilities (telling an agent to change a setting only humans can reach).

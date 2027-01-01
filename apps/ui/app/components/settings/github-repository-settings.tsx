@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import type { GithubConnectionId } from '@taucad/types/github-connection-id';
+import type { GithubConnectionId, GithubAttemptId } from '@taucad/types/github-connection-id';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ExternalLink, Plus, RefreshCw } from 'lucide-react';
 import { Button } from '@taucad/ui/components/button';
@@ -315,7 +315,7 @@ export function GithubRepositorySettings(): React.JSX.Element {
   const connections = useQuery({ queryKey: ['github', 'connections'], queryFn: githubConnections.list, retry: false });
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
-  const attempt = useRef<string | undefined>(undefined);
+  const attempt = useRef<GithubAttemptId | undefined>(undefined);
   const abort = useRef<AbortController | undefined>(undefined);
   useEffect(
     () => () => {

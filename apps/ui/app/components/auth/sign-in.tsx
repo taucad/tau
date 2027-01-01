@@ -32,6 +32,8 @@ export const socialSignInErrorMessages: Readonly<Record<string, string>> = {
   // eslint-disable-next-line @typescript-eslint/naming-convention -- Better Auth's error code
   account_not_linked:
     'This email already has a Tau account that is not verified yet. Sign in with your email and password and we will send you a new verification link.',
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- Better Auth's error code
+  unable_to_get_user_info: "That provider didn't share a verified email address. Sign in another way.",
 };
 
 export const socialSignInErrorMessage = (code: string): string =>

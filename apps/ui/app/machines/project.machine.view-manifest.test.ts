@@ -19,6 +19,15 @@ import type { ProjectContext, ProjectLoadInput, ProjectRetrievedEvent } from '#m
 import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import type { KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 import { routeIdOf } from '@taucad/project-library/types/project-library.types';
+import { exampleId } from '@taucad/ids/testing';
+import type { WorkbenchViewId } from '@taucad/workbench';
+import { workbenchViewIdSchema } from '@taucad/workbench';
+
+const viewV1Id = exampleId(workbenchViewIdSchema, 'v1');
+const viewV2Id = exampleId(workbenchViewIdSchema, 'v2');
+
+const viewV1 = exampleId(workbenchViewIdSchema, 'v1');
+const viewV2 = exampleId(workbenchViewIdSchema, 'v2');
 
 vi.mock('@taucad/files-ui/constants/browser.constants', () => ({
   isBrowser: true,
@@ -97,7 +106,7 @@ const gltf = (): { mimeType: 'model/gltf-binary'; content: Uint8Array<ArrayBuffe
 type ProjectActor = ReturnType<typeof createProjectActor>;
 
 /** Open a view and present `unitId` in it, as GltfMesh's commit does. */
-function presentInView(project: ProjectActor, viewId: string, unitId: string): void {
+function presentInView(project: ProjectActor, viewId: WorkbenchViewId, unitId: string): void {
   project.send({ type: 'createViewGraphics', viewId });
   const graphics = project.getSnapshot().context.viewGraphics.get(viewId)!;
   // The geometry key differs from the unit, so a row cannot pass by reading one for the other.
@@ -136,11 +145,11 @@ describe('project view manifest reconciliation (G11b)', () => {
   it('should clear the manifest of a unit when the last view presenting it closes', () => {
     const project = createProjectActor().start();
     try {
-      presentInView(project, 'v1', 'unit:a');
+      presentInView(project, viewV1Id, 'unit:a');
       expect(heldFor(project, 'unit:a')).toEqual(kept);
 
       const listener = project.getSnapshot().context.viewPresentationListeners.get('v1')!;
-      project.send({ type: 'destroyViewGraphics', viewId: 'v1' });
+      project.send({ type: 'destroyViewGraphics', viewId: viewV1 });
       expect(heldFor(project, 'unit:a')).toEqual(released);
       // The view's listener stops with it, so nothing keeps the stopped graphics actor alive.
       expect(listener.getSnapshot().status).toBe('stopped');
@@ -153,10 +162,10 @@ describe('project view manifest reconciliation (G11b)', () => {
   it('should keep the manifest of a unit while another view still presents it', () => {
     const project = createProjectActor().start();
     try {
-      presentInView(project, 'v1', 'unit:a');
-      presentInView(project, 'v2', 'unit:a');
+      presentInView(project, viewV1Id, 'unit:a');
+      presentInView(project, viewV2Id, 'unit:a');
 
-      project.send({ type: 'destroyViewGraphics', viewId: 'v1' });
+      project.send({ type: 'destroyViewGraphics', viewId: viewV1 });
       expect(heldFor(project, 'unit:a')).toEqual(kept);
     } finally {
       project.stop();
@@ -166,7 +175,7 @@ describe('project view manifest reconciliation (G11b)', () => {
   it('should clear the manifest once the view that presented it is cleared', () => {
     const project = createProjectActor().start();
     try {
-      presentInView(project, 'v1', 'unit:a');
+      presentInView(project, viewV1Id, 'unit:a');
       const graphics = project.getSnapshot().context.viewGraphics.get('v1')!;
 
       graphics.send({ type: 'clearArtifact' });
@@ -179,7 +188,7 @@ describe('project view manifest reconciliation (G11b)', () => {
   it('should clear the manifest of a unit once its only view commits another unit', () => {
     const project = createProjectActor().start();
     try {
-      presentInView(project, 'v1', 'unit:a');
+      presentInView(project, viewV1Id, 'unit:a');
       const v1 = project.getSnapshot().context.viewGraphics.get('v1')!;
       v1.send({ type: 'updateArtifact', artifact: gltf(), hash: 'glb-unit:b' });
       const { requestedRevision } = v1.getSnapshot().context.gltfPresentation;
@@ -201,13 +210,13 @@ describe('project view manifest reconciliation (G11b)', () => {
   it('should not count a view whose newer artifact is still preparing as presenting a new unit', () => {
     const project = createProjectActor().start();
     try {
-      presentInView(project, 'v1', 'unit:a');
-      presentInView(project, 'v2', 'unit:b');
+      presentInView(project, viewV1Id, 'unit:a');
+      presentInView(project, viewV2Id, 'unit:b');
       const v1 = project.getSnapshot().context.viewGraphics.get('v1')!;
       // The first view asks for unit:b, but unit:a stays on screen until that commit lands.
       v1.send({ type: 'updateArtifact', artifact: gltf(), hash: 'glb-unit:b' });
 
-      project.send({ type: 'destroyViewGraphics', viewId: 'v2' });
+      project.send({ type: 'destroyViewGraphics', viewId: viewV2 });
       expect(heldFor(project, 'unit:a')).toEqual(kept);
       expect(heldFor(project, 'unit:b')).toEqual(released);
     } finally {
@@ -218,7 +227,7 @@ describe('project view manifest reconciliation (G11b)', () => {
     const project = createProjectActor().start();
     try {
       const unitId = deriveModelInteractionUnitId({ sourceFile: 'main.ts' });
-      presentInView(project, 'v1', unitId);
+      presentInView(project, workbenchViewIdSchema.parse('v1'), unitId);
       const v1 = project.getSnapshot().context.viewGraphics.get('v1')!;
       v1.send({
         type: 'updateArtifact',
@@ -229,7 +238,7 @@ describe('project view manifest reconciliation (G11b)', () => {
       v1.send({ type: 'brepTablePresented', key: 'table', unitId, manifest });
       expect(heldFor(project, unitId)).toEqual(kept);
 
-      project.send({ type: 'destroyViewGraphics', viewId: 'v1' });
+      project.send({ type: 'destroyViewGraphics', viewId: workbenchViewIdSchema.parse('v1') });
       expect(heldFor(project, unitId)).toEqual(released);
     } finally {
       project.stop();
@@ -241,7 +250,7 @@ describe('project view manifest reconciliation (G11b)', () => {
       const project = createProjectActor().start();
       try {
         const unitId = deriveModelInteractionUnitId({ sourceFile: 'main.ts' });
-        presentInView(project, 'v1', unitId);
+        presentInView(project, workbenchViewIdSchema.parse('v1'), unitId);
         const v1 = project.getSnapshot().context.viewGraphics.get('v1')!;
         const showTable = (hash: string) => {
           v1.send({
@@ -268,8 +277,8 @@ describe('project view manifest reconciliation (G11b)', () => {
         }
         expect(heldFor(project, unitId).manifest).toBe(manifest);
         // Another view of the file closes: this one still presents it.
-        presentInView(project, 'v2', unitId);
-        project.send({ type: 'destroyViewGraphics', viewId: 'v2' });
+        presentInView(project, workbenchViewIdSchema.parse('v2'), unitId);
+        project.send({ type: 'destroyViewGraphics', viewId: workbenchViewIdSchema.parse('v2') });
         expect(heldFor(project, unitId)).toEqual(kept);
       } finally {
         project.stop();
@@ -280,8 +289,8 @@ describe('project view manifest reconciliation (G11b)', () => {
     const project = createProjectActor().start();
     try {
       const unitId = deriveModelInteractionUnitId({ sourceFile: 'main.ts' });
-      presentInView(project, 'v1', unitId);
-      project.send({ type: 'createViewGraphics', viewId: 'v2' });
+      presentInView(project, viewV1Id, unitId);
+      project.send({ type: 'createViewGraphics', viewId: viewV2 });
       const v2 = project.getSnapshot().context.viewGraphics.get('v2')!;
       v2.send({
         type: 'updateArtifact',
@@ -292,7 +301,7 @@ describe('project view manifest reconciliation (G11b)', () => {
       // Both views name the unit, but only the GLB view presents its manifest.
       expect(v2.getSnapshot().context.modelInteractionUnitId).toBe(unitId);
 
-      project.send({ type: 'destroyViewGraphics', viewId: 'v1' });
+      project.send({ type: 'destroyViewGraphics', viewId: viewV1 });
       expect(heldFor(project, unitId)).toEqual(released);
     } finally {
       project.stop();
@@ -302,8 +311,8 @@ describe('project view manifest reconciliation (G11b)', () => {
     const project = createProjectActor().start();
     try {
       const unitId = deriveModelInteractionUnitId({ sourceFile: 'main.ts' });
-      presentInView(project, 'v1', unitId);
-      project.send({ type: 'createViewGraphics', viewId: 'v2' });
+      presentInView(project, viewV1Id, unitId);
+      project.send({ type: 'createViewGraphics', viewId: viewV2 });
       const v2 = project.getSnapshot().context.viewGraphics.get('v2')!;
       v2.send({
         type: 'updateArtifact',
@@ -317,10 +326,10 @@ describe('project view manifest reconciliation (G11b)', () => {
       modelInteractionRef.send({ type: 'loadDrawingManifest', unitId, offerKey: 'v2', manifest: drawing });
       expect(heldFor(project, unitId)).toEqual(kept);
 
-      project.send({ type: 'destroyViewGraphics', viewId: 'v1' });
+      project.send({ type: 'destroyViewGraphics', viewId: viewV1 });
       expect(heldFor(project, unitId)).toEqual({ ...kept, manifest: drawing });
 
-      project.send({ type: 'destroyViewGraphics', viewId: 'v2' });
+      project.send({ type: 'destroyViewGraphics', viewId: viewV2 });
       expect(heldFor(project, unitId)).toEqual(released);
     } finally {
       project.stop();
@@ -329,7 +338,7 @@ describe('project view manifest reconciliation (G11b)', () => {
   it('should keep the manifest of a unit whose view failed to present a replacement', () => {
     const project = createProjectActor().start();
     try {
-      presentInView(project, 'v1', 'unit:a');
+      presentInView(project, viewV1Id, 'unit:a');
       const v1 = project.getSnapshot().context.viewGraphics.get('v1')!;
       v1.send({ type: 'updateArtifact', artifact: gltf(), hash: 'glb-unit:b' });
       const { requestedRevision } = v1.getSnapshot().context.gltfPresentation;
@@ -349,15 +358,15 @@ describe('project component focus forwarding (G11b)', () => {
   it('should forward a focus on the shared model interaction to every view, and to a view opened after it', () => {
     const project = createProjectActor().start();
     try {
-      project.send({ type: 'createViewGraphics', viewId: 'v1' });
-      project.send({ type: 'createViewGraphics', viewId: 'v2' });
+      project.send({ type: 'createViewGraphics', viewId: viewV1 });
+      project.send({ type: 'createViewGraphics', viewId: viewV2 });
       const { modelInteractionRef } = project.getSnapshot().context;
       modelInteractionRef.send({ type: 'loadManifest', unitId: 'unit:a', manifest, source: 'viewer' });
       modelInteractionRef.send({ type: 'focusComponent', unitId: 'unit:a', componentId: 'root' });
       expect(focusOf(project, 'v1')).toEqual({ 'unit:a': 'root' });
       expect(focusOf(project, 'v2')).toEqual({ 'unit:a': 'root' });
 
-      project.send({ type: 'createViewGraphics', viewId: 'v3' });
+      project.send({ type: 'createViewGraphics', viewId: exampleId(workbenchViewIdSchema, 'v3') });
       expect(focusOf(project, 'v3')).toEqual({ 'unit:a': 'root' });
 
       modelInteractionRef.send({ type: 'clearFocus', unitId: 'unit:a', source: 'viewer' });
@@ -371,7 +380,7 @@ describe('project component focus forwarding (G11b)', () => {
   it('should forward nothing for a model-interaction change that leaves the focus alone', () => {
     const project = createProjectActor().start();
     try {
-      project.send({ type: 'createViewGraphics', viewId: 'v1' });
+      project.send({ type: 'createViewGraphics', viewId: viewV1 });
       const graphics = project.getSnapshot().context.viewGraphics.get('v1')!;
       const { modelInteractionRef } = project.getSnapshot().context;
       modelInteractionRef.send({ type: 'loadManifest', unitId: 'unit:a', manifest, source: 'viewer' });

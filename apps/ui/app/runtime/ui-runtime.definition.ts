@@ -15,6 +15,7 @@ import { picogk } from '@taucad/picogk/browser';
 import { picovoxel } from '@taucad/picovoxel';
 import { replicad } from '@taucad/replicad';
 import { tscircuit } from '@taucad/tscircuit';
+import { usd } from '@taucad/usd';
 import { wgsl } from '@taucad/wgsl';
 import { slicer } from '@taucad/slicer';
 import { solidcraft } from '@taucad/solidcraft';
@@ -83,6 +84,8 @@ const createUiRuntimeOptions = (config: UiRuntimeConfig, options: UiRuntimeOptio
     // HEIC/HEIF stills to JPEG, PNG and WebP (operator ruling O1); libheif loads only for a HEIC source.
     heif(),
     slicer(),
+    /* USD assemblies, whose parts are files of the other kernels. Before Assimp, which reads one layer by itself. */
+    usd(),
     assimp({ preset: 'all' }),
     replicad({
       kernels: {

@@ -250,11 +250,14 @@ describe('desktop runtime kernels', () => {
       smlibpy: ['observedChildResidentBytes'],
       // B18: no hook.
       assimp: [],
+      field: [],
       jscad: [],
       manifold: [],
       openrscad: [],
       smlib: [],
       tscircuit: [],
+      // It holds only the meshes of its parts, which their own kernels report.
+      usd: [],
       // Its validation runs in a window's GPU process, not this utility.
       wgsl: [],
     });

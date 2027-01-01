@@ -8,6 +8,8 @@ import type { EnvelopeRejection } from '#forwarding/contract/signed-token.js';
 import { projectRepositoryIdSchema } from '#project-repository-id.js';
 import type { ProjectRepositoryId } from '#project-repository-id.js';
 import { userIdSchema } from '@taucad/types/user-id';
+import { storageAccountIdSchema } from '@taucad/api-object-storage/storage-ids';
+import { gitCallerIdSchema } from '#git-ids.js';
 
 /**
  * The storage grant: what tau-api tells tau-storage about one forwarded
@@ -45,9 +47,24 @@ export const storageOperations = [
   'git-read',
   'tombstone',
   'preview',
+  'version',
+  'version-name',
+  'settle',
+  'artifact-publish',
+  'artifact-share',
+  'artifact-remove',
+  'artifact-list',
+  'artifact-open',
+  'artifact-file',
+  'artifact-visit',
+  'artifact-visit-file',
 ] as const;
 
 export type StorageOperation = (typeof storageOperations)[number];
+
+/** What only tau-git does with a project's artifacts. The path says who asks: `visit` is somebody with a link. */
+export type ArtifactFileOperation = 'artifact-file' | 'artifact-visit-file';
+export type ArtifactOperation = Exclude<Extract<StorageOperation, `artifact-${string}`>, ArtifactFileOperation>;
 
 /**
  * The path a request for `operation` on `project` is forwarded to, and the
@@ -83,9 +100,9 @@ const factsSchema = z.object({
   /** The project's repository: what every key the request touches names it by (`project-repository-id.ts`). */
   project: projectRepositoryIdSchema,
   /** The project's storage account when it is not Tau's default (D26). */
-  account: identifier.optional(),
+  account: identifier.pipe(storageAccountIdSchema).optional(),
   /** Who is asking: keys owner fairness on the worker, as it keyed the hydrate budget on the API. */
-  callerId: identifier,
+  callerId: gitCallerIdSchema,
   /** The authenticated pusher, from the session and never the body (D28, NI16). */
   committedBy: identifier,
   /** The cloud host the request came through (D21), recorded on the push (EQ11). */

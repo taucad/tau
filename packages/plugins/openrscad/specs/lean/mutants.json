@@ -1,0 +1,26 @@
+[
+  {
+    "id": "joins-the-other-corners",
+    "drift": "on a face with two solid corners across from each other, a line goes to the wrong exit",
+    "file": "src/field/cube-rings.ts",
+    "find": "[1, 2, 3].find((step)",
+    "replace": "[3, 2, 1].find((step)",
+    "test": "src/field/cube-rings.differential.test.ts"
+  },
+  {
+    "id": "lower-face-runs-forwards",
+    "drift": "the lower face is walked the same way round as the upper",
+    "file": "src/field/cube-rings.ts",
+    "find": "[base, base + v, base + u + v, base + u]",
+    "replace": "[base, base + u, base + u + v, base + v]",
+    "test": "src/field/cube-rings.differential.test.ts"
+  },
+  {
+    "id": "fan-ignores-the-faces",
+    "drift": "a ring is cut into a fan even where a cut lies on a face",
+    "file": "src/field/cube-rings.ts",
+    "find": "clear === undefined",
+    "replace": "false",
+    "test": "src/field/cube-rings.differential.test.ts"
+  }
+]

@@ -510,6 +510,12 @@ const baseSections = [
         description: 'Whether new chats ask before the agent gets extra folders or network access',
         keywords: ['ask', 'bypass', 'approvals', 'shell', 'sandbox'],
       },
+      {
+        id: 'external-agents',
+        label: 'External agents',
+        description: 'The Claude Code, Codex and Grok versions on this computer, and their updates',
+        keywords: ['claude', 'codex', 'grok', 'cli', 'update', 'version', 'models', 'acp'],
+      },
     ],
   },
   {
@@ -554,8 +560,8 @@ const baseSections = [
   },
 ] as const satisfies readonly SettingsSectionDefinition[];
 
-/** The id of a setting: a catalogue entry, or `flag-<name>` for an Experimental feature flag. */
-export type SettingId = (typeof baseSections)[number]['entries'][number]['id'] | `flag-${string}`;
+/** The key of a setting, which names its landmark: a catalogue entry, or `flag-<name>` for an Experimental feature flag. */
+export type SettingKey = (typeof baseSections)[number]['entries'][number]['id'] | `flag-${string}`;
 
 /**
  * The whole settings catalogue, ungated. Navigation and search share it; entries point to explicit settings

@@ -248,6 +248,13 @@ Cache-Control = "no-cache, no-store, must-revalidate"
 CDN-Cache-Control = "no-store"
 Netlify-CDN-Cache-Control = "no-store"
 
+# Which links the iPhone and iPad app opens. The file has no ending, and Apple reads it as JSON only.
+[[headers]]
+for = "/.well-known/apple-app-site-association"
+[headers.values]
+Content-Type = "application/json"
+Cache-Control = "public, max-age=3600"
+
 # Content-hashed Vite bundles + WASM (immutable filenames)
 [[headers]]
 for = "/assets/*"

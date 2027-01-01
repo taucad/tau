@@ -67,6 +67,20 @@ const plan = planPreview(subject, { '/width': 50 });
 // { lane: 'program', slots: [50], outputs: [25], moved: [0] }
 ```
 
+How fast a result changes with a slot, at the point where an evaluator stands:
+
+```typescript
+import { createScalarEvaluator, pullScalarRates, scalarRates, scalarReach } from '@taucad/scalar-core';
+
+const evaluator = createScalarEvaluator({ program, slots: [40] });
+const up = scalarRates(program, evaluator.registers, 0, 'up'); // every register, as slot 0 grows
+const weights = new Float64Array(program.ops.length).fill(1);
+const all = pullScalarRates(program, evaluator.registers, weights, 1); // one weighted sum, by every slot
+const { to, stop } = scalarReach(evaluator, subject.guards, { slot: 0, limit: 100 }); // how far the guards hold
+```
+
+`NaN` is "no rate" and spreads: a jump, the edge of a domain, or a corner for `pullScalarRates`, whose two sides `scalarRates` gives. It never reads as 0.
+
 A kernel worker traces a build of a script whose operators, tests and calls go through the runtime:
 
 ```typescript
@@ -110,6 +124,10 @@ A test on a value the program would round otherwise than JavaScript does (`Math.
 functions with no instruction, see below) makes its parameters `structural`: near equality its guard could pass where the
 script takes the other branch. Such a value stays traced everywhere else.
 
+A caller that can hold a test better than a guard on it takes the test with `onTest`: the trace then records neither a
+guard nor a reason for it, and the levels of its parameters are the caller's to answer for. `@taucad/replicad` does so for
+what a finder's callback asks of the middle of an edge. The bound of a loop is never offered.
+
 A parameter alone becomes `structural` (it records an escape) where a value leaves in the open: into any other built-in,
 a template literal, a bitwise operator or a computed key. Such code may have primitives and plain data (objects, arrays,
 dates, regular expressions, buffers, with data properties only). The number takes the scalar's place in the script's own
@@ -137,10 +155,10 @@ when the package loads. And a kernel library that breaks the rule above is not c
 
 ## API
 
-| Entry                        | Purpose                                                                                                                                                                                                                                                        |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@taucad/scalar-core`        | Instruction set (`scalarOps`), `createScalarProgramBuilder`, `optimizeScalarProgram`, `pruneScalarProgramSteps`, `scalarSlotMaskSteps`, `validateScalarProgram`, `createScalarEvaluator`, guards and margins (`validateScalarGuards`), slots, `planPreview`    |
-| `@taucad/scalar-core/tracer` | `Scalar`, the runtime rewritten code calls (`scalarRuntime`, `installScalarRuntime`) and `createScalarTracer` (parameters, `resolve`, `read`, `unwrap`, `leak`, `report`, `compile`), `observeScalarLeaks`, `observeKernelAnswers`, `isKernelObject`, `nodeOf` |
+| Entry                        | Purpose                                                                                                                                                                                                                                                                                                              |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@taucad/scalar-core`        | Instruction set (`scalarOps`), `createScalarProgramBuilder`, `optimizeScalarProgram`, `pruneScalarProgramSteps`, `scalarSlotMaskSteps`, `validateScalarProgram`, `createScalarEvaluator`, guards and margins (`validateScalarGuards`), slots, `planPreview`, rates (`scalarRates`, `pullScalarRates`, `scalarReach`) |
+| `@taucad/scalar-core/tracer` | `Scalar`, the runtime rewritten code calls (`scalarRuntime`, `installScalarRuntime`) and `createScalarTracer` (parameters, `resolve`, `read`, `unwrap`, `leak`, `report`, `compile`), `observeScalarLeaks`, `observeKernelAnswers`, `isKernelObject`, `nodeOf`                                                       |
 
 ### Instruction set, version 0
 

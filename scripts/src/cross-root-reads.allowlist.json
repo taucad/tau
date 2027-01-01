@@ -150,6 +150,11 @@
     "reason": "reads a static asset from another app's public directory"
   },
   {
+    "file": "apps/ui/specs/parameter-lane/parameter-lane.conformance.test.ts",
+    "target": "packages/core/brep-lift/src/fixtures/check/l-bracket.tpa0.gz",
+    "reason": "test fixture read from another project: the replay draws on the traced table brep-lift's own check tests use"
+  },
+  {
     "file": "apps/ui/app/runtime/attachment-transcode-sources.test.ts",
     "target": "packages/plugins/heif/src/fixtures/small.heic",
     "reason": "test fixture read from another project: the heif package owns the HEIC fixtures its parity tests share"
@@ -338,6 +343,11 @@
     "file": "apps/libs/api-billing/src/testing/billing-load/run.ts",
     "target": "apps/api/dist/billing-command.js",
     "reason": "reads another project's build output"
+  },
+  {
+    "file": "apps/libs/api-billing/src/voice-minutes.foundation.test.ts",
+    "target": "infra/billing/development.commercial.json",
+    "reason": "reads the checked-in billing policy under infra/billing; infra/ is not an Nx project"
   },
   {
     "file": "apps/libs/api-email/scripts/generate-email-palette.mts",
@@ -822,6 +832,11 @@
     "reason": "reads workspace-root configuration or inventory"
   },
   {
+    "file": "packages/core/python-kernel/src/python-parameters.conformance.test.ts",
+    "target": "packages/params/specs/documents/tray.json",
+    "reason": "compares its own reading with the one document every language must give"
+  },
+  {
     "file": "packages/host/src/agent-tools.integration.test.ts",
     "target": "libs/tau-examples/**",
     "reason": "reads a Tau example from tau-examples as a fixture or source"
@@ -892,6 +907,11 @@
     "reason": "reads another project's source text to assert on or extract from it"
   },
   {
+    "file": "packages/plugins/zoo/src/kcl-parameters.conformance.test.ts",
+    "target": "packages/params/specs/documents/tray.json",
+    "reason": "compares its own reading with the one document every language must give"
+  },
+  {
     "file": "packages/revisions/src/chat-ref.test.ts",
     "target": "packages/agent-host/specs/lean/corpus/**",
     "reason": "conformance or recorded corpus read from another project's specs"
@@ -948,12 +968,12 @@
     "reason": "lists the composite actions whose apt installs it checks; .github is not an Nx project"
   },
   {
-    "file": "scripts/src/branded-id-baseline.test.ts",
+    "file": "scripts/src/branded-ids.test.ts",
     "target": ".oxlintrc.json",
-    "reason": "holds the branded-id rules' warn overrides to branded-id-baseline.json (TypeScript policy § 14); it also lints apps, libs and packages, so it runs uncached in validate-workspace-tests"
+    "reason": "holds the branded-id rules at error with no override (TypeScript policy § 14); it also lints apps, libs and packages, so it runs uncached in validate-workspace-tests"
   },
   {
-    "file": "scripts/src/branded-id-baseline.test.ts",
+    "file": "scripts/src/branded-ids.test.ts",
     "target": "docs/policy/typescript-policy.md",
     "reason": "lints the examples of the policy the rules enforce; runs uncached in scripts:validate-workspace-tests"
   },

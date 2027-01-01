@@ -1,7 +1,8 @@
 import { isStreamingMachines } from '@taucad/desktop-services-host/streaming-machines';
 import type { StreamingMachine } from '@taucad/desktop-services-host/streaming-machines';
 import type { MachineQuitDecision } from '@taucad/types/desktop';
-import type { QuitAttemptId } from '@taucad/types/desktop-ids';
+import { servicesQuestionIdSchema } from '@taucad/types/desktop-ids';
+import type { QuitAttemptId, AgentHostHoldId } from '@taucad/types/desktop-ids';
 /**
  * The singleton services-utility broker (work item E2, second half).
  *
@@ -18,6 +19,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { MessageChannelMain, MessagePortMain, UtilityProcess } from 'electron';
 import type { MachineBindingOutcome, MachineCeremonyId } from '@taucad/runtime/machine';
 import type { DesktopKernelPreparation, DesktopKernelProgress } from '@taucad/types/desktop-native-kernels';
+import type { StoredProjectId } from '@taucad/project-core/stored-project-id';
 
 /** Concerns the services utility serves, one dedicated port each. */
 export const servicesConcerns = ['nodeFs', 'agentHost', 'runtimeFileSystem', 'machines', 'terminal'] as const;
@@ -136,10 +138,12 @@ export type ServicesBroker = {
    */
   connect(concern: ServicesConcern, context?: Readonly<Record<string, string>>): MessagePortMain;
   /** Retain launcher 2 for one renderer project session. */
-  retainAgentHost(input: Readonly<{ workspaceRoot: string; projectId: string; attachmentId: string }>): void;
+  retainAgentHost(
+    input: Readonly<{ workspaceRoot: string; projectId: StoredProjectId; attachmentId: AgentHostHoldId }>,
+  ): void;
   /** Release one hold and await shutdown when it was the last. */
   releaseAgentHost(
-    input: Readonly<{ workspaceRoot: string; projectId: string; attachmentId: string }>,
+    input: Readonly<{ workspaceRoot: string; projectId: StoredProjectId; attachmentId: AgentHostHoldId }>,
     boundMilliseconds: number,
   ): Promise<void>;
   /**
@@ -307,7 +311,8 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
       return [];
     }
     streamingRequest += 1;
-    const requestId = attemptId ?? `machines-streaming-${String(streamingRequest)}`;
+    /* Quit's question is asked under its attempt's id, which the services host then holds machine starts for. */
+    const requestId = servicesQuestionIdSchema.parse(attemptId ?? `machines-streaming-${String(streamingRequest)}`);
     const pending = Promise.withResolvers<readonly StreamingMachine[]>();
     streamingWaiters.set(requestId, pending);
     const bound = setTimeout(() => {
@@ -330,7 +335,7 @@ export const createServicesBroker = (options: ServicesBrokerOptions): ServicesBr
       return 0;
     }
     terminalRequest += 1;
-    const requestId = `terminal-sessions-${String(terminalRequest)}`;
+    const requestId = servicesQuestionIdSchema.parse(`terminal-sessions-${String(terminalRequest)}`);
     const pending = Promise.withResolvers<number>();
     terminalWaiters.set(requestId, pending);
     const bound = setTimeout(() => {

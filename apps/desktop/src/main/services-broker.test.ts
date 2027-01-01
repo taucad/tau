@@ -13,7 +13,8 @@ import {
 import type { ServicesBrokerOptions } from '#main/services-broker.js';
 import type { DesktopKernelPreparation, DesktopKernelProgress } from '@taucad/types/desktop-native-kernels';
 import { machineCeremonyIdSchema } from '@taucad/runtime/machine';
-import { quitAttemptIdSchema } from '@taucad/types/desktop-ids';
+import { quitAttemptIdSchema, agentHostHoldIdSchema } from '@taucad/types/desktop-ids';
+import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
 
 type Spawned = {
   postMessage: ReturnType<typeof vi.fn>;
@@ -127,10 +128,17 @@ const brokerHarness = (extra: Partial<ServicesBrokerOptions> = {}) => {
   };
 };
 
+/** One page session's hold on the agent host of the project in a folder. */
+const held = (workspaceRoot: string, project: string, hold: string) => ({
+  workspaceRoot,
+  projectId: storedProjectIdSchema.parse(project),
+  attachmentId: agentHostHoldIdSchema.parse(hold),
+});
+
 describe('createServicesBroker', () => {
   it('should prevent disconnect while a project is retained and allow it after release', async () => {
     const { broker } = brokerHarness();
-    const input = { workspaceRoot: '/picked/part', projectId: 'project', attachmentId: 'window' };
+    const input = held('/picked/part', 'project', 'window');
     try {
       expect(broker.hasActiveDirectory('/picked')).toBe(false);
       broker.retainAgentHost(input);
@@ -213,7 +221,7 @@ describe('createServicesBroker', () => {
     expect(grant?.stillAuthorized()).toBe(true);
     revokeGeometry.mockClear();
 
-    broker.retainAgentHost({ workspaceRoot: '/home/widget', projectId: 'widget', attachmentId: 'second-window' });
+    broker.retainAgentHost(held('/home/widget', 'widget', 'second-window'));
     broker.connect('agentHost', { workspaceRoot: '/home/widget/.', projectId: 'widget', computeMode: 'durable' });
     expect(grant?.stillAuthorized()).toBe(true);
     expect(revokeGeometry).not.toHaveBeenCalled();
@@ -234,7 +242,7 @@ describe('createServicesBroker', () => {
     const grant = connectGeometry.mock.calls[0]?.[0];
     revokeGeometry.mockClear();
 
-    broker.retainAgentHost({ workspaceRoot: '/home/widget', projectId: 'widget-b', attachmentId: 'new-project' });
+    broker.retainAgentHost(held('/home/widget', 'widget-b', 'new-project'));
     broker.connect('agentHost', { workspaceRoot: '/home/widget', projectId: 'widget-b', computeMode: 'durable' });
     expect(grant?.stillAuthorized()).toBe(false);
     expect(revokeGeometry).toHaveBeenCalledOnce();
@@ -598,19 +606,16 @@ describe('createServicesBroker', () => {
 
   it('releases only the last project attachment and leaves another project served', async () => {
     const { broker, spawns } = brokerHarness();
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' });
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-2' });
-    broker.retainAgentHost({ workspaceRoot: '/home/b', projectId: 'b', attachmentId: 'window-1' });
+    broker.retainAgentHost(held('/home/a', 'a', 'window-1'));
+    broker.retainAgentHost(held('/home/a', 'a', 'window-2'));
+    broker.retainAgentHost(held('/home/b', 'b', 'window-1'));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a' });
     broker.connect('agentHost', { workspaceRoot: '/home/b', projectId: 'b' });
 
-    await broker.releaseAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' }, 1000);
+    await broker.releaseAgentHost(held('/home/a', 'a', 'window-1'), 1000);
     expect(spawns[0]?.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'agent-host-release' }));
 
-    const released = broker.releaseAgentHost(
-      { workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-2' },
-      1000,
-    );
+    const released = broker.releaseAgentHost(held('/home/a', 'a', 'window-2'), 1000);
     const releaseFrame = spawns[0]?.posted.find(
       (message): message is Record<string, unknown> =>
         typeof message === 'object' &&
@@ -632,9 +637,9 @@ describe('createServicesBroker', () => {
     /* `${sessionEpoch}:${projectId}` repeats across a remount, so the id alone
      * cannot tell a re-adoption from the attachment that is releasing. */
     const attachmentId = 'window-1';
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId });
+    broker.retainAgentHost(held('/home/a', 'a', attachmentId));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a' });
-    const releasing = broker.releaseAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId }, 1000);
+    const releasing = broker.releaseAgentHost(held('/home/a', 'a', attachmentId), 1000);
     const releaseFrame = spawns[0]?.posted.find(
       (message): message is Record<string, unknown> =>
         typeof message === 'object' &&
@@ -643,7 +648,7 @@ describe('createServicesBroker', () => {
         message['type'] === 'agent-host-release',
     );
 
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId });
+    broker.retainAgentHost(held('/home/a', 'a', attachmentId));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a' });
 
     const reconnectFrame = spawns[0]?.posted.at(-1) as { context?: Record<string, string> } | undefined;
@@ -669,23 +674,17 @@ describe('createServicesBroker', () => {
           'type' in message &&
           message['type'] === 'agent-host-release',
       );
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' });
+    broker.retainAgentHost(held('/home/a', 'a', 'window-1'));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a' });
-    const releasing = broker.releaseAgentHost(
-      { workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' },
-      1000,
-    );
+    const releasing = broker.releaseAgentHost(held('/home/a', 'a', 'window-1'), 1000);
 
     /* A second window adopts the project while window 1's release is in flight,
        so the utility refuses that release — but window 1 is still gone. */
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-2' });
+    broker.retainAgentHost(held('/home/a', 'a', 'window-2'));
     spawns[0]?.message({ type: 'agent-host-released', requestId: releaseFrames()[0]?.['requestId'] });
     await releasing;
 
-    const remaining = broker.releaseAgentHost(
-      { workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-2' },
-      1000,
-    );
+    const remaining = broker.releaseAgentHost(held('/home/a', 'a', 'window-2'), 1000);
     /* Window 2 is the last holder: its release must reach the utility rather
        than be absorbed by an attachment nobody holds any more. */
     expect(releaseFrames()).toHaveLength(2);
@@ -709,14 +708,12 @@ describe('createServicesBroker', () => {
    */
   it('should leave no stale project state when a release times out', async () => {
     const { broker, spawns } = brokerHarness();
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' });
+    broker.retainAgentHost(held('/home/a', 'a', 'window-1'));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a', computeMode: 'durable' });
     expect(broker.computeProjectRoot('/home/a')).toBe(resolve('/home/a'));
 
     // The utility never answers this release.
-    await expect(
-      broker.releaseAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' }, 0),
-    ).rejects.toThrow('timed out');
+    await expect(broker.releaseAgentHost(held('/home/a', 'a', 'window-1'), 0)).rejects.toThrow('timed out');
 
     expect(broker.computeProjectRoot('/home/a')).toBeUndefined();
     spawns[0]?.message({ type: 'runtime-port-request', requestId: 'runtime-a', workspaceRoot: '/home/a' });
@@ -737,16 +734,14 @@ describe('createServicesBroker', () => {
       (spawns[0]?.posted ?? []).filter(
         (message): message is Record<string, unknown> => typeof message === 'object' && message !== null,
       );
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' });
+    broker.retainAgentHost(held('/home/a', 'a', 'window-1'));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a' });
-    await expect(
-      broker.releaseAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' }, 0),
-    ).rejects.toThrow('timed out');
+    await expect(broker.releaseAgentHost(held('/home/a', 'a', 'window-1'), 0)).rejects.toThrow('timed out');
     const staleGeneration = posted().find((message) => message['type'] === 'agent-host-release')?.[
       'attachmentGeneration'
     ];
 
-    broker.retainAgentHost({ workspaceRoot: '/home/a', projectId: 'a', attachmentId: 'window-1' });
+    broker.retainAgentHost(held('/home/a', 'a', 'window-1'));
     broker.connect('agentHost', { workspaceRoot: '/home/a', projectId: 'a' });
 
     const remount = posted().at(-1) as { context?: Record<string, string> };

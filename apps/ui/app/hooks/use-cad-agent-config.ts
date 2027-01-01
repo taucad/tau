@@ -12,6 +12,7 @@ import { useChatSnapshot } from '#hooks/use-chat-snapshot.js';
 import { useContextPayload } from '#hooks/use-context-payload.js';
 import { chatTestingEnabledDefault, cookieName } from '@taucad/ui-core/constants/cookie.constants';
 import { isBrowserAgentHostProviderKind, probeBrowserAgentHostCapability } from '#services/agent-host-client.js';
+import { desktopBridge } from '@taucad/files-ui/filesystem/desktop-bridge';
 import { getProjectFileSystemConfig } from '@taucad/files-ui/filesystem/handle-store';
 import { useOptionalFileManager } from '#hooks/use-file-manager.js';
 import { useProject } from '#hooks/use-project.js';
@@ -29,6 +30,10 @@ import {
 import { loopbackHostIdPrefix } from '@taucad/chat-ui/utils/chat-execution';
 import type { AgentHostPlacementTarget } from '#lib/agent-host-placement.js';
 import { unknownIconId } from '@taucad/ui-kit/icons/svg-icon';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
+
+/** How old a complete listing gets before a surface that shows it lists again; main's own listing age. */
+const placementListingAgeMilliseconds = 60_000;
 
 /**
  * Whether this project can host the agent log, as three distinct states.
@@ -77,7 +82,7 @@ const availabilityWaiters = new Map<string, Set<AvailabilityWaiter>>();
  * daemon it could also run on answer different questions and settle at
  * different times, so they cannot share a slot.
  */
-const availabilityKey = (projectId: string | undefined, hostId?: AgentHostId): string =>
+const availabilityKey = (projectId: WorkingCopyId | undefined, hostId?: AgentHostId): string =>
   `${projectId ?? ''}:${hostId ?? 'browser'}`;
 
 /**
@@ -117,7 +122,7 @@ const publishAvailability = (key: string, availability: BrowserAgentHostProjectA
  * @public
  */
 export const awaitAgentHostAvailability = async (
-  input: { readonly projectId: string | undefined; readonly hostId?: AgentHostId | undefined },
+  input: { readonly projectId: WorkingCopyId | undefined; readonly hostId?: AgentHostId | undefined },
   timeout = availabilityWaitTimeout,
 ): Promise<BrowserAgentHostProjectAvailability> => {
   const key = availabilityKey(input.projectId, input.hostId);
@@ -162,7 +167,7 @@ export const awaitAgentHostAvailability = async (
  * @public
  */
 export const awaitBrowserAgentHostAvailability = async (
-  projectId: string | undefined,
+  projectId: WorkingCopyId | undefined,
   timeout = availabilityWaitTimeout,
 ): Promise<BrowserAgentHostProjectAvailability> => awaitAgentHostAvailability({ projectId }, timeout);
 
@@ -276,7 +281,10 @@ export const useBrowserAgentHostProjectAvailability = (providerKind: string): Br
  * A listing that is incomplete or holds a refused agent is listed again on the
  * next look — window focus, or `refresh` from a surface that shows it — since
  * the person fixes a refusal outside Tau and only a fresh listing carries the
- * fix to a window already open. The host bounds what a re-listing costs.
+ * fix to a window already open. `refresh` also lists again a complete listing
+ * older than a minute, because a CLI updated outside Tau offers new models. On
+ * the desktop, main says when its agents changed, and this lists again then.
+ * The host bounds what a re-listing costs.
  *
  * @returns The discovered targets, whether discovery is still running, and `refresh`.
  * @public
@@ -284,7 +292,7 @@ export const useBrowserAgentHostProjectAvailability = (providerKind: string): Br
 export const useAgentHostPlacements = (): {
   readonly targets: readonly AgentHostPlacementTarget[];
   readonly loading: boolean;
-  /** List again if the current listing is incomplete or holds a refused agent; otherwise nothing. */
+  /** List again if the current listing is incomplete, holds a refused agent, or is older than a minute. */
   readonly refresh: () => void;
 } => {
   const { routeKey } = useProject({ enableNoContext: true }) ?? {};
@@ -297,9 +305,18 @@ export const useAgentHostPlacements = (): {
   useEffect(() => {
     let active = true;
     let listed: readonly AgentHostPlacementTarget[] = [];
+    let latestListing = 0;
+    let listedAt = Infinity;
     const discover = async (): Promise<void> => {
+      latestListing += 1;
+      const listing = latestListing;
       const targets = await listAgentHostPlacements().catch(() => []);
+      if (listing !== latestListing) {
+        /* A newer listing started since, and it reads what changed. */
+        return;
+      }
       listed = targets;
+      listedAt = Date.now();
       for (const target of targets) {
         publishAvailability(
           availabilityKey(routeKey, target.hostId),
@@ -336,14 +353,24 @@ export const useAgentHostPlacements = (): {
         void discover();
       }
     };
-    rediscoverIfStaleRef.current = rediscoverIfStale;
+    rediscoverIfStaleRef.current = () => {
+      if (Date.now() - listedAt >= placementListingAgeMilliseconds) {
+        void discover();
+      } else {
+        rediscoverIfStale();
+      }
+    };
     globalThis.addEventListener('focus', rediscoverIfStale);
     /* A daemon handed to this page (X54) is a new row: list again. */
     const stopListening = onLoopbackAgentHostsChanged(() => {
       void discover();
     });
+    const stopHearingAgents = desktopBridge()?.onExternalAgentsChanged?.(() => {
+      void discover();
+    });
     return () => {
       active = false;
+      stopHearingAgents?.();
       rediscoverIfStaleRef.current = () => undefined;
       globalThis.removeEventListener('focus', rediscoverIfStale);
       stopListening();

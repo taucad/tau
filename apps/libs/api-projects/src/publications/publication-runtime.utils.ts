@@ -8,6 +8,8 @@ import { packageVersion } from '@taucad/runtime/metadata';
  */
 export const publicationKernelExtensions = [
   { id: 'openrscad', extensions: ['scad'] },
+  { id: 'field', extensions: ['field'] },
+  { id: 'usd', extensions: ['usda', 'usd'] },
   { id: 'zoo', extensions: ['kcl'] },
   { id: 'replicad', extensions: ['ts', 'js'] },
   { id: 'opencascade', extensions: ['ts', 'js'] },
@@ -50,7 +52,7 @@ export const publicationKernelExtensions = [
       'xgl',
     ],
   },
-  { id: 'tscircuit', extensions: ['tsx', 'jsx'] },
+  { id: 'tscircuit', extensions: ['tsx', 'jsx', 'circuit.json'] },
 ] as const;
 
 export const runtimePinFromPackageVersion = (version: string): string => {

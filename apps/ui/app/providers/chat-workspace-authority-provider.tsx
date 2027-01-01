@@ -11,6 +11,7 @@ import type { FileManagerRef } from '#machines/file-manager.machine.types.js';
 import { useRevisionClient } from '#hooks/use-revision-status.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import type { CheckoutId } from '@taucad/project-core/checkout-id';
+import type { RevisionId } from '@taucad/project-core/revision-id';
 
 /**
  * Where one project's chats work, as the page records it.
@@ -37,7 +38,7 @@ type ChatWorkspaceAuthorityContextValue = Readonly<{
   bindConflict: (
     chatId: ChatId,
     conflict: Readonly<{
-      revisionId: string;
+      revisionId: RevisionId;
       paths: readonly string[];
       checkoutId: CheckoutId | undefined;
     }>,

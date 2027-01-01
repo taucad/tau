@@ -39,6 +39,7 @@ import type {
   PendingProjectRecoveryReason,
   SoleCopyCancellation,
 } from '#types/pending-project-operation.types.js';
+import type { JournaledOperationId, JournaledWorkspaceId } from '#types/journal-ids.js';
 
 /** The `LibraryCatalog.tla` action a transition refines (MC-R27); `Unmodelled` is outside the spec. */
 export type LibraryRecoveryAction =
@@ -63,7 +64,7 @@ export const terminalRecoveryReasons: ReadonlySet<PendingProjectRecoveryReason> 
 export type RecoveryRowInput = Readonly<
   Omit<Extract<PendingProjectRecovery, { status: 'recovering' }>, 'status'> & {
     /** The workspace the row's storage cites (top level or under `.storage`); absent for Home backends. */
-    workspaceId?: string;
+    workspaceId?: JournaledWorkspaceId;
   }
 >;
 
@@ -93,14 +94,14 @@ export type ReplayOutcome =
   | Readonly<{ status: 'absent' }>;
 
 /** The replay in flight: whose it is, and the row as it was before it, for an `absent` answer. */
-type Replay = Readonly<{ operationId: string; requestId: string | undefined }>;
+type Replay = Readonly<{ operationId: JournaledOperationId; requestId: string | undefined }>;
 
 /** State owned by one `libraryRecovery` actor. */
 export type LibraryRecoveryContext = Readonly<{
   /** Every row this tab has seen, by operation id. */
   rows: Readonly<Record<string, RecoveryRow>>;
   /** Journal order, the order the loop replays in. */
-  order: readonly string[];
+  order: readonly JournaledOperationId[];
   /** The bootstrap discovery pass has run: the loop may replay (discovery before replay, as today). */
   allowed: boolean;
   /** The bootstrap pass failed and no caller has asked for it again since. */
@@ -118,7 +119,7 @@ export type LibraryRecoveryContext = Readonly<{
   /** The attempts of each row the running workspace check asks about: a row replayed since is not re-armed by it. */
   checked: Readonly<Record<string, number>>;
   /** Discards waiting behind the one in flight. */
-  discards: ReadonlyArray<Readonly<{ requestId: string; operationId: string }>>;
+  discards: ReadonlyArray<Readonly<{ requestId: string; operationId: JournaledOperationId }>>;
   /** Why the journal could not be read, until it is. */
   loadError: string | undefined;
   /** The first defect the root `onError` caught (MC-R12, D23). */
@@ -140,18 +141,18 @@ export type LibraryRecoveryEvent =
   /** The admitted or waiting mutation wrote no row. */
   | { type: 'mutationAbandoned'; requestId: string }
   /** A mutation's own apply settled. */
-  | { type: 'mutationSettled'; operationId: string; outcome: ReplayOutcome }
+  | { type: 'mutationSettled'; operationId: JournaledOperationId; outcome: ReplayOutcome }
   /**
    * The workspace is back (a re-pick): the `workspace-unavailable` rows whose storage cites it are replayed again.
    * Absent: every one. A row whose storage cites no workspace (a node folder) waits for the absent form or a retry.
    */
-  | { type: 'workspaceReturned'; workspaceId?: string }
+  | { type: 'workspaceReturned'; workspaceId?: JournaledWorkspaceId }
   /** A root-configuration message or a catalog refresh: replay a `workspace-unavailable` row whose workspace a check finds present. */
   | { type: 'retryRequested' }
   /** `createProject(id)` settles the project's unfinished row first, under its named lock. */
   | { type: 'replayAsked'; requestId: string; row: RecoveryRowInput }
   /** The person discards a failed row. */
-  | { type: 'discardAsked'; requestId: string; operationId: string };
+  | { type: 'discardAsked'; requestId: string; operationId: JournaledOperationId };
 
 /** Events a `libraryRecovery` actor emits. */
 export type LibraryRecoveryEmitted =
@@ -166,14 +167,14 @@ export type LibraryRecoveryEmitted =
    * A row for `projectId` on route `routeId` started a replay or a mutation's apply: the access fence's `rs`. A row
    * whose keys do not parse names neither, and fences none.
    */
-  | { type: 'rowStarted'; operationId: string; routeId?: WorkingCopyId; projectId?: ProjectId }
+  | { type: 'rowStarted'; operationId: JournaledOperationId; routeId?: WorkingCopyId; projectId?: ProjectId }
   /**
    * FW3: a permanent delete was cancelled because no other copy holds the id; nothing was removed. `via` says whose
    * replay it was: a mutation's own (its caller is told) or the loop's or the person's after a reload.
    */
   | {
       type: 'rowCancelled';
-      operationId: string;
+      operationId: JournaledOperationId;
       projectId: ProjectId;
       via: 'journal' | 'mutation' | 'person';
       cancellation: SoleCopyCancellation;
@@ -182,7 +183,7 @@ export type LibraryRecoveryEmitted =
    * A row settled or was discarded: storage may have changed, so the listing owes a pass. A row whose project id does
    * not parse names none.
    */
-  | { type: 'rowSettled'; operationId: string; projectId?: ProjectId }
+  | { type: 'rowSettled'; operationId: JournaledOperationId; projectId?: ProjectId }
   /** What this tab holds changed: the recovery projection the library shows and route access reads. */
   | { type: 'recoveriesChanged'; recoveries: readonly PendingProjectRecovery[] }
   | { type: 'mutationAdmitted'; requestId: string }
@@ -288,7 +289,7 @@ const wantDiscovery = (context: Context, enq: Emit): Patch => {
 };
 
 /** The workspace a row's storage cites: the top-level field the host gave, else a `webaccess` storage's own. */
-const workspaceOf = (row: RecoveryRowInput): string | undefined =>
+const workspaceOf = (row: RecoveryRowInput): JournaledWorkspaceId | undefined =>
   row.workspaceId ?? (row.storage.backend === 'webaccess' ? row.storage.workspaceId : undefined);
 
 /** Announce what this tab holds, when that changed. */
@@ -329,7 +330,7 @@ const checkedOf = (context: Context): Record<string, number> =>
   );
 
 /** Re-arm the given rows: each goes back to `waiting` for the one loop (rules 6 and 7). */
-const rearm = (context: Context, operationIds: readonly string[], enq: Emit): Patch => {
+const rearm = (context: Context, operationIds: readonly JournaledOperationId[], enq: Emit): Patch => {
   const rows = { ...context.rows };
   for (const operationId of operationIds) {
     const row = rows[operationId];
@@ -398,7 +399,7 @@ const withRow = (context: Context, input: RecoveryRowInput): Context =>
  */
 const nextReplay = (
   context: Context,
-): Readonly<{ operationId: string; requestId: string | undefined; context: Context }> | undefined => {
+): Readonly<{ operationId: JournaledOperationId; requestId: string | undefined; context: Context }> | undefined => {
   if (!context.allowed || context.replay !== undefined) {
     return undefined;
   }
@@ -439,7 +440,7 @@ const readJournal = createAsyncLogic<readonly RecoveryRowInput[]>({
 });
 
 /** A replay's input: the row's operation, and its project id when the row carries one (already parsed). */
-type ReplayInput = Readonly<{ operationId: string; projectId: ProjectId | undefined }>;
+type ReplayInput = Readonly<{ operationId: JournaledOperationId; projectId: ProjectId | undefined }>;
 
 const replay = createAsyncLogic<ReplayOutcome, ReplayInput>({
   run: async () => {
@@ -447,13 +448,16 @@ const replay = createAsyncLogic<ReplayOutcome, ReplayInput>({
   },
 });
 
-const checkWorkspaces = createAsyncLogic<readonly string[], Readonly<{ rows: readonly RecoveryRowInput[] }>>({
+const checkWorkspaces = createAsyncLogic<
+  readonly JournaledOperationId[],
+  Readonly<{ rows: readonly RecoveryRowInput[] }>
+>({
   run: async () => {
     throw new Error('libraryRecovery: the checkWorkspaces port was not provided; createLibraryRecovery provides it.');
   },
 });
 
-const discard = createAsyncLogic<void, Readonly<{ operationId: string }>>({
+const discard = createAsyncLogic<void, Readonly<{ operationId: JournaledOperationId }>>({
   run: async () => {
     throw new Error('libraryRecovery: the discard port was not provided; createLibraryRecovery provides it.');
   },
@@ -463,7 +467,7 @@ const discard = createAsyncLogic<void, Readonly<{ operationId: string }>>({
 const answerPerson = (
   context: Context,
   enq: Emit,
-  { requestId, operationId }: Readonly<{ requestId: string | undefined; operationId: string }>,
+  { requestId, operationId }: Readonly<{ requestId: string | undefined; operationId: JournaledOperationId }>,
 ): void => {
   if (requestId === undefined) {
     return;
@@ -714,10 +718,10 @@ export const libraryRecoveryMachine = setup({
               invoke: {
                 src: 'replay',
                 input: ({ context }) => ({
-                  operationId: context.replay?.operationId ?? '',
+                  /* The loop enters this state only with the replay it admitted. */
+                  operationId: context.replay!.operationId,
                   /* A row whose project id does not parse names none: its replay fails on its own. */
-                  projectId:
-                    context.replay === undefined ? undefined : context.rows[context.replay.operationId]?.projectId,
+                  projectId: context.rows[context.replay!.operationId]?.projectId,
                 }),
                 onDone: settles('ReplaySettled', ({ context, event }: Done<ReplayOutcome>, enq) =>
                   loopSettled(context, event.output, enq),
@@ -766,18 +770,21 @@ export const libraryRecoveryMachine = setup({
                     ];
                   }),
                 }),
-                onDone: settles('WorkspaceReturned', ({ context, event }: Done<readonly string[]>, enq) => {
-                  // Only rows unchanged since the check began: one replayed meanwhile failed on newer information.
-                  const present = event.output.filter(
-                    (operationId) => context.rows[operationId]?.attempts === context.checked[operationId],
-                  );
-                  const patch = rearm(context, present, enq);
-                  return {
-                    target: context.recheck ? 'checking' : 'idle',
-                    reenter: true,
-                    context: { ...patch, recheck: false, checked: checkedOf({ ...context, ...patch }) },
-                  };
-                }),
+                onDone: settles(
+                  'WorkspaceReturned',
+                  ({ context, event }: Done<readonly JournaledOperationId[]>, enq) => {
+                    // Only rows unchanged since the check began: one replayed meanwhile failed on newer information.
+                    const present = event.output.filter(
+                      (operationId) => context.rows[operationId]?.attempts === context.checked[operationId],
+                    );
+                    const patch = rearm(context, present, enq);
+                    return {
+                      target: context.recheck ? 'checking' : 'idle',
+                      reenter: true,
+                      context: { ...patch, recheck: false, checked: checkedOf({ ...context, ...patch }) },
+                    };
+                  },
+                ),
                 // A failed check re-arms nothing: the row waits for its workspace as before.
                 onError: settles('Unmodelled', ({ context }: Failed) => ({
                   target: context.recheck ? 'checking' : 'idle',
@@ -822,7 +829,7 @@ export const libraryRecoveryMachine = setup({
             discarding: {
               invoke: {
                 src: 'discard',
-                input: ({ context }) => ({ operationId: context.discards[0]?.operationId ?? '' }),
+                input: ({ context }) => ({ operationId: context.discards[0]!.operationId }),
                 onDone: settles('PersonDiscarded', ({ context }: Done<void>, enq) => {
                   const [done, ...discards] = context.discards;
                   const row = done === undefined ? undefined : context.rows[done.operationId];
@@ -954,9 +961,9 @@ export type LibraryRecoveryPorts = Readonly<{
   /** The operation ids among `rows` whose workspace is present; a lapsed permission with its handle counts as present. */
   checkWorkspaces: (
     input: Readonly<{ rows: readonly RecoveryRowInput[]; signal: AbortSignal }>,
-  ) => Promise<readonly string[]>;
+  ) => Promise<readonly JournaledOperationId[]>;
   /** Delete one journal row (`completePendingProjectOperation`). */
-  discard: (input: Readonly<{ operationId: string; signal: AbortSignal }>) => Promise<void>;
+  discard: (input: Readonly<{ operationId: JournaledOperationId; signal: AbortSignal }>) => Promise<void>;
 }>;
 
 /**
@@ -978,10 +985,13 @@ export const createLibraryRecovery = (
       replay: createAsyncLogic<ReplayOutcome, ReplayInput>({
         run: async ({ input: row, signal }) => ports.replay({ ...row, signal }),
       }),
-      checkWorkspaces: createAsyncLogic<readonly string[], Readonly<{ rows: readonly RecoveryRowInput[] }>>({
+      checkWorkspaces: createAsyncLogic<
+        readonly JournaledOperationId[],
+        Readonly<{ rows: readonly RecoveryRowInput[] }>
+      >({
         run: async ({ input: { rows }, signal }) => ports.checkWorkspaces({ rows, signal }),
       }),
-      discard: createAsyncLogic<void, Readonly<{ operationId: string }>>({
+      discard: createAsyncLogic<void, Readonly<{ operationId: JournaledOperationId }>>({
         run: async ({ input: { operationId }, signal }) => ports.discard({ operationId, signal }),
       }),
     },

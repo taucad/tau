@@ -149,6 +149,9 @@ export const attributeFile = (fileName: string, text: string): readonly string[]
     case 'scad': {
       return ['cad-openscad'];
     }
+    case 'usda': {
+      return ['usd-assembly'];
+    }
     case 'kcl': {
       return ['cad-zoo'];
     }

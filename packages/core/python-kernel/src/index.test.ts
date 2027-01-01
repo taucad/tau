@@ -17,6 +17,7 @@ describe('@taucad/python-kernel-core', () => {
       'createPythonSeal',
       'createPythonSession',
       'createPythonWorkspaceMirror',
+      'declarePythonParameters',
       'definePythonKernelAdopter',
       'pyprojectPath',
       'pythonArtifactSchema',
@@ -27,17 +28,19 @@ describe('@taucad/python-kernel-core', () => {
       'pythonLaunchSet',
       'pythonLibraryVersionMismatches',
       'pythonOptionsFromClosure',
+      'pythonParameterReadingSchema',
       'pythonProtocolVersion',
       'pythonReadySchema',
       'pythonResponseSchema',
       'pythonSupportModules',
+      'readPythonParameters',
     ]);
   });
 
-  it('lists exactly the tau_kernel modules the package ships', () => {
-    const shipped = readdirSync(join(packageRoot, 'python', 'tau_kernel'))
-      .filter((name) => name.endsWith('.py'))
-      .map((name) => `tau_kernel/${name}`)
+  it('lists exactly the modules the package ships', () => {
+    const shipped = ['tau_kernel', 'taucad']
+      .flatMap((folder) => readdirSync(join(packageRoot, 'python', folder)).map((name) => `${folder}/${name}`))
+      .filter((path) => path.endsWith('.py'))
       .toSorted();
 
     expect([...entry.pythonKernelModules].toSorted()).toEqual(shipped);

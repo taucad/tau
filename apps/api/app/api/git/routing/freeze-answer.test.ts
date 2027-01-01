@@ -15,6 +15,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
 import { AuthGuard } from '@taucad/api-auth';
 import type { DatabaseService } from '@taucad/api-database';
+import { stubbedTogether } from '@taucad/api-database/testing/together';
 import { project, projectDeletion } from '@taucad/api-database/schema';
 import { HttpExceptionFilter } from '#filters/http-exception.filter.js';
 import { ShutdownService } from '@taucad/api-lifecycle/shutdown';
@@ -42,11 +43,12 @@ import { loopbackExecutor, loopbackReceiptChannel } from '@taucad/api-git-core/t
 import { PublicationRateLimiterService } from '@taucad/api-redis';
 import type { ObjectStorageService } from '@taucad/api-object-storage';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
-import { examplePrefixedId } from '@taucad/ids/testing';
+import { examplePrefixedId, exampleId } from '@taucad/ids/testing';
 import { idPrefix } from '@taucad/ids';
 import { projectIdSchema } from '@taucad/project-core/project-id';
 import { repositoryIdOfProject } from '@taucad/api-git-core/project-repository-id';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { gitCallerIdSchema, storageMigrationIdSchema } from '@taucad/api-git-core/git-ids';
 
 const projectIdOf = (seed: string) => projectIdSchema.parse(examplePrefixedId(idPrefix.project, seed));
 
@@ -68,7 +70,7 @@ const access: GitAccess = {
   projectId,
   ownerId,
   role: 'owner',
-  callerId: ownerId,
+  callerId: exampleId(gitCallerIdSchema, ownerId),
   remainingBytes: 10 * 1024 ** 3,
   storageLimitBytes: 10 * 1024 ** 3,
 };
@@ -102,13 +104,12 @@ const databaseStub = (): DatabaseService => {
     }),
   });
   /* oxlint-enable typescript/promise-function-async -- end of the builder stub */
-  return {
-    database: {
-      select,
-      transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> =>
-        run({ execute: async (): Promise<void> => undefined, select }),
-    },
-  } as unknown as DatabaseService;
+  const database = {
+    select,
+    transaction: async (run: (transaction: unknown) => Promise<unknown>): Promise<unknown> =>
+      run({ execute: async (): Promise<void> => undefined, select }),
+  };
+  return { database, together: stubbedTogether(database) } as unknown as DatabaseService;
 };
 
 const recordingMetrics = (): {
@@ -145,6 +146,8 @@ const guardOver = (
     routes: {
       lookup: async () => route(),
       lookupAuthoritative: async () => (options.authoritative ?? route)(),
+      lookupIn: async () => (options.authoritative ?? route)(),
+      knownFrozen: () => false,
     },
     registry: new MemoryInFlightRegistry(),
     ...(options.holdMilliseconds === undefined ? {} : { options: { holdMilliseconds: options.holdMilliseconds } }),
@@ -185,7 +188,7 @@ const frozen: RepositoryRoute = {
   store: 'r2',
   frozenAt: new Date(),
   frozenUntil: new Date(Date.now() + 10 * 60_000),
-  migrationId: 'mig_dw2',
+  migrationId: exampleId(storageMigrationIdSchema, 'mig_dw2'),
 };
 
 const scratch: string[] = [];
@@ -237,7 +240,7 @@ describe('the freeze answer over HTTP (DW2)', () => {
       store,
       guardOver(() => frozen),
     );
-    vi.spyOn(service, 'authorize').mockResolvedValue(access);
+    vi.spyOn(service, 'authorizeRequest').mockResolvedValue(access);
     const moduleRef = await Test.createTestingModule({
       controllers: [GitController],
       providers: [
@@ -330,7 +333,12 @@ describe('the manifest-served advertisement under the route guard (DB1, DW2)', (
     const service = createService(
       watched,
       new RepositoryRouteGuard({
-        routes: { lookup: async () => defaultRoute, lookupAuthoritative: async () => defaultRoute },
+        routes: {
+          lookup: async () => defaultRoute,
+          lookupAuthoritative: async () => defaultRoute,
+          lookupIn: async () => defaultRoute,
+          knownFrozen: () => false,
+        },
         registry,
       }),
     );

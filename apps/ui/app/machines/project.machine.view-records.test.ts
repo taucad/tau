@@ -5,7 +5,7 @@
  * files, as the project runtime provides it. Moved from `view-settings-sync-host.test.tsx` when A7c deleted the host.
  */
 import type { WatchEvent } from '@taucad/filesystem';
-import { workbenchPaths, workbenchRecords } from '@taucad/workbench';
+import { workbenchPaths, workbenchRecords, workbenchViewIdSchema } from '@taucad/workbench';
 import type { WorkbenchView } from '@taucad/workbench';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor, createCallbackLogic } from 'xstate';
@@ -16,8 +16,9 @@ import { routeKeyFixture } from '#machines/route-key.fixture.js';
 import type { KernelOptionsFactory } from '#types/runtime-client.alias.js';
 import { readRecordIssues } from '#workbench-records/record-issues.js';
 import { createViewRecordPorts, startViewRecordSession } from '#workbench-records/view-record-session.js';
+import { exampleId } from '@taucad/ids/testing';
 
-const projectId = 'host-test';
+const projectId = routeKeyFixture('host-test');
 const encode = (record: WorkbenchView): Uint8Array<ArrayBuffer> =>
   new TextEncoder().encode(workbenchRecords.view.serialize(record));
 
@@ -104,7 +105,7 @@ describe('the project-spawned view record sessions', () => {
         }),
       ),
     );
-    harness.actor.send({ type: 'createViewGraphics', viewId: 'v1' });
+    harness.actor.send({ type: 'createViewGraphics', viewId: exampleId(workbenchViewIdSchema, 'v1') });
     await settle();
     expect(harness.sessions).toEqual(['v1']);
     const graphics = harness.actor.getSnapshot().context.viewGraphics.get('v1')!;
@@ -113,7 +114,7 @@ describe('the project-spawned view record sessions', () => {
 
   it('should run one session per live view, and stop a closed view after writing what it owes', async () => {
     const harness = startProject();
-    for (const viewId of ['v1', 'v2']) {
+    for (const viewId of ['v1', 'v2'].map((seed) => exampleId(workbenchViewIdSchema, seed))) {
       harness.files.set(
         harness.pathOf(viewId),
         encode(workbenchRecords.view.schema.parse({ version: 1, entryPath: 'a.ts' })),
@@ -124,7 +125,7 @@ describe('the project-spawned view record sessions', () => {
     expect([...harness.actor.getSnapshot().context.viewRecordSessions.keys()]).toEqual(['v1', 'v2']);
     // A section still being edited is owed (the display flags are a view command's to write).
     harness.actor.getSnapshot().context.viewGraphics.get('v2')!.send({ type: 'setSectionViewActive', payload: true });
-    harness.actor.send({ type: 'destroyViewGraphics', viewId: 'v2' });
+    harness.actor.send({ type: 'destroyViewGraphics', viewId: exampleId(workbenchViewIdSchema, 'v2') });
     await settle();
     expect([...harness.actor.getSnapshot().context.viewRecordSessions.keys()]).toEqual(['v1']);
     const written = workbenchRecords.view.schema.parse(

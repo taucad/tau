@@ -26,11 +26,14 @@ const expectedHeapHooks: Record<string, ReadonlyArray<(typeof heapHooks)[number]
   solidcraft: ['observedHeapBytes', 'heapBytes'],
   // B18: no hook.
   assimp: [],
+  field: [],
   jscad: [],
   manifold: [],
   openrscad: [],
   smlib: [],
   tscircuit: [],
+  // It holds only the meshes of its parts, which their own kernels report.
+  usd: [],
   wgsl: [],
 };
 

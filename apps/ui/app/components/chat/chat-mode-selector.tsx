@@ -27,6 +27,7 @@ const modeGlyphs: Readonly<Record<string, { readonly icon: LucideIcon; readonly 
   dontAsk: { icon: ShieldX },
   bypassPermissions: { icon: ShieldAlert, tone: 'text-warning' },
   'read-only': { icon: Hand },
+  'workspace-write': { icon: ShieldCheck },
   agent: { icon: ShieldCheck },
   'agent-full-access': { icon: ShieldAlert, tone: 'text-warning' },
 };

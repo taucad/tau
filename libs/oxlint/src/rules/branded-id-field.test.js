@@ -47,6 +47,10 @@ describe('branded-id-field', () => {
           name: 'a numeric key',
         },
         {
+          code: 'const githubNumber = z.number().int().positive();\nz.object({ hostId: githubNumber, rowIds: z.array(githubNumber) })',
+          name: 'a numeric key named by its own constant',
+        },
+        {
           code: 'z.object({ hostId: z.number().int().optional().refine((n) => n > 0) })',
           name: 'a numeric key with a check after a wrapper',
         },

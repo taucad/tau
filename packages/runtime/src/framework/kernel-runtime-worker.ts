@@ -566,6 +566,12 @@ class KernelRuntimeWorker extends KernelWorker<RuntimeWorkerOptions> {
     }
   }
 
+  protected override kernelReads(entryPath: string): boolean {
+    return this.kernelPlugins.some(
+      ({ extensions }) => !extensions.includes('*') && sourcePathMatchesExtensions(entryPath, extensions),
+    );
+  }
+
   protected override kernelStoresNativeHandleForOwner(owner: OperationOwner): boolean {
     return this.getKernelForOwner(owner)?.definition.serializeHandle !== undefined;
   }

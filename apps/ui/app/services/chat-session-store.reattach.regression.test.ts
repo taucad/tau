@@ -32,6 +32,7 @@ import { selectCaughtUp } from '#machines/chat-projection.logic.js';
 import type { SourceLiveEvent } from '@taucad/agent-host';
 import { chatReadReporter } from '#lib/chat-read-reporting.js';
 import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
 
 const { selectVisibleChatError } = await import('#routes/w.$workspace.$project/chat-error.js');
 
@@ -49,7 +50,7 @@ afterEach(() => {
 // Harness
 // ===========================================================================
 
-const projectId = 'project_reattach';
+const projectId = routeKeyFixture('project_reattach');
 const chatId = testChatId('chat_reattach');
 /** The chat's one run: a well-formed run id, so the page can command it (OQ-B5). */
 const runId = testRunId('run_1');
@@ -1096,7 +1097,7 @@ describe('host command answers per working copy (project identity W5, audit row 
   it('should wake the own source of the copy a command was sent for, not the copy opened last', async () => {
     /* Fake timers hold the 1 Hz own reads of the open run still: only a command answer reads the file again. */
     vi.useFakeTimers();
-    const copies = ['copy_alpha', 'copy_bravo'] as const;
+    const copies = [routeKeyFixture('copy_alpha'), routeKeyFixture('copy_bravo')] as const;
     const logOf = (copy: string): string => `/projects/${copy}/.tau/chats/${chatId}/events.jsonl`;
     const disk = createDisk({ [logOf(copies[0])]: unsettledLog, [logOf(copies[1])]: unsettledLog });
     const readFile = vi.spyOn(disk, 'readFile');

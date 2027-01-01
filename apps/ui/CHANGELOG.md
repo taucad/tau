@@ -1,5 +1,104 @@
 # Changelog
 
+## 0.21.0 (2026-12-31)
+
+### Features
+
+- feat(brep-lift-core): Lift outlines, simple solids and booleans of turned, shelled and filleted solids (#4064) (f820ec83d)
+- feat(ui): turn on links to versions kept in Tau (#4435) (c94bcc527)
+- feat(host): Move to newer Claude and Codex ACP adapters (#4407) (7150c1d2c)
+- feat(brep-lift-core): rates for more sliders of Replicad models (#4365) (e757d0375)
+- feat(params): read units from Python, show them in the pane and find lengths that say none (#4366) (1ed9372a5)
+- feat(params): say what the numbers of a model are, in every language (#4359) (91114c953)
+- feat(brep-table-core): rates of volume, mass and balance by parameter (#4356) (b05ba8f4d)
+- feat(ui): copy a link to one version of a project kept in Tau (#4342) (6a09c139d)
+- feat(api): artifacts, files of one version that a link can show (#4310) (86b2299a6)
+
+### Fixes
+
+- fix(ui): Let a parameter drag wait only once for a table that is too slow (#4471) (c53234beb)
+- fix(ui): a shared report says its title once and keeps its tables and settings readable (#4367) (fefd2409d)
+- fix(tau-examples): Make every slider of our examples do what it says (#4355) (40f70b2d1)
+
+### Other changes
+
+- test(viewer): Run the table view's section tests in a third browser shard (#4474) (128ac2d52)
+- test(host): Quarantine 1 flaky test (#4458) (2087c4312)
+- test(root): Expire 2 quarantined tests in 2 projects (#4455) (21c8b4f14)
+- test(ui): Quarantine 1 flaky test (#4416) (0cc66bf82)
+- test(host): Quarantine 1 flaky test (#4371) (b6b865a91)
+- test(host): Expire 1 quarantined test (#4370) (049b13c4a)
+- docs(root): make formal verification the rule for new logic (#4332) (d71129839)
+
+## 0.20.0 (2026-12-29)
+
+### Features
+
+- feat(desktop): Offer to update out-of-date agent CLIs (#4248) (8e4362abc)
+- feat(share): open links to versions in private GitHub repositories (#4222) (032ccfb85)
+- feat(share): open one version of a project kept in Tau, and prove what a link opens (#4209) (079272cb4)
+- feat(api-auth): Add Sign in with Claude and ChatGPT (#4190) (6f90620aa)
+- feat(api): Time each stage of a Git request (#4191) (7566e2ae7)
+- feat(share): open one exact version of a public GitHub project from a link (#4174) (11132d753)
+- feat(api): Let Rev0 connect GitHub from its sign-in sheet (#4172) (00148b84a)
+
+### Fixes
+
+- fix(desktop): Refresh external agent models without a restart (#4239) (09de8d403)
+
+### Other changes
+
+- test(host): Quarantine 1 flaky test (#4256) (81f1f6cc5)
+- test(host): Expire 1 quarantined test (#4255) (9e6b342ac)
+- ci(formal): Repeat recorded TLA+ verdicts with tlx at the release gate (#4170) (1e426be79)
+- test(root): Quarantine 2 flaky tests in 2 projects (#4164) (1acf77c50)
+- test(root): Expire 2 quarantined tests in 2 projects (#4160) (6f88b4f5b)
+
+## 0.19.0 (2026-12-27)
+
+### Features
+
+- feat(tau-examples): the Rev0 wordmark (#4087) (6762b3d00)
+- feat(api-billing): Credit purchases made through Apple (#4071) (11015b803)
+- feat(viewer): section a BRep table view and cap its parts (#4024) (d6127aadc)
+- feat(api): Carry spoken conversations for Rev0 through a guarded voice socket (#4052) (65d0a9a11)
+- feat(ui): Turn the kernel pack store on for first use, a wasm read from the HTTP cache first (KA-ON) (#4043) (a152239cf)
+- feat(ui): Give the app's ids their own types and make plain ids an error (#4041) (e2da8969f)
+- feat(ui): Repair a stored wasm that fails its integrity (OW11) (#4042) (be249993d)
+- feat(ui): Name the worker's pack files and fetch the ones the HTTP cache did not keep (KA5a) (#4039) (35491980d)
+- feat(tau-examples): Redraw the Rev0 logo as a heavy, raised pixel mark (#4037) (253381ebe)
+- feat(ui): Rebuild vanished worker caches and record the fill's lasting skips (OW8) (#4033) (3f19d4a31)
+- feat(viewer): Draw transparent parts and the matcap in the BRep table view (#3975) (86e66f05f)
+- feat(brep-lift-core): Drag fillets on extrusions and the finders that choose their edges (#3990) (25b2f3d0c)
+- feat(api): Give the API and billing ids their own types (#4031) (cfac909a1)
+- feat(ui): Keep posts off a waiting update and report offline state (OW9) (#4012) (17df7438d)
+- feat(ui): Settle a version whose missing files this browser refuses (#4027) (1b1d4744e)
+- feat(root): Give agent host, chat and shared library ids their own types (#4023) (78d23d16d)
+- feat(tau-examples): Add the Rev0 logo (#4019) (5e6efd312)
+- feat(root): Give runtime, revision and workbench ids their own types (#3951) (22c38cac6)
+
+### Fixes
+
+- fix(ui): Give a BRep pane time for each sample's table in a parameter drag (#4065) (6dd7bfb3d)
+- fix(tau-examples): Centre the Rev0 logo on its white letters (#4081) (b9166043f)
+- fix(ui): Hand a BRep parameter drag to the program as soon as it can draw it (#4010) (e237e64b5)
+- fix(viewer): Draw a BRep table that needs larger buffers than the last (#4034) (5fa260341)
+- fix(tau-examples): Trace the Rev0 logo's sides at any depth (#4038) (4e10cfd39)
+- fix(ui): Settle the kernel pack store's fixes owed before the flag (KA5b) (#4013) (e0e5a07f9)
+- fix(ui): Keep the serial pico.wasm in the threaded picovoxel variant (#4021) (fdb248da7)
+- fix(ui): ask again when Netlify refuses a retained asset (#4022) (80858106c)
+
+### Performance
+
+- perf(tscircuit): Rebuild only what an edit touches, and draw pad clearances from their optics (#3945) (7f62404f7)
+
+### Other changes
+
+- test(revisions): Quarantine 1 flaky test (#4029) (93d68bf58)
+- chore(picogk): Pin the PicoGK browser host to manifest 60c2d83f367a (#4028) (14426970f)
+- refactor(ui): Remove the Packages section from the Details pane (#4011) (3bd4f474d)
+- test(ui): Expire 1 quarantined test (#4014) (377aea812)
+
 ## 0.18.0 (2026-12-24)
 
 ### Features

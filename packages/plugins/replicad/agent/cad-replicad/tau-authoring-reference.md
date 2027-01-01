@@ -37,6 +37,8 @@ An optional `export const defaultName = 'Part name'` labels geometry returned wi
 
 The legacy appearance path uses CSS `color` (sRGB, converted to linear glTF), `opacity`, `metalness`, and `roughness` directly on a shape config. The physical path uses **one** `material: Material` property. Mixing `material` with any legacy appearance field is a type error and a runtime error. Choose `material` for requests involving real glTF effects; keep the scalar path for simple existing models.
 
+On the scalar path `material` can also be the id of an engineering material, such as `material: 'aluminium-6061-t6'`, `'steel-s235'`, `'brass-c360'`, `'pla'` or `'oak'`. It gives colour, opacity, metalness and roughness, and any of those written beside it wins. An unknown id is an error.
+
 ## Standard material fields
 
 `Material` is Tau's `GlbMaterial`, based on glTF 2.0's material JSON. Color factors are **linear** values in `[0, 1]`; CSS hex values cannot be pasted into `baseColorFactor` without sRGB conversion. Numeric settings should follow the real requested finish and be exposed through `defaultParams` when the user needs to tune them.

@@ -7,7 +7,9 @@ import {
   jobIdSchema,
   jobProviderIdSchema,
   jobRunnerIdSchema,
+  jobOrchestratorRunIdSchema,
 } from '@taucad/jobs';
+import { multipartUploadIdSchema } from '@taucad/api-object-storage/storage-ids';
 
 const sha256Schema = z.templateLiteral(['sha256:', z.string().regex(/^[\da-f]{64}$/u)]);
 const safeLogicalPathSchema = z
@@ -150,8 +152,11 @@ const attemptIdentitySchema = z.object({
   attempt: z.number().int().positive(),
 });
 
+/** What a worker may name a workflow run by. The kind admits what older rows hold, which is longer. */
+const workflowRunIdText = z.string().min(1).max(256);
+
 export const startJobAttemptSchema = attemptIdentitySchema.extend({
-  workflowRunId: z.string().min(1).max(256),
+  workflowRunId: workflowRunIdText.pipe(jobOrchestratorRunIdSchema),
   definitionDigest: sha256Schema,
 });
 export class StartJobAttemptDto extends createZodDto(startJobAttemptSchema) {}
@@ -195,9 +200,12 @@ export const workerArtifactUploadSchema = workerArtifactAttemptSchema.extend({
 });
 export class WorkerArtifactUploadDto extends createZodDto(workerArtifactUploadSchema) {}
 
+/** What a request may name an upload by. The kind bounds nothing, because the store mints it. */
+const uploadIdText = z.string().min(1).max(2048);
+
 const multipartUploadIdentitySchema = workerArtifactAttemptSchema.extend({
   digest: sha256Schema,
-  uploadId: z.string().min(1).max(2048),
+  uploadId: uploadIdText.pipe(multipartUploadIdSchema),
 });
 
 export const workerArtifactUploadPartSchema = multipartUploadIdentitySchema.extend({

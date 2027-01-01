@@ -10,6 +10,7 @@
     "camera:formal:tla": 21,
     "chat-ui:formal:lean": 1,
     "formal:formal:tla": 11,
+    "git-engine:formal:lean": 33,
     "host:formal:tla": 42,
     "revisions:formal:tla:checkout": 20,
     "revisions:formal:tla:turn": 12,
@@ -18,6 +19,7 @@
     "ui:formal:tla:library-catalog": 80,
     "ui:formal:tla:live-overlay": 2,
     "ui:formal:tla:message-queue": 17,
+    "ui:formal:tla:parameter-lane": 155,
     "ui:formal:tla:project-focus": 75,
     "ui:formal:tla:record-sync": 155
   }

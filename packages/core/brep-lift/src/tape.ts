@@ -246,6 +246,12 @@ export const cross3 = (a: Vec3, b: Vec3): Vec3 => [
 export const length3 = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 export const unit3 = (a: Vec3): Vec3 => scale3(a, 1 / (length3(a) || 1));
 export const distance3 = (a: Vec3, b: Vec3): number => length3(sub3(a, b));
+/**
+ * A number in the text of a refusal.
+ * @param value - The number.
+ * @returns It, to three digits.
+ */
+export const said = (value: number): string => String(Number(value.toPrecision(3)));
 /** Whether two points are closer than a distance: one coordinate answers for most that are not. */
 export const isNear = (a: Vec3, b: Vec3, within: number): boolean =>
   Math.abs(a[0] - b[0]) < within && distance3(a, b) < within;

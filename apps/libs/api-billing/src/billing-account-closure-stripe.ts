@@ -16,6 +16,16 @@ import {
   creditAccount,
   subscription,
 } from '@taucad/api-database/schema';
+import type { StripeAccountId } from '@taucad/billing/stripe-ids';
+import type { Recorded } from '@taucad/billing/recorded-billing-id';
+import {
+  stripeAccountIdSchema,
+  stripeCheckoutSessionIdSchema,
+  stripeCustomerIdSchema,
+  stripeObjectIdSchema,
+  stripeSubscriptionIdSchema,
+} from '@taucad/billing/stripe-ids';
+import { recordedBillingId, optionalRecordedBillingId } from '@taucad/billing/recorded-billing-id';
 
 type Input = Parameters<ClosureCancellationAdapter['recoverAndCancel']>[0];
 type Context = {
@@ -23,7 +33,7 @@ type Context = {
   sourceStripe: Stripe;
   protectedStripe?: Stripe;
   environment: string;
-  stripeAccountId: string;
+  stripeAccountId: Recorded<StripeAccountId>;
   livemode: boolean;
 };
 type Tx = Parameters<Parameters<Context['database']['transaction']>[0]>[0];
@@ -122,7 +132,7 @@ export async function recoverAndCancelStripeClosure(
     const recovered = await recoverStripeLegSource(context.sourceStripe, {
       kind: 'checkout',
       clientReferenceId: input.subscriptionId,
-      ...(creation.providerObjectId === null ? {} : { providerObjectId: creation.providerObjectId }),
+      providerObjectId: optionalRecordedBillingId(stripeObjectIdSchema, creation.providerObjectId),
     });
     if (recovered.status === 'unknown') {
       return { status: 'pending' };
@@ -141,7 +151,7 @@ export async function recoverAndCancelStripeClosure(
     ) {
       return { status: 'attention', code: 'closure_checkout_scope' };
     }
-    remoteId = typeof session.subscription === 'string' ? session.subscription : (session.subscription?.id ?? null);
+    remoteId = sessionSubscriptionId(session);
     if (remoteId === null && session.status === 'open' && context.protectedStripe) {
       const won = await context.database.transaction(async (tx) => {
         if (!(await lockLiveClosure(tx, context, input))) {
@@ -156,12 +166,12 @@ export async function recoverAndCancelStripeClosure(
       });
       if (won) {
         await expireStripeCheckoutSession(context.protectedStripe, {
-          sessionId: session.id,
+          sessionId: recordedBillingId(stripeCheckoutSessionIdSchema, session.id),
           idempotencyKey: `${creation.id}:closure-expire`,
         });
       }
       session = await context.sourceStripe.checkout.sessions.retrieve(session.id);
-      remoteId = typeof session.subscription === 'string' ? session.subscription : (session.subscription?.id ?? null);
+      remoteId = sessionSubscriptionId(session);
     }
     if (remoteId === null) {
       const observedCustomer = typeof session.customer === 'string' ? session.customer : session.customer?.id;
@@ -180,9 +190,9 @@ export async function recoverAndCancelStripeClosure(
       }
       const proof: SubscriptionCheckoutExpiryEvidence = {
         version: 'stripe-subscription-checkout-expired-v1',
-        checkoutSessionId: session.id,
-        customerId,
-        stripeAccountId: context.stripeAccountId,
+        checkoutSessionId: stripeCheckoutSessionIdSchema.parse(session.id),
+        customerId: stripeCustomerIdSchema.parse(customerId),
+        stripeAccountId: stripeAccountIdSchema.parse(context.stripeAccountId),
         livemode: context.livemode,
         status: 'expired',
         mode: 'subscription',
@@ -269,7 +279,7 @@ export async function recoverAndCancelStripeClosure(
       return { status: 'pending' };
     }
     await cancelStripeSubscription(context.protectedStripe, {
-      stripeSubscriptionId: remote.id,
+      stripeSubscriptionId: recordedBillingId(stripeSubscriptionIdSchema, remote.id),
       idempotencyKey: leg.idempotencyKey,
     });
     remote = await context.sourceStripe.subscriptions.retrieve(remote.id);
@@ -302,9 +312,9 @@ export async function recoverAndCancelStripeClosure(
     }
     const proof: SubscriptionCancellationEvidence = {
       version: 'stripe-subscription-canceled-v1',
-      subscriptionId: canceledId,
-      customerId,
-      stripeAccountId: context.stripeAccountId,
+      subscriptionId: stripeSubscriptionIdSchema.parse(canceledId),
+      customerId: stripeCustomerIdSchema.parse(customerId),
+      stripeAccountId: stripeAccountIdSchema.parse(context.stripeAccountId),
       livemode: context.livemode,
       status: 'canceled',
       sourceDigest: createHash('sha256')
@@ -334,7 +344,9 @@ export async function recoverAndCancelStripeClosure(
       .where(eq(subscription.id, input.subscriptionId));
     return true;
   });
-  return applied ? { status: 'canceled', providerObjectId: canceledId } : { status: 'pending' };
+  return applied
+    ? { status: 'canceled', providerObjectId: recordedBillingId(stripeObjectIdSchema, canceledId) }
+    : { status: 'pending' };
 }
 
 async function stopUndispatchedCreation(context: Context, input: Input, cancellationLegId: string): Promise<boolean> {
@@ -405,3 +417,10 @@ export const createStripeClosureAdapter = (
   describeAction: async (input) => payments.getAction(input.authUserId, input.actionId),
   recoverAndCancel: async (input) => recoverAndCancelStripeClosure(context, input),
 });
+
+/** The subscription a Checkout session made, or `null` before it made one. */
+const sessionSubscriptionId = (session: Stripe.Checkout.Session) =>
+  optionalRecordedBillingId(
+    stripeSubscriptionIdSchema,
+    typeof session.subscription === 'string' ? session.subscription : session.subscription?.id,
+  ) ?? null;

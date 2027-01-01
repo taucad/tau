@@ -2,6 +2,7 @@ import { WebSocket } from 'ws';
 import type { RawData } from 'ws';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import type { HostSessionId } from '@taucad/project-core/host-session-id';
 
 const queuedBytesLimit = 16 * 1024 * 1024;
 
@@ -220,7 +221,7 @@ export const relayHostFramesThroughRedis = async (input: {
   readonly socket: WebSocket;
   readonly writer: Redis;
   readonly reader: Redis;
-  readonly sessionId: string;
+  readonly sessionId: HostSessionId;
   readonly route: 'fs' | 'runtime' | 'agent';
   readonly side: 'browser' | 'host';
 }): Promise<DistributedRelayHandle> => {

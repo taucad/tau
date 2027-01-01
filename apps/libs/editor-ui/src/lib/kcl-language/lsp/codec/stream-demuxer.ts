@@ -14,12 +14,13 @@ import { createKclLogger } from '#lib/kcl-language/lsp/kcl-logs.js';
 
 const log = createKclLogger('StreamDemuxer');
 
-const jsonRpcIdSchema = z.union([z.string(), z.number()]);
+/* JSON-RPC's `id`, text or a number: the protocol's own payload field, so it has no kind and no `IdSchema` name. */
+const jsonRpcCorrelationSchema = z.union([z.string(), z.number()]);
 const jsonRpcResponseSchema = z.union([
-  z.object({ jsonrpc: z.literal('2.0').optional(), id: jsonRpcIdSchema.nullable(), result: z.unknown() }),
+  z.object({ jsonrpc: z.literal('2.0').optional(), id: jsonRpcCorrelationSchema.nullable(), result: z.unknown() }),
   z.object({
     jsonrpc: z.literal('2.0').optional(),
-    id: jsonRpcIdSchema.nullable(),
+    id: jsonRpcCorrelationSchema.nullable(),
     error: z.object({ code: z.number(), message: z.string(), data: z.unknown().optional() }),
   }),
 ]);
@@ -28,7 +29,7 @@ const jsonRpcNotificationSchema = z.object({
   method: z.string(),
   params: z.unknown().optional(),
 });
-const jsonRpcRequestSchema = jsonRpcNotificationSchema.extend({ id: jsonRpcIdSchema });
+const jsonRpcRequestSchema = jsonRpcNotificationSchema.extend({ id: jsonRpcCorrelationSchema });
 
 /**
  * Demultiplexes incoming LSP messages into separate queues for

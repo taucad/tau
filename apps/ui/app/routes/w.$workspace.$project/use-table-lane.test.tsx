@@ -3,16 +3,20 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import { mock } from 'vitest-mock-extended';
-import type { Rendering } from '@taucad/runtime';
+import type { Evaluation, Rendering } from '@taucad/runtime';
 import { runtimeDocumentIdSchema, runtimeEvaluationIdSchema, runtimeRequestIdSchema } from '@taucad/runtime/types';
 import type { FaceTable, TracedArtifact } from '@taucad/brep-table-core';
 import { CadProvider } from '#hooks/use-cad.js';
 import type { cadMachine } from '#machines/cad.machine.js';
 import { emptyParameterLane, tableRequestKey } from '#machines/parameter-lane.js';
-import type { ParameterLane } from '#machines/parameter-lane.js';
+import type { ParameterLane, ShownTable, TablePreview, TableRequest } from '#machines/parameter-lane.js';
 import { useTableLane } from '#routes/w.$workspace.$project/use-table-lane.js';
 
-type Context = Readonly<{ parameterLane: ParameterLane }>;
+type Context = Readonly<{
+  parameterLane: ParameterLane;
+  evaluation?: Pick<Evaluation, 'id'>;
+  preview?: TablePreview;
+}>;
 
 const request = { view: 'brep' };
 const recordBytes = new Uint8Array([7]);
@@ -62,7 +66,7 @@ function createUnit() {
   ): void => {
     set({
       parameterLane: {
-        ...emptyParameterLane,
+        ...context.parameterLane,
         answers: {
           [tableRequestKey(request)]: {
             documentId: runtimeDocumentIdSchema.parse(documentId),
@@ -73,7 +77,33 @@ function createUnit() {
       },
     });
   };
-  return { unit, answer, send };
+  /** The pane draws a step of the program over `content`, and `evaluationId` is the unit's last build. */
+  const drawStep = (content: Uint8Array<ArrayBuffer>, evaluationId: string): void => {
+    set({
+      evaluation: { id: runtimeEvaluationIdSchema.parse(evaluationId) },
+      preview: {
+        hash: 'hash',
+        content,
+        plan: mock<TablePreview['plan']>(),
+        parameters: {},
+        isKernelFree: false,
+      },
+      parameterLane: { ...context.parameterLane, shown: { pane: { ...mock<ShownTable>(), content } } },
+    });
+  };
+  /** The kernel answers a sample it was sent after that step. */
+  const evaluateLater = (evaluationId: string): void => {
+    const id = runtimeEvaluationIdSchema.parse(evaluationId);
+    const { preview } = context;
+    set({
+      evaluation: { id },
+      preview: preview && { ...preview, laterBuilds: [...(preview.laterBuilds ?? []), id] },
+    });
+  };
+  const endStep = (): void => {
+    set({ preview: undefined });
+  };
+  return { unit, answer, send, drawStep, evaluateLater, endStep };
 }
 
 type PaneProperties = Readonly<{
@@ -81,24 +111,27 @@ type PaneProperties = Readonly<{
   /** `none` for a pane that shows a picture no open document made. */
   documentId?: string;
   isFailed?: boolean;
+  /** What the pane asks its view for. */
+  asks?: TableRequest;
 }>;
 
-function renderPane({ isEnabled = true, initial = plain as Rendering | undefined } = {}) {
+function renderPane({ isEnabled = true, isAnchor = false, initial = plain as Rendering | undefined } = {}) {
   const cad = createUnit();
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <CadProvider cadRef={cad.unit}>{children}</CadProvider>
   );
   const initialProps: PaneProperties = { rendering: initial };
   const pane = renderHook(
-    ({ rendering, documentId = 'document', isFailed = false }: PaneProperties) =>
+    ({ rendering, documentId = 'document', isFailed = false, asks = request }: PaneProperties) =>
       useTableLane({
         isEnabled,
+        isAnchor,
         viewer: 'pane',
         cadRef: cad.unit,
         documentId: documentId === 'none' ? undefined : runtimeDocumentIdSchema.parse(documentId),
         rendering,
         isFailed,
-        request,
+        request: asks,
         readRecord,
       }),
     { wrapper, initialProps },
@@ -157,6 +190,18 @@ describe('useTableLane', () => {
       viewer: 'pane',
       shown: { ...shown, content: contentOf(withProgram), artifact },
     });
+  });
+
+  it('should say that a drag may be drawn between the kernel’s answers only where it may', () => {
+    for (const isAnchor of [false, true]) {
+      const { result, send, unmount } = renderPane({ isAnchor });
+      act(() => {
+        result.current.onPresented?.({ content: contentOf(plain), table });
+      });
+      const [event] = send.mock.lastCall as [{ shown: ShownTable }];
+      expect(event.shown.isAnchor).toBe(isAnchor ? true : undefined);
+      unmount();
+    }
   });
 
   it('should not show another build’s program, nor report a table the pane has replaced', () => {
@@ -232,5 +277,87 @@ describe('useTableLane', () => {
     rerender({ rendering: again });
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.lastCall?.[0]).toMatchObject({ type: 'tableShown', shown: { rendering: again } });
+  });
+
+  describe('while a program’s step is on screen', () => {
+    const late = { ...renderingOf('late', new Uint8Array([5])), transient: true };
+    /** The table of the build `one` with its program on screen, and a step of the program over it. */
+    const drawing = () => {
+      const pane = renderPane();
+      act(() => {
+        pane.answer('one', withProgram);
+      });
+      act(() => {
+        pane.result.current.onPresented?.({ content: contentOf(withProgram), table, artifact });
+      });
+      act(() => {
+        pane.drawStep(contentOf(withProgram), 'one');
+      });
+      pane.send.mockClear();
+      return pane;
+    };
+
+    it('should keep the table with its program when one of an earlier drag comes late', () => {
+      const { result, rerender, answer, send } = drawing();
+      rerender({ rendering: late });
+      expect(result.current.rendering).toBe(withProgram);
+      // The unit asks for the program of its next build, which takes nothing from the table on screen.
+      act(() => {
+        answer('two', renderingOf('two', new Uint8Array([6])));
+      });
+      expect(result.current.rendering).toBe(withProgram);
+      act(() => {
+        result.current.onPresented?.({ content: contentOf(late), table });
+      });
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('should follow the kernel past a guard where each table loads slower than the next build', () => {
+      const { result, rerender, evaluateLater } = drawing();
+      rerender({ rendering: late });
+      expect(result.current.rendering).toBe(withProgram);
+      for (const sample of [1, 2, 3, 4]) {
+        act(() => {
+          evaluateLater(`past ${sample}`);
+        });
+        const next = { ...renderingOf(`past ${sample}`, new Uint8Array([10 + sample])), transient: true };
+        rerender({ rendering: next });
+        expect(result.current.rendering).toBe(next);
+        // The next answer comes while that table is still loading.
+        act(() => {
+          evaluateLater(`past ${sample + 1}`);
+        });
+        expect(result.current.rendering).toBe(next);
+      }
+    });
+
+    it('should show the committed table, and the late one once no step is drawn', () => {
+      const { result, rerender, endStep } = drawing();
+      rerender({ rendering: late });
+      act(() => {
+        endStep();
+      });
+      expect(result.current.rendering).toBe(late);
+      const committed = drawing();
+      committed.rerender({ rendering: late });
+      const next = renderingOf('two', new Uint8Array([6]));
+      committed.rerender({ rendering: next });
+      expect(committed.result.current.rendering).toBe(next);
+    });
+
+    it('should keep no table of another document or view, and none before one was on screen', () => {
+      const asks = { view: 'brep', options: { tolerance: 1 } };
+      const changed = drawing();
+      changed.rerender({ rendering: late, asks });
+      expect(changed.result.current.rendering).toBe(late);
+      const reopened = drawing();
+      reopened.rerender({ rendering: late, documentId: 'reopened' });
+      expect(reopened.result.current.rendering).toBe(late);
+      const fresh = renderPane({ initial: late });
+      act(() => {
+        fresh.drawStep(contentOf(withProgram), 'one');
+      });
+      expect(fresh.result.current.rendering).toBe(late);
+    });
   });
 });

@@ -153,8 +153,8 @@ const pendingDuplicate: Extract<PendingProjectOperation, { kind: 'duplicate' }> 
   kind: 'duplicate',
   backend: 'indexeddb',
   providerBasePath: '/source-copy',
-  sourceProjectId: sourceProject.id,
-  projectId: duplicateProject.id,
+  sourceProjectId: projectIdSchema.parse(sourceProject.id),
+  projectId: projectIdSchema.parse(duplicateProject.id),
   manifest: projectToManifest(duplicateProject),
   /* W7: the duplicate is a new working copy, under a key minted for it. */
   library: {

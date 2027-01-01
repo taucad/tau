@@ -18,6 +18,12 @@ export type RuleShape =
   | Readonly<{ kind: 'sphere'; c: Vec; r: Term }>
   | Readonly<{ kind: 'torus'; c: Vec; a: Vec; major: Term; minor: Term }>;
 
+/**
+ * The least sweep of an arc, in radians. The kernel fails up to 0.0014, and loses the hollow of a shell with an arc
+ * under 0.001 in it, whatever the radius (measured on chords of 1.5 to 100 mm and walls of 0.1 to 6).
+ */
+export const leastSweep = 2e-3;
+
 /** A surface a rule family proposes. */
 export type RuleSurface = Readonly<{
   family: LiftFamilyName;
@@ -32,10 +38,24 @@ export type RuleSurface = Readonly<{
   anchors: readonly Vec[];
   /** Candidate frame x directions. */
   xdirs: readonly Vec[];
+  /** Of a flat face of an extrusion: points at the base that it is in the hull of. */
+  bounds?: readonly Vec3[] | undefined;
   /** Of a line or an arc turned about an axis: the way from its start to its end, across the axis and along it. */
   way?: readonly [Term, Term];
   /** Of a fillet: above zero while the corner it rounds turns as at the base, and enough for the kernel to round it. */
   turn?: Term;
+  /** Of a fillet between walls that turn about one axis: what it leaves of its circle, in radians. */
+  rest?: () => Term;
+  /** Of the offset of such a fillet beside an opened face: above zero while the kernel can meet that face but once. */
+  once?: (() => Term | undefined) | undefined;
+  /** Of an offset side: the wall it is made from. */
+  of?: RuleSurface;
+  /** The surface before it was moved: the one an earlier operation knows. */
+  source?: RuleSurface;
+  /** The extrusion or the revolution it comes from; a blend comes from none. */
+  maker?: symbol | undefined;
+  /** Of a blend between planes: other walls may cut its edge, so several faces of one part lie on it. */
+  isPieced?: true;
 }>;
 
 /** A record over the tape: the frame and the kind's numbers. */
@@ -257,6 +277,8 @@ export function offsetSurface(math: Arithmetic, surface: RuleSurface, d: Term, l
     ...surface,
     family: 'shell',
     label,
+    of: surface,
+    bounds: undefined,
     shape: moved,
     anchors: step ? anchors.map((point) => vadd(point, step)) : anchors,
   });
@@ -392,4 +414,83 @@ export function meridianIn(math: Arithmetic, shape: RuleShape, axis: Axis): Meri
       return { kind: 'circle', centre: [term(0), z(shape.c)], radius: shape.r };
     }
   }
+}
+
+/**
+ * What is zero while two rule surfaces are one surface.
+ * @param math - The arithmetic.
+ * @param f - A surface.
+ * @param g - Another.
+ * @returns The values, or undefined for two of different kinds.
+ */
+export function shapeDifferences(math: Arithmetic, f: RuleShape, g: RuleShape): Term[] | undefined {
+  const { sub, mul, vsub, vmul, vdot, vcross, vunit, add } = math;
+  /** Of two axes, and of what is between them across the first. */
+  const axes = (p: Readonly<{ p: Vec; a: Vec }>, q: Readonly<{ p: Vec; a: Vec }>) => {
+    const [a, b] = [vunit(p.a), vunit(q.a)];
+    const offset = vsub(q.p, p.p);
+    const along = vdot(offset, a);
+    return { along, sign: Math.sign(vdot(a, b).v) || 1, apart: [...vcross(a, b), ...vsub(offset, vmul(a, along))] };
+  };
+  if (f.kind === 'plane' && g.kind === 'plane') {
+    const n = vunit(f.n);
+    return [...vcross(n, vunit(g.n)), vdot(vsub(g.p, f.p), n)];
+  }
+  if (f.kind === 'sphere' && g.kind === 'sphere') {
+    return [...vsub(g.c, f.c), sub(g.r, f.r)];
+  }
+  if (f.kind === 'torus' && g.kind === 'torus') {
+    return [...vcross(vunit(f.a), vunit(g.a)), ...vsub(g.c, f.c), sub(g.major, f.major), sub(g.minor, f.minor)];
+  }
+  if (f.kind === 'cylinder' && g.kind === 'cylinder') {
+    return [...axes(f, g).apart, sub(g.r, f.r)];
+  }
+  if (f.kind === 'cone' && g.kind === 'cone') {
+    const { along, sign, apart } = axes(f, g);
+    return [...apart, sub(g.r, add(f.r, mul(f.slope, along))), sub(mul(g.slope, sign), f.slope)];
+  }
+  return undefined;
+}
+
+/**
+ * Whether two flat faces on one plane may have a region in common at the base, by the boxes around them.
+ * @param f - Points one of them is in the hull of; undefined when nothing is known of it.
+ * @param g - The same of the other.
+ * @param frame - Two unit vectors along the plane, across one another.
+ * @returns `false` only when they have none.
+ */
+export function mayOverlap(
+  f: readonly Vec3[] | undefined,
+  g: readonly Vec3[] | undefined,
+  frame: readonly [Vec3, Vec3],
+): boolean {
+  if (!f || !g) {
+    return true;
+  }
+  return frame.every((axis) => {
+    const [a, b] = [f, g].map((points) => points.map((point) => dot3(point, axis))) as [number[], number[]];
+    return Math.min(Math.max(...a), Math.max(...b)) - Math.max(Math.min(...a), Math.min(...b)) > 1e-7;
+  });
+}
+
+/**
+ * Whether a flat face reaches past others on its plane at the base, by the boxes around them.
+ * @param f - Points the face touches every side of the box of.
+ * @param others - For each of the others, points it is in the hull of; undefined when nothing is known of it.
+ * @param frame - Two unit vectors along the plane, across one another.
+ * @returns `true` only when the others alone cannot make the face.
+ */
+export function reachesPast(
+  f: readonly Vec3[],
+  others: ReadonlyArray<readonly Vec3[] | undefined>,
+  frame: readonly [Vec3, Vec3],
+): boolean {
+  const known = others.filter((points) => points !== undefined);
+  return (
+    known.length === others.length &&
+    frame.some((axis) => {
+      const [own, all] = [f, known.flat()].map((points) => points.map((q) => dot3(q, axis)));
+      return Math.max(...own!) > Math.max(...all!) + 1e-3 || Math.min(...own!) < Math.min(...all!) - 1e-3;
+    })
+  );
 }

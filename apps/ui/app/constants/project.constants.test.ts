@@ -139,7 +139,7 @@ describe('createInitialProject', () => {
       private: true,
       type: 'module',
       dependencies: {
-        replicad: 'npm:@taulabs/replicad@1.2.1-taulabs.4',
+        replicad: 'npm:@taulabs/replicad@1.2.1-taulabs.5',
         'replicad-opencascadejs': 'npm:@taulabs/replicad-opencascadejs@1.2.1-taulabs.7',
       },
     });
@@ -153,7 +153,7 @@ describe('createInitialProject', () => {
     const lockedNames = [...lock.matchAll(/^\[\[package\]\]\nname = "(.*)"$/gmu)].map(([, name]) => String(name));
 
     expect(pyproject).toBe(template?.['pyproject.toml']?.replace('name = "tau-project"', 'name = "zebra-hinge"'));
-    expect(pyproject).toContain('dependencies = [\n  "build123d==0.13.0",\n  "cadquery-ocp-novtk==8.0.1.0.0",\n]');
+    expect(pyproject).toContain('dependencies = [\n  "build123d==0.13.0",\n  "cadquery-ocp-novtk==8.0.1.2.0",\n]');
     expect(decode(files['pylock.toml']?.content)).toBe(template?.['pylock.toml']);
     expect(lock).toContain('[[package]]\nname = "zebra-hinge"\nversion = "0.1.0"\nsource = { virtual = "." }\n');
     expect(lock).not.toContain('tau-project');

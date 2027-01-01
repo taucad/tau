@@ -25,6 +25,8 @@ import { RedisService } from '@taucad/api-redis';
 import { createMemoryRepositoryStore } from '@taucad/api-git-core/testing/publication-lease.fixture';
 import { testRepositoryId } from '@taucad/api-git-core/testing/project-repository-id.fixture';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { gitCallerIdSchema } from '@taucad/api-git-core/git-ids';
 
 /**
  * DC1, kept releasable: an API with `TAU_STORAGE_URL` set forwards every git
@@ -37,7 +39,7 @@ import { testUserId } from '@taucad/types/testing/user-id.fixture';
 const facts: GrantFacts = {
   owner: testUserId('user-dc1-mode'),
   project: testRepositoryId('proj-dc1-mode'),
-  callerId: 'user-dc1-mode',
+  callerId: exampleId(gitCallerIdSchema, 'user-dc1-mode'),
   committedBy: 'user-dc1-mode',
   remainingBytes: 1024 ** 3,
   storageLimitBytes: 1024 ** 3,

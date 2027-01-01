@@ -46,6 +46,7 @@ import type { PendingProjectOperation } from '@taucad/project-library/types/pend
 import type { ProjectLibraryState } from '@taucad/project-library/types/project-library.types';
 import { testOperationId } from '@taucad/project-library/types/operation-id.fixture';
 import { testWorkspaceId } from '@taucad/files-ui/testing/workspace-id.fixture';
+import { journaledProjectIdSchema } from '@taucad/project-library/types/journal-ids';
 
 /* Discovery brands a project id where it reads the identity record (project identity W2); the fixtures do too. */
 const fakeProjectId = projectIdSchema.parse('proj_aaaaaaaaaaaaaaaaaaaaa');
@@ -246,7 +247,7 @@ const rootFiles = testRootFiles(mockFileManager);
  */
 const routeConfigs = new Map<string, ProjectFileSystemConfig>();
 const rowOf = (config: ProjectFileSystemConfig): WorkingCopyRow => {
-  const fields = { workingCopyId: config.projectId, origin: 'migrated', ...config };
+  const fields = { workingCopyId: migratedWorkingCopyId(config.projectId), origin: 'migrated', ...config };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a test row: the config and its key.
   const row = fields as WorkingCopyRow;
   rememberWorkingCopies([row]);
@@ -755,7 +756,7 @@ describe('useProjectManager recovery (I8)', () => {
     const legacyDelete: Extract<PendingProjectOperation, { kind: 'permanent-delete' }> = {
       operationId: testOperationId('legacydelete'),
       kind: 'permanent-delete',
-      projectId: 'legacy-id',
+      projectId: journaledProjectIdSchema.parse('legacy-id'),
       storage: { backend: 'opfs', providerBasePath: 'legacy-project' },
     };
 

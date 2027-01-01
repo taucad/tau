@@ -37,6 +37,7 @@ import { GitProxyQueryDto } from '#api/git/git.dto.js';
 import { RedisService } from '@taucad/api-redis';
 import { z } from 'zod';
 import type { UserId } from '@taucad/types/user-id';
+import { userIdSchema } from '@taucad/types/user-id';
 
 /** Only git's own smart-HTTP endpoints are reachable through the proxy. */
 const gitEndpointPattern = /\/(?:info\/refs|git-upload-pack|git-receive-pack|info\/lfs\/objects\/batch)$/u;
@@ -70,7 +71,7 @@ const lfsBatchSchema = z
   })
   .loose();
 type LfsRelayRecord = Readonly<{
-  userId: string;
+  userId: UserId;
   oid: string;
   size: number;
   url: string;
@@ -79,7 +80,7 @@ type LfsRelayRecord = Readonly<{
   expiresAt: number;
 }>;
 const lfsRelayRecordSchema = z.object({
-  userId: z.string().min(1),
+  userId: userIdSchema,
   oid: z.string().regex(/^[0-9a-f]{64}$/u),
   size: z.number().int().nonnegative(),
   url: z.url(),
@@ -495,7 +496,7 @@ export class GitProxyController {
     rawUrl: string,
     request: FastifyRequest,
     reply: FastifyReply,
-    userId: string,
+    userId: UserId,
   ): Promise<StreamableFile> {
     let target = this.resolveTarget(rawUrl);
     await this.consumeRequestSlot(userId, { family: 'proxy', limit: proxyRequestsPerUserPerMinute });
@@ -599,7 +600,7 @@ export class GitProxyController {
    * @param reply - The caller's reply.
    * @returns The rewritten batch body.
    */
-  private async relayLfsBatch(response: Response, userId: string, reply: FastifyReply): Promise<StreamableFile> {
+  private async relayLfsBatch(response: Response, userId: UserId, reply: FastifyReply): Promise<StreamableFile> {
     const answer = lfsBatchSchema.safeParse(await response.json().catch(upstreamFailed));
     const parsed = answer.success ? answer.data : upstreamFailed();
     for (const object of parsed.objects) {
@@ -714,7 +715,7 @@ export class GitProxyController {
   private async relay(
     handle: string,
     method: 'GET' | 'POST' | 'PUT',
-    userId: string,
+    userId: UserId,
     request: FastifyRequest,
     reply: FastifyReply,
   ): Promise<StreamableFile> {
@@ -833,7 +834,7 @@ export class GitProxyController {
    * @param budget - Which per-minute budget, and its ceiling.
    * @throws HttpException 429 `GIT_PROXY_RATE_LIMITED` once the minute's budget is spent.
    */
-  private async consumeRequestSlot(userId: string, budget: Readonly<{ family: string; limit: number }>): Promise<void> {
+  private async consumeRequestSlot(userId: UserId, budget: Readonly<{ family: string; limit: number }>): Promise<void> {
     const minute = new Date().toISOString().slice(0, 16);
     const count = await this.redis.client.eval(
       incrementWithExpiryLua,

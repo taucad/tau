@@ -1087,6 +1087,47 @@ export const createBrepTableMeasure = (
         ? undefined
         : { object: carriers.get(found.instance)!, point, distance: apart, faceIndex: found.face };
     },
+    solidAt(raycaster, distanceTo) {
+      const [any] = carriers.values();
+      if (any === undefined || !areSurfacesDrawn) {
+        return undefined;
+      }
+      const { matrix } = worldOf(any);
+      const toTable = matrix.clone().invert();
+      const point = raycaster.ray.at(distanceTo, new THREE.Vector3());
+      const inTable = point.clone().applyMatrix4(toTable);
+      const holders = new Set<number>();
+      for (const { instance, part, carrier } of occurrences.values()) {
+        if (!carrier.visible || !header.parts[part]!.closed) {
+          continue;
+        }
+        const local = toVector(inTable.clone().applyMatrix4(matrixOf(instance).clone().invert()));
+        const { bounds } = header.parts[part]!;
+        if (local.some((value, axis) => value < bounds[axis]! || value > bounds[axis + 3]!)) {
+          continue;
+        }
+        const shape = parts.get(part)?.shape ?? readBrepPartShape(table, part);
+        if (finishSteps(holdsSteps({ table, part, shape }, local, borderDoubt + largestError)) === true) {
+          holders.add(instance);
+        }
+      }
+      if (holders.size === 0) {
+        return undefined;
+      }
+      const direction = toVector(raycaster.ray.direction.clone().transformDirection(toTable));
+      let exit: RayHit | undefined;
+      try {
+        exit = intersectRay(table, toVector(inTable), direction, {
+          accept: ({ instance, t }) => t >= 0 && holders.has(instance),
+        });
+      } catch (error) {
+        if (!(error instanceof RangeError)) {
+          throw error;
+        }
+      }
+      const instance = exit?.instance ?? [...holders][0]!;
+      return { object: carriers.get(instance)!, point, distance: distanceTo, faceIndex: exit?.face ?? 0 };
+    },
     // An edge is on two faces, each off by its own error, and a ray meets a face at a slant.
     tolerance() {
       const [any] = carriers.values();

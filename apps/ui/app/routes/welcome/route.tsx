@@ -5,7 +5,7 @@ import { toast } from '@taucad/ui/components/sonner';
 import { SetupFlow } from '#components/onboarding/setup-flow.js';
 import { setupChromeCopy, setupFinishCopy, setupStepIds } from '#components/onboarding/setup-copy.js';
 import { parseSetupEntry, setupEntryParameter } from '#components/onboarding/setup-entry.js';
-import type { SetupStepId } from '#components/onboarding/setup-copy.js';
+import { isOneOf } from '@taucad/utils/one-of';
 import { metaConfig } from '#constants/meta.constants.js';
 import { useFeatureGate } from '#flags/use-feature.js';
 import { useProjectManager } from '#hooks/use-project-manager.js';
@@ -66,9 +66,6 @@ const useOpenFolder = (): (() => Promise<void>) | undefined => {
   };
 };
 
-const isSetupStepId = (value: string | undefined): value is SetupStepId =>
-  value !== undefined && (setupStepIds as readonly string[]).includes(value);
-
 /**
  * Setup, behind `onboarding` (`useFeatureGate`). Until the answer arrives (the server render, hydration, and on the
  * client until PostHog has answered or the host decided no answer will come) it shows setup's frame: redirecting then
@@ -95,7 +92,7 @@ export default function WelcomeRoute(): React.JSX.Element {
     <SetupFlow
       key={location.key}
       entry={parseSetupEntry(searchParameters.get(setupEntryParameter) ?? undefined)}
-      initialStep={isSetupStepId(step) ? step : undefined}
+      initialStep={isOneOf(setupStepIds, step) ? step : undefined}
       onOpenFolder={onOpenFolder}
       onReplayTour={onReplayTour}
     />

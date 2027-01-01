@@ -19,6 +19,11 @@ import { migratedWorkingCopyId, projectIdSchema, workingCopyIdSchema } from '@ta
 import { rememberWorkingCopies } from '@taucad/files-ui/filesystem/working-copy-row';
 import { mintWorkingCopyFixture } from '@taucad/files-ui/testing/working-copy.fixture';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { userIdSchema } from '@taucad/project-core/user-id';
+
+const userOwner = exampleId(userIdSchema, 'owner');
+const userOther = exampleId(userIdSchema, 'other');
 
 const oldProject = projectIdSchema.parse('proj_old000000000000000000');
 const malformedProject = projectIdSchema.parse('proj_malformed000000000000');
@@ -250,7 +255,7 @@ describe('cloud project deletion', () => {
     });
     serverState = 'deleted';
     await fetchCloudProjects();
-    client.setQueryData(cloudProjectsQueryKeyFor('owner'), [project]);
+    client.setQueryData(cloudProjectsQueryKeyFor(userOwner), [project]);
     fetchMock.mockResolvedValue(Response.json([project]));
     const listing = renderHook(useCloudProjects, { wrapper });
     expect(listing.result.current.projects).toEqual([]);
@@ -259,18 +264,21 @@ describe('cloud project deletion', () => {
 
   it('should invalidate only the initiating account and keep its receipt out of another account', async () => {
     const { wrapper, client } = createWrapper();
-    client.setQueryData(cloudProjectsQueryKeyFor('other'), [{ id: otherProject, name: 'Other', role: 'owner' }]);
+    client.setQueryData(cloudProjectsQueryKeyFor(userOther), [{ id: otherProject, name: 'Other', role: 'owner' }]);
     const invalidation = vi.spyOn(client, 'invalidateQueries');
     const view = renderHook(useDeleteCloudProject, { wrapper });
     await act(async () => {
       await view.result.current.mutateAsync(project);
     });
-    expect(invalidation).toHaveBeenCalledExactlyOnceWith({ queryKey: cloudProjectsQueryKeyFor('owner'), exact: true });
+    expect(invalidation).toHaveBeenCalledExactlyOnceWith({
+      queryKey: cloudProjectsQueryKeyFor(userOwner),
+      exact: true,
+    });
     act(() => {
       setRevisionSessionUser({ id: testUserId('other'), name: 'Other' });
     });
     expect(getCloudDeletionState(project.id)).toBeUndefined();
-    expect(client.getQueryData(cloudProjectsQueryKeyFor('other'))).toEqual([
+    expect(client.getQueryData(cloudProjectsQueryKeyFor(userOther))).toEqual([
       { id: otherProject, name: 'Other', role: 'owner' },
     ]);
   });
@@ -312,7 +320,7 @@ describe('cloud project deletion', () => {
     'should show an authoritative %s rejection even when status and listing are unavailable',
     async (rejectionStatus) => {
       const { wrapper, client } = createWrapper();
-      client.setQueryData(cloudProjectsQueryKeyFor('owner'), [project]);
+      client.setQueryData(cloudProjectsQueryKeyFor(userOwner), [project]);
       fetchMock.mockImplementation(async (_input, init) => {
         if (init?.method === 'DELETE') {
           return new Response(null, { status: rejectionStatus });
@@ -327,7 +335,7 @@ describe('cloud project deletion', () => {
         });
       });
       expect(getCloudDeletionState(project.id)).toBeUndefined();
-      expect(client.getQueryData(cloudProjectsQueryKeyFor('owner'))).toEqual([project]);
+      expect(client.getQueryData(cloudProjectsQueryKeyFor(userOwner))).toEqual([project]);
       expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'GET')).toBe(false);
     },
   );

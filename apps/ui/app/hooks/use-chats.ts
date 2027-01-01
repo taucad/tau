@@ -1,4 +1,5 @@
 import type { ChatId } from '@taucad/project-core/chat-id';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 import { filesystemSourceIdentity } from '@taucad/ui-core/services/filesystem-source-identity';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
@@ -11,6 +12,7 @@ import { hostChatIdOf } from '#services/agent-chat-id.js';
 import type { ChatWorkingCopy, CreatedChat } from '@taucad/project-library/types/chat-storage.types';
 import { chatQueryKeyOf, chatWorkingCopyOf } from '@taucad/project-library/types/project-library.types';
 import type { ChatHistoricalUsage, ChatSessionStore } from '#services/chat-session-store.js';
+import type { WorkingCopyId } from '@taucad/project-core/project-id';
 
 /** Keep an observation slot until its host read settles, without holding every project log open. */
 const waitForUsageProjection = async ({
@@ -21,7 +23,7 @@ const waitForUsageProjection = async ({
 }: {
   store: ChatSessionStore;
   chatId: ChatId;
-  projectId: string;
+  projectId: WorkingCopyId;
   signal: AbortSignal;
 }): Promise<boolean> =>
   new Promise((resolve) => {
@@ -53,7 +55,11 @@ const waitForUsageProjection = async ({
  * Stop the session of a chat being deleted. A chat stored under an id the chat id kind refuses never had one, and is
  * removed from its record alone (branded ids ID2: listed and deletable).
  */
-const removeChatSession = async (store: ChatSessionStore, routeKey: string, storedChatId: string): Promise<void> => {
+const removeChatSession = async (
+  store: ChatSessionStore,
+  routeKey: WorkingCopyId,
+  storedChatId: string,
+): Promise<void> => {
   const chatId = hostChatIdOf(storedChatId);
   if (chatId !== undefined) {
     await store.removeChat(routeKey, chatId);
@@ -62,7 +68,7 @@ const removeChatSession = async (store: ChatSessionStore, routeKey: string, stor
 
 /** Projected host-log usage, computed only for views that request it. */
 export function useProjectChatUsage(
-  resourceId: string,
+  resourceId: WorkingCopyId,
   chatIds: readonly ChatId[],
   enabled = true,
 ): ReadonlyMap<string, ChatHistoricalUsage> {
@@ -181,7 +187,10 @@ export function useProjectChatUsage(
  * @returns The chats and their writes.
  */
 // oxlint-disable-next-line @typescript-eslint/explicit-module-boundary-types -- let types be inferred
-export function useChats(project: string | ChatWorkingCopy, options?: { includeDeleted?: boolean; enabled?: boolean }) {
+export function useChats(
+  project: WorkingCopyId | ChatWorkingCopy,
+  options?: { includeDeleted?: boolean; enabled?: boolean },
+) {
   const resourceId = chatQueryKeyOf(project);
   const queryClient = useQueryClient();
   const includeDeleted = options?.includeDeleted ?? false;
@@ -230,7 +239,7 @@ export function useChats(project: string | ChatWorkingCopy, options?: { includeD
   );
 
   const updateChat = useCallback(
-    async (chatId: string, update: PartialDeep<Chat>): Promise<Chat | undefined> => {
+    async (chatId: ChatName, update: PartialDeep<Chat>): Promise<Chat | undefined> => {
       const updatedChat = await updateChatInManager(chatWorkingCopyOf(project).workingCopyId, chatId, update);
       if (updatedChat) {
         void queryClient.invalidateQueries({ queryKey: ['chats', resourceId] });
@@ -243,7 +252,7 @@ export function useChats(project: string | ChatWorkingCopy, options?: { includeD
   );
 
   const deleteChat = useCallback(
-    async (chatId: string): Promise<void> => {
+    async (chatId: ChatName): Promise<void> => {
       // A live composer must stop writing before its record is removed, or it writes the record back (D11).
       await removeChatSession(chatSessions, chatWorkingCopyOf(project).workingCopyId, chatId);
       await deleteChatInManager(chatWorkingCopyOf(project).workingCopyId, chatId);
@@ -255,7 +264,7 @@ export function useChats(project: string | ChatWorkingCopy, options?: { includeD
   );
 
   const purgeChat = useCallback(
-    async (chatId: string): Promise<void> => {
+    async (chatId: ChatName): Promise<void> => {
       await removeChatSession(chatSessions, chatWorkingCopyOf(project).workingCopyId, chatId);
       await purgeChatInManager(chatWorkingCopyOf(project).workingCopyId, chatId);
       void queryClient.invalidateQueries({ queryKey: ['chats', resourceId] });
@@ -266,7 +275,7 @@ export function useChats(project: string | ChatWorkingCopy, options?: { includeD
   );
 
   const updateChatName = useCallback(
-    async (chatId: string, name: string): Promise<Chat | undefined> => {
+    async (chatId: ChatName, name: string): Promise<Chat | undefined> => {
       const updatedChat = await patchChatInManager(chatWorkingCopyOf(project).workingCopyId, chatId, 'name', name);
       if (updatedChat) {
         void queryClient.invalidateQueries({ queryKey: ['chats', resourceId] });
@@ -292,7 +301,7 @@ export function useChats(project: string | ChatWorkingCopy, options?: { includeD
   );
 
   const patchChat = useCallback(
-    async <K extends keyof Chat>(chatId: string, key: K, value: Chat[K]): Promise<Chat | undefined> => {
+    async <K extends keyof Chat>(chatId: ChatName, key: K, value: Chat[K]): Promise<Chat | undefined> => {
       const updatedChat = await patchChatInManager(chatWorkingCopyOf(project).workingCopyId, chatId, key, value);
       if (updatedChat) {
         void queryClient.invalidateQueries({ queryKey: ['chats', resourceId] });
@@ -305,12 +314,12 @@ export function useChats(project: string | ChatWorkingCopy, options?: { includeD
   );
 
   const restoreChat = useCallback(
-    async (chatId: string): Promise<Chat | undefined> => patchChat(chatId, 'deletedAt', undefined),
+    async (chatId: ChatName): Promise<Chat | undefined> => patchChat(chatId, 'deletedAt', undefined),
     [patchChat],
   );
 
   const softDeleteChat = useCallback(
-    async (chatId: string): Promise<Chat | undefined> => {
+    async (chatId: ChatName): Promise<Chat | undefined> => {
       await removeChatSession(chatSessions, chatWorkingCopyOf(project).workingCopyId, chatId);
       const updatedChat = await softDeleteChatInManager(chatWorkingCopyOf(project).workingCopyId, chatId);
       void queryClient.invalidateQueries({ queryKey: ['chats', resourceId] });
@@ -322,7 +331,7 @@ export function useChats(project: string | ChatWorkingCopy, options?: { includeD
   );
 
   const getChat = useCallback(
-    async (chatId: string): Promise<Chat | undefined> =>
+    async (chatId: ChatName): Promise<Chat | undefined> =>
       getChatInManager(chatWorkingCopyOf(project).workingCopyId, chatId),
     [getChatInManager, project],
   );

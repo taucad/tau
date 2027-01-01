@@ -23,6 +23,7 @@ import { newViewRecord } from '@taucad/workbench-panes/records/view-record';
 import { useWorkbenchViewCommands } from '#workbench-records/view-actions.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { useFieldViewDrawable } from '#lib/field-view-support.js';
+import type { WorkbenchViewId } from '@taucad/workbench';
 
 type ViewOffer = Extract<Evaluation, { success: true }>['views'][number];
 
@@ -44,7 +45,7 @@ export function ViewerProjectionPicker({
   entryPath,
   cadActor,
 }: {
-  readonly viewId: string;
+  readonly viewId: WorkbenchViewId;
   readonly entryPath: string;
   readonly cadActor: ActorRefFrom<typeof cadMachine>;
 }): React.JSX.Element | undefined {
@@ -269,7 +270,7 @@ export function chooseProjection({
   nextId,
 }: {
   readonly viewCommands: ReturnType<typeof useWorkbenchViewCommands>;
-  readonly viewId: string;
+  readonly viewId: WorkbenchViewId;
   readonly entryPath: string;
   readonly evaluation: Extract<Evaluation, { success: true }>;
   readonly nextId: string | undefined;

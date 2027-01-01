@@ -250,7 +250,7 @@ describe('model component action menu', () => {
 
   it.each([
     { own: true, shared: false, view: 'the mesh pane' },
-    { own: false, shared: true, view: 'the table pane' },
+    { own: false, shared: true, view: 'a pane that cannot fade a part' },
   ])('offers opacity by what $view presents, not by the manifest its file shares', async ({ own, shared }) => {
     const nodeOf = (canAdjustOpacity: boolean): GeometryComponentNode => ({
       ...createNode(),

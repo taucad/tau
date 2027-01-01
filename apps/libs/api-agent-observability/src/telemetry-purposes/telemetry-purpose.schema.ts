@@ -9,6 +9,8 @@ import { projectIdSchema } from '@taucad/project-core/project-id';
 export const purposeRefusals = [
   /* No approved production notice is configured, so no decision can be taken yet (T01 gate). */
   'notice-unapproved',
+  /* The project was made in Rev0, which tells its users that their work is not recorded. */
+  'client-unrecorded',
   /* The account has never decided this purpose under the current notice. */
   'no-decision',
   /* A decision exists, but it was taken against a superseded notice version. */

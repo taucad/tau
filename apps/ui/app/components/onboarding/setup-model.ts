@@ -11,7 +11,14 @@ import type {
   ToolId,
   ViewerPreferences,
 } from '@taucad/preferences';
-import { effectiveGizmoStyle, effectivePreset, suggestedPreset, toolSuggestions } from '@taucad/preferences';
+import {
+  effectiveGizmoStyle,
+  effectivePreset,
+  goalIds,
+  languageIds,
+  suggestedPreset,
+  toolSuggestions,
+} from '@taucad/preferences';
 import { cameraMappings } from '@taucad/viewer/graphics/three/controls/camera-presets';
 import type {
   CameraGesture,
@@ -50,7 +57,7 @@ export const toggleGoal = (goals: readonly GoalId[], goal: GoalId, isChecked: bo
     return ['exploring'];
   }
   const next = new Set<GoalId>([...goals.filter((id) => id !== 'exploring'), goal]);
-  return (Object.keys(goalCopy) as GoalId[]).filter((id) => next.has(id));
+  return goalIds.filter((id) => next.has(id));
 };
 
 /**
@@ -73,7 +80,7 @@ export const toggleLanguage = (
     return ['none'];
   }
   const next = new Set<LanguageId>([...languages.filter((id) => id !== 'none'), language]);
-  return (Object.keys(languageShortName) as LanguageId[]).filter((id) => next.has(id));
+  return languageIds.filter((id) => next.has(id));
 };
 
 /** The languages for which this host and the desktop app have a kernel. */
@@ -95,7 +102,7 @@ export type KernelLanguages = Readonly<{
  * @returns The line, or `undefined`.
  */
 export const hostLine = (languages: readonly LanguageId[], kernels: KernelLanguages): string | undefined => {
-  const missing = languages.filter((id): id is Exclude<LanguageId, 'none'> => id !== 'none' && !kernels.onHost.has(id));
+  const missing = languages.filter((id) => id !== 'none').filter((id) => !kernels.onHost.has(id));
   if (missing.length === 0) {
     return undefined;
   }
@@ -172,7 +179,7 @@ export const answerRows = ({ profile, viewer, kernels }: AnswerRowsInput): reado
   const told = agentRowText({ makes, reads, noCode: profile.languages.includes('none') });
   const line = hostLine(profile.languages, kernels);
   const agentText = told ?? answersPanelCopy.agentDefault;
-  const chosen = profile.goals.find((goal): goal is Exclude<GoalId, 'exploring'> => goal !== 'exploring');
+  const chosen = profile.goals.find((goal) => goal !== 'exploring');
   const hasViewerAnswer =
     profile.tool !== undefined ||
     viewer.controls.preset !== undefined ||

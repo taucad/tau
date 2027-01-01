@@ -13,6 +13,7 @@ import { KeyedMutex } from '@taucad/utils/keyed-mutex';
 import { isNotFound } from '#db/attachment-store.js';
 import type { RunRating } from '@taucad/agent-observability/host-evidence';
 import type { ComposerRecordClient } from '#db/composer-record-store.js';
+import type { ChatName } from '@taucad/project-core/stored-chat-id';
 
 /** A rating's value. */
 export type RunRatingValue = 'positive' | 'negative';
@@ -117,7 +118,7 @@ export type ChatRatingStore = Readonly<{
    * Remove every rating of a permanently deleted chat; a chat with none is left as it is. It takes the chat's id as its
    * record names it, so a chat stored under an id no host accepts still loses its ratings with it.
    */
-  forgetChat: (chatId: string) => Promise<ChatRatingRecord>;
+  forgetChat: (chatId: ChatName) => Promise<ChatRatingRecord>;
 }>;
 
 /**

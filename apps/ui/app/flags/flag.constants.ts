@@ -155,6 +155,20 @@ export const flagRegistry = {
     description:
       'Draw a parameter drag in the BRep view from the build’s own program, with no kernel run. Off until the lane passes its acceptance on the corpus',
   },
+  parameterAnchors: {
+    showInExperimental: false,
+    schema: z.boolean().default(false),
+    label: 'Estimated parameter drags',
+    description:
+      'Between two kernel answers of a drag in the BRep view, draw an estimate combined from the answers so far, marked approximate. Needs Kernel-free parameter drags. Off until it is accepted on a real GPU and the answers are combined off the page’s thread or in slices',
+  },
+  tauVersionLinks: {
+    showInExperimental: false,
+    schema: z.boolean().default(true),
+    label: 'Links to versions kept in Tau',
+    description:
+      'Copy a link to one version of a project in Tau Cloud. Turn off if production ever stops serving Git through tau-git, which alone knows the names such links carry',
+  },
   tauDebug: {
     showInExperimental: true,
     schema: z.boolean().default(tauDebugDefault),

@@ -21,6 +21,27 @@ For multiple files, import library modules with `use <lib/widget.scad>`, not `in
 - Prefer one loop-built sketch followed by one extrusion over a union of many positioned solids.
 - Apply `render()` only to reused subtrees, not leaves.
 
+## Parameters
+
+```scad
+// Outer width (mm)
+width = 80; // [40:1:160]
+// Wall thickness (mm)
+wall = 3; // [1.2:0.1:6]
+// Number of holes
+holes = 4; // [0:8]
+/* [Look] */
+// Finish
+finish = "matte"; // [matte, gloss]
+
+/* [Hidden] */
+// Room inside (mm)
+inside = width - 2 * wall;
+assert(holes * 12 <= inside, "the holes fit");
+```
+
+Put parameters at the top of `main.scad`. The comment above is the label, with the unit in brackets at its end: `(mm)`, `(in)`, `(°)`, `(g)`. The comment behind is the range `[min:step:max]` or the choices. A value worked out under `[Hidden]` with a unit is shown with the sliders, and a top-level `assert` of parameters is a rule that has to hold. Give every dimension its unit and range, work sizes out from other parameters instead of adding bare millimetres, and declare no parameter that the model does not read.
+
 ## Canonical pattern
 
 ```scad
@@ -41,6 +62,14 @@ part();
 ```
 
 Check missing semicolons, undefined variables, unclosed modules, and non-positive dimensions first.
+
+## BOSL2
+
+`include <BOSL2/std.scad>` works without a file: BOSL2 comes with the kernel. Threads, gears and screws need their own include after it, such as `<BOSL2/threading.scad>`, `<BOSL2/gears.scad>` or `<BOSL2/screws.scad>`. Two parts are not there: `isosurface.scad` and the `snap_pin` modules. A file of the same path in the project is read instead.
+
+## Lattices and other formulas
+
+A gyroid or lattice goes in a `.field` file, which has OpenSCAD's expressions and parameters and three definitions: `bounds = [[x0, y0, z0], [x1, y1, z1]];`, `step`, below the thinnest wall, and `function field(p) = …;`, negative inside. It makes one mesh, cut off at the bounds. An optional `material = "pla";` gives it its look. It has no modules.
 
 ## Tessellation
 

@@ -206,7 +206,7 @@ function Attestations({
   isDisabled,
   onVouchedChange,
 }: {
-  readonly jobId: string;
+  readonly jobId: MachineJobId;
   readonly attestations: ReadonlyArray<Readonly<{ id: string; label: string }>>;
   readonly vouched: ReadonlySet<string>;
   readonly isDisabled: boolean;
@@ -698,7 +698,7 @@ export function JobsSection({
   readonly projectId?: ProjectId | undefined;
   readonly onPreview?: ((job: MachineJob) => void) | undefined;
   readonly sourceLink?: ((job: MachineJob) => React.ReactNode) | undefined;
-  readonly selectedJobId?: string | undefined;
+  readonly selectedJobId?: MachineJobId | undefined;
 }): React.JSX.Element | undefined {
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const open = jobs.filter((job) => isOpenJob(job));

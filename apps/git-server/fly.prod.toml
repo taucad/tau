@@ -1,0 +1,81 @@
+# Fly config for `tau-git`, the Rust Git server, in production. It differs from
+# `fly.staging.toml`, which says what the settings are for, in its names, its region, its
+# memory and in keeping a Machine running.
+#
+# It ships in each API release, before the API, which signs the grants it verifies
+# (`.github/workflows/release-build.yml`). Whether `tau-api` sends it anything is the Fly
+# secret TAU_STORAGE_URL on `tau-api` (tau-cloud `stacks/cloud/prod-us/git-server.tf`); while
+# that is empty the API runs Git itself, on the same stored form.
+#
+# Secrets (names only; written by that file): TAU_STORAGE_GRANT_PUBLIC_KEYS,
+# TAU_STORAGE_RECEIPT_SIGNING_KEY, TAU_S3_ENDPOINT, TAU_S3_ACCESS_KEY_ID,
+# TAU_S3_SECRET_ACCESS_KEY, TAU_S3_BUCKET, TAU_S3_PRIVATE_BUCKET. No DATABASE_URL and no
+# REDIS_URL.
+
+app = 'tau-git'
+primary_region = 'sjc'
+kill_signal = 'SIGTERM'
+# The server stops accepting and lets in-flight requests finish within 100 s, as
+# tau-storage does, and exits 0. A push cut past that loses nothing acknowledged.
+kill_timeout = '120s'
+
+[build]
+dockerfile = 'Dockerfile'
+build-target = 'runtime'
+
+[deploy]
+strategy = 'rolling'
+
+[env]
+NODE_ENV = 'production'
+PORT = '3100'
+LOG_LEVEL = 'info'
+OTEL_SERVICE_NAME = 'tau-git'
+OTEL_METRICS_PORT = '9464'
+TAU_STORAGE_RECEIPT_URL = 'https://api.tau.new/v1/internal/storage/receipts'
+TAU_S3_PUBLIC_BASE_URL = 'https://cdn.tau.new'
+TAU_S3_REGION = 'auto'
+TAU_S3_FORCE_PATH_STYLE = 'false'
+TAU_STORAGE_SLOW_BODY_MINIMUM_BYTES = '8192'
+TAU_STORAGE_SLOW_BODY_WINDOW_SECONDS = '30'
+# Fly's TXT record of every Machine in this app, answered to tau-api on /v1/members.
+TAU_STORAGE_MEMBERS_DNS = 'vms.tau-git.internal'
+# Without this a fetch reads the manifest first. `held_answer_is_whole` in `GitProofs.lean` is about this.
+TAU_GIT_FETCH_FROM_MEMORY = 'true'
+
+[http_service]
+internal_port = 3100
+# Flycast is plain HTTP inside the private network: `http://tau-git.flycast`.
+force_https = false
+auto_stop_machines = 'stop'
+auto_start_machines = true
+# One Machine always runs, so no push waits for a start; Flycast starts the other under load.
+min_machines_running = 1
+
+[http_service.concurrency]
+type = 'requests'
+soft_limit = 16
+hard_limit = 32
+
+# A push may be silent between its last body byte and the conditional write for up to
+# the 5-minute commit deadline, so the proxy's idle cut must exceed it.
+[http_service.http_options]
+idle_timeout = 600
+
+[[http_service.checks]]
+interval = '10s'
+grace_period = '15s'
+method = 'GET'
+path = '/health/ready'
+timeout = '2s'
+
+[[metrics]]
+port = 9464
+path = '/metrics'
+
+# The rootfs holds the server's disk cache, which it can always lose.
+# Whole copies of 405 MB took 558 MB of memory; a repository may hold 1 GiB.
+[[vm]]
+memory = '2gb'
+cpu_kind = 'shared'
+cpus = 1

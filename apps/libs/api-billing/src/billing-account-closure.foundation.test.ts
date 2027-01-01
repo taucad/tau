@@ -17,6 +17,15 @@ import type { billingAccountClosure, billingOwnerBinding } from '@taucad/api-dat
 import * as schema from '@taucad/api-database/schema';
 import { seedPaidPurchase } from '#testing/billing-payment.fixture.js';
 import { testUserId } from '@taucad/types/testing/user-id.fixture';
+import { exampleId } from '@taucad/ids/testing';
+import { stripeAccountIdSchema, stripeObjectIdSchema } from '@taucad/billing/stripe-ids';
+import { billingSubscriptionIdSchema, customerBindingIdSchema, providerLegIdSchema } from '@taucad/billing/ledger-ids';
+import {
+  accountClosureIdSchema,
+  billingSubjectIdSchema,
+  paymentActionIdSchema,
+  paymentRequestIdSchema,
+} from '@taucad/billing/billing-ids';
 
 describe('account closure cancellation boundary', () => {
   it('requires recovery of the original subscription identity and exposes no create operation', async () => {
@@ -25,12 +34,12 @@ describe('account closure cancellation boundary', () => {
     };
     await expect(
       adapter.recoverAndCancel({
-        closureId: 'closure-a',
-        accountId: 'account-a',
-        customerBindingId: 'customer-a',
-        subscriptionId: 'subscription-a',
+        closureId: exampleId(accountClosureIdSchema, 'closure-a'),
+        accountId: exampleId(billingSubjectIdSchema, 'account-a'),
+        customerBindingId: exampleId(customerBindingIdSchema, 'customer-a'),
+        subscriptionId: exampleId(billingSubscriptionIdSchema, 'subscription-a'),
         stripeSubscriptionId: null,
-        originalCreationLegId: 'creation-leg-a',
+        originalCreationLegId: exampleId(providerLegIdSchema, 'creation-leg-a'),
         closureGeneration: 1n,
         closureLeaseUntil: new Date('2026-09-06T00:05:00Z'),
       }),
@@ -122,7 +131,12 @@ describe('account closure cancellation boundary', () => {
       cancellation,
       'development',
     );
-    await expect(service.reconcile({ closureId: 'closure-a', accountId: 'account-a' })).resolves.toBe('pending');
+    await expect(
+      service.reconcile({
+        closureId: exampleId(accountClosureIdSchema, 'closure-a'),
+        accountId: exampleId(billingSubjectIdSchema, 'account-a'),
+      }),
+    ).resolves.toBe('pending');
     expect(cancellation.recoverAndCancel).not.toHaveBeenCalled();
     expect(execute).toHaveBeenCalledTimes(2);
   });
@@ -162,7 +176,12 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
         where: (table, operators) => operators.eq(table.id, closureId),
       });
 
-      await expect(service.reconcile({ closureId, accountId })).resolves.toBe('processed');
+      await expect(
+        service.reconcile({
+          closureId: exampleId(accountClosureIdSchema, closureId),
+          accountId: exampleId(billingSubjectIdSchema, accountId),
+        }),
+      ).resolves.toBe('processed');
       expect(recoverAndCancel).toHaveBeenCalledWith(expect.objectContaining({ subscriptionId, closureId, accountId }));
       const closure = await database.query.billingAccountClosure.findFirst({
         where: (table, operators) => operators.eq(table.id, closureId),
@@ -213,7 +232,10 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
         { recoverAndCancel: vi.fn() },
         'staging',
       );
-      const reconcile = service.reconcile({ closureId, accountId });
+      const reconcile = service.reconcile({
+        closureId: exampleId(accountClosureIdSchema, closureId),
+        accountId: exampleId(billingSubjectIdSchema, accountId),
+      });
       await new Promise((resolve) => {
         setTimeout(resolve, 150);
       });
@@ -249,9 +271,19 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
       vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
       // A worker whose clock lags cannot refuse an expired lease, and one that runs ahead cannot discard its own live lease.
       vi.setSystemTime(new Date(realNow - 3_600_000));
-      await expect(service.reconcile({ closureId, accountId })).resolves.toBe('processed');
+      await expect(
+        service.reconcile({
+          closureId: exampleId(accountClosureIdSchema, closureId),
+          accountId: exampleId(billingSubjectIdSchema, accountId),
+        }),
+      ).resolves.toBe('processed');
       vi.setSystemTime(new Date(realNow + 7_200_000));
-      await expect(service.reconcile({ closureId, accountId })).resolves.toBe('processed');
+      await expect(
+        service.reconcile({
+          closureId: exampleId(accountClosureIdSchema, closureId),
+          accountId: exampleId(billingSubjectIdSchema, accountId),
+        }),
+      ).resolves.toBe('processed');
       vi.useRealTimers();
       const [applied] =
         await client`select generation::text as generation, lease_until is null as released, state from billing.billing_account_closure where id=${closureId}`;
@@ -282,7 +314,7 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
     const recoverAndCancel = vi.fn(async (): Promise<ClosureCancellationResult> => {
       admitLoser();
       await gate;
-      return { status: 'canceled', providerObjectId: `sub_${suffix}` };
+      return { status: 'canceled', providerObjectId: exampleId(stripeObjectIdSchema, `sub_${suffix}`) };
     });
     try {
       await first`insert into billing.credit_account (id,environment,status) values (${accountId},'staging','closing')`;
@@ -301,10 +333,16 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
         (client) =>
           new BillingAccountClosureService({ database: drizzle(client, { schema }) }, { recoverAndCancel }, 'staging'),
       );
-      const winning = winner!.reconcile({ closureId, accountId });
+      const winning = winner!.reconcile({
+        closureId: exampleId(accountClosureIdSchema, closureId),
+        accountId: exampleId(billingSubjectIdSchema, accountId),
+      });
       await dispatched;
       // The second worker arrives while the first still owns a live lease on the same generation.
-      const losing = await loser!.reconcile({ closureId, accountId });
+      const losing = await loser!.reconcile({
+        closureId: exampleId(accountClosureIdSchema, closureId),
+        accountId: exampleId(billingSubjectIdSchema, accountId),
+      });
       releaseWinner();
       expect([await winning, losing].filter((result) => result === 'processed')).toHaveLength(1);
       expect(losing).toBe('pending');
@@ -332,7 +370,7 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
     // account status is never touched by a stale claimant; account-first ordering would commit 'closed'.
     const recoverAndCancel = vi.fn(async (): Promise<ClosureCancellationResult> => {
       await second`update billing.billing_account_closure set lease_until = clock_timestamp() - interval '1 second' where id = ${closureId}`;
-      return { status: 'canceled', providerObjectId: `sub_${suffix}` };
+      return { status: 'canceled', providerObjectId: exampleId(stripeObjectIdSchema, `sub_${suffix}`) };
     });
     try {
       await first`insert into billing.credit_account (id,environment,status) values (${accountId},'staging','closing')`;
@@ -352,7 +390,12 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
         { recoverAndCancel },
         'staging',
       );
-      expect(await service.reconcile({ closureId, accountId })).toBe('pending');
+      expect(
+        await service.reconcile({
+          closureId: exampleId(accountClosureIdSchema, closureId),
+          accountId: exampleId(billingSubjectIdSchema, accountId),
+        }),
+      ).toBe('pending');
       expect(recoverAndCancel).toHaveBeenCalledTimes(1);
       const [closure] =
         await first`select state, closed_at is null as open from billing.billing_account_closure where id=${closureId}`;
@@ -397,7 +440,10 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
         { recoverAndCancel: vi.fn() },
         'staging',
       );
-      const prepare = service.prepare({ authUserId: userId, requestId: `withdrawn-${suffix}` });
+      const prepare = service.prepare({
+        authUserId: userId,
+        requestId: exampleId(paymentRequestIdSchema, `withdrawn-${suffix}`),
+      });
       await new Promise((resolve) => {
         setTimeout(resolve, 150);
       });
@@ -439,7 +485,7 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
         stripe,
         {
           environment: 'development',
-          stripeAccountId: 'acct_fixture',
+          stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
           livemode: false,
           uiOrigin: 'https://tau.test',
           webhookSecret: 'whsec_closure_pending_fixture',
@@ -458,7 +504,7 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
             sourceStripe: stripe,
             protectedStripe: stripe,
             environment: 'development',
-            stripeAccountId: 'acct_fixture',
+            stripeAccountId: exampleId(stripeAccountIdSchema, 'acct_fixture'),
             livemode: false,
           },
           payments,
@@ -467,7 +513,9 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
       );
 
       // The refusal carries the pending payment as its owner sees it; the HTTP filter forwards it as `action`.
-      await expect(service.prepare({ authUserId: userId, requestId })).rejects.toMatchObject({
+      await expect(
+        service.prepare({ authUserId: userId, requestId: exampleId(paymentRequestIdSchema, requestId) }),
+      ).rejects.toMatchObject({
         status: 409,
         response: { code: 'payment_action_pending', action: { actionId: purchaseId, state: 'prepared' } },
       });
@@ -492,20 +540,26 @@ describe.runIf(databaseUrl !== undefined)('account closure PostgreSQL lease foun
         'development',
       );
       const refusal: unknown = await unprojected
-        .prepare({ authUserId: userId, requestId })
+        .prepare({ authUserId: userId, requestId: exampleId(paymentRequestIdSchema, requestId) })
         .catch((error: unknown) => error);
       expect(refusal).toBeInstanceOf(HttpException);
       expect((refusal as HttpException).getStatus()).toBe(409);
       expect((refusal as HttpException).getResponse()).toEqual({ code: 'payment_action_pending' });
       // The refusal changed nothing, so the still-bound owner cancels the action and retries the same request.
-      await expect(payments.cancelAction(userId, purchaseId)).resolves.toMatchObject({ state: 'canceled' });
-      await expect(service.prepare({ authUserId: userId, requestId })).resolves.toMatchObject({
+      await expect(payments.cancelAction(userId, exampleId(paymentActionIdSchema, purchaseId))).resolves.toMatchObject({
+        state: 'canceled',
+      });
+      await expect(
+        service.prepare({ authUserId: userId, requestId: exampleId(paymentRequestIdSchema, requestId) }),
+      ).resolves.toMatchObject({
         state: 'ready_for_auth_deletion',
       });
       // Idempotent replay is decided before the purchase probe: the same request answers the same closure even if a
       // purchase row appeared after the closure started.
       await seedPaidPurchase({ database, accountId, environment: 'development', atoms: 100n, prepared: true });
-      await expect(service.prepare({ authUserId: userId, requestId })).resolves.toMatchObject({
+      await expect(
+        service.prepare({ authUserId: userId, requestId: exampleId(paymentRequestIdSchema, requestId) }),
+      ).resolves.toMatchObject({
         state: 'ready_for_auth_deletion',
       });
     } finally {

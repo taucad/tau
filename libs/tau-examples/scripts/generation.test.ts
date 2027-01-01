@@ -58,11 +58,12 @@ describe('generated example artifacts', () => {
   it('lists SMLibPy and Build123d in the workspace runtime only', () => {
     const ids = (runtime: typeof exampleRuntime | typeof workspaceRuntime) => runtime.kernels.map(({ id }) => id);
     expect(ids(workspaceRuntime)).toEqual([
-      ...ids(exampleRuntime).slice(0, -2),
+      ...ids(exampleRuntime).slice(0, -3),
       'smlibpy',
       'build123d',
       'picogk',
       'tscircuit',
+      'usd',
     ]);
   });
 

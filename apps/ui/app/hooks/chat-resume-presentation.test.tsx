@@ -9,6 +9,9 @@ import type { ChatSession, ChatSessionDeps } from '#services/chat-session-store.
 import { lifecycleRow, logRow, publishLogRows } from '#machines/chat-projection.fixture.js';
 import { chatNameSchema } from '@taucad/project-core/stored-chat-id';
 import { storedProjectIdSchema } from '@taucad/project-core/stored-project-id';
+import { routeKeyFixture } from '#machines/route-key.fixture.js';
+
+const project1 = routeKeyFixture('project_1');
 
 const binding = vi.hoisted(() => ({
   store: undefined as ChatSessionStore | undefined,
@@ -39,7 +42,7 @@ it.each(['text', 'interrupted-tool', 'approval'] as const)(
       mock<ChatSessionDeps>({
         getChat: vi.fn(async () => ({
           id: chatNameSchema.parse('chat_1'),
-          resourceId: storedProjectIdSchema.parse('project_1'),
+          resourceId: storedProjectIdSchema.parse(project1),
           name: '',
           messages: [],
           createdAt: 0,
@@ -56,7 +59,7 @@ it.each(['text', 'interrupted-tool', 'approval'] as const)(
       }),
     );
     binding.store = store;
-    const session = store.acquire(testChatId('chat_1'), 'project_1');
+    const session = store.acquire(testChatId('chat_1'), project1);
     binding.session = session;
     const admitted = (sequence: number, runId: string): Record<string, unknown> => ({
       ...lifecycleRow(sequence, 'admitted', runId),

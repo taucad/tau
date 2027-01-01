@@ -156,7 +156,7 @@ const layoutOf = (pair: DiagnosticPair) => ({
 
 /** A composer draft by project id, in Home's own app state (audit row 16). */
 const draftPath = (pair: DiagnosticPair): string =>
-  composerRecordPaths.chat(pair.projectId, chatOf(pair, 'home')).replace(/^\//u, '');
+  composerRecordPaths.chat(migratedWorkingCopyId(pair.projectId), chatOf(pair, 'home')).replace(/^\//u, '');
 
 /** The device state an older build kept by project id: library rows, layouts, drafts and cloud intents. */
 const seedDeviceState = async (roots: ProfileRoots, worker: ObjectStoreWorker): Promise<void> => {

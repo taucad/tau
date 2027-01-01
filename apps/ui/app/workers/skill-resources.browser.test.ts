@@ -21,6 +21,7 @@ describe('browser skill resources', () => {
       'cad-zoo',
       'cad-tscircuit',
       'cad-solidcraft',
+      'usd-assembly',
       'cad-wgsl',
       'geospec-authoring',
     ]);

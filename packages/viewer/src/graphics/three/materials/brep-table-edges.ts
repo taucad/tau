@@ -18,6 +18,8 @@ import {
   setGltfFatLineEmphasis,
   updateGltfEdgeColor,
 } from '#graphics/three/materials/gltf-edges.js';
+import { installSectionClip, removedSectionSpans } from '#graphics/three/materials/section-clip.js';
+import type { SectionClip } from '#graphics/three/materials/section-clip.js';
 import type { ModelComponentEmphasis } from '#graphics/three/materials/model-component-appearance.js';
 
 /** Words of an edge record (face-table-v1.md § 5.8): its two faces, its first point and its point count. */
@@ -133,6 +135,8 @@ export type BrepTableEdgesOptions = Readonly<{
   startAnchors?: typeof startBrepTableEdgeAnchors;
   /** What the slices tell the time by. */
   clock?: BrepTableSliceClock;
+  /** The viewer's section: it cuts the lines, and an edge it removes is not picked. */
+  sectionClip?: SectionClip;
 }>;
 
 /** Writes the committed points of an edge as segments: a polyline of `n` points is `n - 1` of them. */
@@ -198,7 +202,7 @@ const measure = ({ geometry, positions, segments, hidden }: PartLines): void => 
 export const createBrepTableEdges = (
   initial: BrepTablePack,
   color: number,
-  { onChange, startAnchors = startBrepTableEdgeAnchors, clock }: BrepTableEdgesOptions = {},
+  { onChange, startAnchors = startBrepTableEdgeAnchors, clock, sectionClip }: BrepTableEdgesOptions = {},
 ): BrepTableEdges => {
   const material = createWebGpuGltfFatLineMaterial(color);
   const group = new Group();
@@ -233,6 +237,12 @@ export const createBrepTableEdges = (
     group.add(holder);
     return holder;
   });
+  if (sectionClip !== undefined) {
+    // Before the first draw: a clip that came later would build the lines' pipelines again.
+    for (const each of new Set(holders.flatMap((holder) => collectGltfFatLineMaterials(holder)))) {
+      installSectionClip(each, sectionClip);
+    }
+  }
 
   const place = (instance: number): void => {
     const line = lines.get(instance);
@@ -551,6 +561,7 @@ export const createBrepTableEdges = (
   const toClip = new Matrix4();
   const toView = new Matrix4();
   const surfaceView = new Vector3();
+  const [from, to] = [new Vector3(), new Vector3()];
 
   return {
     group,
@@ -636,10 +647,38 @@ export const createBrepTableEdges = (
             const y1 = ((c[1] * bx + c[5] * by + c[9] * bz + c[13]) / bw) * yScale - at[1];
             const [dx, dy] = [x1 - x0, y1 - y0];
             const squared = dx * dx + dy * dy;
-            const t = squared === 0 ? 0 : Math.min(Math.max(-(x0 * dx + y0 * dy) / squared, 0), 1);
-            const distance = Math.hypot(x0 + dx * t, y0 + dy * t);
+            let t = squared === 0 ? 0 : Math.min(Math.max(-(x0 * dx + y0 * dy) / squared, 0), 1);
+            let distance = Math.hypot(x0 + dx * t, y0 + dy * t);
             if (distance > Math.min(least + overlapDistance, pickRadius)) {
               continue;
+            }
+            if (sectionClip !== undefined && sectionClip.settings.x > 0) {
+              // The nearest point of what the section leaves of the segment. Shares of its length are not shares of it on
+              // screen, and go there and back by its ends' distances.
+              const along = t / bw / ((1 - t) / aw + t / bw);
+              const removed = removedSectionSpans(
+                sectionClip,
+                [
+                  from.set(ax, ay, az).applyMatrix4(line.matrixWorld),
+                  to.set(bx, by, bz).applyMatrix4(line.matrixWorld),
+                ],
+                line.material,
+              ).find(([low, high]) => low < along && along < high);
+              if (removed !== undefined) {
+                distance = Infinity;
+                for (const end of removed) {
+                  if (end >= 0 && end <= 1) {
+                    const share = (end * bw) / ((1 - end) * aw + end * bw);
+                    const away = Math.hypot(x0 + dx * share, y0 + dy * share);
+                    if (away < distance) {
+                      [t, distance] = [share, away];
+                    }
+                  }
+                }
+                if (distance > Math.min(least + overlapDistance, pickRadius)) {
+                  continue;
+                }
+              }
             }
             // Depth is linear in 1/w along the screen.
             const edgeDepth = isPerspective ? 1 / ((1 - t) / aDepth + t / bDepth) : aDepth * (1 - t) + bDepth * t;

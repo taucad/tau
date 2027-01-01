@@ -175,17 +175,19 @@ describe('the API Fly configs and the deploy order (DC1)', () => {
     },
   );
 
-  it('should forward the staging API to tau-storage-staging over Flycast', () => {
+  it('should forward the staging API to tau-git-staging over Flycast', () => {
     expect(value(flyTables('apps/api/fly.staging.toml'), 'env', 'TAU_STORAGE_URL')).toBe(
-      'http://tau-storage-staging.flycast',
+      'http://tau-git-staging.flycast',
     );
   });
 
-  it('should deploy the storage app, the grant verifier, before the API on staging (FR12)', () => {
+  it('should deploy the Git servers, the grant verifiers, before the API on staging (FR12)', () => {
     const staging = readRepository('.github/workflows/staging.yml');
     const apiJob = /\n {2}deploy-api-staging:\n([\s\S]*?)\n {2}[\w-]+:\n/u.exec(staging)?.[1] ?? '';
     expect(apiJob).toMatch(/needs: \[[^\]]*\bdeploy-storage-staging\b[^\]]*\]/u);
     expect(apiJob).toContain("needs.deploy-storage-staging.result == 'skipped'");
+    expect(apiJob).toMatch(/needs: \[[^\]]*\bdeploy-git-server-staging\b[^\]]*\]/u);
+    expect(apiJob).toContain("needs.deploy-git-server-staging.result == 'skipped'");
     const storageJob = /\n {2}deploy-storage-staging:\n([\s\S]*?)\n {2}[\w-]+:\n/u.exec(staging)?.[1] ?? '';
     expect(storageJob).toContain('app: storage');
     expect(/needs: \[([^\]]*)\]/u.exec(storageJob)?.[1]).not.toContain('deploy-api-staging');

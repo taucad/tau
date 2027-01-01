@@ -23,6 +23,7 @@ use openrscad_syntax::customizer::{self, ParamValue};
 use openusd::ar::{Asset, ResolvedPath, Resolver};
 use openusd::vt::Value;
 
+use super::scripts::{Scripts, is_script};
 use crate::reads::{Files, Kernels, Recorder, folder, resolve};
 use crate::protocol::units::ModelUnit;
 use crate::protocol::{PartValue, part_for_model};
@@ -32,20 +33,24 @@ use crate::warehouse::seal::IN_PROJECT;
 
 pub(super) const SOURCE: &str = "tau:part:source";
 pub(super) const PARAMETERS: &str = "tau:part:params:";
-/// Endings that USD reads itself.
-pub(super) const LAYERS: &[&str] = &["usda", "usdc", "usd", "usdz"];
+/// Endings that USD reads itself, and that of a circuit's script, which gives a layer when it is run ([`super::scripts`]).
+pub(super) const LAYERS: &[&str] = if cfg!(feature = "scripts") { &["usda", "usdc", "usd", "usdz", "tsx"] } else { &["usda", "usdc", "usd", "usdz"] };
 /// Added to a model's path to say that the layer is ours. USD picks its reader by the ending.
 const MAPPED: &str = "#model.usda";
 
 pub(crate) fn is_layer(path: &str) -> bool {
-    let ending = path.rsplit_once('.').map_or("", |(_, ending)| ending);
-    LAYERS.iter().any(|known| known.eq_ignore_ascii_case(ending))
+    LAYERS.iter().any(|known| known.eq_ignore_ascii_case(ending(path)))
+}
+
+pub(super) fn ending(path: &str) -> &str {
+    path.rsplit_once('.').map_or("", |(_, ending)| ending)
 }
 
 /// Finds and opens the assets a stage names, among the project's files only.
 pub(super) struct Mapper {
     pub files: Recorder,
     pub kernels: Kernels,
+    pub scripts: Scripts,
 }
 
 /// The project's path inside a resolved one.
@@ -85,7 +90,7 @@ impl Resolver for Mapper {
         let key = project_path(path);
         self.files.digest(key)?;
         // A part's model in a language that nobody here reads has a layer too, so the part can still say what else builds it.
-        let mapped = !is_layer(key) && (self.kernels.reading(key).is_some() || key.starts_with(IN_PROJECT));
+        let mapped = is_script(key) || !is_layer(key) && (self.kernels.reading(key).is_some() || key.starts_with(IN_PROJECT));
         Some(ResolvedPath::new(format!("/{key}{}", if mapped { MAPPED } else { "" })))
     }
 
@@ -99,6 +104,7 @@ impl Resolver for Mapper {
         let bytes: Arc<[u8]> = self.files.read(key).ok_or(io::ErrorKind::NotFound)?;
         let bytes = match self.kernels.reading(key) {
             _ if !resolved.ends_with(MAPPED) => bytes.to_vec(),
+            _ if is_script(key) => self.scripts.layer(key, &self.files).into_bytes(),
             Some(kernel) => {
                 let text = std::str::from_utf8(&bytes).map_err(|_| io::ErrorKind::InvalidData)?;
                 layer(key, &kernel.parameters(text)).into_bytes()

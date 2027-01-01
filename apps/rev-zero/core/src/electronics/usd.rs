@@ -31,6 +31,7 @@ use super::circuit::Circuit;
 use super::model::Model;
 use super::names;
 use super::program::Program;
+use crate::protocol::circuit_script::name_letter;
 use crate::world::Told;
 
 pub use refusal::{Refused, Why};
@@ -81,6 +82,15 @@ pub struct Scripted {
     /// The prim that the script stands for.
     pub path: String,
     pub name: String,
+}
+
+/// A name as the prim of it has it. A script may call a part in letters that USD has not.
+pub(crate) fn prim_name(name: &str) -> String {
+    let mut out: String = name.chars().enumerate().map(|(at, letter)| name_letter(letter, at == 0)).collect();
+    if out.is_empty() {
+        out.push('_');
+    }
+    out
 }
 
 /// What means such a pin.

@@ -11,6 +11,8 @@ use super::wiring::plugged;
 pub fn lines(model: &Model, root: &str) -> Vec<String> {
     let circuit = &model.circuit;
     let called = |pin: u32| match circuit.pins[pin as usize].number {
+        // A script counts its pins and calls them nothing else.
+        Some(number) if model.pin_names[pin as usize] == format!("pin{number}") => format!("pin {number}"),
         Some(number) => format!("pin {number} ({})", model.pin_names[pin as usize]),
         None => model.pin_names[pin as usize].clone(),
     };

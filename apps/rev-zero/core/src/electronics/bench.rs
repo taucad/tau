@@ -94,10 +94,11 @@ pub(crate) fn problem(reason: impl ToString) -> BenchProblem {
     BenchProblem::Reading { reason: reason.to_string() }
 }
 
-/// Whether a file of a project says that something in it is a circuit. It is asked of every file, so it only looks for the name.
+/// Whether a file of a project says that something in it is a circuit. It is asked of every file, so it only looks for the name,
+/// or for the words that a circuit's script begins with (D970).
 #[uniffi::export]
 pub fn bench_is_in(text: &str) -> bool {
-    text.contains("TauElecCircuitAPI")
+    ["TauElecCircuitAPI", "<board", "<group", "<subcircuit"].iter().any(|word| text.contains(word))
 }
 
 /// How what is built stands against what is meant. `None` for a circuit whose file does not say what is meant.

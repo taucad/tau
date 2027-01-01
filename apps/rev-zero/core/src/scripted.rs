@@ -52,10 +52,15 @@ pub(crate) fn failed(error: Error) -> EngineError {
 
 /// With the line it is about, where that is known.
 pub(crate) fn placed(error: Error, input: &Input<'_>, read: &dyn Fn(&str) -> Option<String>) -> EngineError {
+    placed_in(error, input.path, read)
+}
+
+/// The same for a model that starts in `entry`.
+pub(crate) fn placed_in(error: Error, entry: &str, read: &dyn Fn(&str) -> Option<String>) -> EngineError {
     match error {
         Error::Script { path, fault: replicad::Fault { offset: Some(at), reason } } => {
             let line = source::line_of(&read(&path).unwrap_or_default(), at);
-            if path == input.path {
+            if path == entry {
                 EngineError::Source { line, reason }
             } else if crate::reads::surface(&path).is_some() {
                 // A file that comes with the app. What it says is about the model and not about a line of its own.

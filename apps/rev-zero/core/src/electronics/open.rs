@@ -129,6 +129,12 @@ pub(crate) fn texts(read: &Result<Reading, Refused>) -> Vec<String> {
     }
 }
 
+/// The text of a circuit that nobody can read.
+#[cfg(feature = "scripts")]
+pub(crate) fn refused(why: &str) -> String {
+    format!("{REFUSED}{why}")
+}
+
 /// Whether the text of a circuit is one of an assembly, and none of a board.
 pub(crate) fn is_ours(text: &str) -> bool {
     text.starts_with("#usda") || text.starts_with(REFUSED)

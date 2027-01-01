@@ -68,6 +68,9 @@ fn change(files: Vec<ProjectFile>, start: &str, from: &str, to: &str, remove: bo
             project.files.set(&file.path, bytes);
         }
     }
+    if usd::is_script(start) {
+        return Err("This circuit is written as a script, so its text says what is joined. Join the two pins with a <trace> in it, or in the part's connections.".to_owned());
+    }
     let bytes = project.files.read(start).filter(|_| usd::is_layer(start)).ok_or("This model has no circuit, so there is nothing to join.")?;
     let text = std::str::from_utf8(&bytes).map_err(|_| "The file that the model starts in is no text, so no wire can be put in.")?;
     let before = project.read(text)?;

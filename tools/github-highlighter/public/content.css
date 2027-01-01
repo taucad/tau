@@ -1,0 +1,26 @@
+/* GitHub's own syntax colours, so every GitHub theme, light or dark, applies here too. */
+::highlight(tok-keyword),
+::highlight(tok-operator) {
+  color: var(--color-prettylights-syntax-keyword);
+}
+::highlight(tok-function) {
+  color: var(--color-prettylights-syntax-entity);
+}
+::highlight(tok-type) {
+  color: var(--color-prettylights-syntax-variable);
+}
+::highlight(tok-property),
+::highlight(tok-number),
+::highlight(tok-atom),
+::highlight(tok-heading) {
+  color: var(--color-prettylights-syntax-constant);
+}
+::highlight(tok-string),
+::highlight(tok-link),
+::highlight(tok-monospace) {
+  color: var(--color-prettylights-syntax-string);
+}
+::highlight(tok-comment),
+::highlight(tok-meta) {
+  color: var(--color-prettylights-syntax-comment);
+}

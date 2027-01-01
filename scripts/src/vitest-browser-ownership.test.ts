@@ -228,6 +228,9 @@ describe('Vitest Browser test-runner ownership', () => {
       'scripts/src/readme-hero-capture.ts',
       'scripts/src/reference-html.test.ts',
       'scripts/src/reference-html.ts',
+      // The GitHub highlighter check loads an unpacked extension over live github.com pages, which Browser Mode cannot
+      // host.
+      'tools/github-highlighter/scripts/check-github.mts',
     ]);
     const directDriverImport = /from\s+['"]playwright(?:\/test)?['"]/u;
     const driverFiles = sourceFiles

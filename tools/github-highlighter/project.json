@@ -1,0 +1,18 @@
+{
+  "name": "github-highlighter",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "tools/github-highlighter",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:tool"],
+  "targets": {
+    "check-github": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "cache": false,
+      "options": {
+        "command": "node scripts/check-github.mts",
+        "cwd": "tools/github-highlighter"
+      }
+    }
+  }
+}

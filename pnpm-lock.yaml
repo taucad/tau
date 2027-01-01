@@ -9485,6 +9485,15 @@ importers:
         specifier: 'catalog:'
         version: 6.0.0-alpha.59
 
+  tools/github-highlighter:
+    devDependencies:
+      '@taucad/grammars':
+        specifier: workspace:*
+        version: link:../../libs/grammars
+      playwright:
+        specifier: 'catalog:'
+        version: 1.64.0
+
   tools/nx:
     dependencies:
       '@nx/devkit':

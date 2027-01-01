@@ -67,6 +67,15 @@ vi.mock('#graphics/three/react/use-brep-table-interaction.js', () => ({
   },
 }));
 
+// The joints' clock, drag and adapter are the hook's own (brep-table-mechanism.browser.test.tsx).
+vi.mock('#graphics/three/react/kinematics-viewer.js', () => ({
+  useKinematicsViewer: () => ({ attachScene: () => undefined, onPointerDown: () => undefined }),
+}));
+
+vi.mock('#graphics/three/materials/brep-table-pose.js', () => ({
+  createBrepTablePose: () => ({ frame: { uuid: 'pose' }, outputs: [], plan: () => undefined }),
+}));
+
 // What the measure tool gets is that hook's own (brep-table-measure.browser.test.tsx).
 vi.mock('#graphics/three/react/use-brep-table-measure.js', () => ({
   useBrepTableMeasure: () => vi.fn<() => void>(),

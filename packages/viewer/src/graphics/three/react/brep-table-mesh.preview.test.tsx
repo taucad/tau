@@ -32,6 +32,19 @@ vi.mock('#graphics/three/react/use-brep-table-interaction.js', () => ({
   useBrepTableInteraction: () => ({ handlers: {}, follow }),
 }));
 
+/** The joints of the table on screen, which a test moves. */
+const joints = vi.hoisted((): { frame: THREE.Object3D | undefined; onPosed: () => void } => ({
+  frame: undefined,
+  onPosed: () => undefined,
+}));
+vi.mock('#graphics/three/react/kinematics-viewer.js', () => ({
+  useKinematicsViewer({ scene, onPosed }: Readonly<{ scene: THREE.Object3D | undefined; onPosed: () => void }>) {
+    joints.frame = scene;
+    joints.onPosed = onPosed;
+    return { attachScene: () => undefined, onPointerDown: () => undefined };
+  },
+}));
+
 const followMeasure = vi.hoisted(() => vi.fn<(moved: BrepTableMoved) => void>());
 vi.mock('#graphics/three/react/use-brep-table-measure.js', () => ({ useBrepTableMeasure: () => followMeasure }));
 
@@ -113,6 +126,7 @@ const createStage = async ({ isStrict = false } = {}) => {
           <BrepTableMesh
             artifact={artifact}
             artifactKey={key}
+            sourceFile='model.ts'
             preview={preview}
             onPresented={
               isHeard
@@ -268,6 +282,55 @@ describe('BrepTableMesh with a parameter preview', () => {
     stage.preview.clear();
     expect(stage.counts.frames).toBe(frames + 2);
     await stage.close();
+  });
+
+  it('should pose its parts with no React render, give way to a step, and take the pose the joints have when the drag ends', async () => {
+    const stage = await createStage();
+    const traced = tracedCube();
+    await stage.show(traced, 'traced');
+    const committed = drawnWords();
+    const { renders } = stage.counts;
+    const pose = (metres: number): Uint32Array => {
+      const [marker] = joints.frame!.children;
+      marker!.matrix.makeTranslation(metres, 0, 0);
+      joints.onPosed();
+      return drawnWords();
+    };
+    const step = (width: number): Uint32Array => {
+      const plan = planAt(stage.presented[0], width);
+      expect(stage.preview.show({ content: traced.content, plan })).toBe('drawn');
+      return drawnWords();
+    };
+    const stepped = step(12);
+    stage.preview.clear();
+    follow.mockClear();
+    followMeasure.mockClear();
+
+    const posed = pose(0.02);
+    expect(posed).not.toEqual(committed);
+    // The edge lines go with the parts; measuring hears of the pose from the joints, not as a parameter preview.
+    expect(follow.mock.calls.map(([{ faces, instances }]) => [faces, [...instances]])).toEqual([[[], [0]]]);
+    expect(followMeasure).not.toHaveBeenCalled();
+
+    expect(step(12)).toEqual(stepped);
+    expect(pose(0.03)).toEqual(stepped);
+    stage.preview.clear();
+    const later = drawnWords();
+    expect(later).not.toEqual(posed);
+    expect(later).not.toEqual(committed);
+    expect(pose(0.03)).toEqual(later);
+    expect(pose(0.02)).toEqual(posed);
+    expect(pose(0)).toEqual(committed);
+    expect(stage.counts.renders).toBe(renders);
+
+    // The same table again keeps its parts where they are; the table goes back as it was when it leaves.
+    pose(0.02);
+    const { frame } = joints;
+    await stage.show(tracedCube(), 'again');
+    expect(joints.frame).toBe(frame);
+    expect(drawnWords()).toEqual(posed);
+    await stage.close();
+    expect(drawnWords()).toEqual(committed);
   });
 
   it('should give way to an artifact that arrives during a preview, of another table or of the committed one', async () => {

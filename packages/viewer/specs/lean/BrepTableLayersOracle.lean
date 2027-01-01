@@ -1,8 +1,8 @@
 import BrepTableLayers
 /-!
 Answers `corpus/layers.trace`, a question a line: `L <shown> <isNew> <isPosed> <event>`, with shown -1 for nothing, 0 for
-the pose and n for the words of a set of steps, flags 0 or 1, and the event `pose`, `rest`, `refused`, `ended`,
-`replaced` or `step:<n>`. The answer is `L <shown> <isNew> <isPosed> <clear> <draw>`, -1 for no layer.
+the pose and n for the words of a set of steps, flags 0 or 1, and the event `pose`, `rest`, `refused`, `ended`
+or `step:<n>`. The answer is `L <shown> <isNew> <isPosed> <clear> <draw>`, -1 for no layer.
 -/
 open BrepTableLayers
 
@@ -18,7 +18,6 @@ def eventOf (s : String) : Option Event :=
   | ["rest"] => some .rest
   | ["refused"] => some .refused
   | ["ended"] => some .ended
-  | ["replaced"] => some .replaced
   | ["step", n] => some (.step (n.toNat! - 1))
   | _ => none
 

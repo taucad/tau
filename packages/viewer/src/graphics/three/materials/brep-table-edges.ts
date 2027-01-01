@@ -571,7 +571,7 @@ export const createBrepTableEdges = (
     follow: ({ faces, instances, isCommitted }) => {
       if (isCommitted) {
         restore();
-      } else {
+      } else if (faces.length > 0) {
         followFaces(faces);
       }
       for (const instance of instances) {

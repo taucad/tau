@@ -219,10 +219,16 @@ export const createKinematicsDragAdapter = (options: KinematicsDragAdapterOption
     };
   });
 
-type KinematicsDragControlsOptions = Readonly<{
+/** What {@link useKinematicsDragControls} works on. */
+export type KinematicsDragControlsOptions = Readonly<{
   unitId: string;
   scene: Object3D | undefined;
   getPickableMeshes: () => readonly Mesh[];
+  /**
+   * Names the component an event of the model hit, for a model whose meshes do not carry their owner: a press it does
+   * not name is left alone.
+   */
+  getPickedComponentId?: (event: ThreeEvent<PointerEvent>) => string | undefined;
 }>;
 
 /** The camera controls R3F registered as default, when they expose an `enabled` switch. */
@@ -246,6 +252,7 @@ export function useKinematicsDragControls({
   unitId,
   scene,
   getPickableMeshes,
+  getPickedComponentId,
 }: KinematicsDragControlsOptions): (event: ThreeEvent<PointerEvent>) => void {
   const kinematicsRef = useKinematicsRef();
   const graphicsActor = useGraphics();
@@ -287,10 +294,14 @@ export function useKinematicsDragControls({
       raycaster.near = 0;
       raycaster.far = Number.POSITIVE_INFINITY;
       // The section cut is read at the press, as the model's own raycast reads it, not selected per drag step.
+      const pickedComponentId = getPickedComponentId?.(event);
+      if (getPickedComponentId !== undefined && pickedComponentId === undefined) {
+        return;
+      }
       const pickable = getPickableMeshes();
       // The model's own pick already answered this press when it hit a part; ask the trees only otherwise. A pick
       // still waiting on a tree is not a miss: the press is left alone.
-      const delivered = pickable.find((mesh) => mesh === event.object);
+      const delivered = pickedComponentId === undefined ? pickable.find((mesh) => mesh === event.object) : event.object;
       const hit = delivered
         ? { object: delivered, point: event.point }
         : raycastFirstVisibleMeshHit({
@@ -298,7 +309,7 @@ export function useKinematicsDragControls({
             meshes: pickable,
             clipping: resolveSectionViewRaycastClip(graphicsContext, renderFrame),
           }).hit;
-      const componentId = getModelComponentIdInHierarchy(hit?.object);
+      const componentId = pickedComponentId ?? getModelComponentIdInHierarchy(hit?.object);
       if (!hit || componentId === undefined) {
         return;
       }
@@ -327,6 +338,6 @@ export function useKinematicsDragControls({
         }),
       });
     },
-    [get, getPickableMeshes, graphicsActor, kinematicsRef, renderFrame, scene, unitId],
+    [get, getPickableMeshes, getPickedComponentId, graphicsActor, kinematicsRef, renderFrame, scene, unitId],
   );
 }

@@ -30,7 +30,7 @@ deriving DecidableEq, Repr
 def committedLayers : Layers := ⟨none, false, false⟩
 
 inductive Event where
-  | pose | rest | refused | ended | replaced
+  | pose | rest | refused | ended
   | step (n : Nat)
 deriving DecidableEq, Repr
 
@@ -59,7 +59,6 @@ def next (l : Layers) : Event → Change
     else { layers := ⟨some (n + 1), true, l.isPosed⟩, clear := l.shown, draw := some (n + 1) }
   | .refused => if stepShown l.shown && l.isNew then withoutStep l else { layers := l }
   | .ended => if stepShown l.shown then { withoutStep l with clear := l.shown } else { layers := l }
-  | .replaced => withoutStep l
 
 /-! ## The screen -/
 
@@ -90,13 +89,12 @@ structure State where
   layers : Layers
   screen : Screen
 
-/-- What happens: the joints move, a step comes and is drawn or refused, the drag ends, another table comes. -/
+/-- What happens: the joints move, a step comes and is drawn or refused, the drag ends. Another table starts anew. -/
 inductive Input where
   | pose (value : Words)
   | rest
   | step (n : Nat) (value : Words) (isDrawn : Bool)
   | ended
-  | replaced (committed : Words)
 
 def setValue (s : Screen) (n : Nat) (value : Words) : Screen :=
   { s with value := fun m => if m = n then value else s.value m }
@@ -115,8 +113,6 @@ def run (dom : Domain) (st : State) : Input → State
       let st := act dom st { c with draw := none }
       act dom st (next st.layers .refused)
   | .ended => act dom st (next st.layers .ended)
-  | .replaced committed =>
-    act dom { st with screen := { st.screen with committed, words := committed } } (next st.layers .replaced)
 
 /-- The committed words with the shown layer's over them. -/
 def expected (dom : Domain) (st : State) : Words :=

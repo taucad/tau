@@ -3,6 +3,7 @@ import { Box3, Vector2 } from 'three';
 import type { Camera, Group, Intersection, Mesh, Object3D, Raycaster } from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
+import type { ArtifactOutput } from '@taucad/brep-table-core';
 import type { BrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
 import { isModelComponentVisible } from '#graphics/metadata/gltf-component-visibility.js';
 import { useViewerEnvironment } from '#environment/viewer-environment.jsx';
@@ -12,6 +13,7 @@ import { createBrepTableEdges } from '#graphics/three/materials/brep-table-edges
 import type { BrepTableEdges } from '#graphics/three/materials/brep-table-edges.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePresenter } from '#graphics/three/materials/brep-table-presenter.node.js';
+import type { BrepTablePose } from '#graphics/three/materials/brep-table-pose.js';
 import type { BrepTableMoved } from '#graphics/three/materials/brep-table-preview.js';
 import { createBrepInstanceHolds } from '#graphics/three/materials/brep-table-holds.js';
 import { brepInstanceTint } from '#graphics/three/materials/brep-table-instance-runs.js';
@@ -31,6 +33,7 @@ import { useModelGpuPick } from '#graphics/three/react/use-model-gpu-pick.js';
 import { useSectionClip } from '#graphics/three/react/section-clipping-group.jsx';
 import {
   createPendingModelPick,
+  hasModelHitBlockingSceneUiHit,
   isPendingModelPick,
   resolveComponentVisualStateWithManifest,
   resolveModelComponentEmphasisWithManifest,
@@ -44,7 +47,14 @@ import {
 } from '#graphics/three/react/gltf-mesh.jsx';
 import type { ModelComponentSecondaryPointerTarget } from '#graphics/three/react/gltf-mesh.jsx';
 import { useSectionPieces } from '#graphics/three/use-section-view.js';
-import { useGraphics, useGraphicsSelector, useModelInteractionSelector } from '#hooks/use-graphics.jsx';
+import {
+  useGraphics,
+  useGraphicsSelector,
+  useKinematicsSelector,
+  useModelInteractionSelector,
+} from '#hooks/use-graphics.jsx';
+import { selectRestedPoseRevision } from '#machines/graphics.machine.js';
+import { getKinematicsUnitState } from '#machines/kinematics.machine.js';
 import { getModelInteractionUnitState } from '#machines/model-interaction.machine.js';
 
 /** The pointer handlers the table's group takes. */
@@ -61,8 +71,10 @@ export type ShownBrepTable = Readonly<{
   presenter: BrepTablePresenter;
   pack: BrepTablePack;
   components: BrepTableComponents;
-  /** Whether the artifact has a program, whose steps the edge lines will follow. */
-  hasProgram: boolean;
+  /** Where the joints put its parts. */
+  pose: BrepTablePose;
+  /** The words the artifact's program writes, when it has one: the edge lines will follow its steps. */
+  programOutputs: readonly ArtifactOutput[] | undefined;
 }>;
 
 /**
@@ -175,6 +187,7 @@ export function useBrepTableInteraction({
   enableLines,
   onModelComponentSecondaryPointerCandidate,
   onUncappedParts,
+  onPrimaryPointerDown,
 }: Readonly<{
   shown: ShownBrepTable | undefined;
   /** The artifact after the table on screen is loading. */
@@ -188,6 +201,8 @@ export function useBrepTableInteraction({
   onModelComponentSecondaryPointerCandidate?: (target: ModelComponentSecondaryPointerTarget | undefined) => void;
   /** Called with the names of the parts in view that a section cuts but cannot cap: none while the section is off. */
   onUncappedParts?: (names: readonly string[]) => void;
+  /** Called on a press of the primary button on the table, for the joints. */
+  onPrimaryPointerDown: (event: ThreeEvent<PointerEvent>) => void;
 }>): Readonly<{ handlers: BrepTableInteractionHandlers; follow: (moved: BrepTableMoved) => void }> {
   const graphicsActor = useGraphics();
   const sectionClip = useSectionClip();
@@ -198,7 +213,7 @@ export function useBrepTableInteraction({
   const presenter = shown?.presenter;
   const pack = shown?.pack;
   const components = shown?.components;
-  const hasProgram = shown?.hasProgram === true;
+  const hasProgram = shown?.programOutputs !== undefined;
   const edgeColor = colorScheme === 'dark' ? gltfEdgeColorDarkMode : gltfEdgeColorLightMode;
   const edgeColorRef = useRef(edgeColor);
   edgeColorRef.current = edgeColor;
@@ -330,6 +345,10 @@ export function useBrepTableInteraction({
   const { hiddenComponentIds, isolatedComponentIds, focusedComponentId, selectedComponentIds, opacityByComponentId } =
     unitState;
   const hoveredComponentId = isHoverSuppressed ? undefined : unitState.hoveredComponentId;
+  /** What the Motion pane points at. */
+  const jointComponentIds = useKinematicsSelector(
+    (state) => getKinematicsUnitState(state.context, unitId).hoveredComponentIds,
+  );
 
   /** The parts in view that are not closed. */
   const [openParts, setOpenParts] = useState<readonly SectionTablePart[]>(noParts);
@@ -390,6 +409,8 @@ export function useBrepTableInteraction({
 
   // A part whose surface is not closed has no inside to cap: the host names those the section goes through.
   const sectionPieces = useSectionPieces();
+  /** The parts are somewhere else once the joints rest. */
+  const restedPose = useGraphicsSelector(selectRestedPoseRevision);
   const uncappedRef = useRef(onUncappedParts);
   uncappedRef.current = onUncappedParts;
   /** The names the host has. */
@@ -412,7 +433,7 @@ export function useBrepTableInteraction({
       namedRef.current = names;
       uncappedRef.current?.(names);
     }
-  }, [openParts, presenter, sectionPieces]);
+  }, [openParts, presenter, restedPose, sectionPieces]);
   useEffect(
     () => () => {
       namedRef.current = noNames;
@@ -470,7 +491,7 @@ export function useBrepTableInteraction({
     const sets = {
       focused: focusedComponentId === undefined ? noComponents : new Set([focusedComponentId]),
       selected: new Set(selectedComponentIds),
-      hovered: hoveredComponentId === undefined ? noComponents : new Set([hoveredComponentId]),
+      hovered: new Set([...(hoveredComponentId === undefined ? [] : [hoveredComponentId]), ...jointComponentIds]),
     };
     const [hidden, isolated] = [new Set(hiddenComponentIds), new Set(isolatedComponentIds)];
     const hover: Mesh[] = [];
@@ -503,6 +524,7 @@ export function useBrepTableInteraction({
     hiddenComponentIds,
     hoveredComponentId,
     invalidate,
+    jointComponentIds,
     isolatedComponentIds,
     pack,
     presenter,
@@ -562,6 +584,12 @@ export function useBrepTableInteraction({
         sendHover(getBrepTablePick(event)?.componentId);
       },
       onPointerDown(event) {
+        if (event.nativeEvent.button === 0 && !isPendingModelPick(event)) {
+          if (!hasModelHitBlockingSceneUiHit(event.intersections)) {
+            onPrimaryPointerDown(event);
+          }
+          return;
+        }
         if (
           isPendingModelPick(event) ||
           onModelComponentSecondaryPointerCandidate === undefined ||
@@ -625,7 +653,7 @@ export function useBrepTableInteraction({
         graphicsActor.send({ type: 'clearModelComponentSelection', unitId, source: 'viewer' });
       },
     }),
-    [graphicsActor, onModelComponentSecondaryPointerCandidate, sendHover, unitId],
+    [graphicsActor, onModelComponentSecondaryPointerCandidate, onPrimaryPointerDown, sendHover, unitId],
   );
   return { handlers, follow };
 }

@@ -11,6 +11,7 @@ import type { RootState, ThreeEvent } from '@react-three/fiber';
 import { createCallbackLogic } from 'xstate';
 import { createKinematicsPoseComposer } from '#graphics/three/react/kinematics-pose-composer.js';
 import { useKinematicsDragControls } from '#graphics/three/react/kinematics-drag-controls-adapter.js';
+import type { KinematicsDragControlsOptions } from '#graphics/three/react/kinematics-drag-controls-adapter.js';
 import { getModelComponentId } from '#graphics/three/utils/model-component-owner.js';
 import { useGraphics, useKinematicsRef } from '#hooks/use-graphics.jsx';
 import type { KinematicsRef, KinematicsSceneAdapterLogic } from '#machines/graphics.machine.js';
@@ -183,6 +184,8 @@ export type KinematicsSceneHost = Readonly<{
   unitId: string;
   invalidate: () => void;
   clock: PlaybackClock;
+  /** Called after the scene's parts were posed, for a view that draws them from its own transforms. */
+  onPosed?: () => void;
 }>;
 
 /**
@@ -198,13 +201,16 @@ export type KinematicsSceneHost = Readonly<{
  */
 export function createKinematicsSceneAdapter(host: KinematicsSceneHost): KinematicsSceneAdapterLogic {
   return createCallbackLogic(({ input }: { input: Readonly<{ kinematics: KinematicsRef }> }) => {
-    const { scene, unitId, invalidate, clock } = host;
+    const { scene, unitId, invalidate, clock, onPosed } = host;
     const composer = createKinematicsPoseComposer(scene);
     const releaseFrameTimestamps = retainFrameTimestamps();
     let wasPlaying = false;
     const sync = (): void => {
       const unit = getKinematicsUnitState(input.kinematics.getSnapshot().context, unitId);
       let changed = composer.update(unit);
+      if (changed) {
+        onPosed?.();
+      }
       const playing = unit.playback.status === 'playing';
       if (playing !== wasPlaying) {
         clock.current = undefined;
@@ -231,6 +237,7 @@ export function createKinematicsSceneAdapter(host: KinematicsSceneHost): Kinemat
       clock.pacer.cancel();
       releaseFrameTimestamps();
       composer.reset();
+      onPosed?.();
       invalidate();
     };
   });
@@ -269,14 +276,22 @@ type KinematicsViewerOptions = Readonly<{
   unitId: string;
   scene: Object3D | undefined;
   getPickableMeshes: () => readonly Mesh[];
+  onPosed?: KinematicsSceneHost['onPosed'];
+  getPickedComponentId?: KinematicsDragControlsOptions['getPickedComponentId'];
 }>;
 
 /**
- * Wires one presented glTF unit to its kinematics actor. Graphics loads the unit's mechanism when the presentation
+ * Wires one presented unit to its kinematics actor. Graphics loads the unit's mechanism when the presentation
  * commits; this returns the scene's ref callback, which hands graphics the scene's pose adapter, and the primary
  * pointer-down handler that starts drag-to-IK.
  */
-export function useKinematicsViewer({ unitId, scene, getPickableMeshes }: KinematicsViewerOptions): Readonly<{
+export function useKinematicsViewer({
+  unitId,
+  scene,
+  getPickableMeshes,
+  onPosed,
+  getPickedComponentId,
+}: KinematicsViewerOptions): Readonly<{
   attachScene: (object: unknown) => void;
   onPointerDown: (event: ThreeEvent<PointerEvent>) => void;
 }> {
@@ -297,12 +312,12 @@ export function useKinematicsViewer({ unitId, scene, getPickableMeshes }: Kinema
     return createKinematicsSceneAttach(graphicsActor, {
       sceneId: `kinematics-scene-${nextKinematicsSceneId}`,
       object: scene,
-      adapter: createKinematicsSceneAdapter({ scene, unitId, invalidate, clock }),
+      adapter: createKinematicsSceneAdapter({ scene, unitId, invalidate, clock, onPosed }),
     });
-  }, [clock, graphicsActor, invalidate, scene, unitId]);
+  }, [clock, graphicsActor, invalidate, onPosed, scene, unitId]);
 
   useKinematicsPlaybackClock(unitId, clock);
   useKinematicsTestBridge(unitId, scene);
-  const onPointerDown = useKinematicsDragControls({ unitId, scene, getPickableMeshes });
+  const onPointerDown = useKinematicsDragControls({ unitId, scene, getPickableMeshes, getPickedComponentId });
   return { attachScene, onPointerDown };
 }

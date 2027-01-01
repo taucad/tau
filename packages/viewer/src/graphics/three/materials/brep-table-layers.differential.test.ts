@@ -19,7 +19,7 @@ const corpusFile = (extension: string): string =>
   fileURLToPath(new URL(`../../../../specs/lean/corpus/base.${extension}`, import.meta.url));
 const isUpdating = process.env['FORMAL_UPDATE'] === '1';
 
-const events = ['pose', 'rest', 'refused', 'ended', 'replaced', 'step:1', 'step:2', 'step:3'];
+const events = ['pose', 'rest', 'refused', 'ended', 'step:1', 'step:2', 'step:3'];
 
 const trace = [
   'T states-and-events',

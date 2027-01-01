@@ -1,7 +1,8 @@
 /**
  * What is drawn over the committed words of a table (BRep WGSL blueprint, W42 and W43): the pose of its joints, or a step
  * of a parameter drag. Both write the same instance transforms, and each brings back only its own words, so one goes
- * before the other comes, and a step comes before the pose: a program does not say where a joint went.
+ * before the other comes, and a step comes before the pose: a program does not say where a joint went. Another table on
+ * screen starts from {@link committedLayers}.
  *
  * Proved in `specs/lean/BrepTableLayers.lean`: after any events the words on screen are the committed ones with the words
  * of the shown layer over them, and nothing of an earlier one. `brep-table-layers.differential.test.ts` compares the two.
@@ -30,10 +31,9 @@ export const committedLayers: BrepTableLayers = { shown: noLayer, isNew: false, 
  * - `step`: a parameter step writes the words of layer `step`.
  * - `refused`: that step was not drawn.
  * - `ended`: the parameter drag is over.
- * - `replaced`: another table's committed words are on screen.
  */
 export type BrepTableLayerEvent =
-  | Readonly<{ type: 'pose' | 'rest' | 'refused' | 'ended' | 'replaced' }>
+  | Readonly<{ type: 'pose' | 'rest' | 'refused' | 'ended' }>
   | Readonly<{ type: 'step'; step: number }>;
 
 /** The layers after an event, and what to do on screen: first clear a layer, then draw one. */
@@ -77,9 +77,6 @@ export const nextBrepTableLayers = (layers: BrepTableLayers, event: BrepTableLay
     }
     case 'ended': {
       return isStepShown ? { ...withoutStep, clear: shown } : { layers };
-    }
-    case 'replaced': {
-      return withoutStep;
     }
   }
 };

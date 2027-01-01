@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/naming-convention -- WGSL slot names (`m_radius`) are snake_case. */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { Actor, InputFrom } from 'xstate';
+import type { Mechanism } from '@taucad/kinematics';
 import type { KnownArtifact } from '@taucad/runtime';
 import { selectFieldClockStatus, selectFieldClockValue } from '#machines/field-clock.machine.js';
 import {
@@ -15,6 +16,8 @@ import {
   getModelInteractionUnitState,
   modelInteractionMachine,
 } from '#machines/model-interaction.machine.js';
+import { getKinematicsUnitState } from '#machines/kinematics.machine.js';
+import { poseQuiet } from '#machines/pose-observer.js';
 import { createFieldComponentManifest } from '#graphics/metadata/field-component-manifest.js';
 
 type GraphicsActor = Actor<typeof graphicsMachine>;
@@ -210,6 +213,108 @@ describe('graphics table unit', () => {
     actor.send({ type: 'updateArtifact', artifact: table, hash: 'other', sourceFile: 'other.ts' });
     expect(unitIn(actor).selectedComponentIds).toEqual([]);
     expect(actor.getSnapshot().context.presentedManifest).toBeUndefined();
+  });
+
+  describe('the joints of a table', () => {
+    const mechanism = (lower = 0): Mechanism => ({
+      schemaVersion: 1,
+      units: { length: 'm', angle: 'deg' },
+      root: 'ground',
+      links: { ground: { components: [] }, plate: { components: ['plate'] } },
+      joints: {
+        hinge: {
+          type: 'revolute',
+          parent: 'ground',
+          child: 'plate',
+          origin: [0, 0, 0],
+          axis: [0, 1, 0],
+          limits: { lower, upper: 90 },
+        },
+      },
+    });
+    const jointsIn = (actor: ReturnType<typeof start>) =>
+      getKinematicsUnitState(actor.getSnapshot().context.kinematicsRef.getSnapshot().context, unitId);
+    const update = (hash: string, sourceFile = 'model.ts') =>
+      ({ type: 'updateArtifact', artifact: table, hash, sourceFile }) as const;
+    const present = (key: string, joints = mechanism()) =>
+      ({
+        type: 'brepTablePresented',
+        key,
+        unitId,
+        manifest: { ...manifestOf(key), mechanism: joints },
+      }) as const;
+    const pose = (actor: ReturnType<typeof start>, value: number): void => {
+      actor.getSnapshot().context.kinematicsRef.send({ type: 'setCoordinate', unitId, id: 'hinge', value });
+    };
+    const posed = (): ReturnType<typeof start> => {
+      const actor = start();
+      actor.send(update('table'));
+      actor.send(present('table'));
+      pose(actor, 30);
+      return actor;
+    };
+
+    it.each(['before', 'after'] as const)(
+      'should keep their place in the next build, reported %s its update',
+      (order) => {
+        const actor = posed();
+        const events = [present('next', mechanism(-10)), update('next')];
+        for (const event of order === 'before' ? events : events.toReversed()) {
+          actor.send(event);
+          expect(jointsIn(actor).coordinates).toEqual({ hinge: 30 });
+        }
+        expect(jointsIn(actor).mechanism?.joints['hinge']).toMatchObject({ limits: { lower: -10 } });
+      },
+    );
+
+    it('should keep their place in a change of view and back', () => {
+      const actor = posed();
+      const glb = { mimeType: 'model/gltf-binary', content: new Uint8Array([1]) } as const;
+      actor.send({ type: 'updateArtifact', artifact: glb, hash: 'mesh', sourceFile: 'model.ts' });
+      const revision = actor.getSnapshot().context.gltfPresentation.requestedRevision;
+      actor.send({ ...present('mesh'), type: 'gltfPresentationCommitted', revision });
+      expect(jointsIn(actor).coordinates).toEqual({ hinge: 30 });
+      actor.send(update('again'));
+      actor.send(present('again'));
+      expect(jointsIn(actor).coordinates).toEqual({ hinge: 30 });
+    });
+
+    it('should go when the next table names none, is refused, or is of another file', () => {
+      for (const events of [
+        [update('next'), { ...present('next'), manifest: manifestOf('next') }],
+        [update('next'), { type: 'brepTablePresented', key: 'next' } as const],
+        [{ type: 'brepTablePresented', key: 'next' } as const, update('next')],
+        [update('next', 'other.ts')],
+      ]) {
+        const actor = posed();
+        for (const event of events) {
+          actor.send(event);
+        }
+        expect(jointsIn(actor).mechanism).toBeUndefined();
+      }
+    });
+
+    it('should go back to the committed pose when a parameter preview begins, and can be posed again after it', () => {
+      const actor = posed();
+      actor.getSnapshot().context.kinematicsRef.send({ type: 'setCoordinate', unitId, id: 'hinge', value: 40 });
+      actor.send({ type: 'brepTablePreviewChanged', isPreviewing: true });
+      expect(jointsIn(actor).coordinates).toEqual({ hinge: 0 });
+      actor.send({ type: 'brepTablePreviewChanged', isPreviewing: false });
+      pose(actor, 20);
+      expect(jointsIn(actor).coordinates).toEqual({ hinge: 20 });
+    });
+
+    it('should have the measured parts looked up again once a pose rests', () => {
+      vi.useFakeTimers();
+      try {
+        const actor = posed();
+        const { pickableMeshesVersion } = actor.getSnapshot().context;
+        vi.advanceTimersByTime(poseQuiet);
+        expect(actor.getSnapshot().context.pickableMeshesVersion).toBe(pickableMeshesVersion + 1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('should load the components of a table the mesh drew before the update came', () => {

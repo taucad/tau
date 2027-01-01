@@ -120,6 +120,14 @@
     "test": "src/room.differential.test.ts"
   },
   {
+    "id": "ring-first-tube",
+    "drift": "only the last torus has to be a ring, and not those that it is the offset of",
+    "file": "src/room.ts",
+    "find": "widest = max(widest, minor)",
+    "replace": "widest = widest.v > 0 ? widest : minor",
+    "test": "src/room.differential.test.ts"
+  },
+  {
     "id": "box-looser",
     "drift": "a face may be a tenth as wide as its 32 bits need (fault 4)",
     "file": "src/room.ts",

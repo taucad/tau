@@ -14,7 +14,7 @@ import type { SlotResolver } from '#expression.js';
 import { loadModel } from '#fixtures.test-support.js';
 import { finish } from '#lift.js';
 import { committedTrace, fractionOf, goldensOf, isUpdating, randomOf } from '#oracle.test-support.js';
-import { aheadOf, betweenRoom, boxRoom, onceRoom, rimRoom, trimOf, wallRoom } from '#room.js';
+import { aheadOf, betweenRoom, boxRoom, onceRoom, rimRoom, ringRoom, trimOf, wallRoom } from '#room.js';
 import { guardBooleans } from '#rules/booleans.js';
 import { interpret } from '#rules/interpret.js';
 import { liftInterpreter } from '#rules/interpreter.js';
@@ -206,7 +206,26 @@ const arcsOf = (seed: number, count: number): Asked[] => {
     };
   });
 };
-const questions = [...generate(20_261_231, 120), ...arcsOf(20_270_101, 120)];
+/** A torus and those it is the offset of: how far the tube is from the axis, and how wide each is. */
+const ringsOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const between = (low: number, high: number): number => Math.round((low + random() * (high - low)) * 1024) / 1024;
+  return Array.from({ length: count }, (_, index) => {
+    const major = between(0.5, 20);
+    const minors = Array.from({ length: 1 + (index % 3) }, () => between(0.1, 24));
+    return {
+      line: `RING ${fractionOf(major)} ${minors.map((minor) => fractionOf(minor)).join(',')}`,
+      size: 24,
+      answer: () =>
+        ringRoom(
+          math,
+          term(major),
+          minors.map((minor) => term(minor)),
+        ).v,
+    };
+  });
+};
+const questions = [...generate(20_261_231, 120), ...arcsOf(20_270_101, 120), ...ringsOf(20_270_102, 120)];
 const builds = facesOf(20_261_232, 120);
 const shells = [0, 1, 2];
 const sorted = (walls: Iterable<number>): string => [...new Set(walls)].toSorted((a, b) => a - b).join(',');

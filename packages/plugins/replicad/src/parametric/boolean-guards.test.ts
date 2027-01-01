@@ -224,6 +224,24 @@ const moved: Record<string, string> = {
   'thin-rim-under.ts': `draw([0, 0]).hLineTo(22).vLineTo(20).hLineTo(p.x + 17)
     .threePointsArcTo([p.x + 12, 15], [p.x + 12 + 5 * Math.SQRT1_2, 20 - 5 * Math.SQRT1_2]).hLineTo(0).close()
     .sketchOnPlane('XZ').revolve().shell(0.2, (f) => f.inPlane('XY', 15))`,
+  // The kernel cuts a torus in exact circles while it is a ring: here until the wall is 2 mm.
+  'cut-blend.ts': `makeCylinder(12, 22).fillet(5, (e) => e.inPlane('XY')).shell(-(p.x + 1.5), (f) => f.parallelTo('XY'))`,
+  'cut-blend-base.ts': `makeCylinder(12, 22).fillet(5, (e) => e.inPlane('XY')).shell(-(p.x + 9), (f) => f.parallelTo('XY'))`,
+  'cut-arc.ts': `draw([0, 0]).hLineTo(7).tangentArc(5, 5).vLineTo(22).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(-(p.x + 1.5), (f) => f.parallelTo('XY'))`,
+  'cut-arc-base.ts': `draw([0, 0]).hLineTo(7).tangentArc(5, 5).vLineTo(22).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(-(p.x + 9), (f) => f.parallelTo('XY'))`,
+  'cut-belt.ts': `draw([0, 0]).hLineTo(9).threePointsArcTo([9, 8], [11, 4]).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(-(p.x + 0.5), (f) => f.parallelTo('XY'))`,
+  // Nothing cuts this blend, which touches both walls beside it: the kernel sweeps its borders, ring or none.
+  'swept-blend.ts': `makeCylinder(12, 22).fillet(5, (e) => e.inPlane('XY')).shell(-(p.x + 1.5), (f) => f.inPlane('XY', 22))`,
+  'swept-arc.ts': `draw([0, 0]).hLineTo(7).tangentArc(5, 5).vLineTo(22).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(-(p.x + 1.5), (f) => f.inPlane('XY', 22))`,
+  // A ball and a cone are cut in exact circles of any size, until the wall comes to the centre, or the hollow to the tip.
+  'cut-ball.ts': `draw([0, 0]).hLineTo(9).threePointsArcTo([9, 8], [Math.sqrt(97), 4]).hLineTo(0).close().sketchOnPlane('XZ')
+    .revolve().shell(p.x + 1, (f) => f.parallelTo('XY'))`,
+  'cut-cone.ts': `draw([0, 0]).hLineTo(4).lineTo([12, 20]).hLineTo(0).close().sketchOnPlane('XZ').revolve()
+    .shell(p.x + 1, (f) => f.parallelTo('XY'))`,
   // An edge shorter than the kernel may keep, which the depth has nothing to do with.
   'short-edge.ts': `draw([0, 0]).hLine(20).vLine(10).line(-p.y - 0.005, p.y + 0.005).hLineTo(0).close().sketchOnPlane()
     .extrude(p.x + 30)`,
@@ -728,6 +746,14 @@ describe('boolean guards', () => {
     ['thin-rim-base.ts', 'the wall meets that face twice at the base', -6.243294],
     ['thin-rim-fillet.ts', 'the wall round a fillet meets the face beside it twice', -3.67535],
     ['thin-rim-under.ts', 'a hollow under an arc meets the face beside it twice', 3],
+    ['cut-blend.ts', 'the opened face cuts the offset of a fillet that is just no ring', 0.5001],
+    ['cut-blend.ts', 'the same with a thick wall', 7.5],
+    ['cut-blend-base.ts', 'the offset of a fillet is cut and no ring at the base', -7.6],
+    ['cut-arc.ts', 'the opened face cuts the offset of an arc that is no ring', 1],
+    ['cut-arc-base.ts', 'the offset of an arc is cut and no ring at the base', 1],
+    ['cut-belt.ts', 'two opened faces cut the offset of an arc that is no ring', 0.6],
+    ['cut-ball.ts', 'a wall comes near the centre of a ball', 4],
+    ['cut-cone.ts', 'the hollow of a cone comes to its tip', 2.8],
     ['arc-rim-below.ts', 'an arc of an outline drawn clockwise does not reach the opened face', 1.15],
     ['arc-top.ts', 'an arc hardly reaches the opened face', 0.7995],
     ['arc-top-turned.ts', 'an arc meets the opened face at a slight angle', 4.93],
@@ -913,6 +939,15 @@ describe('boolean guards', () => {
     ['thin-rim.ts', -0.631],
     ['thin-rim.ts', 2],
     ['thin-rim-fillet.ts', -3.29],
+    ['cut-blend.ts', 0.499],
+    ['cut-arc.ts', 0.499],
+    ['cut-belt.ts', 0.49],
+    ['swept-blend.ts', 0.5],
+    ['swept-blend.ts', 7.5],
+    ['swept-arc.ts', 0.5],
+    ['swept-arc.ts', 7.5],
+    ['cut-ball.ts', 3.5],
+    ['cut-cone.ts', 2.6],
     ['arc-rim-below.ts', 1],
     ['short-edge.ts', 5],
     ['arc-top.ts', 0.755],

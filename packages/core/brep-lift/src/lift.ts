@@ -24,7 +24,7 @@ import { arithmetic, createTape, hiddenOf, isNear, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import { solveVertices } from '#vertices.js';
 import type { LiftMark, Net } from '#rules/interpret.js';
-import { boxRoom } from '#room.js';
+import { boxRoom, ringRoom } from '#room.js';
 import { equations, newtonIterations } from '#solve.js';
 import { createRecorder, leastSweep, mayOverlap, plainRecord, reachesPast, recordWords } from '#surfaces.js';
 import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
@@ -452,6 +452,15 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     const on = new Map<number, readonly RuleSurface[]>();
     /** What each matched face may say of the shells and the fillets. */
     const made: Array<Readonly<{ face: number; isMade: boolean; isShown: boolean }>> = [];
+    /** The tori that a shell or a fillet made. */
+    const blends: Array<Readonly<{ face: number; record: ScalarRecord; surface: RuleSurface }>> = [];
+    /** Hold a room above zero. Where the base has none, the next rounding, of any number, may change what is built. */
+    const needRoom = (name: string, room: Term, { offer = [] }: Pick<RuleSurface, 'offer'>): void => {
+      guard(name, room, 'topology');
+      if (room.v < 1e-6) {
+        marks.push({ values: offer, pointers: [], reason: 'no-guard', detail: name });
+      }
+    };
     const mapped = input.parameterMaps?.[part.index];
     for (const face of part.faces) {
       yield;
@@ -546,23 +555,26 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       const label = nameOf(face);
       const { record } = recordOf(best.surface, { guard, label });
       const { turn, once, way, of } = best.surface;
-      if (record.kind === 'torus' && (way ?? of)) {
+      if (record.kind === 'torus') {
         // An arc turned about an axis is a torus to the kernel while it is a ring, and another kind of surface after. So
-        // is the offset of a torus while that one is a ring.
-        const { minor } = (way ? record : of!.shape) as Readonly<{ minor: Term }>;
-        guard(`${label}: torus stays a ring`, math.held(sub(record.major!, minor)), 'topology');
+        // is the offset of a torus while that one is a ring, and the offset of that offset.
+        const tubes: Term[] = [];
+        for (let own = way && !of ? best.surface : of; own?.shape.kind === 'torus'; own = own.of) {
+          tubes.push(own.shape.minor);
+        }
+        if (tubes.length > 0) {
+          guard(`${label}: torus stays a ring`, ringRoom(math, record.major!, tubes), 'topology');
+        }
+        if (of ?? !way) {
+          blends.push({ face: face.index, record, surface: best.surface });
+        }
       }
       if (turn) {
         guard(`${label}: the corner of a fillet keeps its turn`, turn, 'topology');
       }
       const room = once?.();
       if (room) {
-        const name = `${label}: blend meets the opened face once`;
-        guard(name, room, 'topology');
-        if (room.v < 1e-6) {
-          // The next rounding, of any number, may have the kernel take the other crossing.
-          marks.push({ values: best.surface.offer ?? [], pointers: [], reason: 'no-guard', detail: name });
-        }
+        needRoom(`${label}: blend meets the opened face once`, room, best.surface);
       }
       records.push(record);
       plain.push(plainRecord(record));
@@ -596,6 +608,20 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         reason: 'no-guard',
         detail: `part ${String(part.index)} face ${String(topology.open)}: an edge that no other face has`,
       });
+    }
+
+    // The kernel writes a circle where it cuts a ring, and a spline, which is off it, where it cuts a torus that is none.
+    // A border that touches its neighbour is not cut: the kernel sweeps it, and any torus will do.
+    for (const { face, record, surface } of blends) {
+      const isCut = topology.curves[face]!.flat().some(
+        ({ neighbour, v0 }) =>
+          neighbour !== face &&
+          !topology.vertices[v0]?.tangentPairs.some((pair) => pair.includes(face) && pair.includes(neighbour)),
+      );
+      if (isCut) {
+        const name = `${nameOf(part.faces[face]!)}: torus is cut as a ring`;
+        needRoom(name, ringRoom(math, record.major!, [record.minor!]), surface);
+      }
     }
 
     // ---- 5. vertex solves

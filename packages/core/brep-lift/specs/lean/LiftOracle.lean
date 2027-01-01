@@ -12,7 +12,7 @@ Commands:
 - `V <one|several|line> <points> <planes>`, each point `<own><holds>` and each plane `<own><diameter>` in bits, prints
   `P <what places the vertex> <its points or planes> <the marked ones>`.
 - `TRIM <radius> <sine> <cosine>`, `WALL <length> <trims>`, `RIM <shift>`, `BETWEEN <distance> <squares>`,
-  `ONCE <past> <rest>`, `BOX <size> <farthest>`, `GAP <points> <points> <room>` and `BLEND <points> <radius> <points> <room>` print
+  `ONCE <past> <rest>`, `RING <major> <minors>`, `BOX <size> <farthest>`, `GAP <points> <points> <room>` and `BLEND <points> <radius> <points> <room>` print
   `R <the value of the guard>`.
 - `AHEAD <side> <hollow>`, each `<x>,<y>`, prints `R <the product>`.
 - `OWN <faces> <solids>`, each a list of lists separated by `;`, prints `O <solids> <what each face says>`: the solids
@@ -83,6 +83,7 @@ def runLine (faces : List VertexOwner.Face) (line : String) : List VertexOwner.F
   | ["RIM", shift] => (faces, value (VertexOwner.rim (number shift)))
   | ["BETWEEN", distance, squares] => (faces, value (VertexOwner.between (number distance) (number squares)))
   | ["ONCE", past, rest] => (faces, value (VertexOwner.once (number past) (number rest)))
+  | ["RING", major, minors] => (faces, value (VertexOwner.ring (number major) (numbers minors)))
   | ["BOX", size, farthest] => (faces, value (VertexOwner.box (number size) (number farthest)))
   | ["GAP", under, over, room] => (faces, value (VertexOwner.gap (numbers under) (numbers over) (number room)))
   | ["BLEND", edge, radius, over, room] =>

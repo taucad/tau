@@ -83,6 +83,10 @@ numbers; it never predicts topology.
   fillet that touches the opened face crosses it, once offset, as far to either side: the kernel then takes one by
   rounding, so the crossing that is no corner must be out of the tenth it adds. Two hollows that a second shell
   makes in one wall, from its two sides, stay apart as well.
+- **A torus that is cut is a ring.** The kernel cuts a torus in exact circles only while its tube is narrower than it is
+  far from the axis. Past that it writes a spline that is off by up to 0.001 mm. So the offset of a fillet or of an arc
+  stays a ring where an opened face or a corner cuts it. Where it only touches its neighbours its borders are swept, and
+  it may be any torus. What it is the offset of is a ring in either case.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
   extrusion or solid of revolution in one operand against every face of each in the other, faces an earlier boolean hid
   included. Two faces may lie on one surface by an identity of the program, cross at a right angle, keep their order as

@@ -10,7 +10,8 @@ apart by the room asked for (`hollows_apart`, `blend_apart`); a rim is moved by 
 nothing the kernel can see (`rim_sure`); the middle of an arc keeps ten times the distance at which the library's circle
 opens the outline (`between_kept`); the ends of a face's trims, rounded to 32 bits, differ by less than the table allows
 (`box_held`); a hollow has room just where its side goes the way of the side it is moved from (`hollow_room`); an arc that touched an
-opened face meets it at one place within the kernel's reach (`once_met`), where else it is a tie (`crossings_tie`); the solid
+opened face meets it at one place within the kernel's reach (`once_met`), where else it is a tie (`crossings_tie`); a
+torus and each that it is the offset of keep off their axis (`ring_clear`), where else they reach it (`ring_met`); the solid
 that a face is of is among those it may be of, and what the face says holds for each of them (`owner_among`,
 `said_own`); and what is said of a wall depends on the faces of its own shell alone (`credit_own`). What was wrong before
 is a `decide` theorem of each kind.
@@ -318,6 +319,61 @@ theorem once_under {past rest : Rat} (hr : 0 ≤ rest) (under : past ≤ 0) : ¬
 0.7154 mm, which it draws right, 0.5053. -/
 theorem fault_tied : once (3183/10000) (47124/10000) < 0 ∧ 0 < once (5053/10000) (47124/10000) := by decide +kernel
 
+/-! ## A torus that is cut is a ring (fault of the sealed run's second kind, 2027-01-01) -/
+
+def widest : List Rat → Rat := List.foldl larger 0
+/-- `major` is how far the tube's middle is from the axis, and `minors` are the radii of the tube and of those it is the
+offset of. -/
+def ring (major : Rat) (minors : List Rat) : Rat := major - widest minors
+
+theorem fold_least (l : List Rat) : ∀ a, a ≤ l.foldl larger a ∧ ∀ m ∈ l, m ≤ l.foldl larger a := by
+  induction l with
+  | nil => intro a; exact ⟨Rat.le_refl, by simp⟩
+  | cons x l ih =>
+    intro a
+    obtain ⟨first, others⟩ := ih (larger a x)
+    have both : a ≤ larger a x ∧ x ≤ larger a x := by unfold larger; split <;> constructor <;> grind
+    refine ⟨Rat.le_trans both.1 first, fun m hm => ?_⟩
+    rcases List.mem_cons.mp hm with rfl | h
+    · exact Rat.le_trans both.2 first
+    · exact others m h
+
+/-- While the guard holds each of the tubes is less wide than it is far from the axis: what the kernel asks. -/
+theorem ring_held {major : Rat} {minors : List Rat} (guard : 0 < ring major minors) : ∀ m ∈ minors, m < major := by
+  intro m hm
+  have := (fold_least minors 0).2 m hm
+  unfold ring widest at guard
+  grind
+
+/-- And no point of any of them is on the axis: `c` is the cosine of where on the tube the point is. -/
+theorem ring_clear {major : Rat} {minors : List Rat} (guard : 0 < ring major minors) {m c : Rat} (hm : m ∈ minors)
+    (positive : 0 ≤ m) (least : -1 ≤ c) : 0 < major + m * c := by
+  have narrow := ring_held guard m hm
+  have := Rat.mul_nonneg positive (show 0 ≤ c + 1 by grind)
+  grind
+
+/-- A tube as wide as it is far from the axis, or wider, reaches it. -/
+theorem ring_met {major m : Rat} (positive : 0 < major) (wide : major ≤ m) :
+    ∃ c : Rat, -1 ≤ c ∧ c ≤ 0 ∧ major + m * c = 0 := by
+  have hm : 0 < m := by grind
+  have back : major / m * m = major := Rat.div_mul_cancel (by grind)
+  have low : 0 ≤ major / m := by
+    by_cases h : 0 ≤ major / m
+    · exact h
+    · have := Rat.mul_nonneg (show 0 ≤ m by grind) (show 0 ≤ -(major / m) by grind)
+      grind
+  have high : major / m ≤ 1 := by
+    by_cases h : major / m ≤ 1
+    · exact h
+    · have := Rat.mul_pos hm (show 0 < major / m - 1 by grind)
+      grind
+  exact ⟨-(major / m), by grind, by grind, by grind⟩
+
+/-- A disc of 34.955709 mm with a fillet of 10.78779 mm and a wall of 16.440841 mm: the fillet is a ring, and its offset
+is none. -/
+theorem fault_cut : 0 < ring (24167919/1000000) [10787790/1000000]
+    ∧ ring (24167919/1000000) [27228631/1000000, 10787790/1000000] < 0 := by decide +kernel
+
 end VertexOwner
 
 #print axioms VertexOwner.blend_touches
@@ -351,3 +407,8 @@ end VertexOwner
 #print axioms VertexOwner.once_met
 #print axioms VertexOwner.once_under
 #print axioms VertexOwner.fault_tied
+#print axioms VertexOwner.fold_least
+#print axioms VertexOwner.ring_held
+#print axioms VertexOwner.ring_clear
+#print axioms VertexOwner.ring_met
+#print axioms VertexOwner.fault_cut

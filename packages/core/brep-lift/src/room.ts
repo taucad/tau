@@ -1,8 +1,8 @@
 /**
  * How much room there is for what the kernel makes: each value is above zero while there is enough. Proved in
  * `specs/lean/Room.lean`: a value above zero says that blends stay apart, that a rim is in no doubt, that an arc keeps
- * its middle, that it meets an opened face once and that the table can hold a face. What the kernel's limits are is
- * measured, and no part of the proof.
+ * its middle, that it meets an opened face once, that a torus is a ring and that the table can hold a face. What the
+ * kernel's limits are is measured, and no part of the proof.
  */
 import type { Arithmetic, Term, Vec2 } from '#tape.js';
 
@@ -104,4 +104,21 @@ export function boxRoom({ sub, mul, max, term }: Arithmetic, size: Term, farthes
  */
 export function onceRoom({ min, sub, mul }: Arithmetic, past: Term, rest: Term): Term {
   return min(sub(past, mul(rest, 0.1)), sub(mul(rest, 0.9), past));
+}
+
+/**
+ * Whether a torus is a ring, no point of which is on its axis. The kernel cuts a ring in exact circles
+ * (`IntPatch_Intersection`) and makes its offset a torus (`BRepOffset::Surface`): both only while the radius of the tube is
+ * less than its distance from the axis.
+ * @param math - The arithmetic.
+ * @param major - That distance.
+ * @param minors - The radius of the tube, and of each that it is the offset of.
+ * @returns What the widest of them leaves of the distance.
+ */
+export function ringRoom({ sub, max, term }: Arithmetic, major: Term, minors: readonly Term[]): Term {
+  let widest = term(0);
+  for (const minor of minors) {
+    widest = max(widest, minor);
+  }
+  return sub(major, widest);
 }

@@ -385,7 +385,7 @@ enum Demo {
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
         print("button shapes: \(UIAccessibility.buttonShapesEnabled ? "on" : "off")") // lint: allow read by CI
-        if view == "welcome" { return print("demo ready: welcome") } // lint: allow read by CI
+        if view.hasPrefix("welcome") { return print("demo ready: \(view)") } // lint: allow read by CI
         do {
             if DemoTogether.views.contains(view) { return try await DemoTogether.run(view, in: app) }
             if view.hasPrefix("assembly"), let example = Example.with(id: "heat-exchanger") {

@@ -444,7 +444,7 @@ In CI every photographed conversation and every `MarkedRow` is measured on scree
 
 ### Empty, waiting and wrong
 
-- **Empty**: say what will be here and how to begin, in one line, with the control for it in reach. Such words are a `Vacancy`, and `Filled` draws them in place of the rows, never over them (D790). Count every row of the page, not only those it is named for.
+- **Empty**: say what will be here and how to begin, in one line, with the control for it in reach. Only the page of a new project says more: what to put into a request and what Rev0 can do, to be read and not tapped (D269). Such words are a `Vacancy`, and `Filled` draws them in place of the rows, never over them (D790). Count every row of the page, not only those it is named for.
 - **Waiting**: under a second, show nothing. After that, say what is happening. Keep the last good model on screen.
 - **Wrong**: say what happened and what to do next, beside the thing it is about. Keep what the person typed. An alert is only for something that concerns the whole app.
 

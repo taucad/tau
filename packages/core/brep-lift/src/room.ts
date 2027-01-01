@@ -42,6 +42,26 @@ export function wallRoom({ sub, add, term }: Arithmetic, length: Term, trims: re
 }
 
 /**
+ * How far past a corner the blend of a wall goes, along that wall. Where the other wall at the corner has a blend too, the
+ * edges that both leave on the flat face go on until they cross, as far from the corner as the blends of `trimOf` start
+ * before it. Where it has none, the blend runs out on it, past a corner that is not square.
+ * @param math - The arithmetic.
+ * @param radius - The radius.
+ * @param turn - The sine and the cosine of the turn from one wall to the other, which are constant.
+ * @param isBlended - Whether the other wall has a blend of this radius.
+ * @returns The length.
+ */
+// oxlint-disable-next-line max-params -- the arithmetic, a radius and a corner.
+export function pastOf(
+  { mul }: Arithmetic,
+  radius: Term,
+  [sine, cosine]: readonly [number, number],
+  isBlended: boolean,
+): Term {
+  return mul(radius, isBlended ? Math.abs(sine) / (1 + cosine) : Math.max(0, cosine) / Math.abs(sine));
+}
+
+/**
  * How long a side of a hollow is along the side of the outline it is moved from.
  * @param math - The arithmetic.
  * @param side - The side of the outline, by its ends.

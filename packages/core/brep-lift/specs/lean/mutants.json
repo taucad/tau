@@ -264,6 +264,46 @@
     "test": "src/root.differential.test.ts"
   },
   {
+    "id": "crossing-at-the-radius",
+    "drift": "the edges of two blends are taken to cross no farther past a corner than half of it",
+    "file": "src/room.ts",
+    "find": "Math.abs(sine) / (1 + cosine)",
+    "replace": "Math.abs(sine) / (2 + cosine)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "run-out-at-the-corner",
+    "drift": "a blend is taken to end at its corner where the next wall has none",
+    "file": "src/room.ts",
+    "find": "Math.max(0, cosine) / Math.abs(sine)",
+    "replace": "0",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "corner-of-a-blend",
+    "drift": "the edges that the blends of two walls leave are taken to end at the corner of the walls",
+    "file": "src/rules/booleans.ts",
+    "find": "      return [vadd(vadd(corner, vmul(kv(out), pastOf(math, radius, [sine, cosine], isBoth))), vmul(kv(side), radius))];",
+    "replace": "      return [vadd(corner, vmul(kv(side), radius))];",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "side-of-a-crossing",
+    "drift": "the tip of a blend is looked for on the side of the corner where it is not",
+    "file": "src/rules/booleans.ts",
+    "find": "Math.sign(sine) * (isBoth ? -1 : 1)",
+    "replace": "Math.sign(sine) * (isBoth ? 1 : -1)",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "tips-of-a-round-corner",
+    "drift": "a corner whose upright edge has a blend keeps the room of a sharp one",
+    "file": "src/rules/booleans.ts",
+    "find": "!(upright.has(wall) && upright.has(next) && level.has(next))",
+    "replace": "level.has(next) || !level.has(next)",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
     "id": "seam-without-the-tolerance",
     "drift": "a cut may end within the tolerance of a shell of the seam of its hollow",
     "file": "src/room.ts",

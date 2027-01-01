@@ -3,17 +3,10 @@ import Observation
 import RevZeroCore
 import os
 
-/// What can change without a new build: how the assistant is instructed, which model it uses and the starters.
+/// What can change without a new build: how the assistant is instructed, and which model it uses.
 ///
 /// It is data only. Apple allows no downloaded code, and the app never runs any.
 nonisolated struct ContentPack: Codable, Hashable, Sendable {
-    struct Starter: Codable, Hashable, Identifiable, Sendable {
-        var title: String
-        var symbol: String
-        var prompt: String
-        var id: String { title }
-    }
-
     /// Some models that cannot answer for now, and why, for the list to say.
     struct Pause: Codable, Hashable, Sendable {
         /// How their names begin.
@@ -104,7 +97,6 @@ nonisolated struct ContentPack: Codable, Hashable, Sendable {
     /// How to use one tool well, by the tool's name. An app leaves out what is about a tool it does not have, so new
     /// tools can be explained here without misleading an older app.
     var guides: [String: String]?
-    var starters: [Starter]
     /// By the names of `AgentRole`. Without all of them the assistant works alone. Under `lead`, what the assistant reads in
     /// place of `coordinator` where others do the work. Who does what is not in here: see `role_brief` in the core.
     var roles: [String: Role]?
@@ -145,7 +137,7 @@ final class ContentLibrary {
         let isNewer = downloaded.map { packReplaces(version: Int64($0.version), inUse: Int64(bundled?.version ?? 0)) } == true
         pack = (isNewer ? downloaded : bundled ?? downloaded)
             // Only a damaged install gets here; the assistant then says it has no instructions.
-            ?? ContentPack(schema: 1, version: 0, model: "", effort: "medium", maximumTokens: 16_000, instructions: [], starters: [])
+            ?? ContentPack(schema: 1, version: 0, model: "", effort: "medium", maximumTokens: 16_000, instructions: [])
     }
 
     /// Look for a newer pack, at most once an hour. A failure keeps the current one.

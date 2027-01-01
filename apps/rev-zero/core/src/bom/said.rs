@@ -1,4 +1,5 @@
-//! Writing what a project says of its pieces, for the person's taps and for the assistant alike.
+//! Writing what a project says of its pieces, for the person's taps and for the assistant alike. Nothing here decides: this finds
+//! the pieces that a name means, and `protocol/bom_say.rs` says what becomes of their facts.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 

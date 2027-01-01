@@ -2,7 +2,8 @@
 //! (docs/decisions/bill-of-materials.md, D1022 to D1025).
 //!
 //! It holds facts: what one is about, a word and a text. One fact is what is read, written and merged, so a word that this
-//! version does not know stays in it. Which fact holds, and what may be written, is in `protocol/bom_say.rs`.
+//! version does not know stays in it. Nothing here decides: which fact holds, and what may be written, is in
+//! `protocol/bom_say.rs`, and how two of these files are brought together in `git/merge.rs`.
 
 use std::collections::{BTreeMap, HashMap};
 

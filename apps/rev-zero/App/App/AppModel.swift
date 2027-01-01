@@ -1684,7 +1684,7 @@ final class AppModel {
         }
         if showsThings, document != nil { lines.append("The page of real things is open on top: phones, coins, tools and more at their real size, of which a tap puts one beside the model. You can do the same with place_beside.") }
         if showsCatalogue, document != nil { lines.append("The catalogue is open on top: screws, bearings, motors, boards and everything else that is bought or follows a standard, with a field to search in. A tap on the plus of one puts it beside the model. Its first row leads to the parts that their other projects have, and to those at a link that they paste. Only they can add one of these.") }
-        if showsNeeded, document != nil { lines.append("The list of what there is to buy and to make for the model is open on top: every part with its number, how it is written on an order, its maker, who sells it, who drew it and its licence.") }
+        if showsNeeded, document != nil { lines.append("The list of what there is to buy and to make for the model is open on top: every part with its number, what it is made from and who it goes to, the materials and boards to buy, and their machines and suppliers. A tap on a part says who makes or sells it, how it is made and what goes on the order. You say the same with assign_parts, and find_part with needed is the list.") }
         if let checks = document?.checks, checks.opened != nil {
             lines.append("The page of the model's checks is open on top: \(checks.said.words). It has each check with its number, its limit and when it ran. Only they can set a check aside.")
         }

@@ -1,4 +1,4 @@
-//! The list as a table for other programs (D1032).
+//! The list as a table for other programs (D1032). Nothing here decides: `protocol/bom_table.rs` writes each row.
 
 use super::{BomEntry, BomList, BomStock};
 use crate::protocol::{BOM_TABLE_START, BomLine, BomPlaced, PartWay, bom_row};

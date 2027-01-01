@@ -206,11 +206,14 @@ extension Demo {
     /// coop does not have.
     private static func shareOut(_ view: String, _ document: ModelDocument, _ app: AppModel, _ list: () async -> BomList?) async throws {
         func fact(_ about: String, _ words: KeyValuePairs<String, String>) -> [BomEdit] { words.map { BomEdit(of: .fact(about: about), word: $0.key, value: $0.value) } }
-        let edits = fact("target:Shed saw", ["kind": "machine", "woodworking": "yes"]) + fact("way:woodworking", ["to": "Shed saw"])
-            + fact("target:Hardware shop", ["kind": "supplier", "bought": "yes"]) + fact("way:bought", ["to": "Hardware shop"])
-            + fact("target:Ana", ["kind": "supplier", "woodworking": "yes"]) + fact("extra:Wood glue", ["count": "1", "unit": "bottle", "to": "Hardware shop"])
-            + [BomEdit(of: .pieces(names: ["Rafter"]), word: "to", value: "Ana"), BomEdit(of: .pieces(names: ["Rafter"]), word: "note", value: "Cut the notches too")]
-            + fact("piece:/Old ramp", ["to": "Ana"])
+        var edits = fact("target:Shed saw", ["kind": "machine", "woodworking": "yes"])
+        edits += fact("target:Hardware shop", ["kind": "supplier", "bought": "yes"])
+        edits += fact("target:Ana", ["kind": "supplier", "woodworking": "yes"])
+        edits += fact("way:woodworking", ["to": "Shed saw"])
+        edits += fact("way:bought", ["to": "Hardware shop"])
+        edits += fact("extra:Wood glue", ["count": "1", "unit": "bottle", "to": "Hardware shop"])
+        edits += fact("piece:/Old ramp", ["to": "Ana"])
+        for (word, value) in [("to", "Ana"), ("note", "Cut the notches too")] { edits.append(BomEdit(of: .pieces(names: ["Rafter"]), word: word, value: value)) }
         if let problem = await app.say(edits, in: document) { print("wood: not said: \(problem)") } // lint: allow read by CI
         let now = await list()
         print("wood: makers \(now?.makers.map { "\($0.name) \($0.pieces)" }.joined(separator: ", ") ?? "none"), about nothing: \(now?.unused.map(\.title) ?? [])") // lint: allow read by CI

@@ -551,7 +551,7 @@ extension AppModel {
                     return .failure("Name one of the parts: \(session.document?.listedTitles.joined(separator: ", ") ?? "no project is open").")
                 }
                 let way = partWayNamed(word: word)
-                make(names, by: way, in: document.id)
+                if let problem = await make(names, by: way, in: document) { return .failure(problem) }
                 if let goal = way?.goal, goal != design(in: document), let said = content.pack.designs?[goal.rawValue]?.rules { rules = "\nFor that part alone these rules count now:\n\(said)" }
             }
             let model = models.inUse(content.pack, in: session.document?.about)
@@ -1694,4 +1694,18 @@ extension SceneKeeper {
     func withParts(_ change: SceneChange, in version: String) -> PartsPlanned? { host.changeWithParts(version: version, change: change) }
 
     func partFaults(in version: String) -> [String] { host.partFaults(version: version).map(\.told) }
+}
+
+nonisolated extension BomRefusal {
+    /// For the assistant.
+    var told: String {
+        switch self {
+        case .unread(why: .newer): "bom.json was written by a newer version of the app, so it cannot be changed here. Tell the person to update the app."
+        case .unread(why: .broken): "bom.json is not a table of facts. The person can start it again in the list of what to buy and make."
+        case .full: "There is no room for more facts. Take some back first."
+        case .long: "A name or a text is too long."
+        case .noPiece(let names): "The model has no part called \(names.joined(separator: ", ")). Take the names that find_part with needed gives."
+        case .unclear(let word, let value): "“\(value)” cannot be said as \(word)."
+        }
+    }
 }

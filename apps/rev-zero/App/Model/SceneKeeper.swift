@@ -122,6 +122,14 @@ nonisolated struct PartsState: Equatable, Sendable {
     var offers: [PartsOffer] = []
 }
 
+/// What a project says of its parts, its purchases and who makes or sells them (docs/decisions/bill-of-materials.md). The core
+/// reads, writes and brings together the file.
+nonisolated enum PartFacts {
+    static let file = "bom.json"
+    /// Given to no one on purpose.
+    static let nobody = "nobody"
+}
+
 /// A project's model in words: its files and values.
 nonisolated struct ScenePlain: Sendable {
     var view: String

@@ -272,6 +272,23 @@ nonisolated extension BomWord {
     }
 }
 
+nonisolated extension BomRefusal {
+    /// For the person.
+    var words: String {
+        switch self {
+        case .unread(why: .newer): "A newer version of Rev0 wrote this. Update the app to change it."
+        case .unread(why: .broken): "What this project says of its parts cannot be read. Start it again in the list of what to buy and make."
+        case .full: "This project has no room for more words about its parts. Take some away first."
+        case .long: "That is too long."
+        case .noPiece: "The model has no such part any more."
+        case .unclear(word: "url", _): "A link begins with https://."
+        case .unclear(word: "pack", _), .unclear(word: "count", _): "That has to be a whole number, 1 or more."
+        case .unclear(word: "name", _): "There is one of that name already. Take another name."
+        case .unclear: "That could not be done. Try again."
+        }
+    }
+}
+
 /// Opens that list, below what the model weighs.
 struct NeededRow: View {
     let document: ModelDocument

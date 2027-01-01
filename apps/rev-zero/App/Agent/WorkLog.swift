@@ -273,6 +273,11 @@ extension AgentTool {
                 value["name"]?.string.map { "\($0) = \(value["value"]?.string ?? value["value"]?.number.map { "\($0)" } ?? "")" }
             }.joined(separator: "\n")
         case .placeBeside, .changeThing: input["name"]?.string
+        case .assignParts:
+            ["makers", "purchases", "parts"].flatMap { input[$0]?.array ?? [] }.map { said in
+                let what = said["name"]?.string ?? said["names"]?.array?.compactMap(\.string).joined(separator: ", ")
+                return [what, said["to"]?.string].compactMap(\.self).joined(separator: ": ")
+            }.joined(separator: "\n")
         case .history: input["idea"]?.string ?? input["name"]?.string
         case .findPart, .lookUpLibrary, .lookUpPart: input["query"]?.string
         case .connectPins: [input["from"]?.string, input["to"]?.string].compactMap(\.self).joined(separator: " – ")

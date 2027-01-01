@@ -1,0 +1,271 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. A 6 mm screw also comes in 70 and 80, after a gap at 65, and is left at 60 here.",
+  "sources": [
+    {
+      "name": "fasten.it, DIN 571",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_571",
+      "read": "2026-12-31",
+      "note": "k, s and the lengths of each size"
+    },
+    {
+      "name": "Westfield Fasteners, DIN 571",
+      "kind": "distributor",
+      "address": "https://www.westfieldfasteners.co.uk",
+      "read": "2026-12-31",
+      "note": "s and e: equal"
+    },
+    {
+      "name": "DIN 571 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    }
+  ],
+  "limits": {
+    "class": "made",
+    "first_build_ms": 1000,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 24000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "6",
+        "length": 20.0,
+        "material": "steel"
+      },
+      "designation": "DIN 571 - 6 x 20 - steel",
+      "size": [10.0, 11.547, 24.0],
+      "solids": 1,
+      "volume": {
+        "from": 780.073,
+        "to": 803.9528,
+        "why": "Head (sqrt(3)/2) x 10^2 x 4 = 346.41, less its turned corners 2.81; shank of 6 up to its tip = 395.84; tip as long as it is wide = 56.55. Together 795.99 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 10, so 11.547 across the corners, which lie along Y; k 4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "size": "6",
+        "length": 60.0,
+        "material": "A2"
+      },
+      "designation": "DIN 571 - 6 x 60 - A2",
+      "size": [10.0, 11.547, 64.0],
+      "solids": 1,
+      "volume": {
+        "from": 1888.4269,
+        "to": 1946.2359,
+        "why": "Head (sqrt(3)/2) x 10^2 x 4 = 346.41, less its turned corners 2.81; shank of 6 up to its tip = 1526.81; tip as long as it is wide = 56.55. Together 1926.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 10, so 11.547 across the corners, which lie along Y; k 4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "size": "6",
+        "length": 50.0,
+        "material": "steel"
+      },
+      "designation": "DIN 571 - 6 x 50 - steel",
+      "size": [10.0, 11.547, 54.0],
+      "solids": 1,
+      "volume": {
+        "from": 1611.3384,
+        "to": 1660.6651,
+        "why": "Head (sqrt(3)/2) x 10^2 x 4 = 346.41, less its turned corners 2.81; shank of 6 up to its tip = 1244.07; tip as long as it is wide = 56.55. Together 1644.22 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 10, so 11.547 across the corners, which lie along Y; k 4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "size": "8",
+        "length": 25.0,
+        "material": "steel"
+      },
+      "designation": "DIN 571 - 8 x 25 - steel",
+      "size": [13.0, 15.0111, 30.5],
+      "solids": 1,
+      "volume": {
+        "from": 1751.6117,
+        "to": 1805.2325,
+        "why": "Head (sqrt(3)/2) x 13^2 x 5.5 = 804.97, less its turned corners 6.17; shank of 8 up to its tip = 854.51; tip as long as it is wide = 134.04. Together 1787.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 13, so 15.011 across the corners, which lie along Y; k 5.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "size": "8",
+        "length": 100.0,
+        "material": "A2"
+      },
+      "designation": "DIN 571 - 8 x 100 - A2",
+      "size": [13.0, 15.0111, 105.5],
+      "solids": 1,
+      "volume": {
+        "from": 5446.1247,
+        "to": 5612.8428,
+        "why": "Head (sqrt(3)/2) x 13^2 x 5.5 = 804.97, less its turned corners 6.17; shank of 8 up to its tip = 4624.42; tip as long as it is wide = 134.04. Together 5557.27 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 13, so 15.011 across the corners, which lie along Y; k 5.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "size": "8",
+        "length": 70.0,
+        "material": "steel"
+      },
+      "designation": "DIN 571 - 8 x 70 - steel",
+      "size": [13.0, 15.0111, 75.5],
+      "solids": 1,
+      "volume": {
+        "from": 3968.3195,
+        "to": 4089.7987,
+        "why": "Head (sqrt(3)/2) x 13^2 x 5.5 = 804.97, less its turned corners 6.17; shank of 8 up to its tip = 3116.46; tip as long as it is wide = 134.04. Together 4049.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 13, so 15.011 across the corners, which lie along Y; k 5.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "size": "10",
+        "length": 30.0,
+        "material": "steel"
+      },
+      "designation": "DIN 571 - 10 x 30 - steel",
+      "size": [17.0, 19.6299, 37.0],
+      "solids": 1,
+      "volume": {
+        "from": 3499.3605,
+        "to": 3606.4838,
+        "why": "Head (sqrt(3)/2) x 17^2 x 7 = 1751.97, less its turned corners 13.79; shank of 10 up to its tip = 1570.80; tip as long as it is wide = 261.80. Together 3570.78 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 17, so 19.630 across the corners, which lie along Y; k 7; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "size": "10",
+        "length": 100.0,
+        "material": "A2"
+      },
+      "designation": "DIN 571 - 10 x 100 - A2",
+      "size": [17.0, 19.6299, 107.0],
+      "solids": 1,
+      "volume": {
+        "from": 8887.1919,
+        "to": 9159.2488,
+        "why": "Head (sqrt(3)/2) x 17^2 x 7 = 1751.97, less its turned corners 13.79; shank of 10 up to its tip = 7068.58; tip as long as it is wide = 261.80. Together 9068.56 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 17, so 19.630 across the corners, which lie along Y; k 7; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "size": "10",
+        "length": 90.0,
+        "material": "steel"
+      },
+      "designation": "DIN 571 - 10 x 90 - steel",
+      "size": [17.0, 19.6299, 97.0],
+      "solids": 1,
+      "volume": {
+        "from": 8117.5017,
+        "to": 8365.9967,
+        "why": "Head (sqrt(3)/2) x 17^2 x 7 = 1751.97, less its turned corners 13.79; shank of 10 up to its tip = 6283.19; tip as long as it is wide = 261.80. Together 8283.17 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 17, so 19.630 across the corners, which lie along Y; k 7; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "size": "12",
+        "length": 35.0,
+        "material": "steel"
+      },
+      "designation": "DIN 571 - 12 x 35 - steel",
+      "size": [19.0, 21.9393, 43.0],
+      "solids": 1,
+      "volume": {
+        "from": 5424.7494,
+        "to": 5590.8132,
+        "why": "Head (sqrt(3)/2) x 19^2 x 8 = 2501.08, less its turned corners 19.25; shank of 12 up to its tip = 2601.24; tip as long as it is wide = 452.39. Together 5535.46 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 19, so 21.939 across the corners, which lie along Y; k 8; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "size": "12",
+        "length": 120.0,
+        "material": "A2"
+      },
+      "designation": "DIN 571 - 12 x 120 - A2",
+      "size": [19.0, 21.9393, 128.0],
+      "solids": 1,
+      "volume": {
+        "from": 14845.7575,
+        "to": 15300.2195,
+        "why": "Head (sqrt(3)/2) x 19^2 x 8 = 2501.08, less its turned corners 19.25; shank of 12 up to its tip = 12214.51; tip as long as it is wide = 452.39. Together 15148.73 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 19, so 21.939 across the corners, which lie along Y; k 8; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "size": "12",
+        "length": 100.0,
+        "material": "steel"
+      },
+      "designation": "DIN 571 - 12 x 100 - steel",
+      "size": [19.0, 21.9393, 108.0],
+      "solids": 1,
+      "volume": {
+        "from": 12629.0497,
+        "to": 13015.6533,
+        "why": "Head (sqrt(3)/2) x 19^2 x 8 = 2501.08, less its turned corners 19.25; shank of 12 up to its tip = 9952.57; tip as long as it is wide = 452.39. Together 12886.79 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "s 19, so 21.939 across the corners, which lie along Y; k 8; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "size": "6",
+        "length": 100
+      },
+      "refused": ["above length"],
+      "from": "The table: a 6 mm screw goes up to 60 without a gap"
+    }
+  ]
+}

@@ -24,14 +24,8 @@ nonisolated enum AgentTopology: String, CaseIterable, Codable, Identifiable, Sen
     /// Whether the assistant leads others, and so leaves the change of the model to them.
     var isLed: Bool { roleLeads(topology: rules, role: AgentRole.coordinator.rawValue) }
 
-    /// What Auto takes for a request of this size. One ordinary object is made fastest by one assistant with all the tools:
-    /// somebody else would have to be told of it first, and would report back.
-    init(for demand: Demand) {
-        self = switch demand {
-        case .quick, .standard: .solo
-        case .demanding: .threaded
-        }
-    }
+    /// What Auto takes for a request of this size.
+    init(for demand: Demand) { self = wantsTeam(demand: demand) ? .threaded : .solo }
 }
 
 /// What the person chose: one way to share out the work, or the app's pick for each request.

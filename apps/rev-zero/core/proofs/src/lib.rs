@@ -179,6 +179,7 @@ mod landings;
 mod fine;
 mod halves_proofs;
 mod legend;
+mod letting_go;
 #[cfg(feature = "circuits")]
 mod library;
 mod lift;
@@ -284,6 +285,7 @@ mod talk;
 mod tap;
 mod tendons;
 mod teamwork;
+mod timber;
 mod tooling;
 mod touch;
 mod trail;

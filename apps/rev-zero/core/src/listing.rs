@@ -392,7 +392,7 @@ fn shared(a: &[String], b: &[String]) -> Vec<String> {
 }
 
 /// A name without the number that tells copies apart: `M3_screw` for `M3_screw_2`.
-fn unnumbered(name: &str) -> &str {
+pub(crate) fn unnumbered(name: &str) -> &str {
     let rest = own(name).trim_end_matches(|letter: char| letter.is_ascii_digit());
     let bare = rest.trim_end_matches(['_', ' ']);
     if bare.is_empty() || bare.len() == rest.len() { own(name) } else { bare }

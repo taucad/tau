@@ -1,0 +1,116 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. This one maker is the only source. Two of the holes are taken to be those of the keep.",
+  "sources": [
+    {
+      "name": "TIMCO, straight tower bolt, at MKM",
+      "kind": "maker's data sheet",
+      "address": "https://mkm.com/product/straight-tower-bolt-black-254cm-b041475",
+      "read": "2026-12-31",
+      "note": "The sheet under Downloads: bolt 75 to 250, its diameter and throw, the plate and the staple keep, 6 to 10 holes for screws of 4"
+    }
+  ],
+  "limits": {
+    "class": "made",
+    "first_build_ms": 1000,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 24000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "75"
+      },
+      "designation": "Tower bolt 75 mm, galvanised steel",
+      "size": [122.0, 39.0, 25.8],
+      "solids": 3,
+      "volume": {
+        "from": 14196.4684,
+        "to": 14631.0542,
+        "why": "Plate 95 x 38 x 1.5 with two loops of 486.27 and without 4 holes = 6292.12; bolt of 10 x 75 with a knob of 6 that stands 14 above it = 6293.01; keep 39 x 25 x 1.5 with a loop and without 2 holes = 1901.06. Together 14486.19 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Plate 95, 2 between plate and keep, keep 25; the wider of plate 38 and keep 39; plate 1.5, play 0.3, bolt 10 and knob 14"
+    },
+    {
+      "set": {
+        "size": "100"
+      },
+      "designation": "Tower bolt 100 mm, galvanised steel",
+      "size": [145.0, 39.0, 25.8],
+      "solids": 3,
+      "volume": {
+        "from": 17358.7152,
+        "to": 17890.1045,
+        "why": "Plate 118 x 38 x 1.5 with two loops of 486.27 and without 6 holes = 7555.41; bolt of 10 x 100 with a knob of 6 that stands 14 above it = 8256.51; keep 39 x 25 x 1.5 with a loop and without 2 holes = 1901.06. Together 17712.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Plate 118, 2 between plate and keep, keep 25; the wider of plate 38 and keep 39; plate 1.5, play 0.3, bolt 10 and knob 14"
+    },
+    {
+      "set": {
+        "size": "150"
+      },
+      "designation": "Tower bolt 150 mm, galvanised steel",
+      "size": [200.0, 46.0, 25.8],
+      "solids": 3,
+      "volume": {
+        "from": 24584.0375,
+        "to": 25336.6101,
+        "why": "Plate 165 x 38 x 1.5 with two loops of 486.27 and without 8 holes = 10186.69; bolt of 10 x 150 with a knob of 6 that stands 14 above it = 12183.50; keep 46 x 33 x 1.5 with a loop and without 2 holes = 2715.56. Together 25085.75 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Plate 165, 2 between plate and keep, keep 33; the wider of plate 38 and keep 46; plate 1.5, play 0.3, bolt 10 and knob 14"
+    },
+    {
+      "set": {
+        "size": "200"
+      },
+      "designation": "Tower bolt 200 mm, galvanised steel",
+      "size": [260.0, 46.0, 27.8],
+      "solids": 3,
+      "volume": {
+        "from": 41113.2921,
+        "to": 42371.8623,
+        "why": "Plate 225 x 45 x 1.5 with two loops of 568.54 and without 8 holes = 16133.72; bolt of 12 x 200 with a knob of 6 that stands 14 above it = 23020.79; keep 46 x 33 x 1.5 with a loop and without 2 holes = 2797.83. Together 41952.34 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Plate 225, 2 between plate and keep, keep 33; the wider of plate 45 and keep 46; plate 1.5, play 0.3, bolt 12 and knob 14"
+    },
+    {
+      "set": {
+        "size": "250"
+      },
+      "designation": "Tower bolt 250 mm, galvanised steel",
+      "size": [311.0, 46.0, 27.8],
+      "solids": 3,
+      "volume": {
+        "from": 50028.7115,
+        "to": 51560.2027,
+        "why": "Plate 276 x 45 x 1.5 with two loops of 568.54 and without 8 holes = 19576.22; bolt of 12 x 250 with a knob of 6 that stands 14 above it = 28675.66; keep 46 x 33 x 1.5 with a loop and without 2 holes = 2797.83. Together 51049.71 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Plate 276, 2 between plate and keep, keep 33; the wider of plate 45 and keep 46; plate 1.5, play 0.3, bolt 12 and knob 14"
+    },
+    {
+      "set": {
+        "size": "300"
+      },
+      "refused": ["notAmong size"],
+      "from": "The table has no such bolt"
+    }
+  ]
+}

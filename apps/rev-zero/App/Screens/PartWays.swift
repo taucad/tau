@@ -27,7 +27,7 @@ struct WayMenu: View {
 }
 
 nonisolated extension PartWay {
-    static let all: [PartWay] = [.printing, .resin, .sheetMetal, .machining, .bought]
+    static let all: [PartWay] = [.printing, .resin, .sheetMetal, .machining, .woodworking, .bought]
 
     /// The design whose rules are for it. What is bought has none.
     var goal: DesignGoal? { DesignGoal(rawValue: partWayWord(way: self)) }
@@ -42,6 +42,7 @@ nonisolated extension PartWay {
         case .resin: "resin printed"
         case .sheetMetal: "sheet metal"
         case .machining: "CNC machined"
+        case .woodworking: "made of timber"
         case .bought: "bought"
         }
     }

@@ -180,6 +180,7 @@ pub(crate) fn is_made_by(design: Design, row: &Material) -> bool {
         Design::Resin => row.id == "resin",
         Design::SheetMetal => matches!(row.family, Family::Metal),
         Design::Machining => matches!(row.family, Family::Metal | Family::Plastic | Family::Wood) && row.id != "resin",
+        Design::Woodworking => matches!(row.family, Family::Wood) && !matches!(row.id, "cork" | "cardboard"),
     }
 }
 
@@ -192,6 +193,7 @@ pub(crate) fn usual(design: Design) -> Option<&'static Material> {
         Design::Resin => "resin",
         Design::SheetMetal => "steel-s235",
         Design::Machining => "aluminium-6061-t6",
+        Design::Woodworking => "pine-radiata",
     })
 }
 

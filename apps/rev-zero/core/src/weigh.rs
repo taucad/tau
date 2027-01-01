@@ -28,6 +28,7 @@ use crate::protocol::{
 use crate::store::Store;
 use crate::usd::Placed;
 use crate::ways::Ways;
+use crate::wood::own_box;
 
 /// One part, or a thing of several parts whose mass is given for all of them together.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -92,7 +93,7 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, ways: &Ways, stop: &Stop
     let steps = memo.until(stop);
     let mut shapes = Placed::from(store);
     // Copies of a part are the same shape in another place. A move keeps its measures.
-    let mut known: HashMap<(ShapeKey, [u64; 4]), Result<Solid, WeightGap>> = HashMap::new();
+    let mut known: HashMap<(ShapeKey, [u64; 4], bool), Result<Solid, WeightGap>> = HashMap::new();
     let mut parts = Vec::with_capacity(groups.len());
     for group in groups {
         stop.check()?;
@@ -134,7 +135,7 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, ways: &Ways, stop: &Stop
             continue;
         };
         let alone = match group.as_slice() {
-            [only] => Some((only.recipe.key(), scales(&only.transform))),
+            [only] => Some((only.recipe.key(), scales(&only.transform), design == Design::Woodworking)),
             _ => None,
         };
         let solid = match alone.and_then(|key| known.get(&key)) {
@@ -151,7 +152,9 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, ways: &Ways, stop: &Stop
                     }
                 }
                 let axes = group.first().map_or([[0.0; 3]; 3], |part| axes(&part.transform));
-                let solid = solid(meshes, &axes, &steps);
+                // A rafter is drawn askew and comes from a board all the same.
+                let own = if design == Design::Woodworking && group.len() == 1 { own_box(&meshes) } else { None };
+                let solid = solid(meshes, &axes, &steps).map(|solid| Solid { sides: own.unwrap_or(solid.sides), ..solid });
                 stop.check()?;
                 if let Some(key) = alone {
                     known.insert(key, solid);
@@ -163,7 +166,8 @@ pub(crate) fn weigh(plan: &Plan, store: Option<&Store>, ways: &Ways, stop: &Stop
         if solid.is_ok_and(|solid| solid.volume == 0.0) {
             continue;
         }
-        let is_made = design != Design::Realistic;
+        // Of a frame that is one part its boards are in the list of timber, and a box around it says nothing.
+        let is_made = design != Design::Realistic && (design != Design::Woodworking || group.len() == 1);
         let cut = if design == Design::SheetMetal { sheets(&group, stop)? } else { Vec::new() };
         let needed = solid.ok().filter(|_| is_made).and_then(|solid| needed(design, &solid, &cut));
         let is_printed = design == Design::Printing && needed.is_some();
@@ -212,7 +216,7 @@ impl<'a> Thing<'a> {
 }
 
 /// How all the pieces of a part are made. One that has several ways, as a whole model in another can, has none.
-fn way(group: &[&Part], ways: &Ways) -> Option<PartWay> {
+pub(crate) fn way(group: &[&Part], ways: &Ways) -> Option<PartWay> {
     let mut each = group.iter().map(|part| ways.of(part.name.as_deref(), part.made, part.made_of.as_ref().and_then(|made_of| made_of.id)));
     let first = each.next()?;
     first.filter(|_| each.all(|way| way == first))
@@ -229,7 +233,8 @@ struct Solid {
     /// 0 when there is nothing solid.
     volume: f64,
     area: f64,
-    /// The box around it, along its own axes. A copy that lies askew is not cut from a larger block.
+    /// The box around it, along its own axes, or along its own edges if it is sawn. A copy that lies askew is not cut from
+    /// a larger block.
     sides: [f64; 3],
 }
 

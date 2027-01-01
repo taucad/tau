@@ -101,6 +101,7 @@ pub(crate) fn surface(path: &str) -> Option<&'static [u8]> {
         "surfaces/terrazzo.jpg" => Some(include_bytes!("../surfaces/terrazzo.jpg")),
         "workshop/sheet-metal.ts" => Some(include_bytes!("../workshop/sheet-metal.ts")),
         "workshop/hardware.ts" => Some(include_bytes!("../workshop/hardware.ts")),
+        "workshop/timber.ts" => Some(crate::wood::script()),
         "workshop/materials.ts" => Some(crate::materials::workshop::script()),
         _ => crate::electronics::library::file(path),
     }
@@ -120,11 +121,12 @@ pub fn library_files() -> Vec<String> {
     LIBRARY.map(str::to_owned).to_vec()
 }
 
-const LIBRARY: [&str; 10] = [
+const LIBRARY: [&str; 11] = [
     "surfaces/materials.usda",
     "workshop/sheet-metal.ts",
     "workshop/hardware.ts",
     "workshop/materials.ts",
+    "workshop/timber.ts",
     "electronics/breadboard-830.usda",
     "electronics/pico-wh.usda",
     "electronics/sg90.usda",

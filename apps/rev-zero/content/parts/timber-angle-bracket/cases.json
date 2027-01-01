@@ -1,0 +1,116 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. This one maker is the only source, and its thickness has changed over the years.",
+  "sources": [
+    {
+      "name": "TIMCO, building metalwork, angle brackets 5050AB, 6040AB, 9090AB, 15090AB and 150150AB",
+      "kind": "maker's data sheet",
+      "address": "https://timco.co.uk/Content/Images/uploaded/Technical%20Data/Technical%20Data%20Sheets/Builders%20Metal%20Work/tds-bmw.pdf",
+      "read": "2026-12-31",
+      "note": "Width 62, the legs and 2.4 thick, of 2015. A listing of 2026 at Farnell has 2.0 for the 90 x 90"
+    }
+  ],
+  "limits": {
+    "class": "made",
+    "first_build_ms": 1000,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 24000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "50 x 50"
+      },
+      "designation": "Angle bracket 50 x 50 x 62, galvanised steel",
+      "size": [50.0, 62.0, 50.0],
+      "solids": 1,
+      "volume": {
+        "from": 13637.6536,
+        "to": 14055.1328,
+        "why": "An angle of 50 and 50, 2.4 thick and 62 wide, bent with 2.4 inside = 14292.96; less 8 holes of 5 and 0 of 11 = 376.99. Together 13915.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Height 50, length 50, width 62"
+    },
+    {
+      "set": {
+        "size": "60 x 40"
+      },
+      "designation": "Angle bracket 60 x 40 x 62, galvanised steel",
+      "size": [40.0, 62.0, 60.0],
+      "solids": 1,
+      "volume": {
+        "from": 13730.0164,
+        "to": 14150.323,
+        "why": "An angle of 60 and 40, 2.4 thick and 62 wide, bent with 2.4 inside = 14292.96; less 6 holes of 5 and 0 of 11 = 282.74. Together 14010.22 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Height 60, length 40, width 62"
+    },
+    {
+      "set": {
+        "size": "90 x 90"
+      },
+      "designation": "Angle bracket 90 x 90 x 62, galvanised steel",
+      "size": [90.0, 62.0, 90.0],
+      "solids": 1,
+      "volume": {
+        "from": 24487.0862,
+        "to": 25236.6909,
+        "why": "An angle of 90 and 90, 2.4 thick and 62 wide, bent with 2.4 inside = 26196.96; less 16 holes of 5 and 2 of 11 = 1210.14. Together 24986.82 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Height 90, length 90, width 62"
+    },
+    {
+      "set": {
+        "size": "150 x 90"
+      },
+      "designation": "Angle bracket 150 x 90 x 62, galvanised steel",
+      "size": [90.0, 62.0, 150.0],
+      "solids": 1,
+      "volume": {
+        "from": 32959.4378,
+        "to": 33968.4001,
+        "why": "An angle of 150 and 90, 2.4 thick and 62 wide, bent with 2.4 inside = 35124.96; less 22 holes of 5 and 2 of 11 = 1492.88. Together 33632.08 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Height 150, length 90, width 62"
+    },
+    {
+      "set": {
+        "size": "150 x 150"
+      },
+      "designation": "Angle bracket 150 x 150 x 62, galvanised steel",
+      "size": [150.0, 62.0, 150.0],
+      "solids": 1,
+      "volume": {
+        "from": 41431.7893,
+        "to": 42700.1094,
+        "why": "An angle of 150 and 150, 2.4 thick and 62 wide, bent with 2.4 inside = 44052.96; less 28 holes of 5 and 2 of 11 = 1775.63. Together 42277.34 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Height 150, length 150, width 62"
+    },
+    {
+      "set": {
+        "sheet": 3
+      },
+      "refused": ["notFree sheet"],
+      "from": "The table: all are 2.4 thick"
+    }
+  ]
+}

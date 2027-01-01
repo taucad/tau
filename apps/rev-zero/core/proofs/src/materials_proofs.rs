@@ -69,7 +69,7 @@ fn every_other_name_has_a_row() {
 #[kani::proof]
 #[kani::unwind(100)]
 fn what_is_usual_can_be_made_so() {
-    for design in [Design::Printing, Design::Resin, Design::SheetMetal, Design::Machining] {
+    for design in [Design::Printing, Design::Resin, Design::SheetMetal, Design::Machining, Design::Woodworking] {
         assert!(usual(design).is_some_and(|row| is_made_by(design, row)));
     }
     assert!(usual(Design::Realistic).is_none());

@@ -393,6 +393,13 @@ actor SceneKeeper {
         }
     }
 
+    /// What its pieces of wood are cut from, and what to buy for them. `nil` when it has none or does not build.
+    func timber(_ version: String, for ways: Ways) async -> TimberList? {
+        await withCheckedContinuation { continuation in
+            jobs.async { [host] in continuation.resume(returning: (try? host.timberAt(version: version, ways: ways)) ?? nil) }
+        }
+    }
+
     /// The project's own model in a version, made by a second kernel too. It throws when it does not build, or is of no kind that two
     /// kernels make.
     func secondOpinion(_ version: String) async throws -> SecondOpinion? {
@@ -954,6 +961,8 @@ final class ModelPage {
         try await stage.check(reading.version, claims, everywhere: everywhere)
     }
 
+    /// What the pieces of wood in a version are cut from.
+    func timber(_ reading: Reading, for ways: Ways) async -> TimberList? { reading.isEmpty ? nil : await stage.timber(reading.version, for: ways) }
     /// What each part of a version weighs, made as `ways` says.
     func weigh(_ reading: Reading, for ways: Ways) async -> Weighing? { reading.isEmpty ? nil : await stage.weigh(reading.version, for: ways) }
 

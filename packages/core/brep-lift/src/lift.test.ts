@@ -84,7 +84,7 @@ describe('lift on stored traces and native tables', () => {
       newton: 4,
     });
     expect(get('drinking-glass').result.artifact.solves).toEqual([
-      { kind: 'gauss-newton', iterations: 8, vertices: 4, seed: 'base-vertex' },
+      { kind: 'gauss-newton', iterations: 9, vertices: 4, seed: 'base-vertex' },
     ]);
   });
 

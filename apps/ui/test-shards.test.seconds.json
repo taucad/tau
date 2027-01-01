@@ -877,6 +877,8 @@
     "specs/library-catalog/library-catalog.conformance.test.ts": 0.5,
     "specs/library-catalog/library-catalog.drift.test.ts": 0.8,
     "specs/message-queue/message-queue.conformance.test.ts": 2.2,
+    "specs/parameter-lane/parameter-lane.conformance.test.ts": 6.1,
+    "specs/parameter-lane/parameter-lane.drift.test.ts": 0.8,
     "specs/project-focus/project-focus.drift.test.ts": 0.4,
     "tests/routes/_index.spec.tsx": 0.4
   }

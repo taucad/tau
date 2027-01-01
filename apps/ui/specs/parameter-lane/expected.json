@@ -30,6 +30,11 @@
       "expect": "pass",
       "ref": "Two drags of an exact parameter over two values in turn, the second over the table of the first, whose comparison is owed and may be impossible; every safety property."
     },
+    "ParameterLane.target-earlier-drag.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "Two drags of an exact parameter with a value past the guard, the second drawn by a program while a table of the first is still on its way; every safety property."
+    },
     "ParameterLane.target-mixed.cfg": {
       "tier": "pr",
       "expect": "pass",
@@ -64,6 +69,11 @@
       "tier": "pr",
       "expect": "pass",
       "ref": "LiveSpec: an estimate ends once the drag is over, in two panes, with a failed build; one move after the first."
+    },
+    "ParameterLane.liveness-earlier-drag.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LiveSpec: a program's step ends once the drag is over, at the bounds of target-earlier-drag but one build fewer, with a failed build and a refusal."
     },
     "ParameterLane.cancel-keeps-wanted.cfg": {
       "tier": "pr",
@@ -169,6 +179,54 @@
       "kind": "witness",
       "ref": "isKernelDrag does not ask whose program it is: a drag goes over to the program of the build before, and the table of its last sample comes over it."
     },
+    "ParameterLane.late-table-shown.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ProgramNotOverrun"
+      },
+      "kind": "witness",
+      "ref": "useTableLane does not ask selectCadIsTableLate, as before this rule: a table of the drag before comes over the program's step until the committed table is on screen."
+    },
+    "ParameterLane.newer-table-late.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NewerTableIsNotLate"
+      },
+      "kind": "witness",
+      "ref": "selectCadIsTableLate does not ask when the step was made: past a guard, a sample's table newer than the step is held back once the next answer is in."
+    },
+    "ParameterLane.refused-cancel-stays.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RefusedStepEnds"
+      },
+      "kind": "witness",
+      "ref": "refusedPreview asks first who has the drag, as before this rule: a pane that refuses the committed values of a cancel keeps an older step of the drag."
+    },
+    "ParameterLane.refused-commit-resent.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RefusedStepEnds"
+      },
+      "kind": "witness",
+      "ref": "refusedPreview takes a committed step for one of a drag, as before this rule: a pane that comes to the table after the release and refuses the step turns the commit's build into a drag's."
+    },
+    "ParameterLane.estimate-counts-as-wait.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EstimatesAskNothing"
+      },
+      "kind": "witness",
+      "ref": "An estimate that moves on counts as a wait in vain for a program."
+    },
+    "ParameterLane.other-parameter-ignored.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EstimateOverAnAnswer"
+      },
+      "kind": "witness",
+      "ref": "planEstimate does not ask whether another parameter has changed too."
+    },
     "ParameterLane.endless-waits.cfg": {
       "tier": "pr",
       "expect": {
@@ -184,15 +242,6 @@
       },
       "kind": "witness",
       "ref": "LiveSpec: with waits without end, a drag whose program never comes is not settled after six builds."
-    },
-    "ParameterLane.today-earlier-drag.cfg": {
-      "tier": "pr",
-      "expect": {
-        "violated": "ProgramNotOverrunByEarlierDrag"
-      },
-      "kind": "defect",
-      "fixedBy": "A change of the program lane of its own: a pane reports no table of a drag that is over",
-      "ref": "Found by this model, in the program lane as it is on main: a table of the drag before, still on its way when the next drag is drawn by the program, comes over the program's step until the committed table is on screen."
     },
     "ParameterLane.reach-estimate.cfg": {
       "tier": "pr",
@@ -250,12 +299,17 @@
     "ParameterLaneProgramGraph.export.cfg": {
       "tier": "pr",
       "expect": "pass",
-      "ref": "The labelled export of a drag of an exact parameter (graphs.ParameterLaneProgramGraph): one pane, a drag that starts before its program, a value past the guard, the code's own condition for the second request."
+      "ref": "The labelled export of a drag of an exact parameter (graphs.ParameterLaneProgramGraph): one pane, a drag that starts before its program, a value past the guard, two refusals, the code's own condition for the second request."
     },
     "ParameterLaneWaitsGraph.export.cfg": {
       "tier": "pr",
       "expect": "pass",
       "ref": "The labelled export of a drag of an exact parameter whose program never comes (graphs.ParameterLaneWaitsGraph): one pane, four moves after the first, so the third wait in vain is reached."
+    },
+    "ParameterLaneGuardGraph.export.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "The labelled export of a drag of an exact parameter that begins on its program and passes the guard (graphs.ParameterLaneGuardGraph): one pane, one move after the first, so a sample's table is newer than the step when the next answer is in."
     },
     "ParameterLane.wide-estimate.cfg": {
       "tier": "nightly",
@@ -271,6 +325,11 @@
       "tier": "nightly",
       "expect": "pass",
       "ref": "Nightly: target-mixed with two panes."
+    },
+    "ParameterLane.wide-earlier-drag.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "Nightly: target-earlier-drag with a failed build and a refusal."
     }
   },
   "graphs": {
@@ -285,6 +344,10 @@
     "ParameterLaneWaitsGraph": {
       "config": "ParameterLaneWaitsGraph.export.cfg",
       "phase": "vain"
+    },
+    "ParameterLaneGuardGraph": {
+      "config": "ParameterLaneGuardGraph.export.cfg",
+      "phase": "preview.k"
     }
   }
 }

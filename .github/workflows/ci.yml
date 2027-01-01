@@ -185,6 +185,7 @@ jobs:
           # strategy reset WP6), never in this workflow: no non-gating job shares a run with the required gate.
           # Windows unit rows (`windows-unit`): a pull request runs the projects its diff touches; the merge queue never
           # runs them (`queue: never`, WP6 and ruling O1), and `main-e2e.yml` runs them after the merge.
+          # A selector takes the affected projects of its type that have every one of its tags and any of its targets.
           # `pr` is a lane's pull-request rule; without it a pull request runs the lane as the queue does.
           # "queue": the lane runs in the merge queue only. "touched": a pull request runs the lane only
           # for the selected projects that own a file of its own diff (Nx's file-to-project map: the
@@ -211,7 +212,7 @@ jobs:
              "billing": {"targets": ["test:billing-foundation"], "pr": "queue"},
              "cli-e2e": {"targets": ["test:scenarios"], "pr": "queue"},
              "size": {"targets": ["size"]},
-             "formal": {"targets": ["formal:tla"], "pr": "queue"},
+             "formal": {"targets": ["formal:tla", "formal:lean"], "pr": "queue"},
              "formal-nightly": {"targets": ["formal:nightly"], "pr": "queue", "queue": "touched"},
              "geospec-examples": {"targets": ["test-geospec"], "pr": "queue"},
              "browser": {"tags": ["ci:browser"], "targets": ["verify-browser"], "pr": "touched"},
@@ -302,7 +303,7 @@ jobs:
               | [$affected[] | . as $name | $nodes[$name] | select(. != null)
                   | select($selector.type == null or .type == $selector.type)
                   | select(all($selector.tags[]?; . as $tag | $nodes[$name].data.tags // [] | index([$tag]) != null))
-                  | select(all($selector.targets[]?; . as $target | $nodes[$name].data.targets // {} | has($target)))
+                  | select($selector.targets == null or any($selector.targets[]; . as $target | $nodes[$name].data.targets // {} | has($target)))
                   | $name] | sort)' "$RUNNER_TEMP/graph.json")
           # The project that owns a file, as Nx maps it: the deepest project root above the file, else the workspace.
           owner_def='($graph[0].graph.nodes | with_entries({key: (.value.data.root | if . == "" then "." else rtrimstr("/") end), value: .key})) as $roots

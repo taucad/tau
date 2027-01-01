@@ -18,6 +18,7 @@ import { esbuildBundler } from '@taucad/esbuild';
 import { geometryCache } from '@taucad/middleware';
 import { defineRuntime } from '@taucad/runtime/worker';
 import { asKnownArtifact } from '@taucad/runtime/types';
+import type * as LiveTier from '#live-tier/live-tier.js';
 import type * as CommitCheck from '#parametric/commit-check.js';
 import { renderParametricArtifact } from '#parametric/parametric-view.js';
 import { replicadKernel } from '#replicad.kernel.js';
@@ -30,6 +31,8 @@ const calls = vi.hoisted(() => ({
   stalled: undefined as (() => void) | undefined,
   /** Comparisons that demote every moved parameter. */
   demote: undefined as string | undefined,
+  /** Estimated bytes the live tier may keep; its own bound when undefined. */
+  tierBytes: undefined as number | undefined,
 }));
 
 vi.mock('@taucad/brep-lift-core', async (importOriginal) => {
@@ -72,6 +75,15 @@ vi.mock('#parametric/commit-check.js', async (importOriginal) => {
   };
 });
 
+vi.mock('#live-tier/live-tier.js', async (importOriginal) => {
+  const original = await importOriginal<typeof LiveTier>();
+  return {
+    ...original,
+    createLiveTier: <Scene>(options: LiveTier.LiveTierOptions<Scene>) =>
+      original.createLiveTier(calls.tierBytes === undefined ? options : { ...options, byteBudget: calls.tierBytes }),
+  };
+});
+
 vi.setConfig({ testTimeout: 120_000 });
 
 const box = `
@@ -83,7 +95,7 @@ const base = { width: 24, height: 9 };
 
 const directories: string[] = [];
 afterEach(async () => {
-  Object.assign(calls, { failLift: false, failMemo: false, demote: undefined });
+  Object.assign(calls, { failLift: false, failMemo: false, demote: undefined, tierBytes: undefined });
   await Promise.all(directories.splice(0).map(async (directory) => rm(directory, { recursive: true, force: true })));
 });
 
@@ -154,11 +166,12 @@ describe('stored artifacts', () => {
 
   it('does not store an answer the tier refused: a new session traces again', async () => {
     const store = await freshStore();
+    // No room in the tier: every answer of the build goes as it is made.
+    calls.tierBytes = 0;
     await session(store, async (render) => {
-      await render(base, false);
-      await render({ width: 25, height: 9 }, false);
       expect(await render(base)).toMatch(/^table height=structural\/parity-unavailable/u);
     });
+    calls.tierBytes = undefined;
     await session(store, async (render) => {
       expect(await render(base)).toBe(exact);
     });

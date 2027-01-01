@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["EntryTable"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": "EntryTableOracle.lean"
+  }
+}

@@ -10,7 +10,8 @@
  */
 import type * as ReplicadModule from 'replicad';
 import { createOperationTier } from '#live-tier/operation-tier.js';
-import type { ByteBudget, OperationTier, OperationTierOptions } from '#live-tier/operation-tier.js';
+import type { ByteBudget } from '#live-tier/entry-table.js';
+import type { OperationTier, OperationTierOptions } from '#live-tier/operation-tier.js';
 
 type ReplicadLibrary = typeof ReplicadModule;
 
@@ -180,6 +181,13 @@ export const createLiveTier = <Scene>(options: LiveTierOptions<Scene>): LiveTier
           break;
         }
         other.operations.relieve();
+      }
+      // A build evicts only its own document's entries, so what the others keep just for the trace of earlier builds
+      // must leave it room.
+      for (const other of documents.values()) {
+        if (other !== document) {
+          other.operations.yieldSpare(budget.limit / 2);
+        }
       }
       return document;
     },

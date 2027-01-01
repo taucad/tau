@@ -1,0 +1,66 @@
+[
+  {
+    "id": "decay-ignores-holders",
+    "drift": "decay takes the answers of a build that may still be traced",
+    "file": "src/live-tier/entry-table.ts",
+    "find": "if (entry.holds === 0) {",
+    "replace": "if (entry.holds >= 0) {",
+    "test": "src/live-tier/entry-table.differential.test.ts"
+  },
+  {
+    "id": "hold-never-ends",
+    "drift": "an entry stays after its last holder went",
+    "file": "src/live-tier/entry-table.ts",
+    "find": "entry.holds -= 1;",
+    "replace": "entry.holds -= 0;",
+    "test": "src/live-tier/entry-table.differential.test.ts"
+  },
+  {
+    "id": "one-drop-ends-all",
+    "drift": "the first of two holders to go lets the answers decay",
+    "file": "src/live-tier/entry-table.ts",
+    "find": "entry.holds += 1;",
+    "replace": "entry.holds = 1;",
+    "test": "src/live-tier/entry-table.differential.test.ts"
+  },
+  {
+    "id": "own-by-key",
+    "drift": "a replay takes an answer a later build made again",
+    "file": "src/live-tier/entry-table.ts",
+    "find": "entry !== undefined && answers.get(key) === entry;",
+    "replace": "entry !== undefined && answers.has(key);",
+    "test": "src/live-tier/entry-table.differential.test.ts"
+  },
+  {
+    "id": "parent-goes-first",
+    "drift": "an entry goes while another made from it stays",
+    "file": "src/live-tier/entry-table.ts",
+    "find": "(dependents.get(key)?.size ?? 0) === 0;",
+    "replace": "(dependents.get(key)?.size ?? 0) >= 0;",
+    "test": "src/live-tier/entry-table.differential.test.ts"
+  },
+  {
+    "id": "freed-parent-goes-last",
+    "drift": "an entry whose last dependent went is evicted after entries used later",
+    "file": "src/live-tier/entry-table.ts",
+    "find": "free.splice(placeOf(parent), 0, parent);",
+    "replace": "free.push(parent);",
+    "test": "src/live-tier/entry-table.differential.test.ts"
+  },
+  {
+    "id": "spare-takes-the-window",
+    "drift": "a file gives up what its last builds used",
+    "file": "src/live-tier/entry-table.ts",
+    "find": "(entry) => entry.generation < oldest,",
+    "replace": "(entry) => entry.generation <= oldest,",
+    "test": "src/live-tier/entry-table.differential.test.ts"
+  },
+  {
+    "id": "sweep-reads-whole-keys",
+    "drift": "a lineage used twice in a held build is forgotten",
+    "file": "src/live-tier/entry-table.ts",
+    "find": "key.split('@', 1)[0]!",
+    "replace": "key",
+    "test": "src/live-tier/entry-table.differential.test.ts"
+  }
+]

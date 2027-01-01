@@ -9,7 +9,8 @@ the blends at its two ends stay apart and on it (`wall_room`); two hollows, or a
 apart by the room asked for (`hollows_apart`, `blend_apart`); a rim is moved by more than the shell's tolerance or by
 nothing the kernel can see (`rim_sure`); the middle of an arc keeps ten times the distance at which the library's circle
 opens the outline (`between_kept`); the ends of a face's trims, rounded to 32 bits, differ by less than the table allows
-(`box_held`); a hollow has room just where its side goes the way of the side it is moved from (`hollow_room`); the solid
+(`box_held`); a hollow has room just where its side goes the way of the side it is moved from (`hollow_room`); an arc that touched an
+opened face meets it at one place within the kernel's reach (`once_met`), where else it is a tie (`crossings_tie`); the solid
 that a face is of is among those it may be of, and what the face says holds for each of them (`owner_among`,
 `said_own`); and what is said of a wall depends on the faces of its own shell alone (`credit_own`). What was wrong before
 is a `decide` theorem of each kind.
@@ -17,7 +18,7 @@ is a `decide` theorem of each kind.
 The namespace is that of the package's first module, which the runner's audit asks for.
 
 Assumptions. The limits are measured on the kernel and not proved: 0.001 mm for a shell, 1e-10 of the squares for an
-arc through a point, 1e-4 of a box for the table's writer. OpenCascade is not modelled: that it draws what has room is
+arc through a point, 1e-4 of a box for the table's writer, a tenth of the rest of its circle for an arc. OpenCascade is not modelled: that it draws what has room is
 what the tests against the kernel say. Numbers here are exact, those of the code are doubles, and lengths come as
 numbers, for their square roots are not modelled. `hollow_room` is of a wall between two square corners. That faces which
 hang together through edges of two trims are of one solid is assumed, and that a solid has a surface by rule on each of
@@ -280,6 +281,43 @@ theorem hollow_room {w t : Rat} (width : 0 < w) :
 theorem fault_nine_side : ahead (20, 0) (20 - 12 - 12, 0) < 0 ∧ (20 - 12 - 12 : Rat) * (20 - 12 - 12) = 4 * 4 := by
   decide +kernel
 
+/-! ## An arc that touches an opened face (fault of the sealed run, 2027-01-01) -/
+
+def smaller (a b : Rat) : Rat := if a ≤ b then a else b
+/-- Angles go on from the end of the arc where it touched the face: `past` is that of the crossing that is no corner. -/
+def once (past rest : Rat) : Rat := smaller (past - rest / 10) (rest * (9/10) - past)
+
+theorem smaller_pos {a b : Rat} (h : 0 < smaller a b) : 0 < a ∧ 0 < b := by
+  unfold smaller at h; split at h <;> constructor <;> grind
+
+/-- The moved arc meets the face as far to either side of the old edge `q`: the nearer one is a tie. -/
+theorem crossings_tie (q s : Rat) : (q + s - q) * (q + s - q) = (q - s - q) * (q - s - q) := by grind
+
+/-- The arc runs back over `sweep` from its end, and the kernel lengthens it by a tenth of `rest` at both ends. While the
+guard holds, the other crossing is not on it, however many turns are counted: the kernel meets the corner alone. -/
+theorem once_met {past rest sweep : Rat} (hr : 0 ≤ rest) (hs : 0 ≤ sweep) (guard : 0 < once past rest) (k : Int) :
+    ¬(-sweep - rest / 10 ≤ past + k * (rest + sweep) ∧ past + k * (rest + sweep) ≤ rest / 10) := by
+  obtain ⟨low, high⟩ := smaller_pos guard
+  have turn : 0 ≤ rest + sweep := by grind
+  rintro ⟨above, below⟩
+  rcases Int.lt_or_le k 0 with h | h
+  · have whole : (k : Rat) + 1 ≤ 0 := by exact_mod_cast (show k + 1 ≤ 0 by omega)
+    have back : 0 ≤ (-((k : Rat) + 1)) * (rest + sweep) := Rat.mul_nonneg (by grind) turn
+    grind
+  · have whole : (0 : Rat) ≤ k := by exact_mod_cast h
+    have on := Rat.mul_nonneg whole turn
+    grind
+
+/-- In a hollow under the arc the other crossing is on the arc, and the guard never holds. -/
+theorem once_under {past rest : Rat} (hr : 0 ≤ rest) (under : past ≤ 0) : ¬0 < once past rest := by
+  intro guard
+  have := smaller_pos guard
+  grind
+
+/-- A quarter of 5 mm with a wall of 0.265 mm: 0.3183 radians on, of the 0.4712 that the kernel adds. With a wall of
+0.7154 mm, which it draws right, 0.5053. -/
+theorem fault_tied : once (3183/10000) (47124/10000) < 0 ∧ 0 < once (5053/10000) (47124/10000) := by decide +kernel
+
 end VertexOwner
 
 #print axioms VertexOwner.blend_touches
@@ -308,3 +346,8 @@ end VertexOwner
 #print axioms VertexOwner.fault_nine
 #print axioms VertexOwner.hollow_room
 #print axioms VertexOwner.fault_nine_side
+#print axioms VertexOwner.smaller_pos
+#print axioms VertexOwner.crossings_tie
+#print axioms VertexOwner.once_met
+#print axioms VertexOwner.once_under
+#print axioms VertexOwner.fault_tied

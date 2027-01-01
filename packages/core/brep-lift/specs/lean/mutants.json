@@ -104,6 +104,22 @@
     "test": "src/room.differential.test.ts"
   },
   {
+    "id": "arc-met-twice",
+    "drift": "an arc may reach the face it touched at both crossings (a tie to the kernel)",
+    "file": "src/room.ts",
+    "find": "sub(past, mul(rest, 0.1))",
+    "replace": "sub(past, mul(rest, 0))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "arc-met-from-behind",
+    "drift": "the other crossing may be on the far end of an arc of almost a whole turn",
+    "file": "src/room.ts",
+    "find": "sub(mul(rest, 0.9), past)",
+    "replace": "sub(rest, past)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
     "id": "box-looser",
     "drift": "a face may be a tenth as wide as its 32 bits need (fault 4)",
     "file": "src/room.ts",

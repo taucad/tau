@@ -6,7 +6,7 @@
  */
 import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { aheadOf, betweenRoom, rimRoom, shellTolerance } from '#room.js';
+import { aheadOf, betweenRoom, onceRoom, rimRoom, shellTolerance } from '#room.js';
 import type { BaseRecord } from '#base.js';
 import { add3, arithmetic, cross3, dot3, isNear, said, scale3, sub3, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec2, Vec3, Tape } from '#tape.js';
@@ -349,6 +349,9 @@ const quarterTurns: ReadonlyMap<number, readonly [number, number]> = new Map([
  * (`BRepOffset_MakeOffset`, four times the arc sine of twice its tolerance over the wall).
  */
 const smoothTurn = { round: 0.1, plane: 0.002, offset: 0.01 };
+
+/** The guard of an arc that touches an opened face. */
+const meetsOnce = 'shell: arc meets the opened face once';
 
 /** Whether a rule is a clause of a finder. */
 const isClause = (rule?: LiftRuleName): boolean => /^(?:faces|edges)/u.test(rule ?? '');
@@ -862,6 +865,14 @@ export function* interpret(
     return sub(Math.PI, math.atan2(mul(cross2(w, u), turn), neg(dot2(u, w))));
   };
   /**
+   * How far past its end, in radians, the offset of an arc meets a face that the arc touched, at the crossing where its
+   * outline does not turn. In a hollow under the arc that one is on the arc itself, and always met.
+   */
+  const otherOf = (radius: Term, moved: Term, thickness: Term): Term => {
+    const rise = sqrt(math.max(sub(mul(moved, moved), mul(radius, radius)), term(0)));
+    return mul(math.atan2(rise, radius), -Math.sign(thickness.v));
+  };
+  /**
    * The outline of the hollow of a shell: every side but an opened one moved into the wall, its ends to its corners. Its
    * `needs` say while that is what the kernel makes.
    */
@@ -910,12 +921,19 @@ export function* interpret(
         const past = dot2(across, arm);
         const square = mul(radius, radius);
         const half2 = add(sub(square, mul(segment.r, segment.r)), mul(past, past));
-        const half = mul(sqrt(math.max(half2, term(0))), Math.sign(past.v));
+        // A face that the arc touches is met to either side, as far off. The outline turns on the side of the arc where
+        // the shell grows round it, and past its end in a hollow under it.
+        const isTouched = Math.abs(past.v) < 1e-6 * segment.r.v;
+        const onward = Math.sign(dot2(across, directionAt(segment, at)).v) * (at === 'a' ? 1 : -1);
+        const half = mul(sqrt(math.max(half2, term(0))), Math.sign(isTouched ? -onward * thickness.v : past.v));
         const end = along2(q, across, sub(half, past));
         guard(
           'shell: arc reaches the opened face',
           math.min(sub(restOf({ ...segment, [at]: end }), mul(restOf(segment), 0.9)), sub(half2, mul(square, 0.01))),
         );
+        if (isTouched) {
+          guard(meetsOnce, onceRoom(math, otherOf(segment.r, radius, thickness), restOf(segment)));
+        }
         return end;
       }
       const along = directionAt(segment, at);
@@ -1025,12 +1043,30 @@ export function* interpret(
         );
       }
     }
+    /** A wall moved into or out of the solid. A blend that grows over an opened face beside it crosses it as an arc does. */
+    const offsetOf = (surface: RuleSurface, by: Term, sign: string): RuleSurface => {
+      const moved = offsetSurface(math, surface, by, `${surface.label} offset ${sign}t`);
+      const { shape, rest } = surface;
+      if (shape.kind !== 'torus' || !rest || by.v <= 0) {
+        return moved;
+      }
+      const [centre, axis] = [valuesOf(shape.c), valuesOf(shape.a)];
+      const isBeside = operand.surfaces.some(
+        ({ shape: wall }) =>
+          wall.kind === 'plane' &&
+          isIn(wall.p) &&
+          Math.abs(dot3(valuesOf(wall.n), axis)) > 1 - 1e-9 &&
+          Math.abs(Math.abs(dot3(sub3(valuesOf(wall.p), centre), axis)) - shape.minor.v) < 1e-6,
+      );
+      const { minor } = moved.shape as Readonly<{ minor: Term }>;
+      return isBeside ? { ...moved, once: onceRoom(math, otherOf(shape.minor, minor, thickness), rest()) } : moved;
+    };
     const surfaces: RuleSurface[] = [...operand.surfaces];
     for (const surface of operand.surfaces) {
       // The rim round an opening lies on the plane of the face that was there, past where that one ended.
       (surface as { bounds?: undefined }).bounds = undefined;
-      surfaces.push(offsetSurface(math, surface, thickness, `${surface.label} offset +t`));
-      surfaces.push(offsetSurface(math, surface, neg(thickness), `${surface.label} offset -t`));
+      surfaces.push(offsetOf(surface, thickness, '+'));
+      surfaces.push(offsetOf(surface, neg(thickness), '-'));
     }
     // A clause with no plane may leave a wall closed.
     const isKnown = planes.length > 0 && planes.every(Boolean);
@@ -1048,6 +1084,10 @@ export function* interpret(
       if (!hasRoom) {
         // Another solid may have faces where its sides would be, so no face of the table says that it is not there.
         mark([thickness, ...numbersOf(operand)], 'no-guard', 'shell: a hollow with no room between its walls');
+      }
+      if (hollow.needs.some(({ name, value }) => name === meetsOnce && value.v < 1e-6)) {
+        // The next rounding, of any number, may have the kernel take the other crossing.
+        mark([thickness, ...numbersOf(operand)], 'no-guard', meetsOnce);
       }
       return settle(hollow);
     });
@@ -1288,6 +1328,9 @@ export function* interpret(
                 family: 'fillet-revolved',
                 label: `fillet ${members[i]!.label} / ${members[j]!.label} (${String(s1)}, ${String(s2)})`,
                 turn,
+                // Between the sides it touches, each taken the way that has the blend on one hand.
+                rest: () =>
+                  sub(2 * Math.PI, math.atan2(abs(across), mul(dot2(first.direction, second.direction), s1 * s2))),
                 ...(isPrism(operand) ? { isPieced: true } : {}),
                 shape: {
                   kind: 'torus',

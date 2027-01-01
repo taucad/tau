@@ -14,7 +14,7 @@ import type { SlotResolver } from '#expression.js';
 import { loadModel } from '#fixtures.test-support.js';
 import { finish } from '#lift.js';
 import { committedTrace, fractionOf, goldensOf, isUpdating, randomOf } from '#oracle.test-support.js';
-import { aheadOf, betweenRoom, boxRoom, rimRoom, trimOf, wallRoom } from '#room.js';
+import { aheadOf, betweenRoom, boxRoom, onceRoom, rimRoom, trimOf, wallRoom } from '#room.js';
 import { guardBooleans } from '#rules/booleans.js';
 import { interpret } from '#rules/interpret.js';
 import { liftInterpreter } from '#rules/interpreter.js';
@@ -193,7 +193,20 @@ const sides = sidesOf(20_261_233, 120);
 const pieces = piecesOf(20_261_234, 240);
 const listsText = (lists: ReadonlyArray<readonly number[]>): string =>
   lists.map((list) => (list.length > 0 ? list.join(',') : '-')).join(';');
-const questions = generate(20_261_231, 120);
+/** How far past its end an arc meets a face again, and what it leaves of its circle. */
+const arcsOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const between = (low: number, high: number): number => Math.round((low + random() * (high - low)) * 1024) / 1024;
+  return Array.from({ length: count }, () => {
+    const [past, rest] = [between(-1.5, 1.5), between(0, 6.25)];
+    return {
+      line: `ONCE ${fractionOf(past)} ${fractionOf(rest)}`,
+      size: 7,
+      answer: () => onceRoom(math, term(past), term(rest)).v,
+    };
+  });
+};
+const questions = [...generate(20_261_231, 120), ...arcsOf(20_270_101, 120)];
 const builds = facesOf(20_261_232, 120);
 const shells = [0, 1, 2];
 const sorted = (walls: Iterable<number>): string => [...new Set(walls)].toSorted((a, b) => a - b).join(',');

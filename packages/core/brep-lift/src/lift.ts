@@ -545,7 +545,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       made.push({ face: face.index, isMade, isShown });
       const label = nameOf(face);
       const { record } = recordOf(best.surface, { guard, label });
-      const { turn, way, of } = best.surface;
+      const { turn, once, way, of } = best.surface;
       if (record.kind === 'torus' && (way ?? of)) {
         // An arc turned about an axis is a torus to the kernel while it is a ring, and another kind of surface after. So
         // is the offset of a torus while that one is a ring.
@@ -554,6 +554,14 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       }
       if (turn) {
         guard(`${label}: the corner of a fillet keeps its turn`, turn, 'topology');
+      }
+      if (once) {
+        const name = `${label}: blend meets the opened face once`;
+        guard(name, once, 'topology');
+        if (once.v < 1e-6) {
+          // The next rounding, of any number, may have the kernel take the other crossing.
+          marks.push({ values: best.surface.offer ?? [], pointers: [], reason: 'no-guard', detail: name });
+        }
       }
       records.push(record);
       plain.push(plainRecord(record));

@@ -79,7 +79,9 @@ numbers; it never predicts topology.
   thickness, and its sides stay apart as those of any outline do. Its arcs keep a sweep, and a side beside a corner of
   less than about 11 degrees keeps a length: the kernel joins the corners of a shorter one. An arc of the hollow that
   ends on the opened face is lengthened to it by no more than a tenth of the rest of its circle, or the kernel loses it. It
-  also crosses that face at more than 0.1 radians: below, the kernel's own corner is off. Two hollows that a second shell
+  also crosses that face at more than 0.1 radians: below, the kernel's own corner is off. An arc or a
+  fillet that touches the opened face crosses it, once offset, as far to either side: the kernel then takes one by
+  rounding, so the crossing that is no corner must be out of the tenth it adds. Two hollows that a second shell
   makes in one wall, from its two sides, stay apart as well.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
   extrusion or solid of revolution in one operand against every face of each in the other, faces an earlier boolean hid

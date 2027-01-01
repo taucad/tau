@@ -212,6 +212,18 @@ const moved: Record<string, string> = {
     .sketchOnPlane('XZ').extrude(30).shell(1, (f) => f.inPlane('XY', 0))`,
   'arc-rim-base.ts': `draw([0, 0]).hLine(20).tangentArc(5, 8).lineTo([0, 8]).close().sketchOnPlane('XZ').extrude(30)
     .shell(p.x + 2.5, (f) => f.inPlane('XY', 8))`,
+  // An arc that touches the opened face. Its offset crosses that one at two circles as far from the old rim: where the
+  // kernel meets both, rounding chooses, and it builds no valid solid round the wrong one.
+  'thin-rim.ts': `draw([0, 0]).hLineTo(p.y + 13.756706).tangentArc(5, 5).vLineTo(15).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve().shell(-(p.x + 1.243283), (f) => f.parallelTo('XY'))`,
+  'thin-rim-base.ts': `draw([0, 0]).hLineTo(p.x + 20).tangentArc(5, 5).vLineTo(15).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve().shell(-0.25, (f) => f.parallelTo('XY'))`,
+  'thin-rim-fillet.ts': `makeCylinder(39.529896, 15.943388).fillet(9.01934, (e) => e.inPlane('XY'))
+    .shell(-(p.x + 4.396897), (f) => f.parallelTo('XY'))`,
+  // The same in a hollow under an arc, which the other circle is on however thick the wall is.
+  'thin-rim-under.ts': `draw([0, 0]).hLineTo(22).vLineTo(20).hLineTo(p.x + 17)
+    .threePointsArcTo([p.x + 12, 15], [p.x + 12 + 5 * Math.SQRT1_2, 20 - 5 * Math.SQRT1_2]).hLineTo(0).close()
+    .sketchOnPlane('XZ').revolve().shell(0.2, (f) => f.inPlane('XY', 15))`,
   // An edge shorter than the kernel may keep, which the depth has nothing to do with.
   'short-edge.ts': `draw([0, 0]).hLine(20).vLine(10).line(-p.y - 0.005, p.y + 0.005).hLineTo(0).close().sketchOnPlane()
     .extrude(p.x + 30)`,
@@ -710,6 +722,12 @@ describe('boolean guards', () => {
     ['arc-rim.ts', 'the kernel does not lengthen an arc to the opened face', 1.9],
     ['arc-rim-wall.ts', 'an arc of a thicker wall does not reach the opened face', 1.5],
     ['arc-rim-turned.ts', 'a turned arc does not reach the opened face', 1.5],
+    ['thin-rim.ts', 'a thin wall meets the face its arc touches at two circles', -0.978],
+    ['thin-rim.ts', 'the same with the thinnest wall', -1.218],
+    ['thin-rim.ts', 'the same just within the reach of the kernel', -0.6318],
+    ['thin-rim-base.ts', 'the wall meets that face twice at the base', -6.243294],
+    ['thin-rim-fillet.ts', 'the wall round a fillet meets the face beside it twice', -3.67535],
+    ['thin-rim-under.ts', 'a hollow under an arc meets the face beside it twice', 3],
     ['arc-rim-below.ts', 'an arc of an outline drawn clockwise does not reach the opened face', 1.15],
     ['arc-top.ts', 'an arc hardly reaches the opened face', 0.7995],
     ['arc-top-turned.ts', 'an arc meets the opened face at a slight angle', 4.93],
@@ -892,6 +910,9 @@ describe('boolean guards', () => {
     ['arc-rim.ts', 1],
     ['arc-rim-wall.ts', 0.7],
     ['arc-rim-turned.ts', 0.7],
+    ['thin-rim.ts', -0.631],
+    ['thin-rim.ts', 2],
+    ['thin-rim-fillet.ts', -3.29],
     ['arc-rim-below.ts', 1],
     ['short-edge.ts', 5],
     ['arc-top.ts', 0.755],

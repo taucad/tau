@@ -1,7 +1,8 @@
 /**
  * How much room there is for what the kernel makes: each value is above zero while there is enough. Proved in
  * `specs/lean/Room.lean`: a value above zero says that blends stay apart, that a rim is in no doubt, that an arc keeps
- * its middle and that the table can hold a face. What the kernel's limits are is measured, and no part of the proof.
+ * its middle, that it meets an opened face once and that the table can hold a face. What the kernel's limits are is
+ * measured, and no part of the proof.
  */
 import type { Arithmetic, Term, Vec2 } from '#tape.js';
 
@@ -89,4 +90,18 @@ export function betweenRoom({ sub, add, mul }: Arithmetic, distance: Term, squar
  */
 export function boxRoom({ sub, mul, max, term }: Arithmetic, size: Term, farthest: Term): Term {
   return sub(max(size, term(0.01)), mul(farthest, leastSpan));
+}
+
+/**
+ * Whether the kernel can meet but one crossing of a wall with the opened face it was tangent to. The moved arc crosses
+ * that face twice, as far to either side of where they touched. The kernel lengthens the arc by a tenth of what it
+ * leaves of its circle (`BRepOffset_Tool::EnLargeFace`) and, where it meets both, keeps the one nearer to the old edge
+ * (`CheckIntersFF`): a tie, which rounding decides, and the solid with the wrong one is not valid.
+ * @param math - The arithmetic.
+ * @param past - How far past its end the arc would meet the face again, in radians.
+ * @param rest - What the arc leaves of its circle, in radians.
+ * @returns How far that is out of its reach from either end.
+ */
+export function onceRoom({ min, sub, mul }: Arithmetic, past: Term, rest: Term): Term {
+  return min(sub(past, mul(rest, 0.1)), sub(mul(rest, 0.9), past));
 }

@@ -40,6 +40,14 @@
     "test": "src/live-tier/entry-table.differential.test.ts"
   },
   {
+    "id": "freed-parent-goes-last",
+    "drift": "an entry whose last dependent went is evicted after entries used later",
+    "file": "src/live-tier/entry-table.ts",
+    "find": "free.splice(placeOf(parent), 0, parent);",
+    "replace": "free.push(parent);",
+    "test": "src/live-tier/entry-table.differential.test.ts"
+  },
+  {
     "id": "spare-takes-the-window",
     "drift": "a file gives up what its last builds used",
     "file": "src/live-tier/entry-table.ts",

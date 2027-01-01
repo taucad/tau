@@ -256,7 +256,8 @@ export type OperationTier = {
   /**
    * Starts a replay of a delivered build, the last one by default (charter D33): occurrences restart, and until
    * `endReplay` an operation the tier would have to compute and could keep is refused with `ReplayRefusal` instead of
-   * run, and so is one whose entry is not the one that answered this build. Nothing is admitted, evicted or aged.
+   * run, and so is one whose entry is not the one that answered this build. Nothing is admitted, evicted or decayed.
+   * The entries it reads count as used now: under pressure they go after those of the latest build.
    */
   beginReplay(stream?: OperationStream): void;
   /** Ends a replay; the operation stream must equal the build's, in order. */

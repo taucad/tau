@@ -15,11 +15,14 @@
 
 /** One kept answer. The object is its identity. @internal */
 export type Entry<Retained> = {
+  readonly key: string;
   readonly retained: Retained;
   /** Estimated resident bytes. */
   readonly bytes: number;
   /** The build that last used it. */
   generation: number;
+  /** When it was last used: higher is later. */
+  used: number;
   /** The entries it was made from. */
   readonly parents: ReadonlySet<string>;
   /** How many holders keep it from decaying. */
@@ -117,8 +120,11 @@ export const createEntryTable = <Retained>(options: EntryTableOptions<Retained>)
   const entries = new Map<string, Entry<Retained>>();
   /** Live entries made from each entry. */
   const dependents = new Map<string, Set<string>>();
+  /** The entries without live dependents, least recently used first, so that eviction never searches for one. */
+  const free: Array<Entry<Retained>> = [];
   let bytes = 0;
   let generation = 0;
+  let uses = 0;
 
   /**
    * Results share native sub-shapes with the results they were made from, so an entry with live dependents stays:
@@ -126,34 +132,49 @@ export const createEntryTable = <Retained>(options: EntryTableOptions<Retained>)
    * never does.
    */
   const evictable = (key: string): boolean => (dependents.get(key)?.size ?? 0) === 0;
+  /** Where an entry is in `free`, or belongs. */
+  const placeOf = ({ used }: Entry<Retained>): number => {
+    let low = 0;
+    let high = free.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (free[middle]!.used < used) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low;
+  };
+  const unfree = (entry: Entry<Retained>): void => {
+    const place = placeOf(entry);
+    if (free[place] === entry) {
+      free.splice(place, 1);
+    }
+  };
   /** Removes an entry from the table before freeing what it owns, so nothing is freed twice. */
-  const evict = (key: string, entry: Entry<Retained>): void => {
+  const evict = (entry: Entry<Retained>): void => {
+    const { key } = entry;
     entries.delete(key);
+    unfree(entry);
     bytes -= entry.bytes;
     byteBudget.used -= entry.bytes;
     dependents.delete(key);
-    for (const parent of entry.parents) {
-      dependents.get(parent)?.delete(key);
+    for (const name of entry.parents) {
+      dependents.get(name)?.delete(key);
+      const parent = entries.get(name);
+      if (parent && evictable(name)) {
+        free.splice(placeOf(parent), 0, parent);
+      }
     }
     release(entry);
   };
   /** Evicts least recently used entries that may go and have no live dependents, while `over` says so. */
   const shed = (over: () => boolean, mayGo: (entry: Entry<Retained>) => boolean): void => {
-    for (let progress = true; progress && over(); ) {
-      progress = false;
-      for (const [key, entry] of entries) {
-        if (!over()) {
-          return;
-        }
-        if (mayGo(entry) && evictable(key)) {
-          evict(key, entry);
-          progress = true;
-          // Evicting a dependent can free an older parent: rescan from the least recently used.
-          if (entry.parents.size > 0) {
-            break;
-          }
-        }
-      }
+    // Generations follow the order of use, so when the first may not go, none may.
+    for (let [first] = free; first && over() && mayGo(first); [first] = free) {
+      free.shift();
+      evict(first);
     }
   };
   const relieve = (): void => {
@@ -174,14 +195,22 @@ export const createEntryTable = <Retained>(options: EntryTableOptions<Retained>)
     use(key, entry) {
       entries.delete(key);
       entries.set(key, entry);
+      unfree(entry);
       entry.generation = generation;
+      entry.used = uses++;
+      if (evictable(key)) {
+        free.push(entry);
+      }
     },
     admit(key, { retained, bytes: cost }, parents) {
       const kept = new Set([...parents].filter((parent) => entries.has(parent) && parent !== key));
-      entries.set(key, { retained, bytes: cost, generation, parents: kept, holds: 0 });
+      const entry = { key, retained, bytes: cost, generation, used: uses++, parents: kept, holds: 0 };
+      entries.set(key, entry);
+      free.push(entry);
       bytes += cost;
       byteBudget.used += cost;
       for (const parent of kept) {
+        unfree(entries.get(parent)!);
         let children = dependents.get(parent);
         if (!children) {
           children = new Set();
@@ -230,7 +259,7 @@ export const createEntryTable = <Retained>(options: EntryTableOptions<Retained>)
         for (const key of unused.toReversed()) {
           const entry = entries.get(key);
           if (entry && evictable(key)) {
-            evict(key, entry);
+            evict(entry);
             progress = true;
           }
         }
@@ -245,8 +274,8 @@ export const createEntryTable = <Retained>(options: EntryTableOptions<Retained>)
       );
     },
     clear() {
-      for (const [key, entry] of entries) {
-        evict(key, entry);
+      for (const entry of entries.values()) {
+        evict(entry);
       }
       dependents.clear();
     },

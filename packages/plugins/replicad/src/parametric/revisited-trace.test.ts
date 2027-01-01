@@ -16,6 +16,7 @@ import { readParametricArtifact } from '@taucad/brep-table-core';
 import type { ParametricArtifact } from '@taucad/brep-table-core';
 import type * as OcctCore from '@taucad/occt-core';
 import { planPreview } from '@taucad/scalar-core';
+import type * as EntryTables from '#live-tier/entry-table.js';
 import { replicadKernel } from '#replicad.kernel.js';
 
 const runs = vi.hoisted(() => ({ main: 0 }));
@@ -30,6 +31,20 @@ vi.mock('@taucad/occt-core', async (importOriginal) => {
   };
 });
 
+/** The entry table of each document's tier, in the order the documents opened. */
+const tables = vi.hoisted((): Array<{ readonly size: number }> => []);
+vi.mock('#live-tier/entry-table.js', async (importOriginal) => {
+  const original = await importOriginal<typeof EntryTables>();
+  return {
+    ...original,
+    createEntryTable: <Retained>(options: EntryTables.EntryTableOptions<Retained>) => {
+      const table = original.createEntryTable(options);
+      tables.push(table);
+      return table;
+    },
+  };
+});
+
 vi.setConfig({ testTimeout: 120_000 });
 
 const model = (note: string): string => `// ${note}
@@ -39,7 +54,7 @@ const model = (note: string): string => `// ${note}
     drawRoundedRectangle(p.width, p.depth, 3).sketchOnPlane().extrude(p.height)
       .shell(p.wall, (f) => f.inPlane('XY', p.height));
 `;
-const entries = ['switch', 'typed', 'undo', 'long', 'aside', 'opted-out'] as const;
+const entries = ['switch', 'typed', 'undo', 'long', 'aside', 'again', 'settle', 'opted-out'] as const;
 type Entry = (typeof entries)[number];
 // Each entry is a document of its own in the live tier, so no test meets another's builds.
 const files = Object.fromEntries(entries.map((name) => [`${name}.ts`, model(name)]));
@@ -71,7 +86,7 @@ const base = { width: 30, depth: 20, height: 12, wall: 2 };
 const at = (width: number) => ({ ...base, width });
 const openIn = (from: ReturnType<typeof createClient>, entry: Entry, width = 30) =>
   from.open({ source: { path: `${entry}.ts` }, watch: false, parameters: at(width) });
-const open = (entry: Entry) => openIn(client, entry);
+const open = (entry: Entry, width?: number) => openIn(client, entry, width);
 type Session = ReturnType<typeof open>;
 
 const contentOf = async (session: Session, parametric: boolean): Promise<Uint8Array<ArrayBuffer>> => {
@@ -208,6 +223,43 @@ describe('the program of a build returned to', () => {
     expect(runs.main).toBe(13);
     other.close();
     session.close();
+  });
+
+  it('still comes after the handle of an earlier return was released', async () => {
+    const session = open('again');
+    await plain(session);
+    await session.update({ parameters: at(31) });
+    await plain(session);
+    await session.update({ parameters: at(30) });
+    await plain(session);
+    // More builds than the tier's decay, fewer than the scene table keeps.
+    for (let step = 2; step < 8; step++) {
+      await session.update({ parameters: at(30 + step) });
+      await plain(session);
+    }
+    await session.update({ parameters: at(30) });
+    expectProgramAt(await artifactOf(session), 30);
+    expect(runs.main).toBe(8);
+    session.close();
+  });
+
+  it('leaves no entry behind once its scene and handles are gone', async () => {
+    const sizes: number[] = [];
+    let width = 30;
+    for (let round = 0; round < 3; round++) {
+      const session = open('settle', width);
+      // More new values than the scene table keeps, so each round replaces every build of the last.
+      for (let step = 0; step < 12; step++) {
+        await plain(session);
+        width += 0.5;
+        await session.update({ parameters: at(width) });
+      }
+      await plain(session);
+      sizes.push(tables.at(-1)!.size);
+      session.close();
+    }
+    expect(sizes[0]).toBeGreaterThan(0);
+    expect(sizes).toEqual([sizes[0], sizes[0], sizes[0]]);
   });
 
   it('is left out, with no kernel run, when the project opted out of tracing', async () => {

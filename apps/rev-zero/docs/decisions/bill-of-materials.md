@@ -17,24 +17,27 @@ The list is of everything in the scene, and of any version, not only of what is 
 It is `bom.json`, and it holds facts: what a fact is about, a word and a text.
 
 ```json
-{ "schema": 1, "facts": {
-  "target:Shed saw": { "kind": "machine", "woodworking": "yes" },
-  "way:woodworking": { "to": "Shed saw" },
-  "row:/ChickenCoop/Coop>/Model/Rafter": { "to": "Ana", "note": "Cut the notches too" }
-} }
+{
+  "schema": 1,
+  "facts": {
+    "target:Shed saw": { "kind": "machine", "woodworking": "yes" },
+    "way:woodworking": { "to": "Shed saw" },
+    "row:/ChickenCoop/Coop>/Model/Rafter": { "to": "Ana", "note": "Cut the notches too" }
+  }
+}
 ```
 
 So to say something is a change like any other. Undo takes it back, an idea can say something else, and it is saved and shared with the model. Until now only the ways of parts were kept, beside the model, where none of that held.
 
-| About    | Its name                                               | Its words                             |
-| -------- | ------------------------------------------------------ | ------------------------------------- |
-| `piece`  | One piece                                              | `to` `way` `note` `sku` `url` `pack`  |
-| `row`    | All pieces whose names differ in a copy's number only  | The same                              |
-| `way`    | A way of making, in the words of [D613](designs.md)    | `to`                                  |
-| `target` | A machine or a supplier                                | `kind`, `url`, and each way with `yes` |
-| `item`   | A part of the library with its values                  | `sku` `url` `pack`                    |
-| `stock`  | A material with its size                               | `to` `note` `sku` `url`               |
-| `extra`  | A purchase that no model shows, such as glue           | `to` `count` `unit` `note` `sku` `url` |
+| About    | Its name                                              | Its words                              |
+| -------- | ----------------------------------------------------- | -------------------------------------- |
+| `piece`  | One piece                                             | `to` `way` `note` `sku` `url` `pack`   |
+| `row`    | All pieces whose names differ in a copy's number only | The same                               |
+| `way`    | A way of making, in the words of [D613](designs.md)   | `to`                                   |
+| `target` | A machine or a supplier                               | `kind`, `url`, and each way with `yes` |
+| `item`   | A part of the library with its values                 | `sku` `url` `pack`                     |
+| `stock`  | A material with its size                              | `to` `note` `sku` `url`                |
+| `extra`  | A purchase that no model shows, such as glue          | `to` `count` `unit` `note` `sku` `url` |
 
 No other word is taken, so nobody is told that something is said which nothing comes of. `every_word_has_its_kinds` holds the code to this table. The order of a part from the library is the same wherever it is used, so its number, link and pack are said of the `item`. A machine or a supplier begins with its `kind` and a purchase with its `count`, so a word that comes after somebody removed it makes no half of one. Those two can be changed and not taken back.
 

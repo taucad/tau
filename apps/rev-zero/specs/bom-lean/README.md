@@ -12,14 +12,14 @@ scripts/specs.sh quick
 
 ## What holds
 
-| Module  | In plain words                                                                                                                                                                                      | The Rust       |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `Say`   | A word said of some pieces holds for exactly these, and a word said of all of a row holds for a later copy (`meant_has_it`, `others_keep_theirs`, `later_copy_has_it`)                              | `bom_say.rs`   |
-| `Lines` | Every piece is on one line, the numbers of all lines make the number of pieces, and nothing is to be made of which nobody said how (`one_line`, `nothing_dropped`, `no_way_is_never_made`)          | `bom_list.rs`  |
+| Module  | In plain words                                                                                                                                                                                         | The Rust       |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| `Say`   | A word said of some pieces holds for exactly these, and a word said of all of a row holds for a later copy (`meant_has_it`, `others_keep_theirs`, `later_copy_has_it`)                                 | `bom_say.rs`   |
+| `Lines` | Every piece is on one line, the numbers of all lines make the number of pieces, and nothing is to be made of which nobody said how (`one_line`, `nothing_dropped`, `no_way_is_never_made`)             | `bom_list.rs`  |
 | `Stock` | Amounts and packs are enough and not a step too much, a sum does not depend on the order, and what is missing or guessed is told (`packs_enough`, `sum_reordered`, `missing_is_told`, `guess_is_told`) | `bom_stock.rs` |
-| `Saw`   | No board is cut beyond its end, no piece is lost, and every board that is cut can be bought (`saw_boards_hold`, `saw_nothing_lost`, `every_board_is_bought`)                                        | `timber.rs`    |
-| `Text`  | A name of several texts can be told apart from every other (`names_apart`)                                                                                                                          | `bom_name.rs`  |
-| `Table` | A table reads back as it was written, no field begins a formula, and no field breaks a line (`read_written`, `never_a_formula`, `no_control_left`)                                                  | `bom_table.rs` |
+| `Saw`   | No board is cut beyond its end, no piece is lost, and every board that is cut can be bought (`saw_boards_hold`, `saw_nothing_lost`, `every_board_is_bought`)                                           | `timber.rs`    |
+| `Text`  | A name of several texts can be told apart from every other (`names_apart`)                                                                                                                             | `bom_name.rs`  |
+| `Table` | A table reads back as it was written, no field begins a formula, and no field breaks a line (`read_written`, `never_a_formula`, `no_control_left`)                                                     | `bom_table.rs` |
 
 ## What it assumes
 

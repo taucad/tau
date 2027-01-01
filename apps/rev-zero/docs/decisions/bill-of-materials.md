@@ -8,7 +8,7 @@ D1021 to D1060 are for this subject.
 
 ## D1021: Every piece is on one line, and the line says what is known
 
-A piece is to buy, to make, of a kind that nobody has said how to make, or not built. What is inside something that is bought whole is counted there and nowhere else ([D720](warehouse.md)). A piece without a way is never "to make", and what could not be looked at is named with its reason, in the table too, because a list that is short by one part looks complete. A part that comes out empty because a file is missing is named as well.
+A piece is to buy, to make, of a kind that nobody has said how to make, or not built. What is inside something that is bought whole is counted there and nowhere else ([D720](warehouse.md)). A piece without a way is never "to make", and what could not be looked at is named with its reason, in the table too, because a list that is short by one part looks complete. A part that comes out empty because a file is missing is named as well. This goes by its warnings: one that is empty on purpose and warns of something else is named too, and where a file still shows something, only its warning on the model tells that the rest is missing.
 
 The list is of everything in the scene, and of any version, not only of what is on the screen. It measures every piece, so it is never part of a build.
 

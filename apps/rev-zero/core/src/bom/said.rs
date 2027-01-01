@@ -143,7 +143,7 @@ impl<'a> Spoken<'a> {
                 return Some(BomCalled::Within);
             }
             let own = group.and_then(|group| group.title.as_deref()).unwrap_or_else(|| listing::own(one));
-            if is_called(listing::unnumbered(own)) {
+            if is_called(listing::without_number(own)) {
                 return Some(BomCalled::Copies);
             }
             is_called(own).then_some(BomCalled::Alone)

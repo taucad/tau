@@ -23,11 +23,14 @@ struct NeededPlacePage: View {
     @State private var names: [String] = []
     /// The list that was there when it got its last name here.
     @State private var renamedIn: Int?
+    /// The list that is there now, also for what began before it came.
+    @State private var shown = 0
     /// Nothing more is said of what was taken away.
     @State private var isRemoved = false
 
     var body: some View {
         content.environment(\.neededRound, round)
+            .onChange(of: round, initial: true) { shown = round }
     }
 
     @ViewBuilder private var content: some View {
@@ -253,7 +256,7 @@ struct NeededPlacePage: View {
     private func subject(_ about: String) -> BomSubject { .fact(about: newest(about)) }
 
     /// Once the list has come, what it found is the newest, also where somebody took a new name back.
-    private func newest(_ about: String) -> String { renamedIn == round ? names.last ?? about : about }
+    private func newest(_ about: String) -> String { renamedIn == shown ? names.last ?? about : about }
 
     /// A count or a kind makes a new one. Before a word like that, this refuses when somebody took the one of this page away.
     private func stillThere(_ this: BomSubject, _ about: String) -> BomEdit { BomEdit(of: this, word: "name", value: newestName(of: about)) }
@@ -282,12 +285,13 @@ struct NeededPlacePage: View {
     }
 
     private func rename(_ about: String, to name: String?, kind: String) async -> Bool {
+        if isRemoved { return true }
         guard let name else {
             app.problem = "It needs a name."
             return false
         }
         guard await change([BomEdit(of: subject(about), word: "name", value: name)]) else { return false }
-        (names, renamedIn) = (names + [kind + name], round)
+        (names, renamedIn) = (names + [kind + name], shown)
         return true
     }
 

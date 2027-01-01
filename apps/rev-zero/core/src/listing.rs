@@ -334,7 +334,7 @@ pub(crate) fn own(name: &str) -> &str {
 fn words(name: &str) -> Vec<String> {
     let mut words = vec![String::new()];
     let mut last = ' ';
-    for letter in own(name).chars() {
+    for letter in name.chars() {
         if !letter.is_alphabetic() || letter.is_uppercase() && last.is_lowercase() {
             words.push(String::new());
         }
@@ -375,27 +375,37 @@ fn shared(a: &[String], b: &[String]) -> Vec<String> {
 
 /// A name without the number that tells copies apart: `M3_screw` for `M3_screw_2`.
 pub(crate) fn unnumbered(name: &str) -> &str {
-    let rest = own(name).trim_end_matches(|letter: char| letter.is_ascii_digit());
+    without_number(own(name))
+}
+
+/// The same of what is no path, so that a slash in it is a letter like others.
+pub(crate) fn without_number(name: &str) -> &str {
+    let rest = name.trim_end_matches(|letter: char| letter.is_ascii_digit());
     let bare = rest.trim_end_matches(['_', ' ']);
-    if bare.is_empty() || bare.len() == rest.len() { own(name) } else { bare }
+    if bare.is_empty() || bare.len() == rest.len() { name } else { bare }
 }
 
 /// What all of them are called. Copies are told apart by a number or a side, and what is left is the part. If nothing
 /// is left, the first speaks for all.
 pub(crate) fn title(names: &[String]) -> String {
+    title_of(&names.iter().map(|name| own(name)).collect::<Vec<_>>())
+}
+
+/// The same of names that are no paths.
+pub(crate) fn title_of(names: &[&str]) -> String {
     let Some((first, rest)) = names.split_first() else { return String::new() };
-    if rest.iter().all(|name| own(name) == own(first)) {
-        return own(first).to_owned();
+    if rest.iter().all(|name| name == first) {
+        return (*first).to_owned();
     }
-    if rest.iter().all(|name| unnumbered(name) == unnumbered(first)) {
-        return unnumbered(first).to_owned();
+    if rest.iter().all(|name| without_number(name) == without_number(first)) {
+        return without_number(first).to_owned();
     }
     let alone = words(first);
     let common = rest.iter().fold(alone.clone(), |common, name| shared(&common, &words(name)));
     let found = if common.is_empty() { alone } else { common };
     if found.is_empty() {
-        return own(first).to_owned();
+        return (*first).to_owned();
     }
     // As it was written, so that it is read the same way as the name of a single part.
-    found.join(if own(first).contains(' ') { " " } else { "_" })
+    found.join(if first.contains(' ') { " " } else { "_" })
 }

@@ -283,6 +283,11 @@ fn scene(checks: &mut Checks) -> Result<(), Failure> {
     checks.same("a model in the scene goes by the name that it has there", list(&main)?.entries.last().map(|entry| (entry.title.clone(), entry.way.is_some())), Some(("Door knob".to_owned(), true)));
 
     let twin = host.new_item();
+    let adapter = host.new_item();
+    let says = [SceneTrait::There { is: true }, SceneTrait::Model { path: Some("block.scad".to_owned()) }, SceneTrait::Name { name: Some("Adapter 1/2".to_owned()) }];
+    host.change(main.clone(), SceneChange { items: says.into_iter().map(|change| SceneItemChange { item: adapter.clone(), change }).collect(), ..nothing() })?;
+    checks.same("a slash in a name is a letter", list(&main)?.entries.iter().any(|entry| entry.title == "Adapter 1/2"), true);
+    host.change(main.clone(), SceneChange { items: vec![SceneItemChange { item: adapter, change: SceneTrait::There { is: false } }], ..nothing() })?;
     let says = [SceneTrait::There { is: true }, SceneTrait::Model { path: Some("knob.scad".to_owned()) }, SceneTrait::Name { name: Some("Door knob 2".to_owned()) }];
     host.change(main.clone(), SceneChange { items: says.into_iter().map(|change| SceneItemChange { item: twin.clone(), change }).collect(), ..nothing() })?;
     say(&main, &[("Door knob", "way", Some("3d-printing"))])?;

@@ -417,7 +417,7 @@ pub(crate) fn list(project: &Project, store: Option<&Store>, stop: &Stop) -> Res
     }
     let (stock, market) = taken(&mut rows, &made, &book);
 
-    for name in all.order.iter().filter(|name| !nothing.contains(*name)).chain(rows.iter().flat_map(|row| &row.entry.pieces)) {
+    for name in all.order.iter().filter(|name| !nothing.contains(*name)).chain(rows.iter().flat_map(|row| &row.entry.pieces)).chain(all.used.iter().map(|used| &used.name)) {
         there.insert(selector(BomAbout::Piece, name));
         there.insert(selector(BomAbout::Row, &row_name(name)));
     }
@@ -708,15 +708,16 @@ fn together(rows: Vec<Row>) -> Vec<(BomEntry, Map<String, Value>)> {
     // What each piece of an entry is called.
     let mut called: Vec<Vec<String>> = Vec::new();
     for Row { entry, key, alone, json } in rows {
+        let names = |entry: &BomEntry| entry.pieces.iter().map(|piece| alone.clone().unwrap_or_else(|| listing::own(piece).to_owned())).collect::<Vec<_>>();
         let BomEntry { line, way, material, is_assumed, size, trouble, to, placed, is_own, note, sku, url, pack, .. } = &entry;
         let key = format!("{:?}", (key, line, way, material, is_assumed, size, trouble, to, placed, is_own, (note, sku, url, pack)));
         let at = *places.entry(key).or_insert(entries.len());
         let Some((known, _)) = entries.get_mut(at) else {
-            called.push(entry.pieces.iter().map(|piece| alone.clone().unwrap_or_else(|| piece.clone())).collect());
+            called.push(names(&entry));
             entries.push((entry, json));
             continue;
         };
-        called[at].extend(entry.pieces.iter().map(|piece| alone.clone().unwrap_or_else(|| piece.clone())));
+        called[at].extend(names(&entry));
         known.count += 1;
         known.names.extend(entry.names);
         known.pieces.extend(entry.pieces);
@@ -739,11 +740,11 @@ fn together(rows: Vec<Row>) -> Vec<(BomEntry, Map<String, Value>)> {
 /// shape has one name for all.
 fn title(entry: &BomEntry, called: &[String]) -> String {
     if entry.size.is_none() || entry.line != BomLine::Make {
-        return name_words(&listing::title(called));
+        return name_words(&listing::title_of(&called.iter().map(String::as_str).collect::<Vec<_>>()));
     }
     let mut names: Vec<String> = Vec::new();
     for piece in called {
-        let name = name_words(listing::unnumbered(piece));
+        let name = name_words(listing::without_number(piece));
         if !names.contains(&name) {
             names.push(name);
         }

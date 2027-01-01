@@ -53,14 +53,14 @@ private struct SaidLines: View {
     @ViewBuilder private func content(of line: SaidGroup.Line) -> some View {
         switch line.content {
         case .words(let words): SaidLine(words: words)
-        case .formula(let formula, let spoken): FormulaLine(formula: formula, spoken: spoken)
-        case .code(let code): SaidCode(code: code)
-        case .table(let table): SaidTableView(table: table)
+        case .formula(let formula, let spoken): FormulaLine(formula: formula, spoken: spoken).isGround()
+        case .code(let code): SaidCode(code: code).isGround()
+        case .table(let table): SaidTableView(table: table).isGround()
         case .quote(let lines):
             SaidLines(lines: lines)
                 .padding(.leading, Theme.talk.listWords)
                 .overlay(alignment: .leading) { Capsule().fill(Theme.line).frame(width: 3) }
-        case .rule: Divider() // NATIVE
+        case .rule: Divider().isGround() // NATIVE
         }
     }
 }
@@ -257,13 +257,18 @@ nonisolated struct SaidGroup: Sendable {
     /// What was read is kept for a while, because a view asks again each time it is laid out.
     static func all(in words: String) -> [SaidGroup] {
         if let known = known.withLock({ $0[words] }) { return known }
-        let groups = saidBubbles(words: words).map { SaidGroup(heading: $0.heading.map(AttributedString.init), lines: $0.blocks.map(Line.init)) }
+        let groups = soFar(in: words)
         known.withLock {
             // About half a megabyte with what is made of it, and most of it from answers that are long gone.
             if $0.count >= 64 || $0.keys.reduce(words.utf8.count, { $0 + $1.utf8.count }) > 131_072 { $0.removeAll() }
             $0[words] = groups
         }
         return groups
+    }
+
+    /// The same for an answer that is still being given. Each beginning of it is read once, and would only push out others.
+    static func soFar(in words: String) -> [SaidGroup] {
+        saidBubbles(words: words).map { SaidGroup(heading: $0.heading.map(AttributedString.init), lines: $0.blocks.map(Line.init)) }
     }
 
     private static let known = Mutex<[String: [SaidGroup]]>([:])

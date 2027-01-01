@@ -53,9 +53,9 @@ fn listed(kept: [[f64; 2]; 2], limits: [Option<f64>; 2]) -> StudyMet {
 
 /// The row passes exactly when each rule does, and fails exactly when one does. No rules are no pass.
 #[kani::proof]
-#[kani::unwind(14)]
+#[kani::unwind(15)]
 fn the_rules_are_one_row() {
-    let all: [Stands; 12] = std::array::from_fn(|_| any_stands());
+    let all: [Stands; 13] = std::array::from_fn(|_| any_stands());
     let count: usize = kani::any();
     kani::assume(count <= all.len());
     let rules = &all[..count];

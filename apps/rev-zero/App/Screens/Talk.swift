@@ -22,6 +22,8 @@ struct Talk<Now: View>: View {
     /// The first part that is drawn. Those before it follow as the person comes near them.
     @State private var first: TalkPart.ID?
     @State private var isGrowing = false
+    /// The list goes along with its end when it becomes higher (`ride`).
+    @State private var isRiding = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -36,11 +38,17 @@ struct Talk<Now: View>: View {
             // reads further up. So it does not follow the end by itself: `turn` does. A short one stands at the bottom.
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .alignment)
+            // While the person is at the end, though, what is written there moves the list in the very layout that makes it
+            // higher. `follow` comes after it, which would be seen with every line.
+            .defaultScrollAnchor(isRiding ? .bottom : nil, for: .sizeChanges)
+            .onChange(of: isGrowing) { ride() }
+            .onChange(of: parts.map(\.id), initial: true) { ends.known = Set($1) }
             .onChange(of: parts.count, initial: true) { first = parts.isEmpty ? nil : parts[begins(keeps: isBehind)].id }
             .onScrollGeometryChange(for: Stand.self) { Stand($0) } action: { turn(from: $0, to: $1, in: list) }
             .onScrollPhaseChange {
                 ends.isMoving = $1 != .idle
                 if $1 == .interacting { ends.isTaken = true }
+                ride()
                 // What was said while a finger held the list at its end.
                 if $1 == .idle { follow(in: list); drawEarlier() }
             }
@@ -71,13 +79,19 @@ struct Talk<Now: View>: View {
 
     private var lines: some View {
         // Not lazy: such a stack guesses how high its parts are and puts its place right by hundreds of points.
-        VStack(alignment: .leading, spacing: 0) {
+        let firstKnown = parts.firstIndex { ends.known?.contains($0.id) == true } ?? parts.endIndex
+        return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(parts.enumerated().dropFirst(begins(keeps: true))), id: \.element.id) { place, part in
-                view(of: part)
+                let space = place == 0 ? 0 : TalkPart.space(parts[place - 1], part)
+                view(of: part, space: space)
                     .ruled(part, in: column)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(TalkEnd.end)).minY } action: { ends.starts[part.id] = $0 }
                     .onDisappear { ends.starts[part.id] = nil }
-                    .padding(.top, place == 0 ? 0 : TalkPart.space(parts[place - 1], part))
+                    // An answer that is written opens by itself.
+                    .modifier(ComesIn(
+                        isNew: part.said?.writer == nil && comesIn(isNew: ends.known?.contains(part.id) == false, hasKnownAbove: firstKnown < place),
+                        space: space, closer: closer(at: place)
+                    ))
             }
         }
         .styled(.words)
@@ -88,6 +102,12 @@ struct Talk<Now: View>: View {
         .frame(maxWidth: .infinity)
         .coordinateSpace(.named(TalkEnd.end))
         .id(TalkEnd.end)
+    }
+
+    /// How much closer the part below the one at `place` stands to what is above it now than it did without this one.
+    private func closer(at place: Int) -> CGFloat {
+        guard place > 0, place + 1 < parts.count else { return 0 }
+        return TalkPart.space(parts[place - 1], parts[place + 1]) - TalkPart.space(parts[place], parts[place + 1])
     }
 
     /// The place of the first part that is drawn.
@@ -134,7 +154,8 @@ struct Talk<Now: View>: View {
         ends.isTaken = false
         ends.isSent = true
         ends.isFollowed = false
-        defer { ends.isSent = false }
+        ride()
+        defer { ends.isSent = false; ride() }
         if let place = parts.firstIndex(where: { $0.id == part }), place < begins(keeps: true) { await draw(from: place) }
         withAnimation(isShown ? Theme.quick : nil) { list.scrollTo(part, anchor: .top) }
         // When something new comes in at the same moment, the list stays at its end instead.
@@ -163,6 +184,11 @@ struct Talk<Now: View>: View {
             ends.corrections += 1
             position.scrollTo(y: stand.place + stand.top + stand.below - before.below)
         }
+        // The system goes along with the end by itself, but not as the list first becomes higher than its room, nor by less than
+        // a point. Put right in the same layout that is never seen. The list only ever grows here, so this comes to an end.
+        if isRiding, ends.isRiding, stand.height > before.height, stand.room == before.room, stand.below >= 1, stand.below < stand.room {
+            position.scrollTo(y: stand.place + stand.top + stand.below)
+        }
         let isFar = hasLeftEnd(hadLeft: ends.isBehind, behind: UInt32(max(below, 0)))
         // For a moment nothing may be drawn that has a place. That says nothing about what is above.
         let above = ends.starts.isEmpty ? ends.previous : ends.moved < 0 || ends.previous != nil ? start(above: ends.top) : nil
@@ -183,8 +209,10 @@ struct Talk<Now: View>: View {
         }
         ends.isFollowed = followsEnd(followed: ends.isFollowed && !ends.isSent, below: below, step: step, isHeld: isTheirs)
         ends.stand = stand
+        ride()
         #if DEBUG
         // One without any room is on a page that is not open.
+        DemoStream.stood(stand.below, height: stand.height, isFollowed: ends.isFollowed, in: column, as: "\(isRiding ? "r" : "-")\(ends.isRiding ? "r" : "-")\(ends.isMoving ? "m" : "-")\(ends.way == nil ? "-" : "w")")
         Ruler.rests[column] = stand.room < 1 ? nil : (stand.below, ends.isFollowed)
         #endif
         follow(in: list)
@@ -213,6 +241,14 @@ struct Talk<Now: View>: View {
         return goesToEnd(follows: ends.isFollowed, below: whole(stand.below), isHeld: isHeld, canGoUp: stand.place > 1 - stand.top)
     }
 
+    /// Whether the list goes along with its end by itself. Not under a finger, and not when it becomes higher at its start.
+    private func ride() {
+        let rides = ends.isFollowed && !ends.isSent && !isGrowing && !isHeld
+        guard rides != ends.isRiding else { return }
+        ends.isRiding = rides
+        AfterLayout.tell { [ends] in if isRiding != ends.isRiding { isRiding = ends.isRiding } }
+    }
+
     /// Brings the list to its end if it belongs there. Never from inside the layout that told so: there the list may ignore it,
     /// or find another height, tell that, be sent again, and never get to draw. So it is sent after it, with a rest between, and
     /// not for ever if it will not go there.
@@ -239,17 +275,27 @@ struct Talk<Now: View>: View {
         }.map { parts[$0].id }
     }
 
-    @ViewBuilder private func view(of part: TalkPart) -> some View {
+    @ViewBuilder private func view(of part: TalkPart, space: CGFloat) -> some View {
+        // Before the others, so that an answer stays the same view when it is over and becomes a message.
+        if let said = part.said {
+            Answer(entry: said.entry, writer: said.writer, isNew: ends.known?.contains(part.id) == false) { [ends] isFirst in
+                // It stands closer to what is above it than the line that was there, or further away.
+                ends.now.map { $0.height + $0.space - (isFirst ? space : 0) } ?? 0
+            }
+        } else {
+            other(part)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if case .now = part.content { ends.now = (height: $0, space: space) } }
+                // What stands above it may change while it is there.
+                .onChange(of: space) { if case .now = part.content { ends.now?.space = space } }
+                .onDisappear { if case .now = part.content { ends.now = nil } }
+        }
+    }
+
+    @ViewBuilder private func other(_ part: TalkPart) -> some View {
         switch part.content {
         case .words(let entry): words(entry)
         case .question(let entry, let place): QuestionCard(entry: entry, team: team, place: place)
-        case .answer(let words):
-            VStack(alignment: .leading, spacing: Theme.talk.within) {
-                let groups = SaidGroup.all(in: saidSoFar(words: words))
-                ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                    SaidWords(group: group, isOneOfSeveral: groups.count > 1).bubble(Theme.assistantBubble)
-                }
-            }
+        case .answer: EmptyView()
         case .pictures(let names): SentPictureGrid(names: names)
         case .pictureCount(let count):
             Label(count == 1 ? "1 picture" : "\(count) pictures", systemImage: "photo")
@@ -280,7 +326,7 @@ struct Talk<Now: View>: View {
                     if let work = entry.work, !work.steps.isEmpty { Button("Show steps", systemImage: "list.bullet") { app.drawer = .work(work) } }
                 }
                 .placed(isPersons: true)
-        case .assistant: Answer(entry: entry)
+        case .assistant: EmptyView()
         case .problem:
             Label { Text(entry.text) } icon: { Image(systemName: "exclamationmark.triangle").warningSign(beside: .words) }
                 .bubble(Theme.assistantBubble)
@@ -359,6 +405,12 @@ private final class Ends {
     /// The list has become higher with them, and so many turns of the app ago.
     var hasGrown = false
     var calm: UInt32 = 0
+    /// What was in the conversation when it was last laid out. Nothing before the first time.
+    var known: Set<TalkPart.ID>?
+    /// The room that the line takes which says what goes on.
+    var now: (height: CGFloat, space: CGFloat)?
+    /// It goes along with its end, or will once the layout is over.
+    var isRiding = false
     /// It is being brought to its end.
     var way: Task<Void, Never>?
     /// Earlier parts are being drawn.
@@ -496,8 +548,95 @@ private struct LookBack: View {
     }
 }
 
-/// A finished answer, with a bubble for each group of it. A long hold says what wrote it, and copies or reports all of it.
+/// An answer, with a bubble for each group of it: while it is given, and as a message, which is the same view so that its end
+/// moves nothing.
 private struct Answer: View {
+    /// Nothing while it is given.
+    let entry: ChatEntry?
+    let writer: Writer?
+    /// It begins in a conversation that somebody looks at, so nobody has missed anything of it.
+    let isNew: Bool
+    /// How much room the line takes that says what goes on. True when it stood in the place of this answer.
+    let roomOfNow: (Bool) -> CGFloat
+    @State private var held = Held()
+    @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var isStill
+
+    /// What uncovers it, if some of it was still to come when it was first shown.
+    private final class Held {
+        var isKnown = false
+        var uncovering: Uncovering?
+    }
+
+    var body: some View {
+        if let uncovering {
+            Written(uncovering: uncovering, entry: entry, writer: writer)
+                .onChange(of: isStill, initial: true) { uncovering.isStill = isStill }
+                .onAppear {
+                    uncovering.roomOfNow = { roomOfNow(false) }
+                    uncovering.appear()
+                }
+                .onDisappear { uncovering.disappear() }
+                .onScrollVisibilityChange(threshold: 0.01) { tell(isInSight: $0) }
+                .onDisappear { tell(isInSight: false) }
+        } else {
+            // Something is always being written when there is no message yet.
+            entry.map { SaidBubbles(entry: $0) }
+        }
+    }
+
+    private var uncovering: Uncovering? {
+        if !held.isKnown {
+            held.isKnown = true
+            if let writer, isNew || writer.isOpen || writer.isWritten {
+                held.uncovering = Uncovering(writer, slot: isNew ? max(roomOfNow(true), 0) : 0, isJoining: !isNew)
+            }
+        }
+        return held.uncovering
+    }
+
+    /// The bar says what the assistant does only while this does not. Not for a session, which has no bar that does.
+    private func tell(isInSight: Bool) {
+        guard let writer, app.agent.pen.now === writer || app.agent.pen.writer(of: writer.id) != nil else { return }
+        AfterLayout.tell { [app, id = writer.id] in
+            if isInSight { app.answerInSight = id } else if app.answerInSight == id { app.answerInSight = nil }
+        }
+    }
+}
+
+/// The words of an answer while they come on the screen, and the message afterwards.
+private struct Written: View {
+    let uncovering: Uncovering
+    let entry: ChatEntry?
+    let writer: Writer?
+
+    var body: some View {
+        if uncovering.isOver, let entry {
+            SaidBubbles(entry: entry)
+        } else {
+            let groups = SaidGroup.soFar(in: entry?.text ?? saidSoFar(words: writer?.words ?? ""))
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(groups.enumerated()), id: \.offset) { place, group in
+                    SaidWords(group: group, isOneOfSeveral: groups.count > 1)
+                        .uncovered(by: uncovering, place, of: groups.count)
+                        .placed()
+                }
+            }
+            .id(uncovering.turn)
+            .modifier(Slot(uncovering: uncovering))
+        }
+    }
+
+    /// Only this is asked again when the room changes, and not the words.
+    private struct Slot: ViewModifier {
+        let uncovering: Uncovering
+
+        func body(content: Content) -> some View { content.frame(maxWidth: .infinity, minHeight: uncovering.slot, alignment: .topLeading) }
+    }
+}
+
+/// A finished answer. A long hold says what wrote it, and copies or reports all of it.
+private struct SaidBubbles: View {
     let entry: ChatEntry
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL

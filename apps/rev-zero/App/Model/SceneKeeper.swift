@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import RevZeroCore
+import os
 
 /// Something that is done to a project's scene, in the view that whoever asks has in front of them.
 nonisolated enum SceneAsk: Sendable {
@@ -180,8 +181,16 @@ actor SceneKeeper {
     private let queue = DispatchSerialQueue(label: "com.taucad.revzero.scene", qos: .userInitiated)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
     private let jobs = DispatchQueue(label: "com.taucad.revzero.scene.jobs", qos: .userInitiated)
-    /// For work that can take a minute, which no other job should wait for.
-    private let longJobs = DispatchQueue(label: "com.taucad.revzero.scene.long-jobs", qos: .utility)
+    /// For questions about models. They can take minutes, and nothing that is drawn waits for one. The core says whose turn it
+    /// is inside a kernel.
+    private let questions = {
+        let queue = OperationQueue()
+        queue.name = "com.taucad.revzero.scene.questions"
+        queue.qualityOfService = .utility
+        // Each keeps the triangles that it measures.
+        queue.maxConcurrentOperationCount = 2
+        return queue
+    }()
 
     /// The viewer and the room draw what this one shows. A picture for an agent has a camera of its own.
     static let surface: UInt32 = 0
@@ -357,55 +366,60 @@ actor SceneKeeper {
     /// What the project's own model says of itself in a version.
     func facts(of version: String) -> ModelFacts { host.factsAt(version: version) }
 
+    /// One that nobody waits for any more is not begun.
+    private func asked<Answer: Sendable>(_ work: @escaping @Sendable (SceneHost) throws -> Answer) async throws -> Answer {
+        let isWanted = OSAllocatedUnfairLock(initialState: true)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                questions.addOperation { [host] in
+                    continuation.resume(with: Result {
+                        guard isWanted.withLock({ $0 }) else { throw CancellationError() }
+                        return try work(host)
+                    })
+                }
+            }
+        } onCancel: {
+            isWanted.withLock { $0 = false }
+        }
+    }
+
     /// Measure the project's own model in a version, with other values in place of its own, and judge it for how its parts are
-    /// made. It takes its turn with the jobs.
+    /// made. It waits for no job.
     func measure(_ version: String, with values: [ParameterOverride], expected: Expectation?, for ways: Ways?, joined: Bool) async throws -> Inspection {
         let laid = values.map { SceneValue(name: $0.name, literal: $0.literal) }
-        let measured: Inspection? = try await withCheckedThrowingContinuation { continuation in
-            jobs.async { [host] in continuation.resume(with: Result { try host.inspectAt(version: version, values: laid, expected: expected, ways: ways, joined: joined) }) }
-        }
+        let measured: Inspection? = try await asked { host in try host.inspectAt(version: version, values: laid, expected: expected, ways: ways, joined: joined) }
         guard let measured else { throw EngineError.Geometry(reason: "This version is gone.") }
         return measured
     }
 
-    /// Prove or refuse what is said about the project's own model in a version. It takes its turn with the jobs.
+    /// Prove or refuse what is said about the project's own model in a version. It waits for no job.
     func check(_ version: String, _ claims: [Claim], everywhere: Bool) async throws -> [CheckedClaim] {
-        let checked: [CheckedClaim]? = try await withCheckedThrowingContinuation { continuation in
-            jobs.async { [host] in continuation.resume(with: Result { try host.checkClaimsAt(version: version, claims: claims, everywhere: everywhere) }) }
-        }
+        let checked: [CheckedClaim]? = try await asked { host in try host.checkClaimsAt(version: version, claims: claims, everywhere: everywhere) }
         guard let checked else { throw EngineError.Geometry(reason: "This version is gone.") }
         return checked
     }
 
-    /// What a question says of the model in a file of a version, which changes nothing. It takes its turn with the jobs.
+    /// What a question says of the model in a file of a version, which changes nothing. It waits for no job.
     func answer(to question: String, about file: String?, in version: String) async throws -> String {
-        let answer: String? = try await withCheckedThrowingContinuation { continuation in
-            jobs.async { [host] in continuation.resume(with: Result { try host.askAt(version: version, about: file, text: question) }) }
-        }
+        let answer: String? = try await asked { host in try host.askAt(version: version, about: file, text: question) }
         guard let answer else { throw EngineError.Geometry(reason: "This version is gone.") }
         return answer
     }
 
-    /// What the project's own model weighs in a version. `nil` when it does not build. It takes its turn with the jobs.
+    /// What the project's own model weighs in a version. `nil` when it does not build. It waits for no job.
     func weigh(_ version: String, for ways: Ways) async -> Weighing? {
-        await withCheckedContinuation { continuation in
-            jobs.async { [host] in continuation.resume(returning: (try? host.weighAt(version: version, ways: ways)) ?? nil) }
-        }
+        (try? await asked { host in try host.weighAt(version: version, ways: ways) }) ?? nil
     }
 
     /// What its pieces of wood are cut from, and what to buy for them. `nil` when it has none or does not build.
     func timber(_ version: String, for ways: Ways) async -> TimberList? {
-        await withCheckedContinuation { continuation in
-            jobs.async { [host] in continuation.resume(returning: (try? host.timberAt(version: version, ways: ways)) ?? nil) }
-        }
+        (try? await asked { host in try host.timberAt(version: version, ways: ways) }) ?? nil
     }
 
     /// The project's own model in a version, made by a second kernel too. It throws when it does not build, or is of no kind that two
     /// kernels make.
     func secondOpinion(_ version: String) async throws -> SecondOpinion? {
-        try await withCheckedThrowingContinuation { continuation in
-            longJobs.async { [host] in continuation.resume(with: Result { try host.secondOpinionAt(version: version) }) }
-        }
+        try await asked { host in try host.secondOpinionAt(version: version) }
     }
 
     /// The model to write into the project's plain files. When that is done, say so with `copied`.

@@ -261,3 +261,17 @@ This adds to D199. When the memory was full, its oldest entry went without a wor
 ## D288: A thread that nobody used for a week is resolved
 
 The list of threads only grew, until somebody tidied it. Now one that nobody wrote to, that said nothing and that was not looked at for seven days goes to those that are resolved, and its page says why. It is not done while the thread, or one it started, works or waits for the person, nor while it has something they have not seen. So somebody who was away for two weeks finds everything where it was. Nothing is lost by it: a message opens the thread again. The app looks when a project is opened and when the person comes back to it. The rule is `resolves_by_itself`, with a proof.
+
+## D1000: Everything the app owes an agent has a time, and the core gives the answer when that is over
+
+On 31 December 2026 every thread of a project stood still for half an hour behind one measurement that did not end. The proof that a request comes to rest assumed that the app always answers, and nothing made it do so. A tool, a check and a request had no limit that held for all of them.
+
+Now the tree has a clock (`due_step` in `core/src/protocol/due.rs`). It keeps the time left for every seat that is owed something: 30 minutes for an answer of a model, 10 minutes for the tools of one answer together, 5 for a check, and 5 seconds more than the pause before a request is sent again. `Team.swift` says once a second how much time passed. When a seat's time is over, the core itself takes the answer that says "this did not come", and the agent reads what was not finished and what it can do instead. So there is no deadline that the app could forget, and a new kind of work needs none of its own.
+
+The same thing asked for again starts no new time. A change that lands during a check asks for the check again, and other threads could otherwise keep it from ending for ever. One tick takes off at most two seconds, so an app that was asleep does not spend everybody's time at once.
+
+The times are longer than any work that ends. They are not what makes waiting short, but what makes sure that it is over.
+
+## D1011: That a request comes to rest is proved from a running clock alone
+
+`specs/agents/AgentRuns.lean` had one assumption about the app: that it answers what it owes. `a_run_comes_to_rest_by_the_clock` has none. If no model answers any more and the person does nothing, the tree is idle or paused with its reason once enough time has passed. What it needs of one step, that time is never given back, is proved with Kani on `due_step` itself (`core/proofs/src/due.rs`). What is left to assume is that the clock runs. It runs on the main actor, which waits for no kernel.

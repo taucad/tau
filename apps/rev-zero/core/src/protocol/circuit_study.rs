@@ -213,6 +213,17 @@ pub fn judge_power<N: PartialOrd>(met: &N, above: &N, limit: &N) -> Stands {
     }
 }
 
+/// Nought degrees Celsius in kelvin. A file says a greatest temperature in kelvin, and a person reads degrees.
+pub const KELVIN: f64 = 273.15;
+/// The air around a part, in degrees Celsius: from a cool room to a warm one. No file says another yet.
+pub const AIR: [f64; 2] = [20.0, 40.0];
+
+/// How warm a part is once it has settled: the air, and for each watt that it takes up so many degrees more. All of it is one lump,
+/// and what it takes up becomes heat.
+pub fn warmed<N: Exact>(watts: &N, per_watt: &N, air: &N) -> N {
+    air.plus(&watts.times(per_watt))
+}
+
 /// How the working out went that a result stands on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Went {

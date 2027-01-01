@@ -60,6 +60,8 @@ pub struct MessageFacts {
     pub has_started: bool,
     /// Something else that passed.
     pub has_others: bool,
+    /// Its words still come on the screen.
+    pub is_written: bool,
 }
 
 /// Every part of a message in its order. Nothing comes between its words and the sessions they went to.
@@ -84,7 +86,7 @@ pub fn message_shows(place: TalkPlace, facts: MessageFacts) -> bool {
         TalkPlace::WorkBefore | TalkPlace::WorkAfter => facts.has_work,
         TalkPlace::Tasks => facts.has_tasks,
         // The words of another session are such a line themselves.
-        TalkPlace::Messages => facts.has_others || facts.voice == TalkVoice::Session,
+        TalkPlace::Messages => (facts.has_others && !facts.is_written) || facts.voice == TalkVoice::Session,
         TalkPlace::Note | TalkPlace::Now => false,
     }
 }
@@ -102,6 +104,8 @@ pub fn message_places(facts: MessageFacts) -> Vec<TalkPlace> {
 pub struct LiveFacts {
     /// Some of its words are there.
     pub has_words: bool,
+    /// Its words come just now. Nothing stands under them then.
+    pub is_written: bool,
     pub is_working: bool,
     /// The last thing in the conversation is the person's, so what has no words yet hangs on that.
     pub is_asked: bool,
@@ -112,9 +116,11 @@ pub struct LiveFacts {
 }
 
 /// Every part of what goes on, in its order. `Below` and `Started` hang on what the person asked, all others belong to the
-/// answer.
-pub const LIVE_ORDER: [TalkPlace; 7] =
-    [TalkPlace::Above, TalkPlace::Words, TalkPlace::Below, TalkPlace::Started, TalkPlace::Messages, TalkPlace::Tasks, TalkPlace::Now];
+/// answer. Once it has words they stand as in a message that is over (`message_order`), so nothing moves when it is.
+pub fn live_order(has_words: bool) -> [TalkPlace; 7] {
+    use TalkPlace::*;
+    if has_words { [Below, Started, Tasks, Above, Words, Messages, Now] } else { [Above, Words, Below, Started, Messages, Tasks, Now] }
+}
 
 /// Whether a part of it has anything to show.
 pub fn live_shows(place: TalkPlace, facts: LiveFacts) -> bool {
@@ -127,9 +133,10 @@ pub fn live_shows(place: TalkPlace, facts: LiveFacts) -> bool {
         TalkPlace::Above => starts || is_working && !is_asked && has_sources,
         TalkPlace::Below => !has_words && !starts && is_asked && has_sources,
         TalkPlace::Started => !has_words && !starts && is_asked && has_started,
-        TalkPlace::Messages => facts.has_others,
+        TalkPlace::Messages => facts.has_others && !(has_words && facts.is_written),
         TalkPlace::Tasks => facts.has_tasks,
-        TalkPlace::Now => is_working,
+        // While words come they are the sign that work goes on.
+        TalkPlace::Now => is_working && !(has_words && facts.is_written),
         _ => false,
     }
 }
@@ -137,7 +144,7 @@ pub fn live_shows(place: TalkPlace, facts: LiveFacts) -> bool {
 /// What goes on now, from the top.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn live_places(facts: LiveFacts) -> Vec<TalkPlace> {
-    LIVE_ORDER.into_iter().filter(|place| live_shows(*place, facts)).collect()
+    live_order(facts.has_words).into_iter().filter(|place| live_shows(*place, facts)).collect()
 }
 
 /// Whether what was sent to sessions hangs on an arc under the thing above it. A line stays a line where something came in

@@ -65,6 +65,7 @@ enum DemoChecks {
         default: desk.open()
         }
         try await Task.sleep(for: .seconds(2))
+        await Ruler.report()
         print("demo ready: \(view)") // lint: allow read by CI
     }
 

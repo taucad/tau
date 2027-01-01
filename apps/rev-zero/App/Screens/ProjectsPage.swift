@@ -14,7 +14,7 @@ struct ProjectsPage: View {
     @FocusState private var isTyping: Bool
 
     var body: some View {
-        PiecePage {
+        PiecePage(isEmpty: projects.isEmpty, or: vacancy) {
             ForEach(projects) { project in
                 PieceTile(.project(project), pick: picked.map { picked in PieceTile.Pick(isPicked: picked.contains(project.id)) { toggle(project) } })
             }
@@ -32,7 +32,6 @@ struct ProjectsPage: View {
             .animation(Theme.quick, value: picked == nil)
         }
         .onChange(of: projects.map(\.id), initial: true) { app.stills.expect($1.compactMap { app.still(of: .project($0)) }) }
-        .overlay { if projects.isEmpty { nothing } }
         .navigationTitle(isBesideList ? "Projects" : "")
         .toolbar {
             if !isBesideList {
@@ -94,18 +93,13 @@ struct ProjectsPage: View {
         wanted.isEmpty ? app.projects.shown(app.projectKind, by: order, in: .page) : app.projects.named(wanted).shown(.all, by: order, in: .page)
     }
 
-    private var nothing: some View {
-        VStack(spacing: Theme.gap) {
-            if !wanted.isEmpty {
-                Text("No project is called that.")
-            } else {
-                Text(app.projectKind == .pinned ? "Nothing is pinned. \(ThisDevice.hold) a project to pin it." : "None of this kind.")
-                Button("Show all projects") { app.projectKind = .all }.styled(.action).frame(minHeight: Theme.target)
-            }
-        }
-        .styled(.words, .back)
-        .multilineTextAlignment(.center)
-        .padding(Theme.pad)
+    private var vacancy: Vacancy {
+        wanted.isEmpty
+            ? Vacancy(
+                app.projectKind == .pinned ? "Nothing is pinned. \(ThisDevice.hold) a project to pin it." : "None of this kind.",
+                action: ("Show all projects", { app.projectKind = .all })
+            )
+            : Vacancy("No project is called that.")
     }
 
     // MARK: - Searching and picking

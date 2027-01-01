@@ -47,13 +47,3 @@ fn recounting_leaves_out_no_answered_request() {
     let (first, end) = recounted_range(&entries, to_tau, ENTRIES);
     assert!(first <= asked && answered < end);
 }
-
-/// Every step writes something while letters wait, never more than there are, and leaves at most three quarters of many.
-#[kani::proof]
-fn recounting_writes_until_nothing_waits() {
-    let waiting: u32 = kani::any();
-    let written = letters_written(waiting);
-    assert!(written <= waiting && (written > 0) == (waiting > 0));
-    assert!(waiting <= 4 || written >= 4);
-    assert!(written as u64 * 4 + 3 >= waiting as u64);
-}

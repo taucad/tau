@@ -1,0 +1,301 @@
+{
+  "check": "INVARIANTS TypeOK AnsweredInTime NeverStandsStill EveryWaitHasAJob PersonNeverBehind PersonFirst WayOnce WithinBudget GivenBack OneInKernel NotRunAgain TriedAgain OneJobPerKey NobodyNothing SharedSurvives",
+  "base": {
+    "holders": ["p", "a", "b"],
+    "keys": ["quick", "deaf"],
+    "endless": ["deaf"],
+    "deaf": ["deaf"],
+    "budgets": [2, 3],
+    "Takes": 1,
+    "Within": 2,
+    "Grace": 1,
+    "MaxLeft": 1,
+    "MaxPerson": 1,
+    "MaxDrops": 1,
+    "MaxRestarts": 1,
+    "Due": "kept",
+    "Budget": "kept",
+    "Leave": "park",
+    "Pick": "person",
+    "Memory": "budget",
+    "Flight": "one",
+    "Tell": "all",
+    "Drop": "last",
+    "Start": "returned",
+    "Wait": "step",
+    "Way": "once"
+  },
+  "configs": {
+    "target": {
+      "ref": "The person and two threads, a job that ends and one that never ends and never asks whether to stop, two budgets, one restart, one stop of a holder: every order of asks, ticks and answers of the kernel"
+    },
+    "target-slow": {
+      "ref": "A job that needs longer than a step waits and less than its budget, with two threads",
+      "holders": ["a", "b"],
+      "keys": ["slow", "deaf"],
+      "endless": ["deaf"],
+      "Takes": 3,
+      "budgets": [4, 5],
+      "MaxPerson": 0,
+      "MaxDrops": 2
+    },
+    "target-clock": {
+      "ref": "With a clock that runs and nothing assumed of the kernel: every step is answered and every job gets the lane, beside a job that never ends and never asks whether to stop. The person and two threads, one budget, one stop of a holder",
+      "spec": "ClockSpec",
+      "check": "PROPERTIES EveryStepIsAnswered EveryJobGetsTheLane",
+      "holders": ["p", "a", "b"],
+      "budgets": [2],
+      "MaxRestarts": 0,
+      "MaxDrops": 1
+    },
+    "target-ends": {
+      "ref": "With a clock that runs: a job that needs longer than a step waits comes to its answer, or to the knowledge that it had all the time allowed and did not end. Two threads, two budgets, nobody stopped",
+      "spec": "ClockSpec",
+      "check": "PROPERTY ComesToAnEnd",
+      "holders": ["a", "b"],
+      "keys": ["slow"],
+      "endless": [],
+      "deaf": [],
+      "Takes": 3,
+      "budgets": [4, 5],
+      "MaxPerson": 0,
+      "MaxDrops": 0,
+      "MaxRestarts": 0
+    },
+    "today-stalls": {
+      "kind": "defect",
+      "fixedBy": "D1000 to D1012",
+      "ref": "The standstill of 31 December 2026: a job that never ends has the lane, every thread and the person wait behind it without an answer, the app is closed and opened, and it is the same again",
+      "check": "INVARIANT NeverStandsStill",
+      "Due": "none",
+      "Budget": "none",
+      "Leave": "trust",
+      "Pick": "fifo",
+      "Memory": "none",
+      "Flight": "each",
+      "Drop": "none",
+      "Way": "always"
+    },
+    "today-holds-the-person-up": {
+      "kind": "defect",
+      "fixedBy": "D1003",
+      "ref": "findings.md: one serial queue, first come first served",
+      "check": "INVARIANT PersonNeverBehind",
+      "Due": "none",
+      "Budget": "none",
+      "Leave": "trust",
+      "Pick": "fifo",
+      "Memory": "none",
+      "Flight": "each",
+      "Drop": "none",
+      "Way": "always"
+    },
+    "today-runs-for-nobody": {
+      "kind": "defect",
+      "fixedBy": "D1008",
+      "ref": "findings.md: stopping a thread does not end its job",
+      "check": "INVARIANT NobodyNothing",
+      "Due": "none",
+      "Budget": "none",
+      "Leave": "trust",
+      "Pick": "fifo",
+      "Memory": "none",
+      "Flight": "each",
+      "Drop": "none",
+      "Way": "always"
+    },
+    "today-runs-it-again": {
+      "kind": "defect",
+      "fixedBy": "D1006",
+      "ref": "findings.md: a stall outlives a restart",
+      "check": "INVARIANT NotRunAgain",
+      "Due": "none",
+      "Budget": "none",
+      "Leave": "trust",
+      "Pick": "fifo",
+      "Memory": "none",
+      "Flight": "each",
+      "Drop": "none",
+      "Way": "always"
+    },
+    "today-runs-it-twice": {
+      "kind": "defect",
+      "fixedBy": "D1007",
+      "ref": "findings.md: four threads measured the same version, each a whole run",
+      "check": "INVARIANT OneJobPerKey",
+      "Due": "none",
+      "Budget": "none",
+      "Leave": "trust",
+      "Pick": "fifo",
+      "Memory": "none",
+      "Flight": "each",
+      "Drop": "none",
+      "Way": "always"
+    },
+    "today-never-gets-the-lane": {
+      "kind": "defect",
+      "fixedBy": "D1002, D1005",
+      "ref": "findings.md: nothing has a time limit, so one endless job holds every other",
+      "spec": "ClockSpec",
+      "check": "PROPERTY EveryJobGetsTheLane",
+      "Due": "none",
+      "Budget": "none",
+      "Leave": "trust",
+      "Pick": "fifo",
+      "Memory": "none",
+      "Flight": "each",
+      "Drop": "none",
+      "holders": ["p", "a", "b"],
+      "budgets": [2],
+      "MaxRestarts": 0,
+      "MaxDrops": 1,
+      "Way": "always"
+    },
+    "mistake-no-due": {
+      "check": "INVARIANT AnsweredInTime",
+      "Due": "none"
+    },
+    "mistake-no-budget": {
+      "spec": "ClockSpec",
+      "check": "PROPERTY EveryJobGetsTheLane",
+      "Budget": "none",
+      "holders": ["p", "a", "b"],
+      "budgets": [2],
+      "MaxRestarts": 0,
+      "MaxDrops": 1
+    },
+    "mistake-trust-the-stop": {
+      "check": "INVARIANT GivenBack",
+      "Leave": "trust"
+    },
+    "mistake-first-come": {
+      "check": "INVARIANT PersonNeverBehind",
+      "Pick": "fifo"
+    },
+    "mistake-forgets": {
+      "check": "INVARIANT NotRunAgain",
+      "Memory": "none"
+    },
+    "mistake-never-again": {
+      "check": "INVARIANT TriedAgain",
+      "Memory": "forever"
+    },
+    "mistake-a-job-each": {
+      "check": "INVARIANT OneJobPerKey",
+      "Flight": "each"
+    },
+    "mistake-tells-one": {
+      "check": "INVARIANT EveryWaitHasAJob",
+      "Tell": "asker"
+    },
+    "mistake-runs-for-nobody": {
+      "check": "INVARIANT NobodyNothing",
+      "Drop": "none"
+    },
+    "mistake-stop-ends-shared": {
+      "check": "INVARIANT SharedSurvives",
+      "Drop": "any"
+    },
+    "mistake-starts-early": {
+      "check": "INVARIANT OneInKernel",
+      "Start": "asked"
+    },
+    "mistake-wait-ends-the-job": {
+      "spec": "ClockSpec",
+      "check": "PROPERTY ComesToAnEnd",
+      "Wait": "job",
+      "holders": ["a", "b"],
+      "keys": ["slow"],
+      "endless": [],
+      "deaf": [],
+      "Takes": 3,
+      "budgets": [4, 5],
+      "MaxPerson": 0,
+      "MaxDrops": 0,
+      "MaxRestarts": 0
+    },
+    "target-heeds": {
+      "ref": "The same with a job that never ends but stops when it is asked, at any moment or never",
+      "keys": ["quick", "endless"],
+      "endless": ["endless"],
+      "deaf": []
+    },
+    "target-three-jobs": {
+      "ref": "A job that ends, one that never ends and one that never asks whether to stop, together, without a restart",
+      "tier": "nightly",
+      "keys": ["quick", "endless", "deaf"],
+      "endless": ["endless", "deaf"],
+      "deaf": ["deaf"],
+      "MaxRestarts": 0
+    },
+    "target-clock-heeds": {
+      "ref": "The same beside a job that never ends but may stop when it is asked",
+      "spec": "ClockSpec",
+      "check": "PROPERTIES EveryStepIsAnswered EveryJobGetsTheLane",
+      "keys": ["quick", "endless"],
+      "endless": ["endless"],
+      "deaf": [],
+      "holders": ["p", "a", "b"],
+      "budgets": [2],
+      "MaxRestarts": 0,
+      "MaxDrops": 1
+    },
+    "today-waits-without-end": {
+      "kind": "defect",
+      "Due": "none",
+      "Budget": "none",
+      "Leave": "trust",
+      "Pick": "fifo",
+      "Memory": "none",
+      "Flight": "each",
+      "Drop": "none",
+      "check": "INVARIANT AnsweredInTime",
+      "fixedBy": "D1000, D1004",
+      "ref": "A step waits for the kernel for as long as the kernel likes",
+      "Way": "always"
+    },
+    "target-grace": {
+      "ref": "Two ticks between a stop and leaving the thread behind, so that a job has its time, is restarted over and is heard of while it stops: the person and a thread, a job that never ends but may stop when asked",
+      "holders": ["p", "a", "b"],
+      "keys": ["quick", "endless"],
+      "endless": ["endless"],
+      "deaf": [],
+      "Grace": 2,
+      "budgets": [2, 3],
+      "MaxDrops": 0
+    },
+    "target-grace-deaf": {
+      "ref": "The same with a job that never asks whether to stop",
+      "holders": ["p", "a", "b"],
+      "keys": ["quick", "deaf"],
+      "endless": ["deaf"],
+      "deaf": ["deaf"],
+      "Grace": 2,
+      "budgets": [2, 3],
+      "MaxDrops": 0
+    },
+    "target-makes-way": {
+      "ref": "A thread's endless job that heeds, and a person who asks for two things in turn: it makes way once",
+      "holders": ["p", "a"],
+      "keys": ["quick", "other", "long"],
+      "endless": ["long"],
+      "deaf": [],
+      "budgets": [3],
+      "MaxPerson": 2,
+      "MaxDrops": 0,
+      "MaxRestarts": 0
+    },
+    "mistake-always-makes-way": {
+      "holders": ["p", "a"],
+      "keys": ["quick", "other", "long"],
+      "endless": ["long"],
+      "deaf": [],
+      "budgets": [3],
+      "MaxPerson": 2,
+      "MaxDrops": 0,
+      "MaxRestarts": 0,
+      "Way": "always",
+      "check": "INVARIANT WayOnce"
+    }
+  }
+}

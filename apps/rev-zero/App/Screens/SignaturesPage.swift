@@ -16,7 +16,7 @@ struct SignaturesPage: View {
                         LabeledContent("Seals a project in", value: Self.words(trial.seal))
                     }
                 } else if devices.problem == nil {
-                    ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Making the keys")
+                    Wheel().frame(maxWidth: .infinity).accessibilityLabel("Making the keys")
                 }
             } header: {
                 Text("This \(ThisDevice.name)")

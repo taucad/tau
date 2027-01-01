@@ -24,7 +24,7 @@ struct MacProject: View {
                 .onDisappear { document.isInSight = false }
             }
             if document.isEmpty, !app.agent.isWorking {
-                ContentUnavailableView("Nothing here yet", systemImage: "cube", description: Text("Say what you want to make.")).allowsHitTesting(false)
+                Filled(.nothing, or: Vacancy("Nothing here yet", symbol: "cube", words: "Say what you want to make.")) {}.allowsHitTesting(false)
             }
         }
         .safeAreaBar(edge: .bottom) {

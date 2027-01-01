@@ -15,7 +15,10 @@ on:
       - apps/rev-zero/core/src/protocol/bench.rs
       - apps/rev-zero/core/src/protocol/circuit*.rs
       - apps/rev-zero/core/src/laws/**
+      - apps/rev-zero/core/src/protocol/faults.rs
+      - apps/rev-zero/core/src/protocol/inrush.rs
       - apps/rev-zero/core/src/protocol/library.rs
+      - apps/rev-zero/core/src/protocol/pin_current.rs
       - apps/rev-zero/core/src/protocol/study_end.rs
       - apps/rev-zero/core/src/protocol/verify.rs
       - apps/rev-zero/core/src/protocol/wiring*.rs
@@ -34,7 +37,10 @@ on:
       - apps/rev-zero/core/proofs/src/circuit*.rs
       - apps/rev-zero/core/proofs/src/driven.rs
       - apps/rev-zero/core/proofs/src/electronics_usd.rs
+      - apps/rev-zero/core/proofs/src/faults.rs
+      - apps/rev-zero/core/proofs/src/inrush.rs
       - apps/rev-zero/core/proofs/src/library.rs
+      - apps/rev-zero/core/proofs/src/pin_current.rs
       - apps/rev-zero/core/proofs/src/wiring*.rs
       - apps/rev-zero/core/proofs/src/lib.rs
       - apps/rev-zero/core/proofs/Cargo.*
@@ -113,9 +119,10 @@ jobs:
       # the app with the example made of them. Circuits worked out at rest, against their formulas. The tests of the example in
       # the checklist, with which of them run after each edit. And its servo in a trial: with its program, with each wire out,
       # and with a port that gives too little (ELC-I18). And the assistant's tools take each wire out and put it back.
+      # And studies of it: a part's warmth, the moment it is plugged in, and each single fault, with how much is solved again.
       - name: Compare circuits with known answers
         working-directory: apps/rev-zero/core
         run: |
-          examples=(circuit_tests circuits electronics_usd electronics_bench electronics_connect electronics_link electronics_library electronics_trial wiring_rules)
+          examples=(circuit_tests circuits electronics_usd electronics_bench electronics_connect electronics_faults electronics_link electronics_library electronics_trial wiring_rules)
           cargo build --locked --release --features physics "${examples[@]/#/--example=}"
           for example in "${examples[@]}"; do "target/release/examples/$example"; done

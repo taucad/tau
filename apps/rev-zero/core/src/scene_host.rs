@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::claims::{CheckedClaim, Claim};
-use crate::engine::{Build, EngineError, ExportFormat, ProjectFile};
+use crate::engine::{Build, EngineError, ExportFormat, ProjectFile, for_person};
 use crate::inspect::{Expectation, Inspection};
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
 use crate::listing::{LOCK, ListedPart, NeededParts};
@@ -344,7 +344,7 @@ impl SceneJob {
     pub fn run(&self) {
         let work = lock(&self.work).take();
         if let Some(work) = work {
-            let done = work.run(&self.engine);
+            let done = for_person(|| work.run(&self.engine));
             *lock(&self.done) = Some(done);
         }
     }
@@ -1619,7 +1619,7 @@ impl SceneHost {
     /// Runs `text` as a question about the model in the file `about` of `version`, or about the first item when that is
     /// `None`, and gives what it answers in at most [`ANSWER`] bytes. It is a script in the language of that file and stands
     /// beside it, so it can use everything the file has. It is recorded nowhere, so whatever it says the model stays as it
-    /// is. `None` when there is no such version. It takes its turn where the jobs run.
+    /// is. `None` when there is no such version.
     pub fn ask_at(&self, version: String, about: Option<String>, text: String) -> Result<Option<String>, EngineError> {
         let nothing = || SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
         let Some(page) = self.owner().laid_over(&version, nothing()).map(Arc::new) else { return Ok(None) };

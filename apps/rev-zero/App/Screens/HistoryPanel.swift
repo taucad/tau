@@ -59,7 +59,7 @@ struct HistoryPanel: View {
             }
             if !ended.isEmpty { Section { ForEach(ended, id: \.view, content: idea) } header: { Text("Used or put away").systemWords(on: .rows, as: .detail) } }
         }
-        .listStyle(.plain)
+        .plainRows(underBar: false)
         .surface(.rows)
         // What is on the screen, and every change of it, wherever it came from.
         .task(id: document.version + document.view) { past = await document.past() }

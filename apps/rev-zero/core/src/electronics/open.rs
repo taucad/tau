@@ -12,7 +12,8 @@ use super::names;
 use super::usd::Written;
 pub(crate) use super::usd::{Reading, Refused};
 use super::wiring::{meant, says_both};
-use super::wiring_rules::{Names, RULES, rule, sentence};
+use super::pins::rule_stands;
+use super::wiring_rules::{Names, RULES, sentence};
 use super::keys::Key;
 use super::{Found, Model, find, lines, part_name, pin_name, seat_part, sentences};
 use crate::kernel::{Identity, KeyHasher, ShapeKey};
@@ -232,7 +233,7 @@ pub(crate) fn said(reading: Result<Reading, Refused>) -> OpenCircuits {
         };
         let names = Names { pin: &|pin| pin_name(model, root, pin), part: &|part| part_name(model, root, part).to_owned() };
         let rules = RULES.map(|one| {
-            let (stands, findings) = rule(one, circuit, &found.sets, &found.laws);
+            let (stands, findings) = rule_stands(one, circuit, &found);
             let sentences = findings.iter().map(|finding| sentence(circuit, finding, &names)).collect();
             OpenRule { id: one.id().to_owned(), is_safety: one.is_safety(), stands, sentences }
         });

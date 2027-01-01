@@ -7,7 +7,8 @@
 //!
 //! Three proofs name MiniSat, which answers them in less than half the time of Kani's usual solver.
 //!
-//! The tree of agents is left out of a plain `cargo kani`: its proofs take minutes, and `scripts/agents.sh` runs them.
+//! The tree of agents is left out of a plain `cargo kani`: its proofs take minutes, and `scripts/agents.sh` runs them, with those of
+//! its clock (`due`).
 //! So is the scene, which `scripts/scene.sh` runs, and the parts warehouse, which `scripts/warehouse.sh` runs.
 
 #![cfg(kani)]
@@ -99,6 +100,8 @@ mod action;
 mod adjust;
 #[cfg(feature = "agents")]
 mod agents;
+#[cfg(feature = "agents")]
+mod due;
 mod aim;
 mod answering;
 mod arranging;
@@ -157,6 +160,8 @@ mod driven;
 mod electronics_usd;
 mod faces;
 mod failing;
+#[cfg(feature = "circuits")]
+mod faults;
 mod facts;
 mod field_passes_proofs;
 mod field_run;
@@ -167,11 +172,15 @@ mod github;
 mod glide;
 mod glow;
 mod heat;
+#[cfg(feature = "circuits")]
+mod inrush;
 mod install;
 mod keep;
 mod kernel;
 mod knowing;
 mod landings;
+#[cfg(feature = "agents")]
+mod lane;
 mod fine;
 mod halves_proofs;
 mod legend;
@@ -199,6 +208,7 @@ mod offer;
 mod opens;
 mod owning;
 mod pack;
+mod page_rows;
 mod pages;
 #[cfg(feature = "warehouse")]
 mod part_bom;
@@ -233,7 +243,10 @@ mod question;
 mod model_memory;
 mod moves_proofs;
 mod placing;
+#[cfg(feature = "circuits")]
+mod pin_current;
 mod pointer;
+mod pour;
 mod previews;
 mod reaching;
 mod recall;

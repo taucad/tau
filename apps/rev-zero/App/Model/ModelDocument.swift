@@ -1545,7 +1545,7 @@ final class ModelDocument: Identifiable, ModelInWords {
 nonisolated func message(for error: any Error) -> String {
     switch error {
     case EngineError.Source(let line, let reason): "Line \(line): \(reason)"
-    case EngineError.Geometry(let reason): reason
+    case EngineError.Geometry(let reason), EngineError.Unfinished(let reason): reason
     case SceneFault.NotRecorded(let reason), SceneFault.Unreadable(let reason): reason
     case SceneFault.Unknown: "This project was made by a newer version of Rev0. Update the app to open it."
     case StudyFault.Problems(let problems): problems.joined(separator: " ")

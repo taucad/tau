@@ -36,9 +36,13 @@ final class Team {
 
     private struct Job {
         var ticket: UInt32
+        var began = Date.now
         var task: Task<Void, Never>
     }
     @ObservationIgnored private var jobs: [Int: Job] = [:]
+    /// The time left for what every seat is owed. The core counts it down, and gives the answer itself when it is over.
+    @ObservationIgnored private var dues: [Due] = []
+    @ObservationIgnored private var ticking: Task<Void, Never>?
     @ObservationIgnored private var pumping: Task<Void, Never>?
     @ObservationIgnored private var isDirty = false
     /// Goes on when the disk has taken what it refused.
@@ -523,10 +527,73 @@ final class Team {
     private func step(_ event: TreeEvent) -> Answer {
         noticeChanges()
         let before = tree
-        let step = treeStep(topology: topology, tree: tree, event: event)
-        tree = step.next
+        let answer = take(event)
         follow(before, event)
+        return answer
+    }
+
+    /// The tree takes an event, and with it the times of what it is owed.
+    private func take(_ event: TreeEvent) -> Answer {
+        let step = treeTimedStep(topology: topology, tree: tree, dues: dues, event: .tree(event: event))
+        (tree, dues) = (step.next, step.dues)
         return step.answer
+    }
+
+    /// The clock runs while the agents do. Without it nothing would end what never answers.
+    private func keepTime() {
+        guard ticking == nil, tree.phase == .running, !isClosed else { return }
+        ticking = Task { [weak self] in
+            let clock = SuspendingClock()
+            var last = clock.now
+            while self?.isTimed == true {
+                try? await Task.sleep(for: .seconds(1), clock: clock)
+                let now = clock.now
+                self?.tick(UInt32(clamping: Int((now - last) / .milliseconds(1))))
+                last = now
+            }
+            self?.ticking = nil
+        }
+    }
+
+    private var isTimed: Bool { tree.phase == .running && !isClosed }
+
+    /// Time passed. The core names one answer after another that did not come in its time.
+    private func tick(_ passed: UInt32) {
+        var passed = passed
+        while isTimed {
+            let before = tree
+            let step = treeTimedStep(topology: topology, tree: tree, dues: dues, event: .tick(passed: passed))
+            dues = step.dues
+            guard let late = step.late else { return }
+            tree = step.next
+            if let member = member(before.agents[Int(late.agent)].id) { missed(late.owed, by: member, since: jobs[Int(late.agent)]?.began ?? .now) }
+            follow(before, nil)
+            passed = 0
+        }
+    }
+
+    /// The core went on without what the app owed this agent. It is told what it did not get, in place of it.
+    private func missed(_ owed: Owed, by member: TeamMember, since began: Date) {
+        log.error("An agent went on without \(String(describing: owed), privacy: .public), which took too long")
+        switch owed {
+        case .nothing, .timer: break
+        case .reply: member.failure = URLError(.timedOut)
+        case .check:
+            let result = ModelCheck(verdict: .unchecked, text: lateCheck(), plain: lateCheckTold())
+            member.finding = result
+            (member.plain, member.eased) = (result.plain, "")
+            note(for: member) { $0.checked(since: began, result) }
+        case .tools:
+            let calls = member.answer?.calls ?? []
+            // They run one after another, so the first without a result is the one that did not end.
+            let stuck = calls.first { member.results[$0.id] == nil }?.id
+            for call in calls where member.results[call.id] == nil {
+                let words = lateTool(hasBegun: call.id == stuck)
+                member.results[call.id] = .failure(words)
+                if call.id == stuck { note(for: member) { $0.finish(call: call.id, as: "Stopped a step that took too long", .failed(words)) } }
+            }
+            handIn(calls.map { (member.results[$0.id] ?? .failure("It did not run.")).message(for: $0) }, of: member)
+        }
     }
 
     /// The model changed since the last event, by whomever. It is told first, so that no measurement of the model before
@@ -539,11 +606,11 @@ final class Team {
             if revision != revisions[view(of: member), default: 1] { copies.insert(agent.variant) }
         }
         for member in members { if let page = document.openPage(in: view(of: member)) { revisions[page.view] = page.revision } }
-        for copy in copies.sorted() { tree = treeStep(topology: topology, tree: tree, event: .landed(copy: copy)).next }
+        for copy in copies.sorted() { _ = take(.landed(copy: copy)) }
     }
 
     /// What a step means for the app's side of each agent.
-    private func follow(_ before: Tree, _ event: TreeEvent) {
+    private func follow(_ before: Tree, _ event: TreeEvent?) {
         defer { isReportAside = false }
         var changed: [UInt32] = []
         for (seat, old) in before.agents.enumerated() where old.phase != .free {
@@ -610,10 +677,14 @@ final class Team {
         var question: ChatEntry?
         if old.id != 0 {
             var work = member.log?.closed
-            if !member.said.isEmpty {
-                member.chat.append(placed(ChatEntry(role: .assistant, text: member.said, author: member.pick.model, work: work), by: member))
+            // What the person saw it say before it was stopped stays.
+            let half = outcome == .stopped ? member.pen.now.half : nil
+            let said = half ?? member.said
+            if !said.isEmpty {
+                member.chat.append(placed(ChatEntry(id: member.pen.close(as: said), role: .assistant, text: said, author: member.pick.model, work: work), by: member))
                 work = nil
             }
+            member.pen.drop()
             if let asking, let place = member.chat.lastIndex(where: { $0.question?.isOpen == true && $0.text == asking.text }) {
                 // Asked again after other words, it is still the same question, and whoever has it keeps it.
                 question = member.chat.remove(at: place)
@@ -720,6 +791,7 @@ final class Team {
 
     /// The one place where work begins.
     private func giveWhatIsOwed() {
+        keepTime()
         for (seat, owed) in treeOwes(tree: tree).enumerated() where owed != .nothing && jobs[seat] == nil {
             let agent = tree.agents[seat]
             guard let member = member(agent.id) else {
@@ -797,12 +869,16 @@ final class Team {
             if !member.arrived.isEmpty { onRead?(member.messages.last?["role"]?.string == "assistant") }
             onText?(nil)
         }
+        if member.id != 0 { member.pen.renew() }
         // A thread lives on while the person chooses another model or goes back to Auto. It follows with its next turn.
         if member.id != 0, member.messages.isEmpty { member.pick = pick(for: member) }
         await compose(for: member)
         guard isCurrent(seat, ticket) else { return }
         let hears: @MainActor @Sendable (String) -> Void = { [weak self] text in
-            guard let self, member.id == 0, !isAside else { return }
+            guard let self else { return }
+            // The person sees a session write, whoever it works for.
+            guard member.id == 0 else { return member.pen.write(text) }
+            guard !isAside else { return }
             spoken += text
             onText?(text)
         }
@@ -975,8 +1051,7 @@ final class Team {
             results.append(LastWords.request)
             rests = false
         }
-        if !results.isEmpty { member.messages.append(["role": "user", "content": .array(results)]) }
-        (member.answer, member.results, member.running) = (nil, [:], [:])
+        handIn(results, of: member)
         if let document = session.document, document.id != project {
             // The coordinator went on to another project, and takes its turn there.
             moved = member.messages
@@ -984,6 +1059,12 @@ final class Team {
             return
         }
         step(.toolsDone(agent: seat, ticket: ticket, wait: rests))
+    }
+
+    /// The results go to the model with its next request.
+    private func handIn(_ results: [JSONValue], of member: TeamMember) {
+        if !results.isEmpty { member.messages.append(["role": "user", "content": .array(results)]) }
+        (member.answer, member.results, member.running) = (nil, [:], [:])
     }
 
     /// One of the assistant's own tools. It finishes also when its agent is stopped, so a change is whole or not made, and

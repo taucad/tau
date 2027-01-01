@@ -32,7 +32,7 @@ fn below(limit: u8) -> u8 {
     value
 }
 
-fn any_seat() -> usize {
+pub(crate) fn any_seat() -> usize {
     usize::from(below(SEATS))
 }
 
@@ -59,7 +59,7 @@ fn any_rules() -> Rules {
 }
 
 /// Any topology with limits the machine can count. Its roles may say anything.
-fn sound_rules() -> Rules {
+pub(crate) fn sound_rules() -> Rules {
     let rules = any_rules();
     kani::assume(limits_are_sound(rules.limits));
     rules
@@ -77,7 +77,7 @@ fn any_phase() -> Phase {
     }
 }
 
-fn any_outcome() -> Outcome {
+pub(crate) fn any_outcome() -> Outcome {
     match below(7) {
         0 => Outcome::Done,
         1 => Outcome::Flawed,
@@ -98,7 +98,7 @@ fn any_verdict() -> Verdict {
     }
 }
 
-fn any_pause() -> Pause {
+pub(crate) fn any_pause() -> Pause {
     match below(9) {
         0 => Pause::Suspended,
         1 => Pause::Offline,
@@ -162,7 +162,7 @@ fn any_board() -> Board {
     }
 }
 
-fn fitting_board(rules: &Rules) -> Board {
+pub(crate) fn fitting_board(rules: &Rules) -> Board {
     let board = any_board();
     kani::assume(board_fits(rules, &board));
     board
@@ -189,7 +189,7 @@ fn any_failure() -> Failure {
 }
 
 /// Any event at all.
-fn any_event() -> TreeEvent {
+pub(crate) fn any_event() -> TreeEvent {
     let (agent, ticket, id): (u8, u32, u32) = (kani::any(), kani::any(), kani::any());
     let (role, own, local): (u8, bool, bool) = (kani::any(), kani::any(), kani::any());
     match below(22) {
@@ -218,7 +218,7 @@ fn any_event() -> TreeEvent {
     }
 }
 
-fn at_work(phase: Phase) -> bool {
+pub(crate) fn at_work(phase: Phase) -> bool {
     !matches!(phase, Phase::Free | Phase::Resting)
 }
 
@@ -259,7 +259,7 @@ fn seated(agent: &Agent) -> bool {
 }
 
 /// Whether the agent in seat `slot` lies below the one in seat `target`.
-fn under(agent: &Agent, target: usize, slot: usize) -> bool {
+pub(crate) fn under(agent: &Agent, target: usize, slot: usize) -> bool {
     slot != ROOT && slot != target && seated(agent) && (usize::from(agent.parent) == target || usize::from(agent.above) == target)
 }
 
@@ -282,7 +282,7 @@ fn answers(event: TreeEvent) -> Option<(u8, u32, Owed)> {
 
 /// Whether the event is the answer the host owes this tree now: for the right agent, in the
 /// phase that asked for it, with that phase's ticket.
-fn is_owed(tree: &Board, event: TreeEvent) -> bool {
+pub(crate) fn is_owed(tree: &Board, event: TreeEvent) -> bool {
     let Some((agent, ticket, wanted)) = answers(event) else { return false };
     let slot = usize::from(agent);
     slot < MAXIMUM_AGENTS && owed(tree, slot) == wanted && tree.agents[slot].ticket == ticket
@@ -296,7 +296,7 @@ fn is_owed(tree: &Board, event: TreeEvent) -> bool {
 /// as one more request with all its retries, because a thread whose request fails over them sends
 /// a new one. An agent weighs eight times one of the layer above, because its report may wake the
 /// agent that started it, or be such words.
-fn rank(tree: &Board) -> u32 {
+pub(crate) fn rank(tree: &Board) -> u32 {
     if tree.phase == RunPhase::Idle {
         return 0;
     }
@@ -310,7 +310,7 @@ fn rank(tree: &Board) -> u32 {
 }
 
 /// What one agent adds to [`rank`].
-fn weight(agent: &Agent) -> u32 {
+pub(crate) fn weight(agent: &Agent) -> u32 {
     let retries = u32::from(MAXIMUM_RETRIES);
     let left = retries.saturating_sub(u32::from(agent.retries));
     let steps = match agent.phase {

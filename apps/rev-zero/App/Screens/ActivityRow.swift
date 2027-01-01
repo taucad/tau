@@ -10,7 +10,7 @@ struct ActivityRow: View {
 
     var body: some View {
         Marked {
-            ProgressView().controlSize(.small)
+            Wheel(size: .small)
         } words: {
             if form == .words {
                 Text(activity.words)
@@ -36,6 +36,6 @@ struct ActivityRow: View {
     }
 
     private func tell(isInSight: Bool) {
-        AfterLayout.tell { [app] in if app.isActivityInSight != isInSight { app.isActivityInSight = isInSight } }
+        AfterLayout.tell { [app] in if app.isLineInSight != isInSight { app.isLineInSight = isInSight } }
     }
 }

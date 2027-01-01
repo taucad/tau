@@ -52,6 +52,8 @@ final class AgentSession {
     private(set) var log: WorkLog?
     /// The reply as it arrives, and the last one until it is dismissed.
     private(set) var reply = ""
+    /// The same as the conversation shows it.
+    @ObservationIgnored let pen = Pen()
     private(set) var problem: String? { didSet { isPutAway = false } }
     /// The person put `problem` away over the model. The conversation keeps it, with what can be done about it.
     private(set) var isPutAway = false
@@ -201,9 +203,6 @@ final class AgentSession {
     @ObservationIgnored private var answering: (task: Task<Reply, any Error>, model: String)?
     /// Whether the person broke that answer off to have a message read.
     @ObservationIgnored private var isBrokenOff = false
-    /// Words that arrived and are not on the screen yet.
-    @ObservationIgnored private var arrived: [Character] = []
-    @ObservationIgnored private var writing: Task<Void, Never>?
     @ObservationIgnored unowned let app: AppModel
 
     init(app: AppModel) { self.app = app }
@@ -375,8 +374,7 @@ final class AgentSession {
         let read = waiting.filter(\.isHanded)
         guard !read.isEmpty else { return }
         if isAnswered {
-            finishWriting()
-            if !reply.isEmpty { self.document?.say(ChatEntry(role: .assistant, text: reply, author: team?.member(0)?.pick.model), in: view) }
+            if !reply.isEmpty { self.document?.say(ChatEntry(id: pen.close(as: reply), role: .assistant, text: reply, author: team?.member(0)?.pick.model), in: view) }
             clearReply()
         }
         waiting.removeAll(where: \.isHanded)
@@ -561,7 +559,7 @@ final class AgentSession {
         guard self.document === document, team?.project != document.id else { return }
         let team = Team(document, record, app: app, session: self)
         team.onProgress = { [weak self] in self?.progress = $0 }
-        team.onText = { [weak self] text in if let text { self?.write(text) } else { self?.clearReply() } }
+        team.onText = { [weak self] text in if let text { self?.write(text) } else { self?.beginReply() } }
         team.onWake = { [weak self, weak team] in
             guard let self else { return }
             Task { [weak self] in
@@ -796,7 +794,6 @@ final class AgentSession {
             }
             await endPlacing()
             // The conversation keeps all of it, also after a stop.
-            finishWriting()
             let ending = requestEnded(isLeaving: isLeaving, isHeld: isPaused || wasHeld, isAnswered: isAnswered, isCancelled: Task.isCancelled, wasCutShort: wasCutShort)
             if isAnswered || isHeld || isLeaving {
                 // Agents that stand still keep it, and read it when they go on.
@@ -819,13 +816,15 @@ final class AgentSession {
             // Nobody who asked for something is left without a word, whatever the model does.
             var isByApp = false
             if appSpeaks(isAnswered: isAnswered, hasProblem: problem != nil, hasQuestion: asking != nil, isSilent: reply.allSatisfy(\.isWhitespace)) {
-                clearReply()
+                reply = ""
                 if let last = lastWords.said(isLast: team?.isLast ?? true, of: work, in: team) { (reply, isByApp) = last }
             }
             if !reply.isEmpty {
-                self.document?.say(ChatEntry(role: .assistant, text: reply, staysHere: staysHere, author: isDone || isByApp ? ChatEntry.app : pick.model, work: work), in: view)
+                self.document?.say(ChatEntry(id: pen.close(as: reply), role: .assistant, text: reply, staysHere: staysHere, author: isDone || isByApp ? ChatEntry.app : pick.model, work: work), in: view)
                 work = nil
             }
+            // Words before a tool, after which nothing more was said, were no answer.
+            pen.drop()
             if isAnswered, let question = asking?.text, sayQuestion(by: pick.model, staysHere: staysHere, work: work) {
                 (reply, work) = (question, nil)
             }
@@ -1013,8 +1012,6 @@ final class AgentSession {
         } catch let moved as TeamMoved {
             try await share(moved, topology)
         }
-        // The last words come at the same pace.
-        await writing?.value
     }
 
     /// The assistant opened another project in the middle of its turn, and goes on there.
@@ -1031,7 +1028,6 @@ final class AgentSession {
         } catch let again as TeamMoved {
             try await share(again, topology)
         }
-        await writing?.value
     }
 
     /// Ends the request, and everything that was started for it. What was sent meanwhile is worked on next.
@@ -1082,43 +1078,22 @@ final class AgentSession {
 
     // MARK: - Writing the reply
 
-    /// The network brings words in lumps. They go on the screen at an even pace, faster while more of them wait, so the
-    /// reply is never far behind and never jumps. Each step reads the whole reply again to lay it out, so there are thirty in
-    /// a second and not as many as the screen has pictures.
+    /// Words as they arrive. `pen` shows them.
     private func write(_ words: String) {
-        arrived += words
+        reply += words
+        pen.write(words)
         if progress == "Thinking" { progress = "Writing" }
-        guard writing == nil else { return }
-        writing = Task { [weak self] in
-            while !Task.isCancelled, self?.writeNext() == true { try? await Task.sleep(for: .milliseconds(33)) }
-        }
     }
 
-    /// Returns false when there is nothing left to write.
-    private func writeNext() -> Bool {
-        let count = Int(lettersWritten(waiting: UInt32(clamping: arrived.count)))
-        guard count > 0 else {
-            writing = nil
-            return false
-        }
-        reply += String(arrived.prefix(count))
-        arrived.removeFirst(count)
-        return true
-    }
-
-    private func finishWriting() {
-        writing?.cancel()
-        writing = nil
-        guard !arrived.isEmpty else { return }
-        reply += String(arrived)
-        arrived = []
+    /// A model is asked for new words. What it said last stays on the screen until they come.
+    private func beginReply() {
+        reply = ""
+        pen.renew()
     }
 
     private func clearReply() {
-        writing?.cancel()
-        writing = nil
-        arrived = []
         reply = ""
+        pen.drop()
     }
 
     /// The person has read it. What can still go on stays in the conversation.
@@ -1223,8 +1198,6 @@ final class AgentSession {
             switch step.decision {
             // `check` cannot follow a check; that is proved.
             case .finish, .check:
-                // The last words come at the same pace.
-                await writing?.value
                 // A model on this device has no room for another round. The app speaks for it.
                 guard lastWords.end(isLast: true) == .asks, !ModelCatalog.isOnDevice(pick.model) else {
                     // It may stand by a test that asks less, but not without a word.
@@ -1286,10 +1259,7 @@ final class AgentSession {
                 if let tool, case let end = result.end(of: tool) { note { $0.finish(call: call.id, as: end.words, end.how, picture: picture, sight: result.sight, detail: result.told?.words) } }
                 results.append(result.message(for: call))
             }
-            guard asking == nil else {
-                await writing?.value
-                return
-            }
+            guard asking == nil else { return }
             messages.append(["role": "user", "content": .array(results)])
             progress = "Thinking"
         }
@@ -1325,13 +1295,15 @@ final class AgentSession {
 
     /// What was said before an answer was broken off stays in the conversation, and the assistant is told that it said it.
     private func keepHalf(by model: String) -> JSONValue? {
-        finishWriting()
         let said = reply.trimmingCharacters(in: .whitespacesAndNewlines)
-        clearReply()
+        reply = ""
         // Without anything to read now, the answer is simply asked for again.
-        guard !said.isEmpty, !kept.isEmpty else { return nil }
+        guard !said.isEmpty, !kept.isEmpty else {
+            pen.renew()
+            return nil
+        }
         hasAnswer = true
-        unsaid.append(ChatEntry(role: .assistant, text: said, author: model))
+        unsaid.append(ChatEntry(id: pen.close(as: said), role: .assistant, text: said, author: model))
         sayUnsaid()
         return ["role": "assistant", "content": [["type": "text", "text": .string(said)]]]
     }
@@ -1388,7 +1360,7 @@ final class AgentSession {
         #if DEBUG
         if ["talk-working", "offer", "working", "working-conversation", "working-list", "working-parameters", "working-typing", "working-waiting", "analysis-live"].contains(Demo.view) { try await Task.sleep(for: .seconds(600)) }
         try Demo.breakLine(of: away)
-        try await Demo.linger { clearReply(); write($0) }
+        try await Demo.linger(from: { beginReply() }) { write($0) }
         if let scripted = try await DemoTogether.nextReply(in: document?.project.name) {
             reply = scripted.text
             return scripted
@@ -1400,7 +1372,7 @@ final class AgentSession {
         if Demo.view?.hasPrefix("no-credit") == true { throw GatewayError.credit(needs: Demo.price) }
         #endif
         // Only the newest reply is shown; what came before a tool call was a step, not the answer.
-        clearReply()
+        beginReply()
         if ModelCatalog.isOnDevice(pick.model) {
             let ask = DeviceAsk(
                 words: request.words, pictures: request.pictures.count, added: added + [self.team?.memoryInShort].compactMap(\.self),
@@ -1481,9 +1453,10 @@ final class AgentSession {
         if let id = self.document?.id { app.notices.goesOn(id) }
         away.begin(for: self) { [weak self] in await self?.cutShort() }
         #if DEBUG
-        if member.role == .coordinator { try await Demo.linger(onText) }
+        let isSaid = try await DemoStream.linger(to: member.role == .coordinator ? "" : member.title, onText)
+        if !isSaid, member.role == .coordinator { try await Demo.linger(onText) }
         if let scripted = try await app.credit.line.send({ try await DemoTeam.nextReply(for: member) }) {
-            onText(scripted.text)
+            if !isSaid { onText(scripted.text) }
             return scripted
         }
         #endif

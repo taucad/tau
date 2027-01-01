@@ -367,6 +367,19 @@ pub struct Law {
     pub when: When,
 }
 
+impl Law {
+    /// Whether a circuit at rest reads it.
+    pub fn is_steady(&self) -> bool {
+        self.when != When::OverTime
+    }
+
+    /// Whether one of its ends is such a pin.
+    pub fn touches(&self, is_it: impl Fn(u32) -> bool) -> bool {
+        let low = if let Form::Drives { low, .. } = self.form { low } else { self.a };
+        is_it(self.a) || is_it(self.b) || is_it(low)
+    }
+}
+
 /// Ohm metres of a wire: copper at 20 degrees.
 pub const COPPER: f64 = 1.72e-8;
 

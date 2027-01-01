@@ -46,3 +46,25 @@ The system shows a picture of a menu's button while the menu opens and closes, a
 - **Not proved, but measured:** the sizes of the system's buttons, and where it puts a title between them. Every photographed screen is searched for a title beneath a button, and `title-long` and `threads-long` do it with a very long name, also in large text and in a narrow window on an iPad.
 
 A button style that draws the glass was tried too. In the top row the system leaves its glass out.
+
+## D790: A page has rows or says that it is empty, and nothing in a row has a place of its own
+
+The owner sent three screens. "Nothing to take apart" lay over the weight, the checks and a button of a one-piece model. The wheel of a check that runs stood below the arrow beside it. The first row of the threads touched the bar, while the groups below it had room.
+
+**Why each could happen**
+
+- The words for an empty page were laid over the list with `.overlay`, under a condition of their own. It asked for steps, and the list had got other rows since. Six more pages were built like that. The parameters covered worked-out sizes and rules, the licences covered downloaded models, and the checks covered "Show all checks".
+- A row aligned to the first line of its words puts anything without letters on that line, by its lower edge. The wheel of a check was in such a row.
+- The threads and the artifacts had their rows start at the bar. Their distance from it came from the row alone.
+
+**What there is now**, in `core/src/protocol/page_rows.rs`:
+
+- `page_fill` says what a page shows: rows, a wheel, or the words. `Filled` draws the one and not the others. The words are a `Vacancy`, which is no view, so they cannot be laid over anything. `parts_rows` lists the rows of the parts and calls the page empty from that same list. That a model is in one piece is now a row.
+- `MarkedRow` places the mark and what is at the end. `Wheel` is the only wheel, and its middle is the middle of a line of words.
+- The room above the first row equals the room above a group.
+- A card over the bar is a `NoticeCard`: the remedy card and the one for another version. Its words had 10 points above them and 16 beside them, set in each card. Now the edge is 16 all round (`CARD_PAD`), and the cross stands in the corner, level with the first line, where it no longer pushes the buttons down.
+- Over a model, the words of an empty conversation are a bubble where the first message will stand.
+
+Proved: a page with a row never shows the words or the wheel, whatever else is known; the parts are called empty exactly when no row is there; it is never said that there is nothing while that is not known; the top is as wide as between groups, whatever comes first; two things at one spot are level, whatever their height; more lines never move the mark.
+
+The proofs are about the rules. That the screen keeps them, CI measures on every photographed row (`off_by`, to one point), and `scripts/lint.sh` refuses the old ways.

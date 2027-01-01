@@ -17,6 +17,8 @@ struct WeightRow: View {
         }
         .frame(minHeight: Theme.target)
         .listRowBackground(Color.clear)
+        // Alone at the top of the list its upper line would stand right under that of the bar.
+        .listRowSeparator(document.items.count > 1 ? .automatic : .hidden, edges: .top)
         .accessibilityElement(children: .combine)
     }
 }

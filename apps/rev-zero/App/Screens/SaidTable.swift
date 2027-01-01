@@ -40,7 +40,7 @@ struct SaidTableView: View {
                 // Every word of the column in a line of its own, which is as wide as the longest.
                 Text(words(of: column)).styled(.heading).fixedSize()
                     .frame(minWidth: formulas(in: column), alignment: .leading)
-                    .hidden().accessibilityHidden(true)
+                    .hidden().accessibilityHidden(true).isNoLine()
             }
             ForEach(0...table.rows.count, id: \.self) { row in
                 Color.clear

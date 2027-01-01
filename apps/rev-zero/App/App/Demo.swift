@@ -414,6 +414,13 @@ enum Demo {
                 try await showAlone(in: app)
                 return print("demo ready: \(view)") // lint: allow read by CI
             }
+            // A model in one piece, whose parts and conversation are nearly empty: only words of the app stand in them.
+            if ["one-piece-parts", "one-piece-conversation"].contains(view), let example = Example.with(id: "gyroid-ball") {
+                try await app.open(example)
+                await app.document?.settled()
+                _ = await app.go(to: view == "one-piece-parts" ? .parts : .conversation)
+                return print("demo ready: \(view)") // lint: allow read by CI
+            }
             // A script that names its parts, with every copy of one selected.
             if view == "engine-parts", let example = Example.with(id: "v8-engine") {
                 try await app.open(example)
@@ -674,6 +681,7 @@ enum Demo {
                 DemoWords.report(view)
             case "scrolling": try await DemoScroll.run(in: app)
             case "talk-long": await DemoScroll.time(in: app)
+            case "streaming", "streaming-half": try await DemoStream.run(view, in: app)
             case "formatting-half":
                 // In the middle of a row.
                 half = (String(DemoWords.answer(for: view).prefix { $0 != "D" }) + "Diff_lo", {})
@@ -1897,9 +1905,11 @@ enum Demo {
 
     /// An answer that has only begun, and what the person does then. It never comes to its end by itself.
     static var half: (words: String, then: () -> Void)?
-    static func linger(_ write: (String) -> Void) async throws {
+    static func linger(from start: () -> Void = {}, _ write: (String) -> Void) async throws {
+        if try await DemoStream.linger(from: start, write) { return }
         guard let begun = half else { return }
         half = nil
+        start()
         write(begun.words)
         begun.then()
         try await Task.sleep(for: .seconds(600))

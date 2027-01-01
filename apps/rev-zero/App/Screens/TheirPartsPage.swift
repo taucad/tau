@@ -127,16 +127,17 @@ struct TheirPartsPage: View {
     }
 
     var body: some View {
-        List { // NATIVE
-            if let goods {
-                Section {
-                    ForEach(goods.parts, id: \.tile.part, content: row)
-                    if let empty = goods.empty { Text(empty).styled(.words, .back).listRowBackground(Color.clear) }
+        Filled(pageFill(rows: goods == nil ? 0 : 1, isLooking: lost == nil), or: vacancy, looking: "Looking for its parts") {
+            List { // NATIVE
+                if let goods {
+                    Section {
+                        ForEach(goods.parts, id: \.tile.part, content: row)
+                        if let empty = goods.empty { Text(empty).styled(.words, .back).listRowBackground(Color.clear) }
+                    }
                 }
             }
         }
         .page(title, isFirst: false)
-        .overlay { if goods == nil { waiting } }
         .task(id: attempt) { if goods == nil { await look() } }
     }
 
@@ -145,25 +146,11 @@ struct TheirPartsPage: View {
         return theirs?.name ?? "At a link"
     }
 
-    @ViewBuilder private var waiting: some View {
-        if let lost {
-            ContentUnavailableView { // NATIVE
-                Label("No parts to see", systemImage: "shippingbox")
-            } description: {
-                Text(lost)
-            } actions: {
-                Button("Try again") {
-                    self.lost = nil
-                    attempt += 1
-                }
-            }
-        } else {
-            VStack(spacing: Theme.gap) {
-                ProgressView()
-                Text("Looking for its parts").styled(.words, .back)
-            }
-            .accessibilityElement(children: .combine)
-        }
+    private var vacancy: Vacancy {
+        Vacancy("No parts to see", symbol: "shippingbox", words: lost, action: ("Try again", {
+            lost = nil
+            attempt += 1
+        }))
     }
 
     private func look() async {
@@ -226,7 +213,7 @@ struct TheirPartsPage: View {
     private func plus(_ one: PartsGood) -> some View {
         Button { bring(one, isUpdate: false) } label: {
             ZStack {
-                if coming == one.tile.part { ProgressView() } else { Image(systemName: "plus.circle.fill").mark(beside: .heading) }
+                if coming == one.tile.part { Wheel() } else { Image(systemName: "plus.circle.fill").mark(beside: .heading) }
             }
             .frame(width: Theme.target, height: Theme.target)
             .contentShape(.rect)

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Proves the rules of the tree of agents (core/src/protocol/agents.rs) with Kani. These proofs take minutes where
+# Proves the rules of the tree of agents (core/src/protocol/agents.rs), of its clock (due.rs) and of the kernel's lane
+# (lane.rs) with Kani. These proofs take minutes where
 # the others take seconds, so they are a feature of the proofs' crate that a plain `cargo kani` leaves out, and the
 # build runs them only when a file they read has changed (.github/workflows/rev-zero-agents.yml).
 #
@@ -13,11 +14,15 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../core/proofs"
 
-mapfile -t every < <(grep -A3 '^#\[kani::proof\]' src/agents.rs | sed -n 's/^fn \([a-z0-9_]*\)().*/\1/p')
-if [[ "${#every[@]}" == 0 || "${#every[@]}" != "$(grep -c '^#\[kani::proof\]' src/agents.rs)" ]]; then
-  echo 'src/agents.rs has a proof this script cannot name.' >&2
-  exit 1
-fi
+every=()
+for family in agents due lane; do
+  mapfile -t found < <(grep -A3 '^#\[kani::proof\]' "src/$family.rs" | sed -n "s/^fn \([a-z0-9_]*\)().*/$family::\1/p")
+  if [[ "${#found[@]}" == 0 || "${#found[@]}" != "$(grep -c '^#\[kani::proof\]' "src/$family.rs")" ]]; then
+    echo "src/$family.rs has a proof this script cannot name." >&2
+    exit 1
+  fi
+  every+=("${found[@]}")
+done
 
 chosen=()
 if [[ "$#" == 0 ]]; then
@@ -29,13 +34,15 @@ elif [[ "$#" == 2 && "$1" =~ ^[0-9]+$ && "$2" =~ ^[0-9]+$ && "$1" -ge 1 && "$1" 
   done
 else
   for name in "$@"; do
-    [[ " ${every[*]} " == *" $name "* ]] || { echo "src/agents.rs has no proof named $name." >&2; exit 2; }
-    chosen+=("$name")
+    known=()
+    for proof in "${every[@]}"; do if [[ "${proof#*::}" == "$name" ]]; then known+=("$proof"); fi; done
+    [[ "${#known[@]}" != 0 ]] || { echo "There is no proof named $name." >&2; exit 2; }
+    chosen+=("${known[@]}")
   done
 fi
 [[ "${#chosen[@]}" != 0 ]] || { echo 'Nothing to prove in this part.'; exit 0; }
 
 harnesses=()
-for name in "${chosen[@]}"; do harnesses+=(--harness "agents::$name"); done
+for name in "${chosen[@]}"; do harnesses+=(--harness "$name"); done
 echo "Proving ${#chosen[@]} of ${#every[@]}: ${chosen[*]}"
 cargo kani --features agents "${harnesses[@]}" --exact -j --output-format=terse -Z unstable-options --no-assertion-reach-checks

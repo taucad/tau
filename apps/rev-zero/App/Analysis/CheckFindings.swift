@@ -55,7 +55,7 @@ struct CheckFindings: View {
     }
 
     @ViewBuilder private var reportButton: some View {
-        if desk.isWriting { ProgressView().accessibilityLabel("Writing the report") } else {
+        if desk.isWriting { Wheel().accessibilityLabel("Writing the report") } else {
             Button(desk.report == nil ? "Make a report" : "Open the report", action: report)
                 .accessibilityHint("The numbers and pictures as a PDF to keep or to send")
         }

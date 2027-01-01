@@ -45,6 +45,11 @@ forbid 'Rev[ ]Zero' 'The name is written Rev0.' App content project.yml docs REA
 forbid 'glassEffect\(|GlassEffectContainer|buttonStyle\(\.glass|GlassButtonStyle' 'Glass is drawn with .glass(in:), which keeps it out of what a menu lifts (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
 forbid '(^|[^A-Za-z.])Menu *(\{|\(content|$)|\.contextMenu *(\{|\()|configuration\.label.*\.glass\(' 'A menu opens from a MenuButton or .holdMenu, whose face is lifted without glass (App/DesignSystem/Lifted.swift).' "${swift[@]}" --exclude=Lifted.swift
 
+# Words for an empty page were drawn over rows, and a wheel stood on a line of words and not in its middle (D790).
+forbid 'ContentUnavailableView' 'What an empty page says is a Vacancy, which Filled draws in place of the rows and never over them (App/DesignSystem/Filled.swift).' "${swift[@]}" Mac --exclude=Filled.swift
+forbid 'overlay *(\([^)]*\))? *\{ *if [^{]*(isEmpty|== nil)|ProgressView\(\)' 'A page is empty, or has rows, or is still looking: use Filled. A wheel is a Wheel, which stands level with words (App/DesignSystem/Filled.swift).' "${swift[@]}" Mac
+forbid '\.listStyle\(\.plain\)' 'A list on the page itself takes .plainRows, which keeps its first row clear of the bar (App/DesignSystem/Filled.swift).' "${swift[@]}" Mac
+
 # The system lets a title that is too wide go on beneath the buttons beside it (D579).
 forbid 'placement: *\.principal' 'A title of our own goes into the bar with .barTitle, which keeps it between the buttons (App/DesignSystem/Rows.swift).' "${swift[@]}" Mac
 

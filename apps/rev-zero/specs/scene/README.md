@@ -150,7 +150,7 @@ The model keeps no values and no store. A lane only ever compares what it reads 
 | `CardIsLean`      | The graphics card holds what is drawn and, while a job runs, what it held when that began, and nothing else                                                                                                                                                                     |
 | `AllDrawn`        | When the items stop changing, every lane comes to draw what its item wants, unless a mesh of it cannot be made, and the worker rests                                                                                                                                            |
 
-One test, whether a shape is held, says both when a lane takes a shape and when it needs a build. With it a lane that does not draw what its item wants is a lane whose shape is not held, so `SceneJobs`, which says "does not draw", and this model speak of the same lanes. `AllDrawn` assumes only that a free worker starts a needed build and that a build ends.
+One test, whether a shape is held, says both when a lane takes a shape and when it needs a build. With it a lane that does not draw what its item wants is a lane whose shape is not held, so `SceneJobs`, which says "does not draw", and this model speak of the same lanes. `AllDrawn` assumes only that a free worker starts a needed build and that a build ends. That each call of a build in OpenCascade ends, or is ended, is what `specs/lane` shows (`WithinBudget`, `GivenBack`).
 
 ### Opening a project
 

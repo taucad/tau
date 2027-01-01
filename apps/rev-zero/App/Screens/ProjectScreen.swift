@@ -157,8 +157,9 @@ struct ProjectScreen: View {
                 .allowsHitTesting(!isRoomOpen)
                 .accessibilityHidden(isTalking || isRoomOpen)
             }
-            if document.isEmpty, !app.agent.isWorking, !isTalking {
-                ContentUnavailableView("Nothing here yet", systemImage: "cube", description: Text("Say what you want to make."))
+            // A project without a model has a viewer with nothing in it, and a room has a camera picture.
+            if document.isEmpty, !document.hasModel, !app.agent.isWorking, !isTalking, !isRoomOpen {
+                Filled(.nothing, or: Vacancy("Nothing here yet", symbol: "cube", words: "Say what you want to make.")) {}
                     .allowsHitTesting(false)
             }
             if isTalking {
@@ -295,7 +296,7 @@ struct ProjectScreen: View {
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
                 Toggle(isOn: Binding(get: { app.isInRoom }, set: { app.isInRoom = $0 })) { // NATIVE: filled while it is on
-                    if app.isInRoom, !isRoomOpen { ProgressView() } else { Label("See it in the room", systemImage: "arkit") }
+                    if app.isInRoom, !isRoomOpen { Wheel() } else { Label("See it in the room", systemImage: "arkit") }
                 }
                 .accessibilityLabel("See it in the room")
                 .disabled(!document.hasModel && !app.isInRoom)

@@ -17,7 +17,7 @@ use crate::params::Reader;
 use crate::terms::Said;
 
 /// A script that cannot run, and where the trouble starts.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Fault {
     pub offset: Option<usize>,
     pub reason: String,

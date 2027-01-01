@@ -17,7 +17,7 @@ struct GitHubPage: View {
                     SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
                 }
             } else if !gitHub.isLoaded, gitHub.problem == nil {
-                Section { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading your repositories") }
+                Section { Wheel().frame(maxWidth: .infinity).accessibilityLabel("Reading your repositories") }
             } else if gitHub.connections.isEmpty, gitHub.isLoaded {
                 connect
             } else {
@@ -80,7 +80,7 @@ struct GitHubPage: View {
             }
         }
         if gitHub.isReading {
-            Section { ProgressView().frame(maxWidth: .infinity).accessibilityLabel("Reading more repositories") }
+            Section { Wheel().frame(maxWidth: .infinity).accessibilityLabel("Reading more repositories") }
         } else if found.isEmpty, gitHub.problem == nil, gitHub.connections.contains(where: { !$0.hasEnded }) {
             Section { Text(wanted.isEmpty ? "Tau may not see any of your repositories yet." : "No repository is called that.").styled(.words, .back) }
         }
@@ -184,7 +184,7 @@ private struct ModelsInRepository: View {
                                     if !model.folder.isEmpty { Text(model.folder).styled(.detail).lineLimit(2).truncationMode(.middle) }
                                 }
                                 Spacer(minLength: 0)
-                                if picked == model, projects.opening != nil { ProgressView().accessibilityLabel("Opening") }
+                                if picked == model, projects.opening != nil { Wheel().accessibilityLabel("Opening") }
                             }
                             .systemWords(on: .page)
                             .contentShape(.rect)
@@ -217,15 +217,16 @@ private struct RepositoryRow: View {
     }
 
     private var label: some View {
-        HStack(spacing: Theme.gap) {
-            Image(systemName: repository.isPrivate ? "lock" : "book.closed").frame(width: 28).accessibilityLabel(repository.isPrivate ? "Private" : "Public")
+        MarkedRow {
+            Image(systemName: repository.isPrivate ? "lock" : "book.closed").accessibilityLabel(repository.isPrivate ? "Private" : "Public")
+        } words: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(repository.name)
                 if let detail = repository.detail { Text(detail).styled(.detail).lineLimit(2) }
                 if let limit { Text(limit).styled(.detail) }
             }
-            Spacer(minLength: 0)
-            if app.gitHubProjects.opening == repository.id { ProgressView().accessibilityLabel("Opening") }
+        } end: {
+            if app.gitHubProjects.opening == repository.id { Wheel().accessibilityLabel("Opening") }
         }
         .accessibilityElement(children: .combine)
     }

@@ -175,7 +175,7 @@ The system's own secondary grey is not used: measured on a phone it had 2.9 to 3
 ### Motion
 
 - Motion answers a touch and shows where something came from or went. Use `Theme.quick`.
-- Nothing moves on its own except signs of real work, such as the voice bars, the progress line and the model changing, and the models in the project list and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
+- Nothing moves on its own except signs of real work, such as the voice bars, the progress line, the words of an answer that is being written and the model changing, and the models in the project list and the parts of an assembly in their panel, which turn slowly so that every side can be seen. They rest after a minute, and stand still with Reduce Motion and in Low Power Mode.
 - On the pages of projects and examples every model stands still. The one that was touched last turns, also after the finger has gone, until another is touched or the page is left or covered. One that a pointer is on turns meanwhile. With Reduce Motion it does not turn.
 - A value under a finger follows it with no animation at all. A whole screen under a finger keeps the finger's speed when it is let go, comes to rest with `Theme.slide`, and can be caught again on its way.
 - A model glides from one build to the next and never jumps. What has no counterpart fades.
@@ -326,6 +326,7 @@ In Rev0:
 - A tap on any picture shows it as large as the screen, with the others of its message or work a swipe away (`Slideshow`). This also goes for a message that is still being written, where a picture that was drawn on is changed in its place. At its top are the way out, the name with "2 of 4" under it, and the pencil and share (D580). It zooms under two fingers, it opens with that row, a tap leaves the picture alone on black, and a swipe down puts the picture back into its place, unless a finger moves or draws on it. What was drawn on goes into the message that is written next, and the original stays as it was. A long hold on what the assistant saw shows the model as it was then.
 - On the way up "Previous message" leads to the start of the message above. On the way down it is gone.
 - Answers are read as Markdown by the system, and `SaidWords` draws all that a model commonly writes: tables, lists in lists, numbers, boxes to tick, quotes, code, lines across, links and words that are struck out. No sign of it is ever seen, also while the answer is still coming in (D235).
+- An answer that is being written fades in along its lines, and its bubble grows with it, in every conversation alike (D1100). While words come, nothing of the app's own stands under the bubble: no wheel, no tasks, no line. A view never shows words that arrive by itself. It gives them to its `Pen`.
 - A formula is set as in a textbook and never seen as it was written (D590): among the words, or on a line of its own when it was meant so or is too wide. A long one goes on in the next line after `=` or `+`, or moves under a finger. This goes for whatever a person, an agent or a report says. A notice, which has only letters, says `0.0254 × 9.81 ≈ 0.249 N`, and VoiceOver hears it in words.
 - [A table](#where-things-stand) keeps its short columns whole and breaks the lines of the long ones. One that is still too wide moves under a finger, to the edge of its bubble. VoiceOver hears a row at a time, each value with the name of its column.
 - What is written in one session and not sent waits there while the person looks at another.
@@ -407,7 +408,18 @@ Names on one arc belong together, so 4 points lie between them (`SESSIONS_BETWEE
 | A number in a table is never broken                      | Only the widest columns give way, none below its longest word (`table.rs`). 16 between columns        |
 | Folding is worth a tap                                   | Six lines of the person's words, four of a message between sessions, and at least two more            |
 
-In CI every photographed conversation is measured on screen, and the job fails when a part stands elsewhere (`App/App/Ruler.swift`).
+`core/src/protocol/page_rows.rs` has the same for a page of rows (D790):
+
+| Rule                                                    | Measure                                                                             |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The top of a page is as open as the room between groups | 24 are seen above the first words, and above each heading (`.plainRows(underBar:)`) |
+| A heading belongs to what is below it                   | 16 are seen between it and its first row, and between two rows                      |
+| A mark is level with the first line of its row          | `MarkedRow` places it, however many lines follow                                    |
+| What is at the end of a row is in its middle            | A wheel, a sign and the system's arrow are level there (`MarkedRow`)                |
+| A wheel among words is in the middle of their line      | `Wheel`. The system's own would stand on the line, and too high                     |
+| A card over the bar has one edge                        | 16 inside it all round, 12 from its words to its buttons (`NoticeCard`)             |
+
+In CI every photographed conversation and every `MarkedRow` is measured on screen, and the job fails when a part stands elsewhere (`App/App/Ruler.swift`).
 
 ### The room
 
@@ -427,7 +439,7 @@ In CI every photographed conversation is measured on screen, and the job fails w
 
 ### Empty, waiting and wrong
 
-- **Empty**: say what will be here and how to begin, in one line, with the control for it in reach.
+- **Empty**: say what will be here and how to begin, in one line, with the control for it in reach. Such words are a `Vacancy`, and `Filled` draws them in place of the rows, never over them (D790). Count every row of the page, not only those it is named for.
 - **Waiting**: under a second, show nothing. After that, say what is happening. Keep the last good model on screen.
 - **Wrong**: say what happened and what to do next, beside the thing it is about. Keep what the person typed. An alert is only for something that concerns the whole app.
 

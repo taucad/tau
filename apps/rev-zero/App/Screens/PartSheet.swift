@@ -19,15 +19,16 @@ struct PartSheet: View {
     @State private var problem: String?
 
     var body: some View {
-        List { // NATIVE
-            if let sheet {
-                Section { head(sheet) }
-                if !sheet.controls.isEmpty { Section { choices(sheet) } }
-                if !sheet.facts.isEmpty { Section { facts(sheet) } }
+        Filled(pageFill(rows: sheet == nil ? 0 : 1, isLooking: !isLost), or: Vacancy("Not there", symbol: "shippingbox", words: "The catalogue does not have this part any more.")) {
+            List { // NATIVE
+                if let sheet {
+                    Section { head(sheet) }
+                    if !sheet.controls.isEmpty { Section { choices(sheet) } }
+                    if !sheet.facts.isEmpty { Section { facts(sheet) } }
+                }
             }
         }
         .page(pick.title, isFirst: item != nil)
-        .overlay { if isLost { ContentUnavailableView("Not there", systemImage: "shippingbox", description: Text("The catalogue does not have this part any more.")) } }
         .safeAreaInset(edge: .bottom, spacing: 0) { if sheet != nil { button } }
         .alert(item == nil ? "Not added" : "Not changed", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {} message: { Text(problem ?? "") }
         .task {
@@ -103,7 +104,7 @@ struct PartSheet: View {
         Button { add() } label: {
             ZStack {
                 Text(item == nil ? "Add" : "Use this").styled(.action, .filled).opacity(isComing ? 0 : 1)
-                if isComing { ProgressView() }
+                if isComing { Wheel() }
             }
             .frame(maxWidth: .infinity, minHeight: 32)
         }

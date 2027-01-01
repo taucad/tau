@@ -74,6 +74,7 @@ const moved: Record<string, string> = {
     .offset(2).sketchOnPlane().extrude(5)`,
   'offset-slight.ts': `draw([0, 0]).hLine(20).vLine(10).lineTo([10, 12 + p.x]).lineTo([0, 10]).close()
     .offset(1).sketchOnPlane().extrude(5)`,
+  'offset-tiny-arc.ts': `drawRoundedRectangle(740, 680, p.x + 5).offset(90).sketchOnPlane().extrude(5)`,
   'offset-holes.ts': `drawRectangle(40, 30).cut(drawCircle(5)).offset(p.x + 2).sketchOnPlane().extrude(5)`,
   'offset-mitre.ts': `drawRectangle(40, 30).offset(p.x + 2, { lineJoinType: 'miter' }).sketchOnPlane().extrude(5)`,
   'offset-by-arc.ts': `draw([0, 0]).hLine(30).vLine(50).threePointsArcTo([0, 50], [15, 56]).close()
@@ -1012,6 +1013,7 @@ describe('boolean guards', () => {
     ['offset-flat-arc.ts', 'the library may take the outline to run the other way', -4],
     ['offset-slight.ts', 'a corner turns too little for the library', -1.992],
     ['offset-slight.ts', 'a corner turns the other way', -4],
+    ['offset-tiny-arc.ts', 'rounding takes the sides of an offset apart beside a tiny arc', -4.9998],
     ['offset-holes.ts', 'an offset of several outlines has no rule', 1],
     ['offset-mitre.ts', 'an offset with other joins has no rule', 1],
     ['offset-by-arc.ts', 'an offset that closes a corner beside an arc has no rule', -1],
@@ -1239,6 +1241,7 @@ describe('boolean guards', () => {
     ['offset-flat-arc.ts', -3.5],
     ['offset-flat-arc.ts', 5],
     ['offset-slight.ts', -1.9],
+    ['offset-tiny-arc.ts', -4.9],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
     const artifact = await artifactOf(path);
     expect(planPreview(artifact, { '/x': x }).lane).toBe('program');

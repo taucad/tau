@@ -25,6 +25,7 @@ import {
   rimRoom,
   ringRoom,
   riseRoom,
+  sideRoom,
   trimOf,
   turnRoom,
   wallRoom,
@@ -285,12 +286,26 @@ const offsetsOf = (seed: number, count: number): Asked[] => {
     return { line: `WAY ${fractionOf(area)} ${chords!} ${radii!}`, size: 12_000, answer };
   });
 };
+/** A side of an outline that is offset, as it is drawn and as it is moved, and how far. */
+const movedOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const below = (high: number): number => Math.round(random() * high * 2 ** 20) / 2 ** 20;
+  return Array.from({ length: count }, () => {
+    const [drawn, moved, distance] = [below(0.25), below(0.0625), below(200)] as const;
+    return {
+      line: `SIDE ${[drawn, moved, distance].map((value) => fractionOf(value)).join(' ')}`,
+      size: 200,
+      answer: () => sideRoom(math, [term(drawn), term(moved)], term(distance)).v,
+    };
+  });
+};
 const questions = [
   ...generate(20_261_231, 120),
   ...arcsOf(20_270_101, 120),
   ...ringsOf(20_270_102, 120),
   ...reviewedOf(20_270_103, 240),
   ...offsetsOf(20_270_104, 240),
+  ...movedOf(20_270_105, 120),
 ];
 const builds = facesOf(20_261_232, 120);
 const shells = [0, 1, 2];

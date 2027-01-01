@@ -185,6 +185,21 @@ export function riseRoom({ sub, mul }: Arithmetic, rise: Term, length: Term): Te
 export const leastOffset = 0.01;
 
 /**
+ * Whether a side of an outline that is offset keeps a length, or an arc its radius, and was long enough. The library
+ * moves the two ends of a side by its directions there, which the rounding of coordinates turns the more the shorter it
+ * is. The ends of two sides that go on smoothly come up to 2.5 steps of a double times the distance over the length
+ * apart, and a gap of 1e-7 mm opens the outline: for coordinates of 1000 mm, at a length of a 200,000th of the distance
+ * (measured: 60,000 offsets).
+ * @param math - The arithmetic.
+ * @param sides - The length or the radius of the side, and of that of the offset.
+ * @param distance - The distance of the offset, above zero.
+ * @returns A value above zero while both have room.
+ */
+export function sideRoom({ min, sub, mul }: Arithmetic, [drawn, moved]: readonly [Term, Term], distance: Term): Term {
+  return min(sub(moved, leastOffset), sub(drawn, mul(distance, 0.001)));
+}
+
+/**
  * Whether the library still sees a corner where it offsets an outline. It takes the ends of two moved sides for one
  * where they are less than 1e-7 mm apart, and loses a corner whose sides cross at a distance times a sine of up to
  * 1.3e-5 mm (measured: 20,000 offsets).

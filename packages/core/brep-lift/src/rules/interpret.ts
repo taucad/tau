@@ -15,6 +15,7 @@ import {
   rimRoom,
   riseRoom,
   shellTolerance,
+  sideRoom,
   trimOf,
   turnRoom,
   wayRoom,
@@ -684,7 +685,8 @@ export function* interpret(
       if (moved.kind === 'arc') {
         moved.r = sub(moved.r, mul(by, moved.turn));
       }
-      need('each side stays', sub(moved.kind === 'arc' ? moved.r : aheadOf(math, segment, moved), leastOffset));
+      const sides = [segment, moved].map((side) => (side.kind === 'arc' ? side.r : aheadOf(math, segment, side)));
+      need('each side stays', sideRoom(math, sides as [Term, Term], size));
       return [...(joints[index] ? [joints[index]] : []), moved];
     });
     if (!outline.simple) {

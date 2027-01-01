@@ -808,6 +808,14 @@ describe('guardBooleans', () => {
       expect(rounded.failed({ d: -5.995 })).toContain('offset: each side stays');
     });
 
+    it('should keep a side that is long enough for its distance', () => {
+      // An arc of 0.09 mm is offset by 90: rounding turns its ends, and a smaller one would come off its sides.
+      const model = offset({ d: 90, r: 5 }, (p) => [op('drawing.roundedRectangle', 400, 300, p['r'])]);
+      expect(model.failed({ r: 0.1 })).toEqual([]);
+      expect(model.failed({ r: 0.08 })).toContain('offset: each side stays');
+      expect(model.failed({ r: 0.08, d: 20 })).toEqual([]);
+    });
+
     it('should keep the hand that the sides move to', () => {
       for (const d of [2, -2]) {
         const model = offset({ d }, ell);

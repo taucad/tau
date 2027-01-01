@@ -16,7 +16,8 @@ opens the outline (`between_kept`); the ends of a face's trims, rounded to 32 bi
 opened face meets it at one place within the kernel's reach (`once_met`), where else it is a tie (`crossings_tie`); a
 torus and each that it is the offset of keep off their axis (`ring_clear`), where else they reach it (`ring_met`); what ends on a circle keeps off its quarter points by more than
 the tolerance of a shell (`quarter_kept`); a line about an axis rises enough to make a cone (`rise_kept`); an offset
-joins what its corners open and cuts what they close (`joint_gap`), its sides have a length all the way (`side_between`),
+joins what its corners open and cuts what they close (`joint_gap`), its sides have a length all the way (`side_between`)
+and hold together at their ends (`side_kept`),
 its corners turn by more than the library loses (`turn_kept`), and the outline runs the way the library takes it to
 (`way_kept`, `point_adds`); the solid
 that a face is of is among those it may be of, and what the face says holds for each of them (`owner_among`,
@@ -26,7 +27,7 @@ is a `decide` theorem of each kind.
 The namespace is that of the package's first module, which the runner's audit asks for.
 
 Assumptions. The limits are measured on the kernel and not proved: 0.001 mm for a shell, 1e-10 of the squares for an
-arc through a point, 1.3e-5 mm for a corner of an offset, 1e-4 of a box for the table's writer, a tenth of the rest of its circle for an arc, 1e-7 of its
+arc through a point, 1.3e-5 mm for a corner of an offset and how far its rounding parts two sides, 1e-4 of a box for the table's writer, a tenth of the rest of its circle for an arc, 1e-7 of its
 length for a cone. OpenCascade is not modelled: that it draws what has room is
 what the tests against the kernel say. Numbers here are exact, those of the code are doubles, and lengths come as
 numbers, for their square roots are not modelled. `hollow_room` is of a wall between two square corners. That faces which
@@ -543,6 +544,21 @@ at the end, it has a length on all the way there; so has the radius of an arc. -
 theorem side_between {first last t : Rat} (drawn : 0 < first) (guard : 0 < last - 1/100) (low : 0 ≤ t) (high : t ≤ 1) :
     0 < last + t * (first - last) := cap_open (by unfold cap; exact guard) drawn low high
 
+/-- A side as it is `drawn` and as it is `moved`, by its length or its radius. -/
+def sideRoom (drawn moved distance : Rat) : Rat := smaller (moved - 1/100) (drawn - distance / 1000)
+
+/-- The ends of two sides come apart by 2.5 steps of a double, 2.5 / 2^52 of the coordinate, for each time that the
+distance goes into the side. Up to 100 m from the origin that is less than the gap of 1e-7 mm that opens an outline. -/
+theorem side_kept {drawn moved distance size : Rat} (near : size ≤ 100000)
+    (away : 0 ≤ distance) (guard : 0 < sideRoom drawn moved distance) :
+    1/100 < moved ∧ 5/2 / 4503599627370496 * (size * distance) < 1/10000000 * drawn := by
+  obtain ⟨low, long⟩ := smaller_pos guard
+  have := Rat.mul_le_mul_of_nonneg_right near away
+  constructor <;> grind
+
+/-- An arc of 0.0001 mm that is offset by 90 mm: the radius of the offset is fine. -/
+theorem fault_side : sideRoom (1/10000) (90 + 1/10000) 90 < 0 := by decide +kernel
+
 /-- A corner that turns by `sine`, offset by `distance`. -/
 def turnRoom (sine distance : Rat) : Rat := smaller (sine - 2/1000) (sine * distance - 1/10000)
 
@@ -639,6 +655,8 @@ end VertexOwner
 #print axioms VertexOwner.fault_flat
 #print axioms VertexOwner.joint_gap
 #print axioms VertexOwner.side_between
+#print axioms VertexOwner.side_kept
+#print axioms VertexOwner.fault_side
 #print axioms VertexOwner.turn_kept
 #print axioms VertexOwner.fault_turn
 #print axioms VertexOwner.point_adds

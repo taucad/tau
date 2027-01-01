@@ -386,10 +386,10 @@
   {
     "id": "offset-past-its-sides",
     "drift": "a side of an offset may come to nothing",
-    "file": "src/rules/interpret.ts",
-    "find": "need('each side stays', sub(moved.kind === 'arc' ? moved.r : aheadOf(math, segment, moved), leastOffset));",
-    "replace": "need('each side stays', size);",
-    "test": "src/rules/booleans.test.ts"
+    "file": "src/room.ts",
+    "find": "min(sub(moved, leastOffset), sub(drawn, mul(distance, 0.001)))",
+    "replace": "sub(drawn, mul(distance, 0.001))",
+    "test": "src/room.differential.test.ts"
   },
   {
     "id": "offset-of-a-crossed-outline",
@@ -437,6 +437,22 @@
     "file": "src/rules/interpret.ts",
     "find": "need('some distance', sub(size, leastOffset));",
     "replace": "need('some distance', add(size, size));",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-of-a-tiny-side",
+    "drift": "a side may be as short as it likes beside the distance of its offset",
+    "file": "src/room.ts",
+    "find": "min(sub(moved, leastOffset), sub(drawn, mul(distance, 0.001)))",
+    "replace": "sub(moved, leastOffset)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "offset-of-any-side",
+    "drift": "the sides of an offset are not looked at",
+    "file": "src/rules/interpret.ts",
+    "find": "need('each side stays', sideRoom(math, sides as [Term, Term], size));",
+    "replace": "need('each side stays', size);",
     "test": "src/rules/booleans.test.ts"
   }
 ]

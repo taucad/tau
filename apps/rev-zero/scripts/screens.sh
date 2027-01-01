@@ -171,11 +171,17 @@ views() {
 
 # Whoever has the keyboard has the tools (D582).
 opened() { grep -Fxq 'composer: the field has the keyboard: true' "$1" && grep '^composer: focus' "$1" | tail -1 | grep -q 'open true'; }
+# And a press outside the card takes them both away (D583).
+left() {
+  grep -Fxq 'composer: pressed inside, the field has the keyboard: true' "$1" && grep -Fxq 'composer: pressed outside, the field has the keyboard: false' "$1" \
+    && grep '^composer: focus' "$1" | tail -1 | grep -q 'open false'
+}
 
 said() {
   local log="$out/$prefix$1-light.log"
   case "$1" in
     composer-tapped) opened "$log" ;;
+    composer-left) left "$log" ;;
     # The two rows of a project's settings, each for its own.
     project-setup-threads) grep -Fxq 'setup: coordinator claude-opus-5-6, new ones claude-sonnet-5-6' "$log" ;;
     project-setup-workers) grep -Fxq 'setup: coordinator claude-opus-5-6, new ones the same' "$log" ;;
@@ -940,7 +946,7 @@ fi
 if wants dark; then views dark streaming-half threads-streaming-half; fi
 if wants dark; then views dark formatting formatting-lists formatting-wide formatting-formulas formatting-formulas-more reply-formula; fi
 # The choice of what models are designed for.
-if wants phone; then views light designs composer-projects composer-tapped; fi
+if wants phone; then views light designs composer-projects composer-tapped composer-left; fi
 if wants dark; then views dark designs composer-projects; fi
 # Every style of text on every surface.
 if wants phone; then views light styles styles-more; fi
@@ -1151,7 +1157,7 @@ if wants ipad; then
   start iPad Pro
   shown=
   prefix=ipad-
-  views light designs composer-projects composer-tapped
+  views light designs composer-projects composer-tapped composer-left
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup threads-usage permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-on-hold
@@ -1180,10 +1186,13 @@ if wants ipad; then
   shape=1194x834 prefix=ipad-sideways-
   views light threads-conversation threads-open threads-nested projects model kernels composer-tapped
   shape=507x900 prefix=ipad-507-
-  views light composer parameters composer-tapped
+  views light composer parameters composer-tapped composer-left
   # In a window of every width. A share of the list has only some of them.
   for log in "$out"/ipad-*composer-tapped-light.log; do
     [[ ! -e "$log" ]] || opened "$log" || { echo "$log: the card did not open"; failed=1; }
+  done
+  for log in "$out"/ipad-*composer-left-light.log; do
+    [[ ! -e "$log" ]] || left "$log" || { echo "$log: the card did not go back to rest"; failed=1; }
   done
   xcrun simctl terminate "$device" "$bundle" || true
 fi

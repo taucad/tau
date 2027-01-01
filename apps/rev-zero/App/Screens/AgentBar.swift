@@ -142,7 +142,7 @@ struct AgentBar: View {
             }
             #if DEBUG
             .onChange(of: form) {
-                guard Demo.view == "composer-tapped" else { return }
+                guard Demo.view == "composer-tapped" || Demo.view == "composer-left" else { return }
                 print("composer: focus \(isTyping), writing \(isWrittenIn), open \(form.isOpen), menu \(form.hasMenu), names \(form.names)") // lint: allow read by CI
             }
             .task {
@@ -306,13 +306,14 @@ struct AgentBar: View {
     private var isOpen: Bool { form.isOpen }
 
     /// Whether it is open, and what stands in the row while it is not. The core decides.
-    private var form: ComposerForm {
-        composerForm(facts: ComposerFacts(
+    private var form: ComposerForm { composerForm(facts: facts) }
+    private var facts: ComposerFacts {
+        ComposerFacts(
             window: UInt32(max(window.width, 0)), row: UInt32(max(rowWidth, 0)), buttons: UInt32(actions.count), names: namesDesign ? 2 : 1,
             isTextLarge: textSize.isAccessibilitySize, isWorking: isWorking, hasNote: restsWithNote, isTaken: isBusy || app.agent.isPaused,
             hasFocus: isTyping, isWrittenIn: isWrittenIn, hasPictures: source != nil || !pictures.isEmpty || arriving > 0,
             isChoosing: chooser != nil, choseWhileOpen: choseWhileOpen
-        ))
+        )
     }
 
     /// Where a new design begins. In a project it is settled, and waits in the menu (D576).
@@ -398,6 +399,8 @@ struct AgentBar: View {
         // CUSTOM: paper and a hairline, not glass, because it holds words to read and write.
         .background(Theme.card, in: shape)
         .overlay { shape.strokeBorder(Theme.line) }
+        // A tap anywhere else puts the keyboard away (D583).
+        .background { PressWatch(isOn: isWriting) { if composerLeft(facts: facts, press: $0) { stopTyping() } } }
         .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
     }
 

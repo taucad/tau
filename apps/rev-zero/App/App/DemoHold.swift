@@ -56,6 +56,20 @@ enum DemoHold {
         print("demo failed: there is no field to write in") // lint: allow read by CI
     }
 
+    /// Presses in the card that is written in, and then outside it. There is no finger, so this begins where the system has
+    /// told of a tap.
+    static func leave() async throws {
+        guard let window = windows.first(where: \.isKeyWindow), let field = field(in: window),
+              let watch = views(in: window).lazy.compactMap({ $0 as? PressWatch.Watch }).first(where: \.isOn)
+        else { return print("demo failed: nothing listens for a press outside the composer") } // lint: allow read by CI
+        let card = watch.convert(watch.bounds, to: window)
+        for (name, point) in [("inside", CGPoint(x: card.midX, y: card.midY)), ("outside", CGPoint(x: card.midX, y: card.minY - 40))] {
+            watch.press(at: point, on: window.hitTest(point, with: nil))
+            try await Task.sleep(for: .seconds(2))
+            print("composer: pressed \(name), the field has the keyboard: \(field.isFirstResponder)") // lint: allow read by CI
+        }
+    }
+
     private static func field(in view: UIView) -> UIView? {
         if view is UITextInput, view.canBecomeFirstResponder { return view }
         return view.subviews.lazy.compactMap(field).first

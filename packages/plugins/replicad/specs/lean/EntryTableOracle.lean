@@ -7,7 +7,8 @@ the traces and compares the TypeScript with these goldens.
 Commands:
 - `T <name> <window> <cap> <limit>` starts a case: how many builds an unused entry survives, the most entries and the
   most bytes. Prints `T <name>`.
-- `U <key>` uses an entry, `A <key> <cost> <parent> …` admits one, `D` ends a delivered build, `R` relieves pressure.
+- `U <key>` uses an entry, `A <key> <cost> <parent> …` admits one, `D` ends a delivered build, `R` relieves pressure,
+  `Y <bytes>` gives up what only holders keep.
 - `H <key> …` holds the answers the table has for these keys, as the next build; `X <build>` drops one.
   Each of these prints the table, least recently used first: `E <key>:<id> …`.
 - `Q <build> <key>` prints `Q <id>`, what a replay of that build gets for the key; `-` is nothing.
@@ -46,6 +47,7 @@ def runLine (st : St) (line : String) : St × List String :=
   | "A" :: key :: cost :: parents => apply st (.admit key.toNat! cost.toNat! (parents.map (·.toNat!)))
   | ["D"] => apply st .decay
   | ["R"] => apply st .relieve
+  | ["Y", target] => apply st (.spare target.toNat!)
   | "H" :: keys =>
     let answers := answersOf st.table (keys.map (·.toNat!))
     apply { st with builds := st.builds ++ [answers] } (.hold answers)

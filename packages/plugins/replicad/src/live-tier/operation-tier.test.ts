@@ -14,7 +14,7 @@ import { initOcct, wrapOcForExceptions } from '@taucad/occt-core';
 import { loadReplicadSingleWasm } from '#replicad-wasm-single-loader.js';
 import { createOperationTier } from '#live-tier/operation-tier.js';
 import type { OperationTier, OperationTierOptions } from '#live-tier/operation-tier.js';
-import { installOperationTier } from '#live-tier/live-tier.js';
+import { createLiveTier, installOperationTier } from '#live-tier/live-tier.js';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -408,6 +408,35 @@ describe('live operation tier', () => {
       expect(tier.canReplay(held)).toBe(false);
       expect(tier.stats().entries).toBe(entries);
       tier.dispose();
+    });
+
+    it('should give up a held build of one document for the builds of another, and nothing its last builds used', async () => {
+      const probe = tierWith();
+      await build(probe, () => bracket(10));
+      const one = probe.stats();
+      probe.dispose();
+      // Room for eight builds: four of the first document are more than half with the second's.
+      const tiers = createLiveTier<unknown>({
+        library,
+        decayGenerations: 1,
+        byteBudget: one.bytes * 8,
+        releaseScene: () => undefined,
+      });
+      const first = tiers.forEntry('first.ts').operations;
+      const streams = [];
+      for (const size of [10, 11, 12, 13, 14, 15]) {
+        await build(first, () => bracket(size));
+        streams.push(first.lastStream()!);
+        first.hold(streams.at(-1)!);
+      }
+      expect(streams.every((stream) => first.canReplay(stream))).toBe(true);
+
+      await build(tiers.forEntry('second.ts').operations, () => bracket(20));
+      expect(tiers.budget.used).toBeLessThanOrEqual(one.bytes * 5);
+      expect(first.canReplay(streams[0])).toBe(false);
+      expect(first.canReplay(streams.at(-1))).toBe(true);
+      tiers.dispose();
+      expect(tiers.budget.used).toBe(0);
     });
 
     it('should cost a retained value with the estimator it is given', async () => {

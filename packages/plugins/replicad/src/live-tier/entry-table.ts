@@ -61,6 +61,11 @@ export type EntryTable<Retained> = {
   decay(): void;
   /** Evicts least recently used entries without live dependents until the table is within its bounds. */
   relieve(): void;
+  /**
+   * Evicts, least recently used first, entries that only their holders keep, while the budget has more than `bytes`
+   * in use. What the last builds used stays.
+   */
+  yieldSpare(bytes: number): void;
   /** Evicts everything, held or not. */
   clear(): void;
 };
@@ -132,15 +137,15 @@ export const createEntryTable = <Retained>(options: EntryTableOptions<Retained>)
     }
     release(entry);
   };
-  const relieve = (): void => {
-    const over = (): boolean => entries.size > entryCap || byteBudget.used > byteBudget.limit;
+  /** Evicts least recently used entries that may go and have no live dependents, while `over` says so. */
+  const shed = (over: () => boolean, mayGo: (entry: Entry<Retained>) => boolean): void => {
     for (let progress = true; progress && over(); ) {
       progress = false;
       for (const [key, entry] of entries) {
         if (!over()) {
           return;
         }
-        if (evictable(key)) {
+        if (mayGo(entry) && evictable(key)) {
           evict(key, entry);
           progress = true;
           // Evicting a dependent can free an older parent: rescan from the least recently used.
@@ -150,6 +155,12 @@ export const createEntryTable = <Retained>(options: EntryTableOptions<Retained>)
         }
       }
     }
+  };
+  const relieve = (): void => {
+    shed(
+      () => entries.size > entryCap || byteBudget.used > byteBudget.limit,
+      () => true,
+    );
   };
 
   return {
@@ -226,6 +237,13 @@ export const createEntryTable = <Retained>(options: EntryTableOptions<Retained>)
       }
     },
     relieve,
+    yieldSpare(target) {
+      const oldest = generation - decayGenerations;
+      shed(
+        () => byteBudget.used > target,
+        (entry) => entry.generation < oldest,
+      );
+    },
     clear() {
       for (const [key, entry] of entries) {
         evict(key, entry);

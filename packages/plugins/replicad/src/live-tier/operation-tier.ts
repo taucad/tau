@@ -239,6 +239,8 @@ export type OperationTier = {
   idOf(value: unknown): string | undefined;
   /** Evicts this tier's least recently used entries while the shared byte budget is exceeded. */
   relieve(): void;
+  /** Evicts entries that only held builds keep, while the shared byte budget has more than `bytes` in use. */
+  yieldSpare(bytes: number): void;
   /** Deletes everything the tier owns. */
   dispose(): void;
   /** The operation stream of the last build, when it was delivered. */
@@ -1871,6 +1873,9 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     },
     relieve() {
       entries.relieve();
+    },
+    yieldSpare(target) {
+      entries.yieldSpare(target);
     },
     lastStream: () => lastBuild,
     hold(stream) {

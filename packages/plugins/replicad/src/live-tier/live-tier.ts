@@ -182,6 +182,13 @@ export const createLiveTier = <Scene>(options: LiveTierOptions<Scene>): LiveTier
         }
         other.operations.relieve();
       }
+      // A build evicts only its own document's entries, so what the others keep just for the trace of earlier builds
+      // must leave it room.
+      for (const other of documents.values()) {
+        if (other !== document) {
+          other.operations.yieldSpare(budget.limit / 2);
+        }
+      }
       return document;
     },
     get documents() {

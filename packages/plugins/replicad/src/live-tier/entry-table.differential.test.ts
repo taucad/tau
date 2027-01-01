@@ -100,6 +100,10 @@ const createReplay = (): Replay => {
           table!.relieve();
           return tableLine();
         }
+        case 'Y': {
+          table!.yieldSpare(Number(rest[0]));
+          return tableLine();
+        }
         case 'H': {
           const answers = table!.answersOf(rest);
           builds.push(answers);
@@ -183,6 +187,9 @@ const historyOf = (random: () => number, index: number): string[] => {
     }
     if (pressed && random() < 0.3) {
       push('R');
+    }
+    if (random() < 0.2) {
+      push(`Y ${below(60)}`);
     }
     if (builds > 0) {
       push(`Q ${below(builds)} ${below(keyCount)}`);

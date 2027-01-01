@@ -10,6 +10,8 @@ still there. Proved, for tables, histories and bounds of any size:
   one: an answer made again by a later build is never taken for it.
 - `decay_only`, `decay_done`: decay takes only what nobody holds and no build used in the window, and leaves none of
   that which could go. So what is no longer held still goes.
+- `spare_only`: what a file gives up for the builds of another is only what its holders kept, nothing that decay would
+  have left without them.
 - `sweep_same`: when old lineages are forgotten, those a held build names keep their token.
 
 `today_loses` is the defect this replaced: decay that ignores who holds an entry ends a revisited build's answers after
@@ -54,6 +56,8 @@ inductive Event where
   | drop (answers : Answers)
   | decay
   | relieve
+  /-- Gives up what only holders keep, while more than `target` is in use. -/
+  | spare (target : Nat)
 deriving Repr
 
 /-- No live entry was made from this one. -/
@@ -71,6 +75,12 @@ def relieveLoop (over : List Entry → Bool) : Nat → List Entry → List Entry
   | n + 1, l => if over l && l.any (free l) then relieveLoop over n (l.eraseP (free l)) else l
 
 def relieve (over : List Entry → Bool) (l : List Entry) : List Entry := relieveLoop over l.length l
+
+def spareLoop (target oldest : Nat) : Nat → List Entry → List Entry
+  | 0, l => l
+  | n + 1, l =>
+    let may := fun e => decide (e.gen < oldest) && free l e
+    if decide (target < (l.map (·.cost)).sum) && l.any may then spareLoop target oldest n (l.eraseP may) else l
 
 /-- The entry as last used now. -/
 def useIn (gen key : Nat) (l : List Entry) : List Entry :=
@@ -94,6 +104,7 @@ def step (window : Nat) (over : List Entry → Bool) (t : Table) : Event → Tab
   | .decay =>
     { t with entries := decayLoop (t.gen + 1 - window) t.entries.length t.entries, gen := t.gen + 1 }
   | .relieve => { t with entries := relieve over t.entries }
+  | .spare target => { t with entries := spareLoop target (t.gen - window) t.entries.length t.entries }
 
 def run (window : Nat) (over : List Entry → Bool) (t : Table) (es : List Event) : Table :=
   es.foldl (step window over) t
@@ -174,6 +185,23 @@ theorem relieve_quiet {over : List Entry → Bool} {l : List Entry} (quiet : ove
   unfold relieve
   cases l.length <;> simp [relieveLoop, quiet]
 
+theorem spare_quiet {target oldest n : Nat} {l : List Entry} (quiet : (l.map (·.cost)).sum ≤ target) :
+    spareLoop target oldest n l = l := by
+  cases n <;> simp [spareLoop, Nat.not_lt.mpr quiet]
+
+/-- What is given up is past the window: without holders, decay would have taken it once nothing made from it lived. -/
+theorem spare_only {target oldest n : Nat} {l : List Entry} {e : Entry} (h : e ∈ l)
+    (out : e ∉ spareLoop target oldest n l) : e.gen < oldest := by
+  induction n generalizing l with
+  | zero => exact absurd h out
+  | succ n ih =>
+    simp only [spareLoop] at out
+    split at out
+    · by_cases old : e.gen < oldest
+      · exact old
+      · exact ih (kept_of_not h (by simp [old])) out
+    · exact absurd h out
+
 /-! ## Who holds what -/
 
 /-- Each entry's count is the number of holders, entries are told apart by `id`, and ids are not given twice. -/
@@ -206,6 +234,15 @@ theorem relieve_sublist {over : List Entry → Bool} {n : Nat} {l : List Entry} 
   | zero => exact List.Sublist.refl _
   | succ n ih =>
     unfold relieveLoop
+    split
+    · exact ih.trans List.eraseP_sublist
+    · exact List.Sublist.refl _
+
+theorem spare_sublist {target oldest n : Nat} {l : List Entry} : (spareLoop target oldest n l).Sublist l := by
+  induction n generalizing l with
+  | zero => exact List.Sublist.refl _
+  | succ n ih =>
+    simp only [spareLoop]
     split
     · exact ih.trans List.eraseP_sublist
     · exact List.Sublist.refl _
@@ -312,6 +349,7 @@ theorem sound_step {window : Nat} {over : List Entry → Bool} {t : Table} {ev :
     · exact sound
   | decay => exact sound_sublist sound decay_sublist _
   | relieve => exact sound_sublist sound relieve_sublist t.gen
+  | spare target => exact sound_sublist sound spare_sublist t.gen
 
 /-! ## A held build stays whole -/
 
@@ -322,6 +360,7 @@ def Whole (t : Table) (s : Answers) : Prop := ∀ a ∈ s, ∃ e ∈ t.entries, 
 def Quiet (over : List Entry → Bool) (t : Table) : Event → Prop
   | .admit key cost parents => over (admitted t key cost parents) = false
   | .relieve => over t.entries = false
+  | .spare target => (t.entries.map (·.cost)).sum ≤ target
   | _ => True
 
 theorem step_whole {window : Nat} {over : List Entry → Bool} {t : Table} {ev : Event} {s : Answers}
@@ -357,6 +396,11 @@ theorem step_whole {window : Nat} {over : List Entry → Bool} {t : Table} {ev :
     refine ⟨e, ?_, hk, hid⟩
     show e ∈ relieve over t.entries
     rw [relieve_quiet quiet]
+    exact he
+  | spare target =>
+    refine ⟨e, ?_, hk, hid⟩
+    show e ∈ spareLoop target (t.gen - window) t.entries.length t.entries
+    rw [spare_quiet quiet]
     exact he
 
 /-- The build is held, and nothing runs over the bounds, before each step of a history. -/
@@ -440,6 +484,9 @@ theorem made_again :
 #print axioms EntryTable.decay_done
 #print axioms EntryTable.relieveLoop_sub
 #print axioms EntryTable.relieve_quiet
+#print axioms EntryTable.spare_quiet
+#print axioms EntryTable.spare_only
+#print axioms EntryTable.spare_sublist
 #print axioms EntryTable.sound_empty
 #print axioms EntryTable.decay_sublist
 #print axioms EntryTable.relieve_sublist

@@ -40,6 +40,14 @@
     "test": "src/live-tier/entry-table.differential.test.ts"
   },
   {
+    "id": "spare-takes-the-window",
+    "drift": "a file gives up what its last builds used",
+    "file": "src/live-tier/entry-table.ts",
+    "find": "(entry) => entry.generation < oldest,",
+    "replace": "(entry) => entry.generation <= oldest,",
+    "test": "src/live-tier/entry-table.differential.test.ts"
+  },
+  {
     "id": "sweep-reads-whole-keys",
     "drift": "a lineage used twice in a held build is forgotten",
     "file": "src/live-tier/entry-table.ts",

@@ -1732,6 +1732,10 @@ enum Demo {
         while app.measurements.trial != nil { try await Task.sleep(for: .milliseconds(100)) }
         app.measurements.startFieldTrial(renderer: renderer)
         while app.measurements.fieldTask != nil { try await Task.sleep(for: .milliseconds(100)) }
+        // Two of them show that the app can do it. The simulator of the kernels' own checks builds all (`kernel_trial.rs`).
+        app.measurements.startKernelTrial(KernelTiming.examples.filter { ["bike-stem", "grab-handle"].contains($0.id) })
+        while app.measurements.kernelsDone != nil { try await Task.sleep(for: .milliseconds(100)) }
+        print("kernels: \(app.measurements.log.kernelTrial?.last ?? "nothing")") // lint: allow read by CI
         let failed = app.measurements.log.trial?.rows.filter { $0.problem != nil }.map(\.example) ?? []
         print(Report(log: app.measurements.log).text) // lint: allow read by CI
         print("speed: \(app.measurements.log.trial?.rows.count ?? 0) of \(Trial.count) timed, \(failed.count) failed") // lint: allow read by CI

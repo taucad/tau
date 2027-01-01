@@ -1017,6 +1017,8 @@ if wants speed; then
   shoot speed light || failed=1
   cat "$out/speed-light.log"
   grep -Eq '^speed: ([0-9]+) of \1 timed, 0 failed' "$out/speed-light.log" || failed=1
+  # Two examples with both kernels, step by step.
+  grep -q '^kernels: Done$' "$out/speed-light.log" || failed=1
   # An analysis on the graphics processor, against the same on the processor.
   grep -q '^Heat: .* at the end$' "$out/speed-light.log" || failed=1
 fi

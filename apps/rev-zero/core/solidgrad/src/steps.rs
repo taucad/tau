@@ -5,7 +5,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use solidgrad_kernel::{self as kernel, Affine, Along, Draft, Frame, Op, Shape as Blend, Solid, Step, SweepPath, Var};
 
-use crate::read::{Sheet, cross, dot, indices, list, missing, number, numbers, ring, rings, vars, vector};
+use crate::read::{Sheet, cross, dot, indices, length, lengths, list, missing, number, numbers, ring, rings, vars, vector};
 use crate::{HERE, Made, Placed, Session, Shape, hex, then};
 
 /// What the person reads when a step cannot be made. The kernel's own words come after ours.
@@ -49,25 +49,25 @@ pub fn make(session: &Session, step: &Value, name: [u8; 16]) -> Made<Shape> {
     match kind {
         "box" => {
             let size = vector(step, "size")?;
-            let solid = kernel::block(feature, vars(size)).map_err(because("make this box"))?;
+            let solid = kernel::block(feature, lengths(size)).map_err(because("make this box"))?;
             Ok(here(solid))
         }
         "cylinder" => {
             let [radius, height] = [number(step, "radius")?, number(step, "height")?];
-            let solid = kernel::cylinder(feature, radius.into(), height.into()).map_err(because("make this cylinder"))?;
+            let solid = kernel::cylinder(feature, length(radius), length(height)).map_err(because("make this cylinder"))?;
             Ok(here(solid))
         }
         "sphere" => {
             let radius = number(step, "radius")?;
-            Ok(here(kernel::sphere(feature, radius.into()).map_err(because("make this ball"))?))
+            Ok(here(kernel::sphere(feature, length(radius)).map_err(because("make this ball"))?))
         }
         "extrude" => {
-            let along = vars(vector(step, "along")?);
+            let along = lengths(vector(step, "along")?);
             let solid = kernel::extrude(feature, &Frame::ground(), &rings(step)?, &along);
             Ok(here(solid.map_err(because("extrude this outline"))?))
         }
         "revolve" => {
-            let [at, axis] = [vars(vector(step, "at")?), vars(vector(step, "axis")?)];
+            let [at, axis] = [lengths(vector(step, "at")?), vars(vector(step, "axis")?)];
             let angle = Var::from(number(step, "angle")?);
             let solid = kernel::revolve(feature, &Frame::ground(), &ring(&step["ring"])?, &at, &axis, &angle);
             Ok(here(solid.map_err(because("revolve this outline"))?))
@@ -105,7 +105,7 @@ pub fn make(session: &Session, step: &Value, name: [u8; 16]) -> Made<Shape> {
             let solid = shape(session, step, "shape")?.solid();
             let draft = Draft {
                 pull: vars(vector(step, "pull")?),
-                neutral: vars(vector(step, "at")?),
+                neutral: lengths(vector(step, "at")?),
                 angle: Var::from(number(step, "angle")?),
             };
             Ok(here(solid.drafted(feature, &indices(step, "faces")?, &draft).map_err(because("slant these faces"))?))
@@ -131,14 +131,14 @@ fn sweep(step: &Value, feature: &str) -> Made<Solid> {
     let read = |it: &Value| -> Made<Step> {
         let optional = |name: &str| if it[name].is_array() { vector(it, name).map(|it| Some(vars(it))) } else { Ok(None) };
         if let Some(points) = it["points"].as_array() {
-            let points = points.iter().map(|point| numbers::<3>(point).map(vars)).collect::<Made<_>>()?;
+            let points = points.iter().map(|point| numbers::<3>(point).map(lengths)).collect::<Made<_>>()?;
             return Ok(Step::Curve { points, start: optional("from")?, end: optional("until")? });
         }
-        let to = vars(vector(it, "to")?);
-        Ok(if it["through"].is_array() { Step::Arc { through: optional("through")?, to } } else { Step::Line { to, round: None } })
+        let to = lengths(vector(it, "to")?);
+        Ok(if it["through"].is_array() { Step::Arc { through: Some(lengths(vector(it, "through")?)), to } } else { Step::Line { to, round: None } })
     };
     let path = SweepPath {
-        start: vars(vector(step, "start")?),
+        start: lengths(vector(step, "start")?),
         steps: list(step, "steps")?.iter().map(read).collect::<Made<_>>()?,
         closed: step["closed"].as_bool() == Some(true),
     };
@@ -153,13 +153,13 @@ fn blend(session: &Session, step: &Value, feature: &str) -> Made<Solid> {
     let mut sets = Vec::new();
     for set in list(step, "sets")? {
         let kind = if let Some(radius) = set["round"].as_f64() {
-            Blend::Round(radius.into())
+            Blend::Round(length(radius))
         } else if let Some(size) = set["flat"].as_f64() {
-            Blend::Flat(size.into())
+            Blend::Flat(length(size))
         } else {
             let face = indices(set, "face")?;
             let face = face.first().and_then(|face| solid.faces.get(*face)).ok_or_else(|| missing("face"))?;
-            Blend::Uneven(vars(numbers::<2>(&set["uneven"])?), solid.surfaces[face.surface].name.clone())
+            Blend::Uneven(lengths(numbers::<2>(&set["uneven"])?), solid.surfaces[face.surface].name.clone())
         };
         sets.push((indices(set, "edges")?, kind));
     }
@@ -178,9 +178,9 @@ fn shell(session: &Session, step: &Value, feature: &str) -> Made<Solid> {
     let (thickness, open) = (number(step, "thickness")?, indices(step, "open")?);
     let what = because("hollow out this shape");
     if thickness > 0.0 {
-        return solid.shelled(feature, &thickness.into(), &open).map_err(what);
+        return solid.shelled(feature, &length(thickness), &open).map_err(what);
     }
     let walls: Vec<usize> = (0..solid.faces.len()).filter(|face| !open.contains(face)).collect();
-    let outside = solid.offset_faces(feature, &walls, &(-thickness).into()).map_err(&what)?;
+    let outside = solid.offset_faces(feature, &walls, &length(-thickness)).map_err(&what)?;
     kernel::boolean(&outside, &solid, Op::Difference).map_err(what)
 }

@@ -500,13 +500,20 @@ pub(crate) fn grow(bounds: &mut Option<([f64; 3], [f64; 3])>, transform: &Matrix
 
 /// Every kernel of the app.
 pub(crate) fn planner() -> Planner {
+    planner_with(
+        #[cfg(feature = "replicad")]
+        crate::exact::Exact::default(),
+    )
+}
+
+fn planner_with(#[cfg(feature = "replicad")] exact: crate::exact::Exact) -> Planner {
     Planner::new(vec![
         Box::new(OpenRscad::default()),
         Box::new(Circuit::default()),
         Box::new(Fields),
         Box::new(Usd),
         #[cfg(feature = "replicad")]
-        Box::new(crate::exact::Exact::default()),
+        Box::new(exact),
     ])
 }
 
@@ -620,6 +627,19 @@ impl Engine {
             stop: Stop::default(),
             cache_bytes: usize::try_from(cache_bytes).unwrap_or(usize::MAX),
             store: folder.and_then(|folder| kept_in(PathBuf::from(folder))),
+        }
+    }
+
+    /// The same with nothing in memory that another engine made, as after a new start of the app. It is for timing: what is
+    /// made with OpenCascade is otherwise kept once for the whole app.
+    #[uniffi::constructor]
+    pub fn alone(cache_bytes: u64, folder: Option<String>) -> Self {
+        Self {
+            planner: planner_with(
+                #[cfg(feature = "replicad")]
+                crate::exact::Exact::alone(),
+            ),
+            ..Self::new(cache_bytes, folder)
         }
     }
 

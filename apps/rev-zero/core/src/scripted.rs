@@ -4,6 +4,7 @@
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
 
 use rev_zero_replicad::{self as replicad, Error, Program};
 
@@ -12,6 +13,7 @@ use crate::engine::EngineError;
 use crate::facts::{self, Made, Sought};
 use crate::inspect::{Depth, Measured, Place};
 use crate::kernel::{Input, Stop};
+use crate::kernel_news;
 use crate::protocol::units::ModelUnit;
 use crate::reads::Files as _;
 use crate::source::{self, Parameter, ParameterChoice, ParameterControl, ParameterOverride};
@@ -126,7 +128,7 @@ pub(crate) fn parameters(text: &str) -> Vec<Parameter> {
 }
 
 /// The values as the script takes them.
-fn written(values: &[ParameterOverride]) -> String {
+pub(crate) fn written(values: &[ParameterOverride]) -> String {
     let values = values.iter().filter_map(|it| Some(format!("{:?}:{}", it.name, source::json(&it.literal)?)));
     format!("{{{}}}", values.collect::<Vec<_>>().join(","))
 }
@@ -165,6 +167,12 @@ pub(crate) fn run<M>(input: &Input<'_>, stop: &Stop, maker: &Maker<'_, M>) -> Re
     let rules = self::facts(input)?.rules;
     warnings.extend(rules.into_iter().filter(|rule| !rule.holds).map(|rule| format!("A rule of the model's own does not hold: {}", rule.name)));
     Ok((model, warnings))
+}
+
+/// Lets go of what this model's wishes led to, so that it is looked for as if for the first time.
+pub(crate) fn forget(path: &str, text: &str) {
+    let text = text_key(text);
+    FOUND.lock().unwrap_or_else(PoisonError::into_inner).retain(|it| !(it.path == path && it.text == text));
 }
 
 /// Runs the model once, with the sizes that its wishes led to when it was built last.
@@ -258,9 +266,11 @@ fn wished<M>(
         return Ok(run(&facts::solved(facts, &sizes, input.overrides).0));
     }
     let before = found(input, text, |found| found.sought.clone()).unwrap_or_default();
+    let (began, mut tries) = (Instant::now(), 0);
     let mut last = None;
     let mut build = |values: &[ParameterOverride]| {
         stop.check()?;
+        tries += 1;
         match run(values) {
             Ok(model) => {
                 let made = measure(&model)?;
@@ -272,6 +282,8 @@ fn wished<M>(
         }
     };
     let (values, sought) = facts::built(facts, &sizes, input.overrides, &before, &mut build)?;
+    kernel_news::took("Search for a target", began.elapsed());
+    kernel_news::count("Search for a target, builds and not ms", f64::from(tries));
     let (model, made) = match last.filter(|(with, ..)| *with == values) {
         Some((_, model, made)) => (model, made),
         None => match run(&values) {

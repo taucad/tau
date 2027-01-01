@@ -25,17 +25,30 @@ struct SpeedPage: View {
                     }
                     Button("Stop") { measurements.stopTrial() }
                 } else if let renderer = app.renderer {
-                    Button("Time every example") { measurements.startTrial(renderer: renderer) }.disabled(measurements.fieldTask != nil)
+                    Button("Time every example") { measurements.startTrial(renderer: renderer) }.disabled(measurements.isTiming)
                 }
             } footer: {
                 Text(trialNote(log.trial)).footnote()
+            }
+            Section {
+                if let done = measurements.kernelsDone {
+                    let count = KernelTiming.examples.count
+                    ProgressView(value: Double(done), total: Double(count)) { // NATIVE
+                        Text("Example \(min(done + 1, count)) of \(count)").monospacedDigit()
+                    }
+                    Button("Stop") { measurements.stopKernelTrial() }
+                } else {
+                    Button("Compare both kernels") { measurements.startKernelTrial() }.disabled(measurements.isTiming)
+                }
+            } footer: {
+                Text(kernelNote(log.kernelTrial)).footnote()
             }
             Section {
                 if measurements.fieldTask != nil {
                     LabeledContent("Timing an analysis") { Wheel() } // NATIVE
                     Button("Stop") { measurements.stopFieldTrial() }
                 } else if let renderer = app.renderer {
-                    Button("Time an analysis") { measurements.startFieldTrial(renderer: renderer) }.disabled(measurements.trial != nil)
+                    Button("Time an analysis") { measurements.startFieldTrial(renderer: renderer) }.disabled(measurements.isTiming)
                 }
             } footer: {
                 Text(analysisNote).footnote()
@@ -60,7 +73,18 @@ struct SpeedPage: View {
         .onDisappear { Host.isKeptAwake = false }
     }
 
-    private var isTiming: Bool { app.measurements.trial != nil || app.measurements.fieldTask != nil }
+    private var isTiming: Bool { app.measurements.isTiming }
+
+    private func kernelNote(_ lines: [String]?) -> String {
+        guard app.measurements.kernelsDone == nil, let end = lines?.last else {
+            return "Builds each exact example in both ways, one step at a time, and takes several minutes. Keep Rev0 open."
+        }
+        return switch end {
+        case "Done": "Done. The report has the times."
+        case "Stopped": "Stopped. The report has the times so far."
+        default: "It did not work. The report says why."
+        }
+    }
 
     private var analysisNote: String {
         guard app.measurements.fieldTask == nil, let lines = app.measurements.log.analysis, !lines.isEmpty else {

@@ -10,6 +10,9 @@ struct Report {
         if !log.builds.isEmpty {
             sections.append((["Builds, in ms: times, usual, slowest in 20, longest"] + rows(log.builds)).joined(separator: "\n"))
         }
+        if !log.kernels.isEmpty {
+            sections.append((["Kernels for exact shapes, in ms: times, usual, slowest in 20, longest"] + rows(log.kernels)).joined(separator: "\n"))
+        }
         if !log.pictures.isEmpty {
             let lines = log.pictures.sorted { $0.key < $1.key }.map { name, pictures in
                 "\(name): \(pictures.count) shown, \(Self.one(pictures.perSecond)) a second, \(Self.one(pictures.missedShare * 100)) % of refreshes missed, "
@@ -34,6 +37,9 @@ struct Report {
             sections.append((["Models on the device, in ms: times, usual, slowest in 20, longest"] + rows(log.models) + speeds).joined(separator: "\n"))
         }
         if let trial = log.trial, !trial.rows.isEmpty { sections.append(examples(trial)) }
+        if let lines = log.kernelTrial, !lines.isEmpty {
+            sections.append((["Both kernels on the examples, in ms. Each starts from nothing"] + lines).joined(separator: "\n"))
+        }
         if let analysis = log.analysis, !analysis.isEmpty { sections.append((["An analysis"] + analysis).joined(separator: "\n")) }
         return sections.joined(separator: "\n\n")
     }

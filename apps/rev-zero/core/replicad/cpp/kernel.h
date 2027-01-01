@@ -94,6 +94,10 @@ RzError rz_structure(RzEngine*, const RzShape*, uint64_t* number);
 // The volume in mm³ and its centre, from the exact surfaces, to a share of `accuracy`.
 RzError rz_volume(RzEngine*, const RzShape*, double accuracy, double volume[4]);
 
+// What the calls of scripts took since this was asked last: for each kind a line with its name, how often it was asked for, how
+// often it had to be worked out, and the microseconds of all of these and of the longest, with tabs between.
+RzFile* rz_spent(RzEngine*);
+
 // The shapes as a STEP file, each a product with the title beside it. Exact, in millimetres.
 RzFile* rz_step(RzEngine*, const RzShape* const* shapes, const RzText* titles, size_t count, RzStop);
 RzError rz_file_error(const RzFile*, RzText* message);

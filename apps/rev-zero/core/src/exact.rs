@@ -3,10 +3,13 @@
 //! The model itself says which. A file that names none is Replicad's, so a model never changes hands because of a setting
 //! (`protocol::maker`). Nothing here decides: `protocol::maker` reads the name, and this passes the model on.
 
+use std::time::Instant;
+
 use crate::claims::exactly::Skin;
 use crate::engine::{EngineError, ExportFormat};
 use crate::inspect::{Depth, Measured};
 use crate::kernel::{ExactShape, Identity, Input, Kernel, Plan, Stop};
+use crate::kernel_news;
 use crate::protocol::maker::{Maker, named};
 use crate::second::{self, PATIENCE, SecondOpinion, Volume};
 use crate::replicad::Replicad;
@@ -22,6 +25,11 @@ pub(crate) struct Exact {
 }
 
 impl Exact {
+    /// One that knows nothing of what the app made before, as after a new start.
+    pub fn alone() -> Self {
+        Self { replicad: Replicad::alone(), solidgrad: SolidGrad::default() }
+    }
+
     fn maker(&self, input: &Input<'_>) -> Result<&dyn Kernel, EngineError> {
         Ok(match Self::named(input)? {
             Maker::Replicad => &self.replicad,
@@ -103,6 +111,7 @@ impl Kernel for Exact {
             self.maker(input)?.plan(input, stop)?;
         }
         let usual = self.volumes(first, input, stop)?;
+        let began = Instant::now();
         let other = match self.volumes(second, input, &stop.within(PATIENCE)) {
             Err(EngineError::Cancelled) => {
                 stop.check()?;
@@ -110,6 +119,7 @@ impl Kernel for Exact {
             }
             made => made.map_err(|error| error.to_string()),
         };
+        kernel_news::took("Volumes by the other kernel", began.elapsed());
         Ok(second::compare([first, second], usual, other))
     }
 

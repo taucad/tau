@@ -12,6 +12,7 @@ mod steps;
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -92,6 +93,14 @@ impl Shape {
         quietly(|| self.base.measure().map(|it| it.volume.value).map_err(|error| error.to_string()))
     }
 
+    /// Whether every rate of the volume is right, in a session that carries some: three times the volume. None when the kernel
+    /// says that it does not know one.
+    pub fn swells(&self) -> Result<Option<bool>, String> {
+        let volume = quietly(|| self.base.measure().map(|it| it.volume).map_err(|error| error.to_string()))?;
+        let rates: Option<Vec<f64>> = volume.gradient.iter().copied().collect();
+        Ok(rates.filter(|rates| !rates.is_empty()).map(|rates| rules::swells(volume.value, &rates)))
+    }
+
     /// The shape as a STEP file: exact surfaces, in millimetres.
     pub fn step(&self) -> Result<String, String> {
         quietly(|| self.solid().to_step().map_err(|error| error.to_string()))
@@ -102,7 +111,7 @@ fn placement(placed: &Placed) -> Placement {
     let turn = placed.map(|[x, y, z, _]| [x, y, z].map(Var::from));
     let [a, b, c] = placed.map(|[x, y, z, _]| [x, y, z]);
     let volume = a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
-    Placement { turn, mirror: volume < 0.0, scale: Var::from(1.0), shift: placed.map(|row| Var::from(row[3])) }
+    Placement { turn, mirror: volume < 0.0, scale: Var::from(1.0), shift: placed.map(|row| read::length(row[3])) }
 }
 
 /// `first`, and then `second`.
@@ -136,13 +145,52 @@ struct Kept {
     run: u64,
 }
 
+/// What one kind of step or question came to, in microseconds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Spent {
+    pub asked: u64,
+    /// How often its answer was not known from before.
+    pub made: u64,
+    pub took: u64,
+    pub longest: u64,
+}
+
 /// What the steps of earlier runs made.
 #[derive(Default)]
-pub struct Session(Mutex<Kept>);
+pub struct Session {
+    kept: Mutex<Kept>,
+    /// By the word that the script side has for them.
+    spent: Mutex<HashMap<String, Spent>>,
+    /// How many rates each step works out beside its shape.
+    rates: usize,
+}
 
 impl Session {
+    /// One that carries this many rates through every step, as if each belonged to a slider. Every one of them makes the whole
+    /// model larger, for then its volume has to grow by three times itself, whatever the model is ([`Shape::swells`]). It is
+    /// for timing and for checks: the shapes are those of a session without any.
+    #[must_use]
+    pub fn carrying(rates: usize) -> Self {
+        Self { rates, ..Self::default() }
+    }
+
+    /// What the steps and questions took since this was asked last.
+    pub fn spent(&self) -> HashMap<String, Spent> {
+        std::mem::take(&mut *self.spent.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn count(&self, kind: &str, is_made: bool, took: Duration) {
+        let took = u64::try_from(took.as_micros()).unwrap_or(u64::MAX);
+        let mut spent = self.spent.lock().unwrap_or_else(PoisonError::into_inner);
+        let all = spent.entry(kind.to_owned()).or_default();
+        all.asked += 1;
+        all.made += u64::from(is_made);
+        all.took += took;
+        all.longest = all.longest.max(took);
+    }
+
     fn kept(&self) -> MutexGuard<'_, Kept> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// A new run of a model begins. Lets go of what the last two did not use.
@@ -168,13 +216,18 @@ impl Session {
 
     /// Does one step, or answers one question about a shape.
     pub fn answer(&self, asked: &str) -> String {
+        let began = Instant::now();
+        let (mut kind, mut is_made) = (String::new(), true);
+        read::carry(self.rates);
         let answer = quietly(|| {
             let step: Value = serde_json::from_str(asked).map_err(|error| error.to_string())?;
+            step["op"].as_str().unwrap_or_default().clone_into(&mut kind);
             match describe::answer(self, &step) {
                 Some(answer) => answer,
-                None => self.make(asked, &step).map(Value::String),
+                None => self.make(asked, &step, &mut is_made).map(Value::String),
             }
         });
+        self.count(&kind, is_made, began.elapsed());
         match answer {
             Ok(value) => json!({ "ok": value }),
             Err(reason) => json!({ "no": reason }),
@@ -194,13 +247,13 @@ impl Session {
         })
     }
 
-    fn make(&self, asked: &str, step: &Value) -> Made<String> {
+    fn make(&self, asked: &str, step: &Value, is_made: &mut bool) -> Made<String> {
         let title = hex(name(asked));
         {
             let mut kept = self.kept();
             let run = kept.run;
             if let Some((made, used)) = kept.shapes.get_mut(&title) {
-                *used = run;
+                (*used, *is_made) = (run, false);
                 return made.clone().map(|_| title);
             }
         }

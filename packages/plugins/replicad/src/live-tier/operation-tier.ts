@@ -8,10 +8,11 @@
  * (byte parity, audit Q2). A hit hands user code a fresh alias (`clone()`) of the entry's retained alias;
  * OCCT reference-counts the shared `TShape`, so no ownership bookkeeping exists here.
  *
- * Retention: every entry records the generation (successful build) that last used it. An entry unused for
- * `decayGenerations` builds is evicted. The entry count and the entries' estimated resident bytes are capped:
- * under pressure the least recently used entries without live dependents go first (`entry-cost.ts`). Evicting
- * deletes the alias the entry owns, exactly once. A worker recycle remains the backstop for memory (audit Q5).
+ * Retention (`entry-table.ts`): every entry records the generation (successful build) that last used it. An entry
+ * unused for `decayGenerations` builds is evicted, unless a build that may still be traced holds it (`hold`). The
+ * entry count and the entries' estimated resident bytes are capped: under pressure the least recently used entries
+ * without live dependents go first, held or not (`entry-cost.ts`). Evicting deletes the alias the entry owns, exactly
+ * once. A worker recycle remains the backstop for memory (audit Q5).
  *
  * @internal
  */
@@ -20,6 +21,8 @@ import type { OperationCache, OperationRequest, OperationStep } from 'replicad';
 import { isWebAssemblyException } from '@taucad/runtime/kernel';
 import { sha256BytesSync, sha256StringSync } from '@taucad/utils/hash';
 import { createEntryCost } from '#live-tier/entry-cost.js';
+import { createEntryTable, isOwn, sweepLineages } from '#live-tier/entry-table.js';
+import type { Answers, ByteBudget } from '#live-tier/entry-table.js';
 import { isUseAfterRelease } from '#build-epochs.js';
 
 type ReplicadLibrary = typeof ReplicadModule;
@@ -28,16 +31,6 @@ type ReplicadLibrary = typeof ReplicadModule;
 type Retained =
   | { readonly kind: 'value'; readonly value: unknown }
   | { readonly kind: 'failure'; readonly error: unknown };
-/**
- * A kept lineage: what it retains, its estimated resident bytes, the build that last used it, and the entries whose
- * results it was made from.
- */
-type Entry = {
-  readonly retained: Retained;
-  readonly bytes: number;
-  generation: number;
-  readonly parents: ReadonlySet<string>;
-};
 type Frame = {
   partial: string;
   pending: boolean;
@@ -165,12 +158,9 @@ export type OperationTierOptions = {
   readonly byteBudget?: ByteBudget;
   /** Estimated resident bytes of a retained value; defaults to the topology estimate of `entry-cost.ts`. */
   readonly estimateBytes?: (value: unknown) => number;
-  /** Interned lineages kept at most; beyond it the table restarts and old entries decay. */
+  /** Interned lineages kept at most beside those of held builds; beyond it the others are forgotten. */
   readonly lineageCap?: number;
 };
-
-/** A byte budget the tiers of one kernel share: its limit and the estimated bytes their entries hold. @internal */
-export type ByteBudget = { readonly limit: number; used: number };
 
 /** Counters of the current build and the tier's size. @internal */
 export type OperationTierStats = {
@@ -223,6 +213,18 @@ export type ReplayOutcome = {
   readonly computed: number;
 };
 
+/**
+ * The operations of one delivered build, in order, and the entries that answered them: what a replay of the build is
+ * held to. @internal
+ */
+export type OperationStream = {
+  /** Each operation's key; `?` and the operation's name when it had none. */
+  readonly keys: readonly string[];
+  /** Keys it computed whose results the tier does not keep. */
+  readonly unkept: ReadonlySet<string>;
+  readonly answers: Answers<Retained>;
+};
+
 /** One document's live operation tier. @internal */
 export type OperationTier = {
   /** The cache to install with `setOperationCache` while this document's user code runs. */
@@ -239,17 +241,22 @@ export type OperationTier = {
   relieve(): void;
   /** Deletes everything the tier owns. */
   dispose(): void;
+  /** The operation stream of the last build, when it was delivered. */
+  lastStream(): OperationStream | undefined;
   /**
-   * Whether the last build was delivered with this tier and its operation stream is kept for a replay. A replay
-   * needs the stream of the build it replays, so a later build or a failed one ends it.
+   * Keeps a stream's entries from decaying until as many `drop`s, so that its build can be replayed after later ones.
+   * Pressure still evicts them; a replay then refuses.
    */
-  canReplay(): boolean;
+  hold(stream: OperationStream): void;
+  drop(stream: OperationStream): void;
+  /** Whether every entry of a stream (the last build's by default) is still kept and no build is running. */
+  canReplay(stream?: OperationStream): boolean;
   /**
-   * Starts a replay of the last delivered build (charter D33): occurrences restart, and until `endReplay` an
-   * operation the tier would have to compute and could keep is refused with `ReplayRefusal` instead of run. Nothing
-   * is admitted, evicted or aged.
+   * Starts a replay of a delivered build, the last one by default (charter D33): occurrences restart, and until
+   * `endReplay` an operation the tier would have to compute and could keep is refused with `ReplayRefusal` instead of
+   * run, and so is one whose entry is not the one that answered this build. Nothing is admitted, evicted or aged.
    */
-  beginReplay(): void;
+  beginReplay(stream?: OperationStream): void;
   /** Ends a replay; the operation stream must equal the build's, in order. */
   endReplay(): ReplayOutcome;
 };
@@ -420,10 +427,6 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
 
   const ids = new WeakMap<WeakKey, string>();
   const elementOf = new WeakMap<WeakKey, { readonly group: ElementGroup; readonly index: number }>();
-  const entries = new Map<string, Entry>();
-  let bytes = 0;
-  /** Live entries made from each entry. An entry with live dependents is never evicted alone (see `evict`). */
-  const dependents = new Map<string, Set<string>>();
   /** Entries the arguments of the call being keyed refer to. */
   let referenced = new Set<string>();
   const fontIds = new WeakMap<WeakKey, string>();
@@ -450,19 +453,18 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
   const occurrences = new Map<string, number>();
   const frames: Frame[] = [];
   let lineageSequence = 0;
-  let generation = 0;
+  /** Lineages held builds named at the last sweep. */
+  let heldLineages = 0;
+  /** Streams that are held, and how often. */
+  const held = new Map<OperationStream, number>();
   let active = false;
   let stats = freshStats();
   let reason = '';
-  /** The build being recorded: its key stream, and the keys it computed whose results the tier does not keep. */
-  type BuildRecord = {
-    readonly keys: string[];
-    readonly known: Set<string>;
-    readonly unkept: Set<string>;
-  };
-  let recording: BuildRecord | undefined;
-  let lastBuild: BuildRecord | undefined;
+  let recording: { readonly keys: string[]; readonly unkept: Set<string> } | undefined;
+  let lastBuild: OperationStream | undefined;
   type Replay = {
+    /** The build replayed. */
+    readonly build: OperationStream;
     readonly keys: string[];
     refusal?: { readonly reason: ReplayRefusalReason; readonly detail: string };
     keyed: number;
@@ -726,70 +728,25 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
 
   const exceptionRefcount = (): ExceptionRefcount => library.getOC() as unknown as ExceptionRefcount;
 
-  const release = (entry: Entry): void => {
-    stats.evicted += 1;
-    internal(() => {
-      if (entry.retained.kind === 'value') {
-        deleteValue(entry.retained.value);
-      } else if (isWebAssemblyException(entry.retained.error)) {
-        exceptionRefcount().decrementExceptionRefcount?.(entry.retained.error);
-      }
-    });
-  };
-
-  /**
-   * Removes an entry from the table before deleting what it owns, so nothing is deleted twice. Results share
-   * native sub-shapes with the results they were made from, so an entry with live dependents stays: evicting it
-   * alone would let a recomputed parent meet kept dependents that share nothing with it, which reuse off never does.
-   */
-  const evictable = (key: string): boolean => (dependents.get(key)?.size ?? 0) === 0;
-  const evict = (key: string, entry: Entry): void => {
-    entries.delete(key);
-    bytes -= entry.bytes;
-    byteBudget.used -= entry.bytes;
-    dependents.delete(key);
-    for (const parent of entry.parents) {
-      dependents.get(parent)?.delete(key);
-    }
-    release(entry);
-  };
-
-  /** Evicts least recently used entries without live dependents until the table is within its cap and budget. */
-  const evictToCap = (): void => {
-    const over = (): boolean => entries.size > entryCap || byteBudget.used > byteBudget.limit;
-    for (let progress = true; progress && over(); ) {
-      progress = false;
-      for (const [key, entry] of entries) {
-        if (!over()) {
-          return;
+  const entries = createEntryTable<Retained>({
+    decayGenerations,
+    entryCap,
+    byteBudget,
+    release({ retained }) {
+      stats.evicted += 1;
+      internal(() => {
+        if (retained.kind === 'value') {
+          deleteValue(retained.value);
+        } else if (isWebAssemblyException(retained.error)) {
+          exceptionRefcount().decrementExceptionRefcount?.(retained.error);
         }
-        if (evictable(key)) {
-          evict(key, entry);
-          progress = true;
-          // Evicting a dependent can free an older parent: rescan from the least recently used.
-          if (entry.parents.size > 0) {
-            break;
-          }
-        }
-      }
-    }
-  };
+      });
+    },
+  });
 
   const admit = (key: string, retained: Retained, parents: ReadonlySet<string>): void => {
-    const kept = new Set([...parents].filter((parent) => entries.has(parent) && parent !== key));
     const cost = retained.kind === 'value' ? internal(() => estimateBytes(retained.value)) : 0;
-    entries.set(key, { retained, bytes: cost, generation, parents: kept });
-    bytes += cost;
-    byteBudget.used += cost;
-    for (const parent of kept) {
-      let children = dependents.get(parent);
-      if (!children) {
-        children = new Set();
-        dependents.set(parent, children);
-      }
-      children.add(key);
-    }
-    evictToCap();
+    entries.admit(key, { retained, bytes: cost }, parents);
   };
 
   // ---------------------------------------------------------------- reading arguments
@@ -1393,7 +1350,6 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       replay.keys.push(key);
     } else if (recording) {
       recording.keys.push(key);
-      recording.known.add(key);
     }
     return key;
   };
@@ -1418,24 +1374,23 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     const entry = entries.get(key);
     if (replay) {
       replay.keyed += 1;
-      if (entry) {
+      const { keys, unkept, answers } = replay.build;
+      if (isOwn(answers, key, entry)) {
         replay.hits += 1;
-      } else if (lastBuild?.unkept.has(key) === true) {
+      } else if (unkept.has(key)) {
         // The build ran it and the tier could not keep its result (not a shape): it is not a cacheable operation.
         replay.computed += 1;
         const computed = request.compute();
         assign(computed, key);
         return computed;
-      } else if (lastBuild?.known.has(key) === true) {
+      } else if (keys.includes(key)) {
         refuse('parity-unavailable', `${key} is no longer kept (evicted)`);
       } else {
         refuse('trace-diverged', `the build ran no operation ${key}`);
       }
     }
     if (entry) {
-      entries.delete(key);
-      entries.set(key, entry);
-      entry.generation = generation;
+      entries.use(key, entry);
       stats.hits += 1;
       if (entry.retained.kind === 'failure') {
         stats.failureHits += 1;
@@ -1758,7 +1713,7 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
         }
         return result;
       }
-      handing.handed = !entries.has(key);
+      handing.handed = entries.get(key) === undefined;
       const result = keyed(
         {
           key,
@@ -1877,49 +1832,37 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       replay = undefined;
       lastBuild = undefined;
       derived.clear();
-      recording = { keys: [], known: new Set(), unkept: new Set() };
-      if (lineages.size > lineageCap) {
-        // Old lineages can no longer be named; their entries decay like any unused entry.
-        lineages.clear();
+      recording = { keys: [], unkept: new Set() };
+      if (lineages.size > heldLineages + lineageCap) {
+        // A lineage no held build names can no longer be named; its entries decay like any unused entry.
+        sweepLineages(
+          lineages,
+          [...held.keys()].map(({ keys }) => keys),
+        );
+        heldLineages = lineages.size;
       }
     },
     endBuild(outcome) {
       active = false;
       frames.length = 0;
-      lastBuild = outcome === 'delivered' ? recording : undefined;
+      const ended = recording;
       recording = undefined;
       if (outcome === 'delivered') {
-        generation += 1;
-        const oldest = generation - decayGenerations;
-        // Entries are in least-recently-used order, so the unused ones are at the front. Dependents go before the
-        // entries they were made from; one still used by a kept dependent stays.
-        const unused: string[] = [];
-        for (const [key, entry] of entries) {
-          if (entry.generation >= oldest) {
-            break;
-          }
-          unused.push(key);
-        }
-        for (let progress = true; progress; ) {
-          progress = false;
-          for (const key of unused.toReversed()) {
-            const entry = entries.get(key);
-            if (entry && evictable(key)) {
-              evict(key, entry);
-              progress = true;
-            }
-          }
-        }
+        entries.decay();
       }
-      evictToCap();
+      entries.relieve();
+      lastBuild =
+        outcome === 'delivered' && ended !== undefined
+          ? { ...ended, answers: entries.answersOf(ended.keys) }
+          : undefined;
       stats.entries = entries.size;
-      stats.bytes = bytes;
+      stats.bytes = entries.bytes;
     },
     stats() {
       return {
         ...stats,
         entries: entries.size,
-        bytes,
+        bytes: entries.bytes,
         opaqueReasons: { ...stats.opaqueReasons },
       };
     },
@@ -1927,20 +1870,37 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
       return value !== null && typeof value === 'object' ? idOf(value) : undefined;
     },
     relieve() {
-      evictToCap();
+      entries.relieve();
     },
-    canReplay() {
-      return lastBuild !== undefined && !active;
+    lastStream: () => lastBuild,
+    hold(stream) {
+      held.set(stream, (held.get(stream) ?? 0) + 1);
+      entries.hold(stream.answers);
     },
-    beginReplay() {
-      if (lastBuild === undefined || active) {
+    drop(stream) {
+      const holders = held.get(stream);
+      if (holders === undefined) {
+        return;
+      }
+      if (holders > 1) {
+        held.set(stream, holders - 1);
+      } else {
+        held.delete(stream);
+      }
+      entries.drop(stream.answers);
+    },
+    canReplay(stream = lastBuild) {
+      return stream !== undefined && !active && [...stream.answers].every(([key, entry]) => entries.get(key) === entry);
+    },
+    beginReplay(stream = lastBuild) {
+      if (stream === undefined || active) {
         throw new Error('The tier has no delivered build to replay.');
       }
       active = true;
       frames.length = 0;
       occurrences.clear();
       derived.clear();
-      replay = { keys: [], keyed: 0, hits: 0, computed: 0 };
+      replay = { build: stream, keys: [], keyed: 0, hits: 0, computed: 0 };
     },
     endReplay() {
       const ended = replay;
@@ -1951,7 +1911,7 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
         throw new Error('No replay is running.');
       }
       let { refusal } = ended;
-      const expected = lastBuild?.keys ?? [];
+      const expected = ended.build.keys;
       if (refusal === undefined) {
         const index = expected.findIndex((key, position) => ended.keys[position] !== key);
         if (index !== -1 || ended.keys.length !== expected.length) {
@@ -1972,10 +1932,7 @@ export const createOperationTier = (options: OperationTierOptions): OperationTie
     dispose() {
       active = false;
       lastBuild = undefined;
-      for (const [key, entry] of entries) {
-        evict(key, entry);
-      }
-      dependents.clear();
+      entries.clear();
       lineages.clear();
     },
   };

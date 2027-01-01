@@ -10,7 +10,8 @@
  */
 import type * as ReplicadModule from 'replicad';
 import { createOperationTier } from '#live-tier/operation-tier.js';
-import type { ByteBudget, OperationTier, OperationTierOptions } from '#live-tier/operation-tier.js';
+import type { ByteBudget } from '#live-tier/entry-table.js';
+import type { OperationTier, OperationTierOptions } from '#live-tier/operation-tier.js';
 
 type ReplicadLibrary = typeof ReplicadModule;
 

@@ -381,6 +381,35 @@ describe('live operation tier', () => {
       older.dispose();
     });
 
+    it('should replay a held build after later builds and a full lineage table, and not once it is dropped', async () => {
+      const tier = tierWith({ decayGenerations: 1, lineageCap: 1 });
+      await build(tier, () => bracket(10));
+      const held = tier.lastStream()!;
+      const { entries } = tier.stats();
+      tier.hold(held);
+      tier.hold(held);
+      for (const size of [11, 12, 13]) {
+        await build(tier, () => bracket(size));
+      }
+      tier.drop(held);
+      await build(tier, () => bracket(14));
+      expect(tier.canReplay(held)).toBe(true);
+
+      tier.beginReplay(held);
+      const previous = replicad.setOperationCache(tier.cache);
+      bracket(10);
+      replicad.setOperationCache(previous);
+      expect(tier.endReplay()).toEqual({ keyed: entries, hits: entries, computed: 0 });
+
+      tier.drop(held);
+      tier.drop(held);
+      await build(tier, () => bracket(15));
+      await build(tier, () => bracket(16));
+      expect(tier.canReplay(held)).toBe(false);
+      expect(tier.stats().entries).toBe(entries);
+      tier.dispose();
+    });
+
     it('should cost a retained value with the estimator it is given', async () => {
       const estimateBytes = vi.fn(() => 100);
       const tier = tierWith({ estimateBytes });

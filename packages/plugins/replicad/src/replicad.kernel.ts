@@ -315,13 +315,17 @@ type ReplicadContext = {
   meshMemo?: ReplicadMeshMemo;
   /** Whether the project traces parameters (`parameterTracing`, Q10). */
   parameterTracing: boolean;
-  /** Each delivered handle's trace, run on the first request of the parametric view (W31). */
-  builds: WeakMap<NativeHandle, RecordedBuild>;
-  /** Per entry, the token of the build whose stream its tier holds. */
-  traceTokens: Map<string, symbol>;
+  /**
+   * The trace of each delivered handle and each scene, run on the first request of the parametric view (W31). Each of
+   * them holds what its trace reads until it is released.
+   */
+  builds: WeakMap<NativeHandle, HeldBuild>;
   /** The source each entry last ran, for the last few entries: comparisons at commit hold for one source (W33). */
   programs: Map<string, Readonly<{ code: string }>>;
 };
+
+/** A build's trace, and how an owner of the build (its scene, a delivered handle) keeps what the trace reads. */
+type HeldBuild = RecordedBuild & Readonly<{ hold: () => void; drop: () => void }>;
 
 /** What one build delivers: the native handle and the offers derived from it. */
 type BuiltModel = { handle: NativeHandle; issues?: KernelIssue[] } & ReturnType<typeof offersFor>;
@@ -706,12 +710,16 @@ export const replicadKernel = defineKernel({
       // the operation cache seam runs without the tier.
       const seamProbe: Partial<ReplicadLibrary> = replicadModule;
       const seamPresent = typeof seamProbe.setOperationCache === 'function';
+      const builds: ReplicadContext['builds'] = new WeakMap();
       const liveTier =
         computeReuseOption === false || !seamPresent
           ? undefined
           : createLiveTier<BuiltModel>({
               library: replicadLibrary,
-              releaseScene: releaseBuiltModel,
+              releaseScene(scene) {
+                builds.get(scene.handle)?.drop();
+                releaseBuiltModel(scene);
+              },
               byteBudget: computeReuseBytes,
             });
       const libraryTrace = createKernelLibraryTracer({
@@ -759,9 +767,8 @@ export const replicadKernel = defineKernel({
         collectorModules: new Map(),
         collectorWorker: false,
         parameterTracing,
-        builds: new WeakMap(),
+        builds,
         programs: new Map(),
-        traceTokens: new Map(),
       };
     } catch (error) {
       occt.release();
@@ -834,10 +841,10 @@ export const replicadKernel = defineKernel({
         return tracedStep(tracer, 'replicad.scene-table-hit', () => {
           const delivered = aliasBuiltModel(revisited);
           tierBuiltHandles.add(delivered.handle);
-          // The scene's own trace, when a view asked for it while its operation stream was there.
+          // The scene's own trace: of this source at these parameters, over the operations that made these shapes.
           const recorded = context.builds.get(revisited.handle);
           if (recorded) {
-            context.builds.set(delivered.handle, recorded);
+            recordBuild(context, delivered.handle, recorded);
           }
           context.epochs.adopt(delivered.handle);
           return { ...delivered, build: { reused: true } };
@@ -1055,9 +1062,6 @@ export const replicadKernel = defineKernel({
       });
 
       const built = await buildGeometry();
-      // W31: the trace of this build runs when the parametric view asks for it, against this build's tier stream.
-      const traceToken = Symbol('trace');
-      context.traceTokens.set(entryPath, traceToken);
       let program = context.programs.get(entryPath);
       if (program?.code !== bundleResult.code) {
         program = { code: bundleResult.code };
@@ -1069,20 +1073,33 @@ export const replicadKernel = defineKernel({
       if (context.programs.size > programLimit && oldest !== undefined) {
         context.programs.delete(oldest);
       }
-      const recorded: RecordedBuild = {
+      // W31: the trace of this build runs when the parametric view asks for it, against this build's operations.
+      const operations = documentTier?.operations;
+      const stream = context.parameterTracing ? operations?.lastStream() : undefined;
+      const recorded: HeldBuild = {
         parameters,
         program,
+        hold() {
+          if (stream) {
+            operations?.hold(stream);
+          }
+        },
+        drop() {
+          if (stream) {
+            operations?.drop(stream);
+          }
+        },
         trace: recordBuildTrace({
           library: context.replicadLibrary,
           firstArg: context.libraryTrace.tracedLibrary,
           entryPath,
           parameters,
-          tier: documentTier?.operations,
+          code: bundleResult.code,
+          tier: operations,
+          stream,
           enabled: context.parameterTracing,
-          current: () => context.traceTokens.get(entryPath) === traceToken,
         }),
       };
-      context.builds.set(built.handle, recorded);
       if (documentTier) {
         // Fail closed (catalogue N7): any build delivered with a tier installed shares native shapes with tier
         // entries that a later build's destructive boolean may change in place, so it has no exact snapshot.
@@ -1090,9 +1107,10 @@ export const replicadKernel = defineKernel({
       }
       if (documentTier) {
         const scene = aliasBuiltModel(built);
-        context.builds.set(scene.handle, recorded);
+        recordBuild(context, scene.handle, recorded);
         documentTier.scenes.admit(bundleResult.code, parameters, scene);
       }
+      recordBuild(context, built.handle, recorded);
       // After the worker switch, state may live outside the bundle: no group is retired, the collector frees it all.
       context.epochs.adopt(built.handle, {
         collector: context.collectorWorker || (collector.group ?? false),
@@ -1514,6 +1532,8 @@ export const replicadKernel = defineKernel({
 
   // E12: the runtime releases a handle once nothing it keeps reaches it; its build epoch deletes what it alone owns.
   releaseHandle({ handle }, _runtime, context) {
+    context.builds.get(handle)?.drop();
+    context.builds.delete(handle);
     context.epochs.release(handle);
   },
 
@@ -1533,6 +1553,17 @@ export const replicadKernel = defineKernel({
     }
   },
 });
+
+/**
+ * Give a delivered handle or a scene the trace of its build, and keep what the trace reads until it is released.
+ * @param context - The kernel context.
+ * @param handle - The handle or the scene's.
+ * @param recorded - The build.
+ */
+const recordBuild = (context: ReplicadContext, handle: NativeHandle, recorded: HeldBuild): void => {
+  recorded.hold();
+  context.builds.set(handle, recorded);
+};
 
 /**
  * Whether builds of an entry's module leave their handles to the collector (release fallback, first stage). An entry

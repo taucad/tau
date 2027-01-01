@@ -40,7 +40,7 @@ import {
 } from '@taucad/scalar-core/tracer';
 import type { KernelAnswer, ScalarNode, ScalarSite, ScalarTraceReport, ScalarTracer } from '@taucad/scalar-core/tracer';
 import { ReplayRefusal } from '#live-tier/operation-tier.js';
-import type { OperationTier, ReplayOutcome, ReplayRefusalReason } from '#live-tier/operation-tier.js';
+import type { OperationStream, OperationTier, ReplayOutcome, ReplayRefusalReason } from '#live-tier/operation-tier.js';
 import { liftStream, reachOf } from '#parametric/lift-operations.js';
 import type { AskedEdge, ReplicadLiftStream, TracedClause, TracedOperation } from '#parametric/lift-operations.js';
 import { judgeAnswer } from '#tracer/library-answers.js';
@@ -145,6 +145,8 @@ export type ReplicadTrace = {
 export type ReplicadTraceInput = {
   readonly library: ReplicadLibrary;
   readonly tier: OperationTier;
+  /** The operation stream of the build; the tier's last build when omitted. */
+  readonly stream?: OperationStream;
   /** Exports of the rewritten bundle, executed by `executeTracedModule`. */
   readonly module: unknown;
   /** The parameters the build ran with. */
@@ -1193,10 +1195,10 @@ export const refused = (
 export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<ReplicadTrace> => {
   const { library, tier, module, parameters, sites } = input;
   const started = now();
-  if (!tier.canReplay()) {
+  if (!tier.canReplay(input.stream)) {
     return {
       outcome: 'parity-unavailable',
-      detail: 'the operation tier holds no delivered build to replay',
+      detail: 'the operation tier no longer keeps the operations of this build',
       replayTime: now() - started,
       escapes: [],
       instances: 0,
@@ -1265,7 +1267,7 @@ export const traceReplicadBuild = async (input: ReplicadTraceInput): Promise<Rep
     tracer.leak(detail);
   });
   const stopAnswers = observeKernelAnswers(library, answers.observe);
-  tier.beginReplay();
+  tier.beginReplay(input.stream);
   const previous = library.setOperationCache(cache);
   let value: unknown;
   let thrown: unknown;

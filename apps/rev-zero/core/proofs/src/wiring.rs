@@ -585,42 +585,85 @@ fn a_pin_is_in_the_hole_that_it_stands_over() {
     assert!(count == 1);
 }
 
-/// A wire takes one of the holes that are free, and finds one when there is one: none is nearer. For two holes in
-/// a row.
-#[kani::proof]
-#[kani::unwind(5)]
-fn a_wire_takes_a_free_hole() {
-    // Whole millimetres.
-    let place = || [f64::from(kani::any::<i8>()), 0.0, 0.0];
-    let holes = [Hole { pin: 4, at: place() }, Hole { pin: 7, at: place() }];
-    let free = &holes[..crate::any_below(3)];
-    let towards = place();
-    match nearest(free, towards) {
-        None => assert!(free.is_empty()),
-        Some(pin) => {
-            let far = |hole: &Hole| (hole.at[0] - towards[0]).abs();
-            let taken = free.iter().find(|hole| hole.pin == pin);
-            assert!(taken.is_some_and(|taken| free.iter().all(|other| far(taken) <= far(other))));
-        }
-    }
+/// Four pins, two of a wire and two of a part that is a breadboard or none, with one join and any metals that agree with it.
+fn any_placing() -> (Circuit, [u32; 4]) {
+    let mut circuit = four_pins(kani::any());
+    circuit.parts[1].kind = if kani::any() { Kind::Breadboard } else { Kind::Module };
+    let join = Join { a: crate::any_below(4) as u32, b: crate::any_below(4) as u32, by: any_by() };
+    circuit.joins = vec![join];
+    let metal: [u32; 4] = kani::any();
+    kani::assume(metal[join.a as usize] == metal[join.b as usize]);
+    (circuit, metal)
 }
 
-/// A hole that is taken is never free, nor one of another metal, nor a pin of another part but the very one that is asked
-/// for. For four pins and one seat.
+/// A wire's end goes to the metal of the pin that is meant, into a place where nothing is and that no part lies over. It is a
+/// hole, or the pin itself when that is loose: when it touches no hole. A hole that is named is that one. No place that would do
+/// is nearer. And it is refused exactly when there is none, for the reason that is true. For four pins of two parts.
 #[kani::proof]
 #[kani::unwind(6)]
-fn a_taken_hole_is_not_free() {
-    let mut circuit = four_pins(true);
-    let is_board: bool = kani::any();
-    circuit.parts[1].kind = if is_board { Kind::Breadboard } else { Kind::Module };
-    let place = || crate::any_below(4) as u32;
-    let by = any_by();
-    circuit.joins = vec![Join { a: place(), b: place(), by }];
+fn an_end_goes_where_it_is_meant_and_nothing_is() {
+    let (circuit, metal) = any_placing();
+    let covered: [bool; 4] = kani::any();
+    let far: [i8; 4] = kani::any();
+    let to = crate::any_below(4) as u32;
+    let used: Option<u32> = if kani::any() { Some(crate::any_below(4) as u32) } else { None };
+    let found = end_for(&circuit, &metal, to, used, |pin| covered[pin as usize], |pin| f64::from(far[pin as usize]));
+
+    let join = circuit.joins[0];
+    let is_hole = |pin: u32| circuit.parts[circuit.pins[pin as usize].part as usize].kind == Kind::Breadboard;
+    let is_full = |pin: u32| used == Some(pin) || (join.by == By::Seat && (join.a == pin || join.b == pin));
+    let is_loose = !(0..4).any(|pin| is_hole(pin) && metal[pin as usize] == metal[to as usize]);
+    // What the rule says in other words: a place on the metal, which is the pin itself where that is a hole or loose.
+    let would_do = |pin: u32| {
+        let is_right = if is_hole(to) || is_loose { pin == to } else { is_hole(pin) && metal[pin as usize] == metal[to as usize] };
+        is_right && !is_full(pin) && !covered[pin as usize]
+    };
+    match found {
+        Ok(pin) => {
+            assert!(metal[pin as usize] == metal[to as usize]);
+            assert!(!is_full(pin) && !covered[pin as usize]);
+            assert!(is_hole(pin) || (pin == to && is_loose));
+            assert!(would_do(pin) && (0..4).all(|other| !would_do(other) || far[pin as usize] <= far[other as usize]));
+        }
+        Err(why) => {
+            assert!(!(0..4).any(would_do));
+            let is_alone = is_hole(to) || is_loose;
+            assert!(is_alone || why == NoEnd::Full);
+            assert!((why == NoEnd::Taken) == (is_alone && is_full(to)));
+            assert!(why != NoEnd::Covered || covered[to as usize]);
+        }
+    }
+    kani::cover!(found == Err(NoEnd::Full));
+    kani::cover!(found == Err(NoEnd::Covered));
+    kani::cover!(found.is_ok_and(|pin| pin != to));
+}
+
+/// A wire is taken for one between two pins exactly when its one end is on the metal of the one and its other end on that of the
+/// other. For four pins.
+#[kani::proof]
+#[kani::unwind(6)]
+fn a_wire_is_between_two_metals() {
+    let is_wire: bool = kani::any();
+    let circuit = four_pins(is_wire);
     let metal: [u32; 4] = kani::any();
-    let (to, pin) = (place(), place());
-    if is_free(&circuit, &metal, to, pin) {
-        assert!(by != By::Seat || (circuit.joins[0].a != pin && circuit.joins[0].b != pin));
-        assert!(pin == to || (is_board && pin > 1 && metal[pin as usize] == metal[to as usize]));
+    let (a, b) = (crate::any_below(4), crate::any_below(4));
+    let ways = [[a, b], [b, a]];
+    let is_so = ways.iter().any(|[one, other]| metal[0] == metal[*one] && metal[1] == metal[*other]);
+    assert!(is_between(&circuit, &metal, 0, a as u32, b as u32) == (is_wire && is_so));
+    assert!(!is_between(&circuit, &metal, 1, a as u32, b as u32));
+}
+
+/// A name means a pin only when no other metal fits as well, and never one that fits worse. For three that fit.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_name_is_never_guessed() {
+    let all: [(u8, u32); 3] = kani::any();
+    let fits = &all[..crate::any_below(4)];
+    let is_best = |(well, _): &(u8, u32)| fits.iter().all(|(other, _)| other <= well);
+    let is_clear = fits.iter().filter(|one| is_best(one)).all(|one| fits.iter().filter(|one| is_best(one)).all(|other| one.1 == other.1));
+    match the_one(fits) {
+        Some(at) => assert!(is_best(&fits[at]) && is_clear),
+        None => assert!(fits.is_empty() || !is_clear),
     }
 }
 

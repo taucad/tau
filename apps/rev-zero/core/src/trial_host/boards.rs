@@ -4,7 +4,7 @@
 //! what a tick does, and `electronics/driven/rules.rs` how long the solver goes on before the next. A board of a trial may move
 //! things: nobody is in its way.
 
-use rev_zero_link::table::{STEP_MILLIS, Table, VALUES, begin, tick};
+use rev_zero_link::table::{ONE, STEP_MILLIS, Step, Table, VALUES, begin, tick};
 
 use crate::electronics::driven::{Driven, Drives, Pulls, is_held_back, stretch, width};
 use crate::electronics::program::counted;
@@ -13,6 +13,19 @@ use crate::world::{Drive, Servo, World};
 
 /// Microseconds from one tick to the next.
 const TICK: u32 = STEP_MILLIS * 1000;
+
+/// So many ticks at most are worked out ahead, which is longer than any trial goes on.
+const TICKS: u32 = 10_000;
+
+/// Which values of a table go by the one in this place, itself among them. A formula reads earlier values only.
+fn follow(table: &Table, place: usize) -> [bool; VALUES] {
+    let mut follows = [false; VALUES];
+    for (at, value) in table.value.iter().enumerate().take(usize::from(table.values)) {
+        let reads = value.formula.iter().take(usize::from(value.steps)).any(|step| matches!(step, Step::Value(from) if follows[usize::from(*from)]));
+        follows[at] = at == place || reads;
+    }
+    follows
+}
 
 /// A program that runs.
 struct Board {
@@ -154,6 +167,61 @@ impl Boards {
             }
         }
         is_there
+    }
+
+    /// The numbers between which a value goes, and the one that it is at. An error names those that there are.
+    pub fn value(&self, name: &str) -> Result<([f64; 2], f64), String> {
+        let found = self.boards.iter().find_map(|board| board.live.iter().find(|(_, own)| own == name).map(|(place, _)| (board, *place)));
+        let Some((board, place)) = found else {
+            let all: Vec<String> = self.boards.iter().flat_map(|board| &board.live).map(|(_, own)| format!("“{own}”")).collect();
+            let there = if all.is_empty() { "No program in it has a value that a person moves".to_owned() } else { format!("There are: {}", all.join(", ")) };
+            return Err(format!("No program has a value “{name}” that can be moved. {there}"));
+        };
+        let whole = |number: i64| number as f64 / ONE as f64;
+        let value = &board.table.value[place];
+        Ok(([whole(value.least), whole(value.most)], whole(board.now[place])))
+    }
+
+    /// The servos that a value turns, and where each stands in the end when this is asked of the value: its place among all, its
+    /// place among the world's servos, and radians.
+    pub fn sends(&self, name: &str, to: f64) -> Vec<(usize, usize, f64)> {
+        let Ok(to) = counted(to) else { return Vec::new() };
+        let send = |(at, turned): (usize, &Turned)| {
+            let (Some((board, servo, _)), Ok(pulls)) = (turned.drive, &turned.of.pulls) else { return None };
+            let board = &self.boards[board];
+            let follows = follow(&board.table, board.live.iter().find(|(_, own)| own == name)?.0);
+            if !follows[board.table.channel.get(pulls.channel)?.value as usize] {
+                return None;
+            }
+            let (mut now, mut asked) = (board.now, board.asked);
+            for (place, _) in board.live.iter().filter(|(_, own)| own == name) {
+                asked[*place] = to;
+            }
+            for _ in 0..TICKS {
+                let before = now;
+                tick(&board.table, &mut now, &asked);
+                if now == before {
+                    break;
+                }
+            }
+            Some((at, servo, pulls.target(width(&board.table, pulls.channel, &now)?)))
+        };
+        self.turned.iter().enumerate().filter_map(send).collect()
+    }
+
+    /// How hard a servo pushes now, in newton metres.
+    pub fn push(&self, at: usize, frame: &Frame) -> f64 {
+        self.turned[at].drive.and_then(|(_, _, pull)| frame.pulls.get(pull)).map_or(0.0, |push| push.abs())
+    }
+
+    /// What the supply of each servo gives, as far as the model knows it, or why the servo does not pull. `pushed` has the most
+    /// that each was seen to push with.
+    pub fn supplies(&self, pushed: &[f64]) -> Vec<String> {
+        let said = |(turned, pushed): (&Turned, &f64)| match &turned.of.pulls {
+            Ok(pulls) => pulls.supplied(&turned.of, *pushed, is_held_back(*pushed, pulls.most, turned.of.stall)),
+            Err(why) => why.clone(),
+        };
+        self.turned.iter().zip(pushed).map(said).collect()
     }
 
     pub fn servos(&self) -> Vec<TrialServo> {

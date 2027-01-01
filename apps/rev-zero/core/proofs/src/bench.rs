@@ -197,6 +197,32 @@ fn slider_does_not_end_the_word() {
     kani::cover!();
 }
 
+/// Whatever the assistant asks, no word begins by it, no list is confirmed and no condition counts as met that was not. A value
+/// goes only while the person's word stands and all that it needs does, and changes nothing else. "Stop" is never refused.
+#[kani::proof]
+fn assistant_never_lets_a_board_move() {
+    let (desk, link, asks) = (any_desk(), kani::any::<app::State>(), kani::any());
+    let answer = assistant(&desk, &as_linked(&link), asks);
+    assert!(asks != AssistantAsks::Stop || answer == Some(Happens::Stopped));
+    let Some(happens) = answer else {
+        assert!(!may_move(&bench(&desk, &as_linked(&link))));
+        return;
+    };
+    let (next, after, says) = go(desk, link, happens, kani::any(), kani::any());
+    assert!((next.wired, next.confirmed, next.safety, next.as_meant) == (desk.wired, desk.confirmed, desk.safety, desk.as_meant));
+    assert!(!after.is_allowed || link.is_allowed);
+    assert!(!moves(&says));
+    if asks == AssistantAsks::Value {
+        // Said once more without the function that decides it.
+        assert!(link.is_allowed && desk.wired.is_some() && desk.wired == desk.confirmed);
+        assert!(desk.safety.iter().all(|one| *one == Stands::Passed) && is_fine(desk.as_meant));
+        assert!(next == desk && after == link && says == [Say::Nothing; 2]);
+    } else {
+        assert!(!after.is_allowed);
+    }
+    kani::cover!(happens == Happens::Slid);
+}
+
 /// "Stop", and the app leaving the screen, end the word whatever else holds, and the board is told so.
 #[kani::proof]
 fn stop_stops() {

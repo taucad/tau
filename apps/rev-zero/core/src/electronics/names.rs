@@ -163,7 +163,7 @@ schemas! {
     CIRCUIT = "TauElecCircuitAPI" {
         /// Required. The version of these names that the circuit is written in: 1.
         SCHEMA = "tau:elec:schema", Whole;
-        /// One net. Volts are counted from the metal that holds the minus pin of a source among this net's pins. A net without such a pin, or with such pins on two metals, is refused.
+        /// One net. Volts are counted from the metal that holds the minus pin of a source among this net's pins. The one on the ground of a board that runs a program counts where there are several, or else the first, and a net without one is refused.
         GROUND = "tau:elec:circuit:ground", One;
     }
 

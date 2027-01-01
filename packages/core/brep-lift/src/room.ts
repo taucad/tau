@@ -1,7 +1,8 @@
 /**
  * How much room there is for what the kernel makes: each value is above zero while there is enough. Proved in
  * `specs/lean/Room.lean`: a value above zero says that blends stay apart, that a rim is in no doubt, that an arc keeps
- * its middle and that the table can hold a face. What the kernel's limits are is measured, and no part of the proof.
+ * its middle and meets an opened face once, that a torus is a ring, that a cone is one, that an edge keeps off a seam and
+ * that the table can hold a face. What the kernel's limits are is measured, and no part of the proof.
  */
 import type { Arithmetic, Term, Vec2 } from '#tape.js';
 
@@ -109,4 +110,63 @@ export function betweenRoom({ sub, add, mul }: Arithmetic, distance: Term, squar
  */
 export function boxRoom({ sub, mul, max, term }: Arithmetic, size: Term, farthest: Term): Term {
   return sub(max(size, term(0.01)), mul(farthest, leastSpan));
+}
+
+/**
+ * Whether the kernel can meet but one crossing of a wall with the opened face it was tangent to. The moved arc crosses
+ * that face twice, as far to either side of where they touched. The kernel lengthens the arc by a tenth of what it
+ * leaves of its circle (`BRepOffset_Tool::EnLargeFace`) and, where it meets both, keeps the one nearer to the old edge
+ * (`CheckIntersFF`): a tie, which rounding decides, and the solid with the wrong one is not valid.
+ * @param math - The arithmetic.
+ * @param past - How far past its end the arc would meet the face again, in radians.
+ * @param rest - What the arc leaves of its circle, in radians.
+ * @returns How far that is out of its reach from either end.
+ */
+export function onceRoom({ min, sub, mul }: Arithmetic, past: Term, rest: Term): Term {
+  return min(sub(past, mul(rest, 0.1)), sub(mul(rest, 0.9), past));
+}
+
+/**
+ * Whether a torus is a ring, no point of which is on its axis. The kernel cuts a ring in exact circles
+ * (`IntPatch_Intersection`) and makes its offset a torus (`BRepOffset::Surface`): both only while the radius of the tube is
+ * less than its distance from the axis.
+ * @param math - The arithmetic.
+ * @param major - That distance.
+ * @param minors - The radius of the tube, and of each that it is the offset of.
+ * @returns What the widest of them leaves of the distance.
+ */
+export function ringRoom({ sub, max, term }: Arithmetic, major: Term, minors: readonly Term[]): Term {
+  let widest = term(0);
+  for (const minor of minors) {
+    widest = max(widest, minor);
+  }
+  return sub(major, widest);
+}
+
+/**
+ * Whether the end of an arc keeps off the quarter points before and after it: a circle is cut open at one, and the kernel
+ * joins what ends within the tolerance of a shell of that seam.
+ * @param math - The arithmetic.
+ * @param end - How far the end is past the one before it, and how far that one is from the next, in radians.
+ * @param radius - The radius.
+ * @returns What is left of the nearer one, in radians.
+ */
+export function quarterRoom(
+  { min, sub, div }: Arithmetic,
+  [past, quarter]: readonly [Term, number],
+  radius: Term,
+): Term {
+  return sub(min(past, sub(quarter, past)), div(shellTolerance, radius));
+}
+
+/**
+ * Whether a line that turns about an axis rises along it enough to make a cone: one that rises less than 1e-7 of its
+ * length is another kind of surface to the kernel (`GeomAdaptor_SurfaceOfRevolution::GetType`).
+ * @param math - The arithmetic.
+ * @param rise - How far it rises.
+ * @param length - Its length.
+ * @returns The rise past twice the least one.
+ */
+export function riseRoom({ sub, mul }: Arithmetic, rise: Term, length: Term): Term {
+  return sub(rise, mul(length, 2e-7));
 }

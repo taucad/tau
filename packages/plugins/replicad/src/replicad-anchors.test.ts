@@ -138,7 +138,11 @@ describe('a drag between the kernel’s answers', () => {
         const words = combineAnchors(anchors.slice(0, count));
         const outputs = words?.valuesAt(lean);
         if (words !== undefined && outputs !== undefined) {
-          applyOutputs(table, words.outputs, { lane: 'program', slots: new Float64Array(0), outputs, moved: [] });
+          applyOutputs({
+            table,
+            outputs: words.outputs,
+            values: { lane: 'program', slots: new Float64Array(0), outputs, moved: [] },
+          });
         }
         return table;
       };

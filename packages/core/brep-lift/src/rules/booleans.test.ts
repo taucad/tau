@@ -1301,6 +1301,36 @@ describe('guardBooleans', () => {
     }
   });
 
+  it('should have a wall meet the face that its arc touches once within the reach of the kernel', () => {
+    // An arc of radius 5 that leaves the floor level and turns by `b`; the walls grow outwards and the floor is open.
+    const cup = (b: number, t: number) =>
+      guard({ t }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 20),
+        op('pen.tangentArc', 5 * Math.sin(b), 5 * (1 - Math.cos(b))),
+        op('pen.lineTo', [0, 30]),
+        op('pen.close'),
+        op('sketch.onPlane', 'XZ'),
+        op('solid.revolve'),
+        op('solid.shell', p['t']!),
+        op('faces.parallelTo', 'XY'),
+      ]);
+    const name = 'shell: arc meets the opened face once';
+    for (const [b, t] of [
+      [Math.PI / 2, 0.02],
+      [Math.PI / 2, 0.61],
+      [Math.PI / 2, 0.613],
+      [2.4, 0.4],
+      [2.4, 0.42],
+    ] as const) {
+      const isTwice = Math.acos(5 / (5 + t)) < (2 * Math.PI - b) / 10;
+      expect([b, t, cup(b, -1).failed({ t: -t }).includes(name)]).toEqual([b, t, isTwice]);
+    }
+    // With such a wall at the base, no number may move.
+    expect(cup(Math.PI / 2, -1).lowered).not.toContain(name);
+    expect(cup(Math.PI / 2, -0.3).lowered).toContain(name);
+  });
+
   it('should move an arc into the wall that has both its ends on the opened face', () => {
     const model = guard({ t: 0.5 }, (p) => [
       op('draw', [0, 0]),

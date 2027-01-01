@@ -225,6 +225,21 @@ describe('createDrawnCheck', () => {
     expect(findingOf(base, [tube(circle(1 + turn, 5, 0.2), circle(1, 5, 0.6))])?.test).toBe('hole');
   });
 
+  it('compares the holes at every whole turn of the second direction too', () => {
+    const turn = 2 * Math.PI;
+    const tube = (...holes: ReadonlyArray<readonly Curve[]>): FaceSpec => ({
+      kind: faceKind.torus,
+      surface: [...level(0), 9, 2],
+      flags: faceFlag.closedV,
+      box: [0, 3, 0, turn],
+      loops: [rectangle([0, 3, 0, turn]), ...holes],
+    });
+    const base = [tube(circle(1.5, 1, 0.2), circle(1.5, 3, 0.6))];
+    expect(findingOf(base, [tube(circle(1.5, 1, 0.2), circle(1.5, 3 + turn, 0.6))])).toBeUndefined();
+    expect(findingOf(base, [tube(circle(1.5, 1, 0.2), circle(1.5, 1 + turn, 0.6))])?.test).toBe('hole');
+    expect(findingOf(base, [tube(circle(1.5, 1 + turn, 0.2), circle(1.5, 1, 0.6))])?.test).toBe('hole');
+  });
+
   it('finds two loops of a closed face that cross a whole turn apart', () => {
     const turn = 2 * Math.PI;
     const faceWith =
@@ -277,6 +292,29 @@ describe('createDrawnCheck', () => {
     const box: Box = [0, 30, 0, 30];
     const base = plane(box, [rectangle(square), circle(20, 20, 1), circle(3, 3, 1), circle(3, 3, 0.5)]);
     expect(findingOf([base], [base])).toBeUndefined();
+  });
+
+  it('tells of every two holes of the base that lie in each other, so that it holds none of them against a step', () => {
+    const turn = 2 * Math.PI;
+    const box: Box = [0, 30, 0, 30];
+    const nested = [circle(3, 3, 1), circle(3, 3, 0.5), circle(7, 7, 1), circle(7, 7, 0.5)];
+    const flat = plane(box, [rectangle(box), ...nested]);
+    expect(findingOf([flat], [flat])).toBeUndefined();
+    // And where they lie in each other a whole turn apart.
+    const tube: FaceSpec = {
+      kind: faceKind.cylinder,
+      surface: [...level(0), 5],
+      flags: faceFlag.closedU,
+      box: [0, turn, 0, 10],
+      loops: [
+        rectangle([0, turn, 0, 10]),
+        circle(1, 3, 0.6),
+        circle(1 + turn, 3, 0.2),
+        circle(3, 7, 0.6),
+        circle(3 + turn, 7, 0.2),
+      ],
+    };
+    expect(findingOf([tube], [tube])).toBeUndefined();
   });
 
   it('excuses a hole of the base with the outline it was out of, not with another', () => {
@@ -678,16 +716,25 @@ describe('applyOutputs with a check', () => {
       }
       return plan;
     };
-    applyOutputs(table, outputs, planAt(12), check);
+    applyOutputs({ table, outputs, values: planAt(12), check });
     const before = Uint32Array.from(table.surfaceBlock);
     // The program writes the box of face 0 and forgets its outline, as a rule with a mistake would.
-    expect(() => applyOutputs(table, outputs, planAt(7), check)).toThrow(
+    expect(() => applyOutputs({ table, outputs, values: planAt(7), check })).toThrow(
       new RangeError('Face 0 of part 0 is not sound (outside): the step needs the kernel.'),
     );
     expect(table.surfaceBlock).toEqual(before);
-    expect(applyOutputs(table, outputs, planAt(13), check).faces).toHaveLength(2);
+    expect(applyOutputs({ table, outputs, values: planAt(13), check }).faces).toHaveLength(2);
     // Without the check the same step is drawn.
-    expect(applyOutputs(table, outputs, planAt(7)).faces).toHaveLength(2);
+    expect(applyOutputs({ table, outputs, values: planAt(7) }).faces).toHaveLength(2);
+  });
+
+  it('tests a step that writes one face alone', () => {
+    const table = tableOf(plane(square));
+    // Where the first line ends along `u`.
+    const outputs: ArtifactOutput[] = [{ reg: 0, part: 0, section: 'curves', word: 3 }];
+    const check = createDrawnCheck(table);
+    expect(applyOutputs({ table, outputs, values: [9.5], check }).faces).toEqual([[0, 0]]);
+    expect(() => applyOutputs({ table, outputs, values: [11], check })).toThrow(/is not sound \(outside\)/u);
   });
 });
 

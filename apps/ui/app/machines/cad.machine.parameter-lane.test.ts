@@ -15,6 +15,7 @@ import type {
 import { applyDemotions, checkArrivedTable } from '@taucad/brep-lift-core/check';
 import type { TableCheck } from '@taucad/brep-lift-core/check';
 import { planPreview, scalarOpArity, scalarOps } from '@taucad/scalar-core';
+import type * as ScalarCore from '@taucad/scalar-core';
 import { createRuntimeClient, defineRuntime } from '@taucad/runtime';
 import { createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
 import { sha256BytesSync } from '@taucad/utils/hash';
@@ -136,6 +137,10 @@ vi.mock(import('@taucad/viewer/graphics/three/materials/brep-table-check'), asyn
 vi.mock('@taucad/brep-table-core', async (importOriginal) => {
   const original = await importOriginal<typeof BrepTableCore>();
   return { ...original, combineAnchors: vi.fn(original.combineAnchors) };
+});
+vi.mock('@taucad/scalar-core', async (importOriginal) => {
+  const original = await importOriginal<typeof ScalarCore>();
+  return { ...original, planPreview: vi.fn(original.planPreview) };
 });
 
 // The suite's stand-in for a worker never answers; without one the comparison runs here.
@@ -1053,6 +1058,23 @@ describe('the program lane of a table view', () => {
     unit.actor.stop();
   });
 
+  it('should plan each step of a drag once, with its wait asked for first', async () => {
+    const unit = await tableUnit();
+    await unit.settle();
+    const plans = vi.mocked(planPreview);
+    for (const h of [33, 34, 35]) {
+      const sample = { parameters: { h }, record: base };
+      plans.mockClear();
+      // As the pump does: it asks whether the sample is held, and sends one that is not.
+      expect(isSampleAwaitingProgram(unit.actor.getSnapshot(), sample)).toBe(false);
+      unit.actor.send({ type: 'scrubParameters', ...sample });
+      expect(plans).toHaveBeenCalledOnce();
+      expect(selectCadTablePreview(unit.actor.getSnapshot())?.plan).toBe(plans.mock.results[0]!.value);
+    }
+    expect(unit.update).not.toHaveBeenCalled();
+    unit.actor.stop();
+  });
+
   it('should catch a wrong program when the first answer to a release is a cached artifact with its own program', async () => {
     const unit = await tableUnit();
     await unit.settle(frozenWidth());
@@ -1710,7 +1732,7 @@ const builtAt = (values: Readonly<Record<string, number>>): FaceTable => {
   if (plan.lane !== 'program') {
     throw new Error('the bracket is outside its guards');
   }
-  applyOutputs(table, outputs, plan);
+  applyOutputs({ table, outputs, values: plan });
   return table;
 };
 
@@ -1793,7 +1815,7 @@ describe('the picture between two kernel answers', () => {
       words: (part, section) => new Uint32Array(...copyOf(table.words(part, section))),
       floats: (part, section) => new Float32Array(...copyOf(table.floats(part, section))),
     };
-    applyOutputs(copy, preview.outputs, preview.plan);
+    applyOutputs({ table: copy, outputs: preview.outputs, values: preview.plan });
     return block;
   };
 

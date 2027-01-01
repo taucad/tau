@@ -107,7 +107,7 @@ if (!read.ok || read.value.capability !== 'traced') {
 const { value: traced } = read;
 const plan = planPreview(traced, { '/width': 42 });
 if (plan.lane === 'program') {
-  const { ranges, faces, instances } = applyOutputs(traced.table, traced.outputs, plan);
+  const { ranges, faces, instances } = applyOutputs({ table: traced.table, outputs: traced.outputs, values: plan });
   // ranges: runs of `surfaceBlock` words to upload; faces and instances: what moved, boxes already recomputed
 }
 ```
@@ -120,7 +120,7 @@ A guard that a rule forgot would draw a picture that is wrong without a word. A 
 import { createDrawnCheck } from '@taucad/brep-table-core';
 
 const check = createDrawnCheck(traced.table); // once a table, before the first step
-applyOutputs(traced.table, traced.outputs, plan, check);
+applyOutputs({ table: traced.table, outputs: traced.outputs, values: plan, check });
 ```
 
 It finds a trim outside its face's parameter box, two trims of a face that cross, a hole outside its outline or in another hole, two loops of a closed face that cross a whole turn apart, and two faces of a part that lie over each other on one plane, cylinder, cone, sphere or torus. It knows outlines, not kernels: it does not see a sound shape that is not the one the kernel would build, solids that pass through each other without two faces that look the same way on one surface, or two surfaces that become one during the drag. Two solids that touch in the base table, and still do, are not refused: where their faces lie on each other they look opposite ways, and no edge of the table leads from the one solid to the other. Two that slide over each other only during the drag are refused, for the words do not say whether the kernel would make one solid of them. Without edges in the table, nothing counts as a contact. A step that writes too many faces and curves to test in about 1 ms is refused too. A producer calls `unsoundSlots` once on the base table and takes the parameters it names off the program. A crossing or a misplaced hole that the base has too is held against no step; any other in the same face is. The rules are proved in `specs/lean/drawn/DrawnTable.lean`. So is that a line or an arc of a hole which shares no point with a loop lies whole on one side of it, so one point of each tells.
@@ -141,7 +141,8 @@ const outputs = words?.valuesAt(43);
 // Into a copy: the answers stay as they are, to be combined again.
 const drawn = readFaceTable(Uint8Array.from(newest.bytes));
 if (words !== undefined && outputs !== undefined && drawn.ok) {
-  applyOutputs(drawn.value, words.outputs, { lane: 'program', slots: new Float64Array(0), outputs, moved: [] });
+  const values = { lane: 'program', slots: new Float64Array(0), outputs, moved: [] } as const;
+  applyOutputs({ table: drawn.value, outputs: words.outputs, values });
 }
 ```
 

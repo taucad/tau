@@ -24,7 +24,7 @@ import { arithmetic, createTape, hiddenOf, isNear, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import { solveVertices } from '#vertices.js';
 import type { LiftMark, Net } from '#rules/interpret.js';
-import { axisRoom, boxRoom, quarterRoom, ringRoom } from '#room.js';
+import { boxRoom, quarterRoom, ringRoom } from '#room.js';
 import { equations, newtonIterations } from '#solve.js';
 import { createRecorder, leastSweep, mayOverlap, plainRecord, reachesPast, recordWords } from '#surfaces.js';
 import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
@@ -559,11 +559,11 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         // An arc turned about an axis is a torus to the kernel while it is a ring, and another kind of surface after. So
         // is the offset of a torus while that one is a ring, and the offset of that offset.
         const tubes: Term[] = [];
-        for (let own = way && !of ? best.surface : of; own?.shape.kind === 'torus'; own = own.of) {
+        for (let own = way ? best.surface : of; own?.shape.kind === 'torus'; own = own.of) {
           tubes.push(own.shape.minor);
         }
         if (tubes.length > 0) {
-          guard(`${label}: torus stays a ring`, ringRoom(math, record.major!, tubes), 'topology');
+          needRoom(`${label}: torus stays a ring`, ringRoom(math, record.major!, tubes), best.surface);
         }
         if (of ?? !way) {
           blends.push({ face: face.index, record, surface: best.surface });
@@ -611,8 +611,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     }
 
     // The kernel writes a circle where it cuts a ring, and a spline, which is off it, where it cuts a torus that is none.
-    // A border that touches its neighbour is not cut: the kernel sweeps it, and any torus will do that keeps off its axis.
-    const swept = new Map<number, RuleSurface>();
+    // A border that touches its neighbour is not cut: the kernel sweeps it, and the offset of a fillet may be any torus.
     for (const { face, record, surface } of blends) {
       const isCut = topology.curves[face]!.flat().some(
         ({ neighbour, v0 }) =>
@@ -622,8 +621,6 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       if (isCut || part.faces[face]!.loops.length === 0) {
         const name = `${nameOf(part.faces[face]!)}: torus is cut as a ring`;
         needRoom(name, ringRoom(math, record.major!, [record.minor!]), surface);
-      } else {
-        swept.set(face, surface);
       }
     }
 
@@ -891,11 +888,6 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         };
         const words = [extreme(0, min), extreme(0, max), extreme(1, min), extreme(1, max)];
         put('faces', face.index * 16 + 7, words, (k) => (k < 2 ? periodicU : periodicV));
-        const blend = swept.get(face.index);
-        if (blend) {
-          const ring = { major: record.major!, minor: abs(record.minor!) };
-          needRoom(`${nameOf(face)}: arc keeps off its axis`, axisRoom(math, ring, [words[2]!, words[3]!]), blend);
-        }
         const sizes = [sub(words[1]!, words[0]!), sub(words[3]!, words[2]!)] as const;
         for (const [at, size] of sizes.entries()) {
           // An angle may be off by 1e-6 whatever the box, which is more than its rounding.

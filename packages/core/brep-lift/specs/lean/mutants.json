@@ -264,14 +264,6 @@
     "test": "src/root.differential.test.ts"
   },
   {
-    "id": "nearest-past-the-end",
-    "drift": "an arc is taken to go on past its end, to where it would be nearest to its axis",
-    "file": "src/room.ts",
-    "find": "return min(max(angle, from), to);",
-    "replace": "return max(angle, from);",
-    "test": "src/room.differential.test.ts"
-  },
-  {
     "id": "seam-without-the-tolerance",
     "drift": "a cut may end within the tolerance of a shell of the seam of its hollow",
     "file": "src/room.ts",

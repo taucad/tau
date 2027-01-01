@@ -135,6 +135,8 @@ export type Leaf = Readonly<{
    * not undefined, for the hollow of a shell: either says that the kernel's vertices are less exact here.
    */
   rounds?: ReadonlyArray<Readonly<{ at: Vec; radius: Term }>>;
+  /** Of the hollow of a shell with sharp corners: its sides with the arcs that the kernel has there. */
+  joined?: readonly Segment[] | undefined;
   /** Of the hollow of a shell, whose sides need not meet: how far apart the kernel tells two of them. */
   room?: Term;
   /** Of an outline that is looked at alone: where along the depth its extrusion starts and ends. */
@@ -923,19 +925,24 @@ export function* interpret(
         const square = mul(radius, radius);
         const half2 = add(sub(square, mul(segment.r, segment.r)), mul(past, past));
         // A face that the arc touches is met to either side, as far off. The outline turns on the side of the arc where
-        // the shell grows round it, and past its end in a hollow under it.
+        // the shell grows round it, and past its end in a hollow under it. Rounding may name the other side, which is
+        // then kept in reach as well.
         const isTouched = Math.abs(past.v) < 1e-6 * segment.r.v;
         const onward = Math.sign(dot2(across, directionAt(segment, at)).v) * (at === 'a' ? 1 : -1);
-        const half = mul(sqrt(math.max(half2, term(0))), Math.sign(isTouched ? -onward * thickness.v : past.v));
-        const end = along2(q, across, sub(half, past));
-        guard(
-          'shell: arc reaches the opened face',
-          math.min(sub(restOf({ ...segment, [at]: end }), mul(restOf(segment), 0.9)), sub(half2, mul(square, 0.01))),
-        );
+        const named = Math.sign(past.v);
+        const sides = isTouched ? [...new Set([-onward * Math.sign(thickness.v), named])] : [named];
+        const reached = sides.map((side) => {
+          const end = along2(q, across, sub(mul(sqrt(math.max(half2, term(0))), side), past));
+          guard(
+            'shell: arc reaches the opened face',
+            math.min(sub(restOf({ ...segment, [at]: end }), mul(restOf(segment), 0.9)), sub(half2, mul(square, 0.01))),
+          );
+          return end;
+        });
         if (isTouched) {
           guard(meetsOnce, onceRoom(math, otherOf(segment.r, radius, thickness), restOf(segment)));
         }
-        return end;
+        return reached[0]!;
       }
       const along = directionAt(segment, at);
       const sine = cross2(along, across);
@@ -983,10 +990,11 @@ export function* interpret(
     }
     /**
      * The sides as the kernel joins them: where the shell grows round a corner of two straight sides, by an arc about
-     * it. A boolean may cut that arc away, and then no face of the table says that it was there.
+     * it. A boolean may cut that arc away, and then no face of the table says that it was there. Undefined where it has
+     * no such corner.
      */
-    const joined = (): Segment[] =>
-      segments.flatMap((side, index): Segment[] => {
+    const joined = (): readonly Segment[] | undefined => {
+      const round = segments.flatMap((side, index): Segment[] => {
         const roundAt = (at: number): Extract<Segment, { kind: 'arc' }> | undefined => {
           const [before, after] = [drawn.at(at - 1)!, drawn[at % drawn.length]!];
           const [from, to] = [by.at(at - 1)!, by[at % drawn.length]!];
@@ -1004,6 +1012,8 @@ export function* interpret(
         const [first, last] = [roundAt(index), roundAt(index + 1)];
         return [...(first ? [first] : []), { ...side, ...(first && { a: first.b }), ...(last && { b: last.a }) }];
       });
+      return round.length > segments.length ? round : undefined;
+    };
     const { plane, span } = leaf;
     const ends = span?.map((end, at) => {
       const p = vadd(plane.origin, vmul(plane.n, end));
@@ -1175,12 +1185,17 @@ export function* interpret(
     guard('shell: hollow keeps its depth', held(depth));
     const isFirst = closed === ends[0];
     const at = vadd(closed, vmul(plane.n, isFirst ? wall : neg(wall)));
-    const { joined, needs } = hollowOf(region, thickness, () => false);
+    const {
+      outline: { segments },
+      joined,
+      needs,
+    } = hollowOf(region, thickness, () => false);
     for (const { name, value } of needs) {
       guard(name, value);
     }
     const hollow: Leaf = {
-      outline: { segments: joined(), simple: false },
+      outline: { segments, simple: false },
+      joined: joined(),
       plane: { ...plane, origin: isFirst ? at : ends[0]! },
       depth,
       // The solid's own blends keep room `F` around their edge, each way. Those of the hollow lie between `t` and `F` from

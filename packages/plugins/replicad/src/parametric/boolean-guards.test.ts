@@ -233,12 +233,13 @@ const moved: Record<string, string> = {
     .shell(-(p.x + 9), (f) => f.parallelTo('XY'))`,
   'cut-belt.ts': `draw([0, 0]).hLineTo(9).threePointsArcTo([9, 8], [11, 4]).hLineTo(0).close().sketchOnPlane('XZ').revolve()
     .shell(-(p.x + 0.5), (f) => f.parallelTo('XY'))`,
-  // Nothing cuts this blend, which touches both walls beside it: the kernel sweeps its borders, ring or none.
+  // Nothing cuts this blend, which touches both walls beside it: the kernel sweeps its borders, ring or none. The same of
+  // an arc is right too, but is left to the kernel.
   'swept-blend.ts': `makeCylinder(12, 22).fillet(5, (e) => e.inPlane('XY')).shell(-(p.x + 1.5), (f) => f.inPlane('XY', 22))`,
   'swept-arc.ts': `draw([0, 0]).hLineTo(7).tangentArc(5, 5).vLineTo(22).hLineTo(0).close().sketchOnPlane('XZ').revolve()
     .shell(-(p.x + 1.5), (f) => f.inPlane('XY', 22))`,
   // An arc of the bore that bulges to the axis, with nothing to cut it: past a wall of 2 mm the kernel's own solid
-  // crosses its axis. Where the arc ends before its point nearest to the axis, the wall beside it says so.
+  // crosses its axis.
   'bulge-arc.ts': `draw([6, 0]).hLineTo(18).tangentArc(4, 4).vLineTo(18).hLineTo(14).vLineTo(8).hLineTo(6).tangentArc(0, -8).close()
     .sketchOnPlane('XZ').revolve().shell(-(p.x + 1), (f) => f.inPlane('XY', 18))`,
   'bulge-wall.ts': `draw([6, 0]).hLineTo(18).tangentArc(4, 4).vLineTo(18).hLineTo(2).vLineTo(4).tangentArcTo([6, 0]).close()
@@ -251,6 +252,10 @@ const moved: Record<string, string> = {
   // The kernel rounds the hollow's corner about (8, 8), and the hole has all of that arc: of its two ends, one leaves first.
   'hidden-join.ts': `draw([0, 0]).hLineTo(20).vLineTo(8).hLineTo(8).vLineTo(20).hLineTo(0).close().sketchOnPlane('XY')
     .extrude(10).shell(p.x + 1.6, (f) => f.inPlane('XY', 10)).cut(makeCylinder(2.85, 30).translate([6.5, 8.6, -5]))`,
+  // The hole has the whole of that arc and the sharp corner past it too, which no face has: when that leaves, the drag
+  // goes to the kernel as well.
+  'hidden-corner.ts': `draw([0, 0]).hLineTo(20).vLineTo(8).hLineTo(8).vLineTo(20).hLineTo(0).close().sketchOnPlane('XY')
+    .extrude(10).shell(2, (f) => f.inPlane('XY', 10)).cut(makeCylinder(p.x + 3.1, 30).translate([8, 8.1, -5]))`,
   // Its tool starts level with the bottom: once it cuts, the kernel writes that plane from the other side.
   'level-cut.ts': `drawRectangle(30, 20).sketchOnPlane('XY').extrude(10).cut(makeBaseBox(50, 50, 10).translateZ(p.x - 10))`,
   // A ball and a cone are cut in exact circles of any size, until the wall comes to the centre, or the hollow to the tip.
@@ -768,6 +773,8 @@ describe('boolean guards', () => {
     ['cut-arc.ts', 'the opened face cuts the offset of an arc that is no ring', 1],
     ['cut-arc-base.ts', 'the offset of an arc is cut and no ring at the base', 1],
     ['cut-belt.ts', 'two opened faces cut the offset of an arc that is no ring', 0.6],
+    ['swept-arc.ts', 'the offset of an arc is no ring, though nothing cuts it', 0.5],
+    ['swept-arc.ts', 'the same with a thick wall', 7.5],
     ['bulge-arc.ts', 'the offset of an arc just comes to its axis', 1],
     ['bulge-arc.ts', 'the offset of an arc goes past its axis', 1.01],
     ['bulge-arc.ts', 'the same with a thick wall', 4],
@@ -777,6 +784,7 @@ describe('boolean guards', () => {
     ['flat-cone.ts', 'a cone gets as good as flat', 479.9998999],
     ['hidden-join.ts', 'a round corner of a hollow comes out of a hole that had it', 0.23],
     ['hidden-join.ts', 'the same with more of it out', 0.5],
+    ['hidden-corner.ts', 'the sharp corner of a hollow comes out of a hole that had it', -0.25],
     ['cut-ball.ts', 'a wall comes near the centre of a ball', 4],
     ['cut-cone.ts', 'the hollow of a cone comes to its tip', 2.8],
     ['arc-rim-below.ts', 'an arc of an outline drawn clockwise does not reach the opened face', 1.15],
@@ -969,13 +977,13 @@ describe('boolean guards', () => {
     ['cut-belt.ts', 0.49],
     ['swept-blend.ts', 0.5],
     ['swept-blend.ts', 7.5],
-    ['swept-arc.ts', 0.5],
-    ['swept-arc.ts', 7.5],
+    ['swept-arc.ts', 0.499],
     ['bulge-arc.ts', 0.99],
     ['bulge-wall.ts', 0.98],
     ['hollow-seam.ts', -0.1988],
     ['flat-cone.ts', 479.999],
     ['hidden-join.ts', 0.21],
+    ['hidden-corner.ts', -0.19],
     ['level-cut.ts', 1],
     ['level-cut.ts', 9.9],
     ['cut-ball.ts', 3.5],

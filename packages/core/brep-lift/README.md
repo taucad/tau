@@ -85,10 +85,9 @@ numbers; it never predicts topology.
   rounding, so the crossing that is no corner must be out of the tenth it adds. Two hollows that a second shell
   makes in one wall, from its two sides, stay apart as well.
 - **A torus that is cut is a ring.** The kernel cuts a torus in exact circles only while its tube is narrower than it is
-  far from the axis. Past that it writes a spline that is off by up to 0.001 mm. So the offset of a fillet or of an arc
-  stays a ring where an opened face or a corner cuts it. Where it only touches its neighbours its borders are swept, and
-  it may be wider, as long as the arc itself keeps off the axis: an arc that bulges to the axis stays a ring, for the
-  kernel makes a solid that crosses itself past that. What it is the offset of is a ring in either case.
+  far from the axis. Past that it writes a spline that is off by up to 0.001 mm. So the offset of a fillet stays a ring
+  where an opened face or a corner cuts it. Where it only touches its neighbours its borders are swept, and it may be
+  wider. The offset of an arc stays a ring in either case, and so does what a torus is the offset of.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
   extrusion or solid of revolution in one operand against every face of each in the other, faces an earlier boolean hid
   included. Two faces may lie on one surface by an identity of the program, cross at a right angle, keep their order as
@@ -99,13 +98,14 @@ numbers; it never predicts topology.
   parameter of both operands `at-base` at best. The guards are conservative: they may send a drag that keeps the topology to the kernel, and
   `src/rules/booleans.ts` says why they pass none that changes it.
 - **What the kernel does after a boolean is guarded too.** It makes one face of two that come to one plane or one circle,
-  joins a cut circle across its seam only where the gap is wide enough,
-  takes what ends within 0.001 mm of the seam of a hollow for an end of the seam, and may lose a ring that is in two halves: a
+  joins a cut circle across its seam only where the gap is wide enough, takes what ends within 0.001 mm of the seam of a
+  hollow for an end of the seam, and may lose a ring that is in two halves: a
   solid with a whole ring has no `exact` parameters in a boolean.
 - **A shell or a fillet may take part in a boolean** where the shell opens one end of an extrusion and nothing else, and
   the fillet is on the edges in the plane of an end. What comes near one stays 0.003 mm farther off, for the kernel's
   vertices are less exact there, and out of the space of the blends, those of a hole too. Where the shell grows
-  round a corner the hollow has an arc about it, and that arc is compared as a wall, also when nothing of it is left.
+  round a corner the hollow has an arc about it. Each boolean is guarded with that arc as a wall, also when nothing of it
+  is left, and once more with the sharp corner, which reaches farther into the wall.
 - **Guards grow with the faces.** A separation that other guards imply has none of its own (a row of holes is kept apart
   by neighbours), and past a fixed count of face pairs both operands are `program-too-large`.
 - **A finder on extrusions finds the same edges.** Each clause of a finder of edges is decided for every wall and every

@@ -20,7 +20,11 @@ enum DemoRows {
         func updateUIView(_ place: Place, context: Context) {}
     }
 
+    /// How many rows were last measured against the bar, because nothing is off either where nothing was looked at.
+    private(set) static var count = 0
+
     static var faults: [String] {
+        count = 0
         guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
               window.rootViewController?.presentedViewController == nil else { return [] }
         let all = views(in: window).filter { !$0.bounds.isEmpty && isSeen($0) }
@@ -30,6 +34,7 @@ enum DemoRows {
         let bars = all.filter { $0 is UINavigationBar }
         guard !rows.isEmpty, bars.count == 1, let bar = bars.first.map(place), window.bounds.insetBy(dx: -1, dy: -1).contains(bar) else { return [] }
         let titles = all.filter { $0 is DemoBar.Mark.Place }.map(place).filter { bar.contains(CGPoint(x: $0.midX, y: $0.midY)) }
+        count = titles.isEmpty ? 0 : rows.count
         return rows.flatMap { row -> [String] in
             var faults: [String] = []
             if row.minX < bar.maxX - 1, bar.minX < row.maxX - 1 { faults.append("the bar from \(ends(bar)) reaches over the row of a column from \(ends(row))") }

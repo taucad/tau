@@ -314,10 +314,10 @@ said() {
     title-long | title-long-conversation | threads-long)
       grep '^title: ' "$log" || true
       grep -Eq '^title: from .*, clear of them: true$' "$log" && ! grep -Eq '^title: from .*, clear of them: false$' "$log" || return 1
-      # Over a conversation without sessions the right side is free. In the wider iPad window the list stands beside the
+      # Over a conversation without sessions the right side is free. In the wider iPad windows the list stands beside the
       # model, and the left side is.
       local left=true
-      [[ "$1$prefix" != title-longipad-678- ]] || left=false
+      case "$1$prefix" in title-longipad-678- | title-longipad-sideways-) left=false ;; esac
       [[ "$1" == title-long-conversation ]] || grep -Eq "^title: from .*, buttons at the left: $left, at the right: true," "$log"
       ;;
     # What the app answers and does by itself.
@@ -1188,6 +1188,10 @@ if wants ipad; then
   # In a window of every width. A share of the list has only some of them.
   for log in "$out"/ipad-*composer-tapped-light.log; do
     [[ ! -e "$log" ]] || opened "$log" || { echo "$log: the card did not open"; failed=1; }
+  done
+  # The list and the panel stand beside the model, and both their rows were measured against its bar (D1110).
+  for log in "$out"/ipad-wide-parameters-light.log "$out"/ipad-sideways-parameters-light.log; do
+    [[ ! -e "$log" ]] || grep -Fxq 'columns: 2 rows beside the bar' "$log" || { echo "$log: the rows were not measured"; failed=1; }
   done
   xcrun simctl terminate "$device" "$bundle" || true
 fi

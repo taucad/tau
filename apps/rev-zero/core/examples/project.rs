@@ -1,6 +1,6 @@
 //! Builds a folder the way the app builds a project, and says what was reused.
 //!
-//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--full] [--weigh] [--timber] [--trials] [--for <design>] [--make <part>=<way>]... [<name>=<value>...] [--export <file>]`
+//! `cargo run --release --example project -- <folder> [entry] [--watch] [--inspect] [--full] [--weigh] [--bom] [--bom-table <file>] [--trials] [--for <design>] [--make <part>=<way>]... [<name>=<value>...] [--export <file>]`
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -27,6 +27,7 @@ fn read(root: &Path, folder: &Path, out: &mut BTreeMap<String, Vec<u8>>) -> Resu
 
 fn main() -> Result<(), Error> {
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
+    let table = arguments.iter().position(|a| a == "--bom-table").and_then(|at| arguments.drain(at..(at + 2).min(arguments.len())).nth(1));
     let export = arguments.iter().position(|a| a == "--export").map(|at| arguments.drain(at..).nth(1));
     let design = arguments.iter().position(|a| a == "--for").and_then(|at| arguments.drain(at..(at + 2).min(arguments.len())).nth(1));
     let design = design.map(|name| match name.as_str() {
@@ -41,7 +42,7 @@ fn main() -> Result<(), Error> {
     while let Some(at) = arguments.iter().position(|a| a == "--make") {
         let said = arguments.drain(at..(at + 2).min(arguments.len())).nth(1).unwrap_or_default();
         let (part, way) = said.split_once('=').ok_or("say --make <part>=<way>")?;
-        picked.insert(part.to_owned(), part_way_named(way).ok_or("there is no such way")?);
+        picked.insert(format!("piece:{part}"), part_way_named(way).ok_or("there is no such way")?);
     }
     let ways = Ways { design: design.unwrap_or(Design::Realistic), picked };
     let export = export.map(|file| file.ok_or("name a file to export to")).transpose()?;
@@ -115,10 +116,13 @@ fn main() -> Result<(), Error> {
                 println!("weight: {:?}, {:?}, in {:?}", found.whole, weight_claim(found.whole), started.elapsed());
                 println!("takes: {:?}", found.taken);
             }
-            if arguments.iter().any(|a| a == "--timber") {
-                match engine.timber(text.clone(), set.clone(), ways.clone())? {
-                    Some(list) => println!("timber: {}", list.json),
-                    None => println!("no timber"),
+            if arguments.iter().any(|a| a == "--bom") {
+                let started = std::time::Instant::now();
+                let list = engine.bom(text.clone(), set.clone(), files.get("bom.json").cloned(), ways.design)?;
+                println!("bom: {}", serde_json::to_string_pretty(&serde_json::from_str::<serde_json::Value>(&list.json)?)?);
+                println!("{} lines in {:.1?}", list.entries.len(), started.elapsed());
+                if let Some(file) = &table {
+                    std::fs::write(file, rev_zero_core::bom_table(&list))?;
                 }
             }
             if trials {

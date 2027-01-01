@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["Say", "Lines", "Stock", "Saw", "Text", "Table"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": ""
+  }
+}

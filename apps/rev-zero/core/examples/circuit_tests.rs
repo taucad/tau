@@ -91,7 +91,7 @@ impl Bench {
         }
         let piece = |one: rev_zero_core::Instance| -> Done<DrawnPiece> {
             let mesh = self.meshes.get(&one.mesh_key).ok_or("a mesh is missing")?.clone();
-            Ok(DrawnPiece { piece: TestPiece { part: one.name, mesh: mesh_name(mesh.clone()), transform: one.transform, material: one.material, made: one.made }, mesh })
+            Ok(DrawnPiece { piece: TestPiece { part: one.name, within: one.within, mesh: mesh_name(mesh.clone()), transform: one.transform, material: one.material, made: one.made }, mesh })
         };
         Ok(Drawn { pieces: instances.into_iter().filter(|one| one.beside.is_none()).map(piece).collect::<Done<_>>()?, circuits })
     }

@@ -9,15 +9,13 @@ use std::sync::Arc;
 use crate::bulk::Bulk;
 use crate::engine::{Bounds, Build, Finish, GivenMass, Instance, Picture, Texture, grow};
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
-use crate::listing::{self, Drawn, ListedPart, Look, NeededParts};
+use crate::listing::{self, Look};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::protocol::scene::{Address, Item, Number, Register, Value};
 use crate::scene_build::{Model, moved};
 use crate::scene_view::Drawing;
 use crate::usd::PICTURE_COVERS;
-use crate::warehouse::datasheet::Used;
-use crate::ways::Ways;
 
 /// What is known of a shape on the graphics card. Its triangles are with the host.
 pub struct CardShape {
@@ -168,6 +166,7 @@ pub(crate) fn compose(
                 build.instances.push(Instance {
                     mesh_key,
                     name,
+                    within: part.within.as_deref().map(str::to_owned),
                     transform: transform.to_columns_f32(),
                     color: color.map(Vec::from),
                     finish,
@@ -191,21 +190,8 @@ pub(crate) fn compose(
     build
 }
 
-/// What there is to buy and to make for all that a surface draws. `parts` is what [`compose`] listed of the same drawings, and
-/// the names are the same.
-pub(crate) fn needed(drawings: &[Drawing], parts: &[ListedPart], lock: Option<&[u8]>, ways: &Ways) -> NeededParts {
-    let (mut drawn, mut used) = (Vec::new(), Vec::new());
-    for drawing in drawings {
-        let Some(model) = drawing.draws.as_ref().and_then(|looked| looked.look.model.as_ref().ok()) else { continue };
-        let named = |name: &str| called(drawing.item, name);
-        drawn.extend(model.parts.iter().map(|part| Drawn { name: named(part.name.as_deref().unwrap_or_default()), made: part.made, material: part.material }));
-        used.extend(model.used.iter().map(|one| if drawing.item == Item::FIRST { Arc::clone(one) } else { Arc::new(Used { name: named(&one.name), ..Used::clone(one) }) }));
-    }
-    NeededParts::of(parts, &drawn, &used, lock, ways)
-}
-
 /// A name is how the app finds a part again, so two items must not have one in common.
-fn called(item: Item, name: &str) -> String {
+pub(crate) fn called(item: Item, name: &str) -> String {
     if item == Item::FIRST { name.to_owned() } else { format!("/Item{}{name}", item.0) }
 }
 
@@ -233,6 +219,10 @@ struct Cover {
     color: [f32; 4],
     finish: Finish,
     picture: Option<Picture>,
+}
+
+pub(crate) fn cover(value: &Option<Value>) -> Option<([f32; 4], Finish)> {
+    material(value).map(|cover| (cover.color, cover.finish))
 }
 
 fn material(value: &Option<Value>) -> Option<Cover> {

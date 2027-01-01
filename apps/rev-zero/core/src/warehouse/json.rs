@@ -16,7 +16,7 @@ use super::datasheet::{DATASHEET, Sheet, Supply, Used, label_name, used};
 use crate::listing::Needed;
 use crate::protocol::units::TICKS;
 use crate::protocol::{
-    PartFault, PartGiven, PartSet, PartStands, PartSupply, PartValue, PartWay, PartWritten, part_chosen, part_from_usd, part_made_ok, part_number,
+    PartFault, PartGiven, PartSet, PartStands, PartSupply, PartValue, PartWritten, part_chosen, part_from_usd, part_made_ok, part_number,
     part_pin_read, part_place_ok, part_prim_name_ok, part_stands, part_supply, part_ticks, part_to_usd, part_whole,
 };
 
@@ -336,33 +336,24 @@ pub fn datasheet(part: &str, sheet: &Sheet, picks: &[(String, PartValue<String>)
     })))
 }
 
-/// The list of what to buy and make. A line of what is no part of the warehouse has its name, its number and how it is made.
-pub(crate) fn list(lines: &[Needed]) -> Value {
-    let one = |needed: &Needed| {
-        let line = &needed.line;
-        let mut of = json!({ "name": line.title, "count": line.count, "made": line.made.map(PartWay::word) });
-        if let (Some(package), Some((used, lines))) = (&line.package, &needed.package) {
-            let values: Vec<_> = used.resolved.iter().map(|held| (held.name.clone(), held.value.clone())).collect();
-            let more = json!({
-                "part": package.part,
-                "pin": package.pin,
-                "designation": package.designation,
-                "set": set(&values),
-                "standard": package.standard,
-                "maker": package.maker,
-                "mpn": package.mpn,
-                "mass": used.mass,
-                "supply": suppliers(lines),
-                "licence": package.licence,
-                "author": package.author,
-            });
-            if let (Value::Object(of), Value::Object(more)) = (&mut of, more) {
-                of.extend(more);
-            }
-        }
-        of
-    };
-    lines.iter().map(one).collect::<Vec<_>>().into()
+/// What a part of the warehouse says on its line of what to buy and make. Nothing for a line of anything else.
+pub(crate) fn line(needed: &Needed) -> Map<String, Value> {
+    let (Some(package), Some((used, lines))) = (&needed.line.package, &needed.package) else { return Map::new() };
+    let values: Vec<_> = used.resolved.iter().map(|held| (held.name.clone(), held.value.clone())).collect();
+    let said = json!({
+        "part": package.part,
+        "pin": package.pin,
+        "designation": package.designation,
+        "set": set(&values),
+        "standard": package.standard,
+        "maker": package.maker,
+        "mpn": package.mpn,
+        "mass": used.mass,
+        "supply": suppliers(lines),
+        "licence": package.licence,
+        "author": package.author,
+    });
+    if let Value::Object(said) = said { said } else { Map::new() }
 }
 
 /// Every use of a part in a model as JSON, with what is wrong with it, or why JSON cannot say it.

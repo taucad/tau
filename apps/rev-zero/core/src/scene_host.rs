@@ -21,21 +21,23 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use crate::claims::{CheckedClaim, Claim};
 use crate::engine::{Build, EngineError, ExportFormat, ProjectFile, for_person};
 use crate::inspect::{Expectation, Inspection};
+use crate::kernel::Stop;
+use crate::protocol::Design;
+use crate::store::Store;
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
-use crate::listing::{LOCK, ListedPart, NeededParts};
+use crate::bom::{self, BomEdit, BomList, BomSaid};
 use crate::mesh::PartMesh;
 use crate::ways::Ways;
 use crate::protocol::scene::*;
 use crate::reads::{folder, surface};
 use crate::scene_build::{Mended, Model, Reading, SceneEngine};
-use crate::scene_draw::{CardShape, compose, needed, picture_content};
+use crate::scene_draw::{CardShape, compose, picture_content};
 use crate::scene_log::{Contents, Copied, Reply, SceneError, SceneLog, address_of};
 use crate::scene_view::{Done, Export, OnCard, SceneView, SurfaceName, Trouble, Work};
 use crate::source::{Parameter, ParameterOverride, is_same};
 use crate::second::SecondOpinion;
 use crate::values::ModelFacts;
 use crate::weigh::Weighing;
-use crate::wood::TimberList;
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq, Eq)]
 pub enum SceneFault {
@@ -1475,16 +1477,6 @@ impl SceneHost {
         SceneDrawing { turn, build, troubles, older, building, settled: unsettled.is_empty() }
     }
 
-    /// What there is to buy and to make for all that a surface draws now. `parts` is what the build of its last drawing listed.
-    pub fn needed_parts(&self, name: u32, parts: Vec<ListedPart>, ways: Ways) -> NeededParts {
-        let owner = self.owner();
-        let lock = owner.page_on(name).and_then(|page| match page.value(&Register::File(LOCK.to_owned())) {
-            Some(Value::Content(address)) => page.content(address),
-            _ => None,
-        });
-        needed(&owner.view.drawings(name), &parts, lock.as_deref(), &ways)
-    }
-
     /// The surface's picture shows this drawing, and no older one can be seen in it any more.
     pub fn shows(&self, name: u32, turn: u64) {
         let mut owner = self.owner();
@@ -1657,11 +1649,16 @@ impl SceneHost {
         self.engine.weigh(&(page as Arc<dyn Reading>), Item::FIRST, &ways).map(Some)
     }
 
-    /// The timber of the first item of `version`. `None` when there is none, or no such version.
-    pub fn timber_at(&self, version: String, ways: Ways) -> Result<Option<TimberList>, EngineError> {
-        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
-        let Some(page) = self.owner().laid_over(&version, nothing).map(Arc::new) else { return Ok(None) };
-        self.engine.timber(&(page as Arc<dyn Reading>), Item::FIRST, &ways)
+    /// What there is to buy and to make for all items of `version`, with what its `bom.json` says. `None` when there is no such
+    /// version. It measures every piece.
+    pub fn bom_at(&self, version: String, design: Design) -> Result<Option<BomList>, EngineError> {
+        self.bom_of(&version, design, |project, store, stop| bom::list(project, store, stop))
+    }
+
+    /// What `bom.json` is to hold when this is said of `version` ([`BomSaid`]). Nothing is changed by it. `None` when there is no such
+    /// version.
+    pub fn bom_say(&self, version: String, design: Design, edits: Vec<BomEdit>) -> Result<Option<BomSaid>, EngineError> {
+        self.bom_of(&version, design, |project, _, _| Ok(bom::say(project, &edits)))
     }
 
     /// The first item of `version` as two kernels make it. `None` when there is no such version. It can take a minute.
@@ -1771,6 +1768,24 @@ impl SceneHost {
 }
 
 impl SceneHost {
+    /// Does something with the models, the facts and the pins of `version`.
+    fn bom_of<T: Send>(
+        &self,
+        version: &str,
+        design: Design,
+        work: impl FnOnce(&bom::Project, Option<&Store>, &Stop) -> Result<T, EngineError> + Send,
+    ) -> Result<Option<T>, EngineError> {
+        let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };
+        let (page, title) = {
+            let owner = self.owner();
+            let Some(page) = owner.laid_over(version, nothing).map(Arc::new) else { return Ok(None) };
+            (page, owner.title.clone())
+        };
+        let items = items(&page.registers());
+        let called = |item| called(&title, &page, item);
+        self.engine.bom(&(Arc::clone(&page) as Arc<dyn Reading>), &items, &called, design, work).map(Some)
+    }
+
     fn owner(&self) -> MutexGuard<'_, Owner> {
         lock(&self.owner)
     }

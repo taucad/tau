@@ -165,6 +165,7 @@ impl Saved {
         w.list(&build.instances, |w, instance| {
             w.u64(instance.mesh_key);
             w.option(&instance.name, |w, name| w.bytes(name.as_bytes()));
+            w.option(&instance.within, |w, name| w.bytes(name.as_bytes()));
             w.list(&instance.transform, |w, value| w.f32(*value));
             w.option(&instance.color, |w, color| w.list(color, |w, value| w.f32(*value)));
             finish_out(w, &instance.finish);
@@ -197,10 +198,11 @@ impl Saved {
         let mut r = Reader(bytes);
         let reads = ReadSet::from_entries(r.list(9, |r| Some((r.text()?, r.option(Reader::array)?)))?);
         let shapes = r.list(16, |r| r.array().map(ShapeKey))?;
-        let instances = r.list(20, |r| {
+        let instances = r.list(21, |r| {
             Some(Instance {
                 mesh_key: r.u64()?,
                 name: r.option(Reader::text)?,
+                within: r.option(Reader::text)?,
                 transform: r.list(4, Reader::f32)?,
                 color: r.option(|r| r.list(4, Reader::f32))?,
                 finish: finish_in(r)?,

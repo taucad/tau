@@ -29,7 +29,7 @@ use crate::kernel::{Identity, Input, KeyHasher, Plan, Shape as BuiltShape, Shape
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::protocol::scene::*;
-use crate::protocol::{PartValue, PartWay, storage_budget};
+use crate::protocol::{Design, PartValue, PartWay, storage_budget};
 use crate::ways::Ways;
 use crate::reads::{Digest, Files, Planner, Recorder, surface};
 use crate::scene_draw::picture_path;
@@ -42,7 +42,9 @@ use crate::store::{Kind, Store};
 use crate::second::SecondOpinion;
 use crate::warehouse::datasheet::{Card, Fault, Held, Supply, Trouble as OfPart, Used};
 use crate::weigh::{self, Weighing};
-use crate::wood::{self, TimberList};
+use crate::bom;
+use crate::listing::LOCK;
+use crate::scene_draw;
 use crate::usd::{Exported, ItemPrims, Material, Pictured, live, package_scene, prims};
 
 /// Facts that are kept about one key. Undo of a change to a file that many read finds the older one.
@@ -114,6 +116,8 @@ pub struct ModelPart {
     pub given: Option<GivenMass>,
     /// Where it is in an assembly.
     pub name: Option<Arc<str>>,
+    /// What its own file calls it, where the assembly takes all of that file as one part.
+    pub within: Option<Arc<str>>,
     /// The bytes of the statement that made it, in the model's own file.
     pub span: Option<(u32, u32)>,
 }
@@ -169,6 +173,7 @@ impl Model {
             made: part.made,
             given: part.given.clone(),
             name: part.name.clone(),
+            within: part.within.clone(),
             span: part.span,
         });
         Ok(Model {
@@ -195,6 +200,7 @@ impl Model {
             made_out(w, part.made);
             given_out(w, part.given.as_ref());
             w.option(&part.name, |w, name| w.bytes(name.as_bytes()));
+            w.option(&part.within, |w, name| w.bytes(name.as_bytes()));
             w.option(&part.span, |w, (start, end)| {
                 w.u32(*start);
                 w.u32(*end);
@@ -212,7 +218,7 @@ impl Model {
 
     fn decode(r: &mut Reader<'_>) -> Option<Model> {
         Some(Model {
-            parts: r.list(127, |r| {
+            parts: r.list(128, |r| {
                 Some(ModelPart {
                     shape: ShapeKey(r.array()?),
                     place: matrix_in(r)?,
@@ -223,6 +229,7 @@ impl Model {
                     made: made_in(r)?,
                     given: given_in(r)?,
                     name: r.option(Reader::text)?.map(Arc::from),
+                    within: r.option(Reader::text)?.map(Arc::from),
                     span: r.option(|r| Some((r.u32()?, r.u32()?)))?,
                 })
             })?,
@@ -1024,21 +1031,41 @@ impl SceneEngine {
         weighed
     }
 
-    /// The timber of an item's model ([`crate::Engine::timber`]).
-    pub fn timber(&self, reading: &Arc<dyn Reading>, item: Item, ways: &Ways) -> Result<Option<TimberList>, EngineError> {
-        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
-        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
-            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
-        };
-        if let Err(reason) = &look.model {
-            return Err(EngineError::Geometry { reason: reason.clone() });
+    /// The models of these items with the files of a version, for the list of what to buy and make. `called` says what people call
+    /// one.
+    pub(crate) fn bom<T: Send>(
+        &self,
+        reading: &Arc<dyn Reading>,
+        items: &[Item],
+        called: &(dyn Fn(Item) -> String + Sync),
+        design: Design,
+        work: impl FnOnce(&bom::Project, Option<&Store>, &Stop) -> Result<T, EngineError> + Send,
+    ) -> Result<T, EngineError> {
+        let mut looks = Vec::with_capacity(items.len());
+        for item in items {
+            let looked = look(self, &Version { engine: self, reading }, &Key::Item(*item));
+            let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+                return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+            };
+            looks.push((*item, look.clone()));
         }
-        let list = self.reads_files(reading, |files, stop| {
-            let plan = self.planner.plan_within(&look.file, &look.values, files, stop)?;
-            wood::list(&plan, self.store.as_ref(), ways, stop)
+        let done = self.reads_files(reading, |files, stop| {
+            let mut project = bom::Project { models: Vec::new(), gaps: Vec::new(), file: None, lock: None, design };
+            for (item, look) in &looks {
+                let title = called(*item);
+                if let Err(why) = &look.model {
+                    project.gaps.push(bom::BomGap { title, why: why.clone() });
+                    continue;
+                }
+                let plan = self.planner.plan_within(&look.file, &look.values, files, stop)?;
+                let cover = scene_draw::cover(&reading.value(&Register::Property { item: *item, property: Property::Material }));
+                project.models.push(bom::Model { item: *item, title, plan, cover });
+            }
+            (project.file, project.lock) = (files.read(bom::file::FILE).map(|bytes| bytes.to_vec()), files.read(LOCK).map(|bytes| bytes.to_vec()));
+            work(&project, self.store.as_ref(), stop)
         });
         self.planner.end_build();
-        list
+        done
     }
 
     /// The volumes of an item's parts by two kernels ([`SecondOpinion`]).

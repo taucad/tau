@@ -24,9 +24,11 @@ use openusd_schemas::geom::XformCache;
 use super::mapper::{self, PARAMETERS, SOURCE};
 use super::{Checked, Space, failed, joints, jumpers, look, open_checked, shown, source_of, stuff, tendons, used};
 use crate::engine::{EngineError, ExportFormat};
+use crate::bulk::Bulk;
 use crate::contact::{self, Contacts, Together};
 use crate::inspect::{self, Claimed, Depth, MAXIMUM_TRIANGLES, Measured, Place, Point, Surface};
 use crate::kernel::{Input, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces, no_flat_pattern};
+use crate::listing::{Look, Piece};
 use crate::matrix::Matrix;
 use crate::memo::Memo;
 use crate::mesh::PartMesh;
@@ -1068,10 +1070,19 @@ pub(super) fn whole(regions: &[Region]) -> Mesh {
     })
 }
 
+/// A shape that was built once for all that are of it.
+#[derive(Default)]
+struct Known {
+    meshes: Vec<Mesh>,
+    errors: Vec<String>,
+    /// What the list of parts tells each of its regions by.
+    regions: Vec<(u64, Option<[f32; 4]>, Option<Bulk>)>,
+}
+
 /// The surfaces of the parts, each shape built once.
 #[derive(Default)]
 pub(crate) struct Placed<'a> {
-    known: HashMap<ShapeKey, (Vec<Mesh>, Vec<String>)>,
+    known: HashMap<ShapeKey, Known>,
     store: Option<&'a Store>,
 }
 
@@ -1081,18 +1092,27 @@ impl<'a> Placed<'a> {
         Self { known: HashMap::new(), store }
     }
 
-    /// A part where it stands, and what went wrong in making it.
-    pub fn part(&mut self, part: &Part, stop: &Stop) -> Result<(Mesh, &[String]), EngineError> {
-        let (meshes, errors) = match self.known.entry(part.recipe.key()) {
+    fn shape(&mut self, part: &Part, stop: &Stop) -> Result<&Known, EngineError> {
+        let key = part.recipe.key();
+        Ok(match self.known.entry(key) {
             Entry::Occupied(known) => known.into_mut(),
             Entry::Vacant(place) => {
                 stop.check()?;
-                let kept = self.store.and_then(|store| store.read(Kind::Shape, part.recipe.key(), Shape::decode));
+                let kept = self.store.and_then(|store| store.read(Kind::Shape, key, Shape::decode));
                 let shape = kept.map_or_else(|| part.recipe.build(stop), Ok)?;
-                let regions = shape.regions.iter().filter(|region| is_solid(region));
-                place.insert((regions.map(|region| solid(&region.mesh)).collect(), shape.errors))
+                let mut known = Known { errors: shape.errors, ..Known::default() };
+                for (index, region) in shape.regions.iter().enumerate().filter(|(_, region)| is_solid(region)) {
+                    known.meshes.push(solid(&region.mesh));
+                    known.regions.push((key.mesh_key(index), region.color, region.bulk));
+                }
+                place.insert(known)
             }
-        };
+        })
+    }
+
+    /// A part where it stands, and what went wrong in making it.
+    pub fn part(&mut self, part: &Part, stop: &Stop) -> Result<(Mesh, &[String]), EngineError> {
+        let Known { meshes, errors, .. } = self.shape(part, stop)?;
         let mirrored = part.transform.determinant() < 0.0;
         let mut placed = Mesh::new();
         for mesh in meshes.iter() {
@@ -1103,6 +1123,21 @@ impl<'a> Placed<'a> {
             );
         }
         Ok((placed, errors))
+    }
+
+    /// The same as the list of parts compares it, piece by piece. Without any there is nothing of it.
+    pub fn listed(&mut self, part: &Part, stop: &Stop) -> Result<Vec<Piece>, EngineError> {
+        let Known { errors, regions, .. } = self.shape(part, stop)?;
+        if let Some(problem) = errors.first() {
+            return Err(EngineError::Geometry { reason: problem.clone() });
+        }
+        let one = |(mesh_key, color, bulk): &(u64, Option<[f32; 4]>, Option<Bulk>)| Piece {
+            mesh_key: *mesh_key,
+            transform: part.transform,
+            look: Look { color: color.or(part.color), finish: part.finish, mode: part.mode },
+            bulk: *bulk,
+        };
+        Ok(regions.iter().map(one).collect())
     }
 }
 

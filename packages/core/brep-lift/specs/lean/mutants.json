@@ -174,5 +174,69 @@
     "find": "owners.length > 0 &&",
     "replace": "true &&",
     "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "residual-of-the-contract",
+    "drift": "a root may leave as much as the contract allows, 1e-6 mm (fault 10)",
+    "file": "src/solve.ts",
+    "find": "export const rootResidualLimit = 4e-11;",
+    "replace": "export const rootResidualLimit = 1e-6;",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "residual-of-tangent-faces",
+    "drift": "the limit that only vertices on tangent faces had, for all",
+    "file": "src/solve.ts",
+    "find": "export const rootResidualLimit = 4e-11;",
+    "replace": "export const rootResidualLimit = 1e-10;",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "residual-of-six-for-more",
+    "drift": "more than six equations may each leave as much as six",
+    "file": "src/solve.ts",
+    "find": "const limit = rootResidualLimit * Math.min(1, 6 / list.length);",
+    "replace": "const limit = rootResidualLimit;",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "residual-with-its-sign",
+    "drift": "a residual under zero counts as none",
+    "file": "src/solve.ts",
+    "find": "residual = max(residual, abs(equation.f(x)));",
+    "replace": "residual = max(residual, equation.f(x));",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "residual-of-the-last",
+    "drift": "only the last equation is held to the limit",
+    "file": "src/solve.ts",
+    "find": "residual = max(residual, abs(equation.f(x)));",
+    "replace": "residual = abs(equation.f(x));",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "isolation-of-the-other-root",
+    "drift": "the root on the other side of the tangency counts as isolated",
+    "file": "src/solve.ts",
+    "find": "const sameSide = math.held(div(side, abs(side)));",
+    "replace": "const sameSide = term(1);",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "isolation-without-a-minor",
+    "drift": "one of the three minors is left out, which makes a root seem more isolated",
+    "file": "src/solve.ts",
+    "find": "add(add(minor(0, 1), minor(0, 2)), minor(1, 2))",
+    "replace": "add(minor(0, 1), minor(0, 2))",
+    "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "isolation-without-its-radius",
+    "drift": "the isolation does not count the radius",
+    "file": "src/solve.ts",
+    "find": "mul(sqrt(max(least, term(0))), radius)",
+    "replace": "sqrt(max(least, term(0)))",
+    "test": "src/root.differential.test.ts"
   }
 ]

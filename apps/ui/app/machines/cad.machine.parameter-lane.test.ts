@@ -33,6 +33,7 @@ import {
   isUncommittedPreview,
   selectCadHasAnchors,
   selectCadHasKernelFreeLane,
+  selectCadIsTableLate,
   selectCadPanePreview,
   selectCadParameterLaneStep,
   selectCadParameterLevels,
@@ -42,6 +43,7 @@ import {
 import type { CadContext } from '#machines/cad.machine.js';
 import { parametricTableLimit } from '#machines/parameter-lane.js';
 import type { ParameterLane, ShownTable } from '#machines/parameter-lane.js';
+import { watchReleaseChecks } from '#telemetry/release-check-watch.js';
 import type { AppRuntimeClient, KernelOptionsFactory, LazyKernelOptionsFactory } from '#types/runtime-client.alias.js';
 import { workbenchViewIdSchema } from '@taucad/workbench';
 
@@ -536,6 +538,60 @@ describe('the program lane of a table view', () => {
       expect(unit.update).toHaveBeenCalledTimes(2);
     });
     unit.actor.stop();
+  });
+
+  it.each([
+    { by: 'a drag the program drew', source: 'drag', before: [{ w: 41 }], isCancelled: false, isCommitted: true },
+    { by: 'a drag the kernel drew', source: 'drag', before: [{ t: 45 }], isCancelled: false, isCommitted: true },
+    { by: 'a typed value', source: 'typed', before: [], isCancelled: false, isCommitted: true },
+    {
+      by: 'a value after a cancelled drag',
+      source: 'typed',
+      before: [{ w: 41 }],
+      isCancelled: true,
+      isCommitted: true,
+    },
+    {
+      by: 'a value after a cancelled drag of the kernel',
+      source: 'typed',
+      before: [{ t: 45 }],
+      isCancelled: true,
+      isCommitted: true,
+    },
+    { by: 'an edit of the record elsewhere', source: 'typed', before: [], isCancelled: false, isCommitted: false },
+  ])('should count a check of $by as $source', async ({ source, before, isCancelled, isCommitted }) => {
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => {
+      callback();
+    });
+    const unit = await tableUnit();
+    await unit.settle();
+    const capture = vi.fn<(event: string, properties?: unknown) => void>();
+    // Two panes watch the unit.
+    const stops = [1, 2].map(() => watchReleaseChecks(unit.actor, { analytics: { capture }, isWanted: () => true }));
+    for (const parameters of before) {
+      unit.actor.send({ type: 'scrubParameters', parameters });
+    }
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    if (isCancelled) {
+      unit.actor.send({ type: 'restoreParameters' });
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    }
+    if (isCommitted) {
+      unit.actor.send({ type: 'commitParameters', stage });
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    }
+    unit.evaluate('wide');
+    unit.show('wide', { table: wideTable(), record: wide });
+    await unit.compared();
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      'parameter_release_check',
+      expect.objectContaining({ outcome: 'agrees', source }),
+    );
+    for (const stop of stops) {
+      stop();
+    }
+    unit.actor.stop();
+    Reflect.deleteProperty(globalThis, 'requestIdleCallback');
   });
 
   it('should draw each step in the send that made it, once, and bring the committed words back at the end', async () => {
@@ -1245,6 +1301,92 @@ describe('the program lane of a table view', () => {
       expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
       unit.actor.stop();
     }
+  });
+
+  it('should leave no step of a cancelled drag in a pane that refuses the committed values, also when the kernel has the drag', async () => {
+    const unit = await releasedWide();
+    await unit.compared();
+    await unit.answerByKernel('first', { h: 30 });
+    unit.showProgram('first');
+    unit.actor.send({ type: 'scrubParameters', parameters: { h: 33 }, record: wide });
+    // Past a guard the kernel has the drag to its end, and the last step stays until its table comes.
+    unit.actor.send({ type: 'scrubParameters', parameters: { t: 45 }, record: wide });
+    expect(selectCadParameterLaneStep(unit.actor.getSnapshot())).toMatchObject({ lane: 'kernel' });
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeDefined();
+    unit.view.show.mockReturnValue('refused');
+    unit.actor.send({ type: 'restoreParameters' });
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
+    unit.actor.stop();
+  });
+
+  it('should ask for no build of a committed step that a pane refuses which came to the table after the release', async () => {
+    const unit = await releasedWide({ viewers: ['pane', 'side'] });
+    const refusing = { show: vi.fn((): BrepTablePreviewOutcome => 'refused'), clear: vi.fn<() => void>() };
+    const artifact = wideArtifact();
+    const showIn = (viewer: string, preview: ShownTable['preview']): void => {
+      unit.show('wide', { table: artifact.table, artifact, record: wide, viewer, preview });
+    };
+    showIn('pane', unit.view);
+    showIn('side', unit.view);
+    await unit.compared();
+    unit.actor.send({ type: 'scrubParameters', parameters: { h: 33 }, record: wide });
+    unit.actor.send({ type: 'tableUnavailable', viewer: 'side' });
+    unit.actor.send({ type: 'commitParameters', stage });
+    showIn('side', refusing);
+    expect(refusing.show).toHaveBeenCalledOnce();
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
+    // The commit's own build goes on: no drag's takes its place.
+    expect(unit.actor.getSnapshot().context.parameterRender?.kind).toBe('commit');
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    expect(unit.update).toHaveBeenCalledExactlyOnceWith(expect.not.objectContaining({ transient: true }));
+    unit.actor.stop();
+  });
+
+  it('should call a sample’s table late only after the next answer, in a pane that draws a program’s step', async () => {
+    const unit = await releasedWide();
+    await unit.compared();
+    await unit.answerByKernel('first', { h: 30 });
+    const isLate = (evaluationId: string, transient = true, viewer = 'pane'): boolean =>
+      selectCadIsTableLate(viewer, { evaluationId: runtimeEvaluationIdSchema.parse(evaluationId), transient })(
+        unit.actor.getSnapshot(),
+      );
+    // Without a step the last sample's table is the best picture there is.
+    expect(isLate('sample before')).toBe(false);
+    unit.showProgram('first');
+    unit.actor.send({ type: 'scrubParameters', parameters: { h: 33 }, record: wide });
+    expect(isLate('sample before')).toBe(true);
+    expect(isLate('sample before', true, 'another pane')).toBe(false);
+    expect(isLate('first')).toBe(false);
+    expect(isLate('committed', false)).toBe(false);
+    unit.actor.stop();
+  });
+
+  it('should call no table late that is newer than the step, so a drag past a guard follows the kernel', async () => {
+    const unit = await releasedWide();
+    await unit.compared();
+    await unit.answerByKernel('first', { h: 30 });
+    unit.showProgram('first');
+    unit.actor.send({ type: 'scrubParameters', parameters: { h: 33 }, record: wide });
+    const isLate = (evaluationId: string): boolean =>
+      selectCadIsTableLate('pane', { evaluationId: runtimeEvaluationIdSchema.parse(evaluationId), transient: true })(
+        unit.actor.getSnapshot(),
+      );
+    // Past the guard each build is answered before the table of the one before it has loaded.
+    for (const [index, t] of [45, 46, 47].entries()) {
+      unit.actor.send({ type: 'scrubParameters', parameters: { t }, record: wide });
+      // oxlint-disable-next-line no-await-in-loop -- the samples of one drag.
+      await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+      unit.evaluate(`past ${index}`, true);
+      expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeDefined();
+      expect([0, 1, 2].slice(0, index + 1).map((build) => isLate(`past ${build}`))).not.toContain(true);
+      expect(isLate('sample before')).toBe(true);
+    }
+    unit.actor.send({ type: 'commitParameters', stage });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('committed');
+    expect(isLate('past 0')).toBe(false);
+    expect(isLate('first')).toBe(true);
+    unit.actor.stop();
   });
 
   it('should not pause a kernel drag for a slow check, and take it over once the check has answered', async () => {

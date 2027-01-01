@@ -4,8 +4,6 @@
  * Otherwise: Gauss-Newton with analytic gradients, seeded at the base vertex and unrolled to a fixed number of
  * iterations inside the program, with a residual guard. Each base-time choice that can flip gets a guard.
  */
-import { solveResidualLimit } from '@taucad/scalar-core';
-
 import { valuesOf } from '#tape.js';
 import type { Arithmetic, Term, Vec, Vec3 } from '#tape.js';
 import type { GuardSink, ScalarRecord } from '#surfaces.js';
@@ -20,9 +18,17 @@ export type Equation = Readonly<{
 }>;
 
 /**
- * Gauss-Newton iterations unrolled into the program.
+ * Gauss-Newton iterations unrolled into the program: with 8, `rootResidualLimit` would refuse good drags.
  */
-export const newtonIterations = 8;
+export const newtonIterations = 9;
+
+/**
+ * The most a Gauss-Newton root may leave of its equations, in mm. Less than the contract's `solveResidualLimit`, for the
+ * error of a point is its residual over the root's isolation: beside that guard this holds it, to first order, to 7e-7 of
+ * the vertex's least curvature radius for three equations and 9.8e-7 for six (`specs/lean/Root.lean`). The check at release
+ * allows a turn of 1e-6. More than six have to leave less: see `newton`.
+ */
+export const rootResidualLimit = 4e-11;
 
 /**
  * Equation helpers bound to one tape.
@@ -236,18 +242,9 @@ export function equations(math: Arithmetic) {
    * solved here have a section in common, across parallel axes or on one side of a shared axis, in which each is a line
    * or a circle. Two of those cross twice at most, once each way: the determinant is zero only where they touch, and of
    * one sign at each crossing. The caller keeps the root on its side of the axis.
-   *
-   * `limit` is the most the residual may be: less than `solveResidualLimit` for a vertex on a tangency.
    */
-  // oxlint-disable-next-line max-params -- the equations, the seed, the guard sink, the label, the curvature radius and the limit.
-  const newton = (
-    list: readonly Equation[],
-    base: Vec3,
-    guard: GuardSink,
-    label: string,
-    radius = 1,
-    limit = solveResidualLimit,
-  ): Vec => {
+  // oxlint-disable-next-line max-params -- the equations, the seed, the guard sink, the label and the curvature radius.
+  const newton = (list: readonly Equation[], base: Vec3, guard: GuardSink, label: string, radius = 1): Vec => {
     let x: Vec = [term(base[0]), term(base[1]), term(base[2])];
     for (let iteration = 0; iteration < newtonIterations; iteration += 1) {
       const jtj: Term[][] = [
@@ -295,6 +292,8 @@ export function equations(math: Arithmetic) {
         }
       }
     }
+    // The bound grows with the number of equations, and from six on the limit falls with it instead.
+    const limit = rootResidualLimit * Math.min(1, 6 / list.length);
     guard(`${label}: Gauss-Newton residual < ${String(limit)} mm`, sub(limit, residual), 'solve');
     const minor = (i: number, j: number): Term =>
       sub(mul(normal[i]![i]!, normal[j]![j]!), mul(normal[i]![j]!, normal[j]![i]!));

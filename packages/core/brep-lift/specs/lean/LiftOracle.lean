@@ -1,9 +1,11 @@
 import VertexOwner
 import Room
+import Root
 
 /-!
-Oracle for `VertexOwner` and `Room`: replays a trace and prints what the models decide. `owner.differential.test.ts` and
-`room.differential.test.ts` write the traces and compare the TypeScript with these goldens. Numbers are
+Oracle for `VertexOwner`, `Room` and `Root`: replays a trace and prints what the models decide.
+`owner.differential.test.ts`, `room.differential.test.ts` and `root.differential.test.ts` write the traces and compare
+the TypeScript with these goldens. Numbers are
 `<numerator>/<denominator>`; a list is separated by commas, and `-` is an empty one.
 
 Commands:
@@ -15,6 +17,8 @@ Commands:
 - `AHEAD <side> <hollow>`, each `<x>,<y>`, prints `R <the product>`.
 - `OWN <faces> <solids>`, each a list of lists separated by `;`, prints `O <solids> <what each face says>`: the solids
   by their places, and the faces' surfaces, separated by `;`. Two surfaces are the same where their last digits are.
+- `LEFT <residuals>` and `APART <gradients> <radius>`, the gradients `<x>,<y>,<z>` separated by `;`, print
+  `R <the value of the guard>`, that of `APART` times its own size.
 - `F <says> <shell>.<wall>,…` adds a face, and `CREDIT <shell>` prints `C <walls>` of the faces so far; `T <name>`
   starts a case with no faces and prints `T <name>`.
 -/
@@ -59,6 +63,11 @@ def ownText (faces solids : List (List Nat)) : String :=
   let says := faces.map fun face => listText (VertexOwner.said (fun a b => a % 10 == b % 10) face owners)
   s!"O {listText places} {";".intercalate says}"
 
+def rowOf (s : String) : VertexOwner.Row :=
+  match numbers s with
+  | [x, y, z] => ⟨x, y, z⟩
+  | _ => ⟨0, 0, 0⟩
+
 def value (r : Rat) : List String := [s!"R {text r}"]
 
 def runLine (faces : List VertexOwner.Face) (line : String) : List VertexOwner.Face × List String :=
@@ -79,6 +88,8 @@ def runLine (faces : List VertexOwner.Face) (line : String) : List VertexOwner.F
     (faces, value (VertexOwner.gap (VertexOwner.swell (numbers edge) (number radius)) (numbers over) (number room)))
   | ["AHEAD", side, hollow] => (faces, value (VertexOwner.ahead (pairOf side) (pairOf hollow)))
   | ["OWN", piece, solids] => (faces, [ownText (lists piece) (lists solids)])
+  | ["LEFT", values] => (faces, value (VertexOwner.residual (numbers values)))
+  | ["APART", rows, r] => (faces, value (VertexOwner.isolation ((rows.splitOn ";").map rowOf) (number r)))
   | ["F", says, sides] => (faces ++ [⟨says = "1", (items sides).map sideOf⟩], [])
   | ["CREDIT", shell] => (faces, [s!"C {listText (VertexOwner.credit shell.toNat! faces)}"])
   | _ => (faces, [s!"E {line}"])

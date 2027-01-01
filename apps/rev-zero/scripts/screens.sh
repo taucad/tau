@@ -329,7 +329,7 @@ said() {
     away)
       grep -E '^(away|notices): ' "$log" || true
       grep -Fxq 'away: left once: It has a lid now.' "$log" \
-        && grep -Fxq 'away: left too often: This stopped while you were away. What was done so far is kept.' "$log" \
+        && grep -Fxq 'away: left too often: Rev0 was stopped while this was at work. What was done so far is kept.' "$log" \
         && grep -Fxq 'away: went on: It has a handle now.' "$log" \
         && grep -Fxq 'notices: done: It has a lid now., back: true' "$log"
       ;;
@@ -365,7 +365,7 @@ said() {
       [[ "$(grep -Fxc 'credit: 1 waits, at work: true, no problem' "$log")" == 2 ]] && grep -Fxq 'credit: put away, waits to go on: true' "$log" \
         && grep -Fxq 'credit: resumed, at work: true, no problem' "$log" && grep -Fxq 'credit: paused and resumed, new words: 0' "$log"
       ;;
-    threads-paused) grep -Fxq 'paused: Paused, then Waiting for “Spring”, then Paused' "$log" ;;
+    threads-on-hold) grep -Fxq 'paused: Project on hold, then Waiting for “Spring”, then Project on hold' "$log" ;;
     # Git and GnuPG accept a version that the device's key signed. The Macs of CI have no GnuPG, and then only the app checks.
     settings-signatures)
       grep '^signing: ' "$log" || true
@@ -450,7 +450,8 @@ said() {
     # The model said nothing at first, and in the second one never.
     threads-started) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: [2-9], by the app: 0, blank: 0$' "$log" ;;
     threads-silent) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: ([2-9]), by the app: \1, blank: 0$' "$log" ;;
-    threads-gathered | threads-marks | threads-search | threads-failed | threads-stopped | threads-unfinished | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" ;;
+    threads-gathered) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" ;;
+    threads-marks | threads-search | threads-failed | threads-interrupted | threads-tasks-left | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" && grep -Fxq 'threads: stands: failed, idle' "$log" ;;
     threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
     # What does not build is refused with the reason, and the model stays.
     steps-refused)
@@ -505,8 +506,20 @@ said() {
       grep -q '^stream: .*, steady: true$' "$log" && grep -Fxq 'stream: it is a message: true' "$log"
       ;;
     streaming-half | threads-streaming-half) grep -Fxq 'stream: half of it: true' "$log" ;;
+    # How a thread stands, who may resolve it and whose model it asks, as the app does it (D800 to D817).
+    threads-states)
+      grep '^states: ' "$log" || true
+      grep -Fxq 'states: resolving: unseen: idle, asked for: resolved, after new words: idle' "$log" \
+        && grep -Fxq 'states: names: 2 threads, told apart: true' "$log" \
+        && grep -Fxq 'states: replaced: leads on: true, says so: true, opened again leads nowhere: true, idle' "$log" \
+        && grep -Fxq 'states: interrupted: working, then idle, Interrupted, late words: false, marked: true' "$log" \
+        && grep -Fxq 'states: stopped here: the thread: working, updates waiting: 1, then 0, They are blue now.' "$log" \
+        && grep -Fxq 'states: models: one: auto sonnet auto, only: opus opus opus, one again: opus opus haiku, lifted: opus sonnet haiku, project: haiku sonnet haiku' "$log" \
+        && grep -Fxq 'states: model out: asked 1 time, offers otherModel and resume, not in the conversation: true, then idle, by haiku' "$log" \
+        && grep -Fxq 'states: closed: Rev0 closed while this was at work., Interrupted when the app closed, then They tick.' "$log"
+      ;;
     # A thread is in every place where it can stand.
-    threads-*) grep -Fxq 'threads: asks_person: Lid; working: Clasp; idle: Base; closed: Feet; Memory: Wall and floor' "$log" ;;
+    threads-*) grep -Fxq 'threads: needs_person: Lid; failed: ; working: Clasp; idle: Base; resolved: Feet; Memory: Wall and floor' "$log" ;;
     # On one way through a long conversation, and at its end, each button comes and goes once at most. New words never
     # pull anyone down, and at its end it stays there, also when the phone goes dark or light.
     scrolling) grep '^scroll: ' "$log" || true; [[ "$(grep -c '^scroll: .*, steady: true$' "$log")" == 7 ]] ;;
@@ -543,7 +556,7 @@ said() {
     # It goes in when the tools have finished, or is the next request, and none is lost.
     follow)
       grep '^follow: ' "$log" || true
-      grep -Fxq 'check: The person writes while you work: In blue, please' "$log" \
+      grep -Fxq 'check: The person writes while you work: (Message 2) In blue, please' "$log" \
         && grep -Fxq 'follow: person: Put a lid on the cup / person: In blue, please / assistant: The lid is on, in blue. / person: Say what it weighs / assistant: It weighs 80 g.' "$log" \
         && grep -Fxq 'follow: waiting 0, written again: Never mind this' "$log" \
         && grep -Fxq 'follow: after a stop: The cup is taller.' "$log" \
@@ -795,11 +808,11 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage threads-usage threads-usage-list permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage threads-usage threads-usage-list permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-on-hold "${downloads[@]}"
   views light settings-notifications
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
-  views light steps-refused threads-hop threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views light steps-refused threads-hop threads-states threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-interrupted threads-tasks-left threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
   views light no-credit-coming no-credit-short no-credit-added no-credit-enough
@@ -853,7 +866,7 @@ if wants dark; then
   views dark settings-notifications
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views dark threads-writing threads-model
-  views dark steps-refused threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views dark steps-refused threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-interrupted threads-tasks-left threads-news
   views dark threads-left-chat
   views dark no-credit-chat threads-no-credit
   views dark no-credit-coming no-credit-added no-credit-enough
@@ -944,7 +957,7 @@ if wants text; then
   views light known-answers
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
-  views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-interrupted threads-tasks-left threads-news
   views light threads-left-chat
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
   views light no-credit-coming no-credit-short no-credit-added no-credit-enough
@@ -1136,10 +1149,10 @@ if wants ipad; then
   views light designs composer-projects composer-tapped
   views light projects-search projects-pick settings-github
   views light welcome projects examples model composer photos models
-  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup threads-usage permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-paused
+  views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup threads-usage permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-on-hold
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
-  views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-stopped threads-unfinished threads-news
+  views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-interrupted threads-tasks-left threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
   views light no-credit-coming no-credit-short no-credit-added no-credit-enough

@@ -93,6 +93,9 @@ final class AppModel {
     var isAtSessions: Bool { !trail.isEmpty }
     /// The person is asked for its new name.
     var sessionToRename: TeamMember?
+    /// The person picks another model for it, or wants it resolved while it is at work.
+    var sessionToSwitch: TeamMember?
+    var sessionToResolve: TeamMember?
     /// A part of a session that is looked at for a moment.
     var drawer: SessionDrawer?
     /// The message the conversation goes to next.
@@ -254,19 +257,108 @@ final class AppModel {
     /// `nil` lets the project follow the settings.
     func choose(_ design: DesignGoal?, for project: UUID) { change(project) { $0.design = design } }
 
-    /// The person picks a model for one project, or with no project for all that have none of their own. `nil` is Auto.
-    func choose(_ model: String?, for project: UUID?) {
-        guard let project else { return models.choose(model) }
-        change(project) { $0.model = model ?? ModelCatalog.auto }
-        if model.map(ModelCatalog.isOnDevice) != true { language.rest() }
+    /// The person picks a model by hand, or with no project for all that have none of their own. `nil` is Auto.
+    ///
+    /// - Parameters:
+    ///   - scope: Given in the project's settings, where the list is always about the project. Elsewhere the core says what a pick
+    ///     in the main conversation means: under “only this” it is about the limit.
+    ///   - isInConversation: Picked where the person talks with the assistant, so the quiet line stands there.
+    func choose(_ model: String?, for project: UUID?, scope: SwitchScope? = nil, isInConversation: Bool = true) {
+        guard let project, let now = self.project(project) else { return models.choose(model) }
+        let meant = choiceMeant(project: models.choices(content.pack, in: now), isMain: true, namesOther: false, word: scope, model: model ?? "")
+        switchModel(model ?? "", meant, in: project, askedIn: isInConversation ? 0 : nil)
     }
+
+    /// The one place where a choice of a model changes, whoever makes it (`choice_step`). It counts from the next request on, and
+    /// one quiet line says so in every conversation whose model is another one now.
+    ///
+    /// - Parameters:
+    ///   - model: Empty for Auto, and `nil` to take a choice back.
+    ///   - thread: The one that it is about, where it is about one.
+    ///   - asked: The number in the tree of whoever the person talked with, and 0 for the project's own conversation.
+    ///   - said: The number of the message in which the person asks, where an agent does this for them.
+    @discardableResult
+    func switchModel(
+        _ model: String?, _ scope: SwitchScope, in id: UUID, of thread: TeamMember? = nil, askedIn asked: UInt32? = nil, by who: Switcher = .person,
+        said: UInt64 = 0, isOffered: Bool = true
+    ) -> SwitchMeets {
+        guard let project = self.project(id) else { return .stays(why: .notAsked) }
+        let team = session(of: id)?.team.flatMap { $0.project == id ? $0 : nil }
+        let (before, threads) = (models.choices(content.pack, in: project), team?.threads ?? [])
+        func inForce(_ choice: ProjectChoice) -> [String] {
+            [choiceNow(project: choice, thread: threadChoiceInitial()).model] + threads.map { choiceNow(project: choice, thread: $0.ownChoice).model }
+        }
+        let was = inForce(before)
+        let step = choiceStep(project: before, thread: thread?.ownChoice ?? threadChoiceInitial(), by: who, scope: scope, model: model, said: said, isOffered: isOffered)
+        if let thread { team?.keep(step.thread, of: thread) }
+        let now = inForce(step.project)
+        let line = saysModel(isOther: now[0] != was[0], isAskedHere: asked == 0, meets: step.meets) ? modelLine(step.project, nil) : nil
+        if step.project != before || line != nil {
+            change(id) {
+                $0.take(step.project, after: before)
+                if let line { $0.sayModel(line) }
+            }
+        }
+        for (place, member) in threads.enumerated() where saysModel(isOther: now[place + 1] != was[place + 1], isAskedHere: asked == member.id, meets: step.meets) {
+            team?.sayModel(modelLine(step.project, member), in: member)
+        }
+        if !ModelCatalog.isOnDevice(now[0]) { language.rest() }
+        return step.meets
+    }
+
+    private func modelLine(_ project: ProjectChoice, _ thread: TeamMember?) -> String {
+        models.title(of: choiceNow(project: project, thread: thread?.ownChoice ?? threadChoiceInitial()).model)
+    }
+
+    /// An agent passes on that the person asked for another model. `member` is that agent, and `nil` the assistant alone.
+    func switchModel(_ input: JSONValue, by member: TeamMember?, for thread: TeamMember?, in session: AgentSession) -> ToolResult {
+        guard let id = session.document?.id, let project = session.document?.project else { return .failure("No project is open.") }
+        let named = (input["model"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !named.isEmpty else { return .failure("Name a model.") }
+        let offered = models.models.filter { models.mayReceive($0.id) && content.pack.pause(of: $0.id) == nil }
+        let isNone = named.lowercased() == "none"
+        let found = offered.first { $0.name.lowercased() == named.lowercased() || $0.id == named } ?? offered.first { $0.name.localizedCaseInsensitiveContains(named) }
+        let model: String? = isNone ? nil : named.lowercased() == "auto" ? "" : found?.id ?? named
+        let isMain = member == nil || member?.id == 0
+        let word: SwitchScope? = switch input["for"]?.string {
+        case "all": .all
+        case "project": .project
+        default: isNone && thread == nil ? .all : nil
+        }
+        let scope = isMain ? choiceMeant(project: models.choices(content.pack, in: project), isMain: true, namesOther: thread != nil, word: word, model: model) : .one
+        let who: Switcher = isMain ? .coordinator : member?.role == .thread ? .thread(isOwn: thread === member) : .worker
+        let said = session.said(input["quote"]?.string ?? "", in: input["said"]?.number.flatMap { UInt64(exactly: $0) })
+        let meets = switchModel(model, scope, in: id, of: thread, askedIn: member?.id ?? 0, by: who, said: said ?? 0, isOffered: isNone || model == "" || found != nil)
+        let words = switchTold(
+            meets: meets, scope: scope, title: thread === member ? nil : thread?.title, model: isNone ? nil : model == "" ? models.title(of: "") : found?.name ?? named,
+            offered: offered.map(\.name)
+        )
+        return if case .stays = meets { .failure(words) } else { ToolResult(text: words) }
+    }
+
     func choose(_ effort: Effort, for project: UUID?) {
         guard let project else { return models.choose(effort, usual: content.pack) }
         let word = effort == models.usualEffort(content.pack) ? ModelCatalog.usual : effort.rawValue
         change(project) { $0.effort = word }
     }
-    /// The project has no choice of its own any more.
-    func followSettings(_ project: UUID) { change(project) { ($0.model, $0.effort) = (nil, nil) } }
+    /// The project has no choice of its own any more. That is a choice of the person's too, and lifts “only this”.
+    func followSettings(_ id: UUID) {
+        guard let project = project(id) else { return }
+        var settings = project
+        settings.model = nil
+        switchModel(models.choices(content.pack, in: settings).usual, .project, in: id)
+        change(id) { ($0.model, $0.effort) = (nil, nil) }
+    }
+
+    /// The person's words go to a session.
+    func say(_ draft: Draft, to session: TeamMember, of team: Team) {
+        let words = draft.words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty || !draft.pictures.isEmpty else { return }
+        team.say(words.isEmpty ? "Use this picture." : words, pictures: draft.pictures, to: session.id)
+    }
+
+    /// Whether the person has this session before their eyes.
+    func isInFront(_ member: TeamMember, of agents: AgentSession) -> Bool { agents === agent && session === member && notices.leftAt == nil }
 
     /// At once in a project that is open, on the screen or behind it, because the next request may follow.
     func change(_ id: UUID, _ change: @escaping (inout Project) -> Void) {
@@ -325,6 +417,11 @@ final class AppModel {
     init() {
         models.join(providers, content)
         _ = notices
+        // What waited for the network goes on.
+        deviceModels.onConnected = { [weak self] in
+            guard let self else { return }
+            for session in [agent] + behind { session.team?.reconnected() }
+        }
     }
 
     // MARK: - Life cycle
@@ -1154,8 +1251,7 @@ final class AppModel {
         }
         await left.leave()
         if way == .stop, !stops, let document = left.document {
-            document.say(ChatEntry(role: .problem, text: "This stopped when you left, because too much was going on for this \(ThisDevice.name). What was done so far is kept."))
-            problem = "“\(document.project.name)” stopped, because too much is going on for this \(ThisDevice.name). Open it to go on."
+            problem = "“\(document.project.name)” was interrupted, because too much is going on for this \(ThisDevice.name). Open it to go on."
         }
         if staysInSight, let document = left.document {
             closeViews()
@@ -1562,7 +1658,7 @@ final class AppModel {
     /// holds something to act on.
     func showReply() {
         // What went wrong is at the end, over the buttons that put it right.
-        messageToShow = agent.isWorking || agent.problem != nil ? nil : document?.project.chat.last { $0.role != .person }?.id
+        messageToShow = agent.isWorking || agent.problem != nil ? nil : document?.project.chat.last { $0.role != .person && $0.modelLine == nil }?.id
         panel = .conversation
         if !agent.isWorking, agent.problem == nil { agent.putAway() }
     }

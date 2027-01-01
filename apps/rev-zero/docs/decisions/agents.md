@@ -275,3 +275,85 @@ The times are longer than any work that ends. They are not what makes waiting sh
 ## D1011: That a request comes to rest is proved from a running clock alone
 
 `specs/agents/AgentRuns.lean` had one assumption about the app: that it answers what it owes. `a_run_comes_to_rest_by_the_clock` has none. If no model answers any more and the person does nothing, the tree is idle or paused with its reason once enough time has passed. What it needs of one step, that time is never given back, is proved with Kani on `due_step` itself (`core/proofs/src/due.rs`). What is left to assume is that the clock runs. It runs on the main actor, which waits for no kernel.
+
+## D800: A session stands in one of four ways, and nobody chooses which
+
+The owner looked at a list of threads that said Paused though nobody had paused anything, Done and Stopped beside each other, and asked for fewer and truer words. This and the decisions up to D817 are one design. Its tables and its reasons are in the report _Rev0 thread statuses and models_ in Tau's research, and its rules are in `core/src/protocol`: `status.rs`, `resolving.rs`, `switching.rs`, `failing.rs` and `agents.rs`, proved with Kani, with the races between them in `specs/threads`.
+
+A thread or session stands in exactly one of four ways, Working, Needs you, Failed or Idle, worked out by the core from the tree and the record each time it is shown. Nothing stores or chooses a status. Tasks follow the status and never decide it. A failure of the coordinator's model ends the coordinator's work as failed and stops no thread. Its workers and helpers are part of its turn. They end with its work, and show Idle "Interrupted", and they go on where it reads on.
+
+This replaces the marks of D239.
+
+## D801: Resolved is a switch beside that, and an agent cannot hide what the person has not seen
+
+Resolved is a switch beside the status, and only a thread without a seat can have it. The person may always resolve, with their hand or by telling an agent to: the agent's call then names their message and quotes it. Without that an agent resolves only a thread it started, with nothing the person has not seen, that rests on no question, that they did not interrupt, and that is not at work on words of theirs. Their word through an agent is their newest on the thread, or it counts no more. That work stays theirs over a question that somebody else answers, and while their words wait for a seat. Time resolves only what rests, with nothing unseen, after a week.
+
+## D802: No agent stops a thread, and Stop leaves the other threads alone
+
+No agent stops a thread. `stop_agent` is for workers and helpers only. Resolving ends whatever runs in the thread and below it in the same step, and drops their questions. The person's Stop in a thread makes it Idle and says "Interrupted". Stop in the main conversation interrupts the coordinator's answer and its workers, and no thread.
+
+This replaces the part of D216 and D218 by which an agent stops a thread. Pausing a project (D227) stays, and is called putting it on hold.
+
+## D803: A model changes only when the person asks for it, and their newest word counts
+
+A model changes only on the person's ask. Every message and every choice of the person's has a number, given by the core in the order they came, on one counter for the whole project. An agent that changes a model names the number and quotes at least three words of that message, or all of it, and the app checks the words in that message. An instruction counts only if its number is higher than the one in force. A refused call changes nothing and tells the agent to ask the person in its reply. Their next message is a fresh instruction. A thread changes only its own model, and a worker none.
+
+## D804: “Use only this model” holds until the person lifts it
+
+"Use only this model" holds for every thread over its own choice, and is the project's model too, until the person lifts it or names another model for the project. Lifting it gives each thread its own choice back. Another model picked in the main conversation meanwhile is the new limit. A choice in one thread's menu afterwards counts for that thread.
+
+## D805: A change of model counts from the next request
+
+A change of model counts from the next request, also in the middle of a turn. The request under way goes on and its answer is kept. An answer is marked with the model its request was sent to (`Made.model`), so what one model thought is never sent to another as its own thinking.
+
+## D806: Two threads may have one title, and a number tells them apart
+
+Two threads may have one title, and a start is never refused for it. A title means a thread only when exactly one has it. Otherwise the agent is given the numbers. The person sees the number beside a title that is not unique.
+
+## D807: What the person writes in a thread always leads to work going on
+
+The person's words in a thread always lead to work going on. An open thread takes them. A resolved one is opened again. Where another thread took over, the person chooses between that one and this one. A "replaced by" link always leads to an open thread, or is taken away.
+
+## D808: A model that is out is asked once, and the card offers another
+
+A refusal that Tau marks "never retry" is never sent again by the app, whichever of Tau's two forms it comes in. The list is Tau's own (`refusals.ts`), copied into the core and checked against it by `scripts/lint.sh`. Five of the names mean "this model does not answer for now": the card then offers another model, and says when the model is back where Tau says so. Where the next request goes to another model anyway, by the app's pick or the person's, the work goes on. A failed turn leaves a card and no entry in the conversation.
+
+The card is that of D545, which gains a case.
+
+## D809: News is what ended out of sight
+
+News is every end of a turn, a question, a failure and a landed change that the person has not seen. Words on the way are none. The dot shows on an idle and on a working thread with news. Only a thread that needs the person or failed is counted on the button and told of outside the app, and never a worker.
+
+## D810: What an older app saved is read into the new states
+
+Whatever an older app saved is read into the new states on opening: every record, every reason to pause (one that this app does not know, the old one for a coordinator without an answer, and a hold that the project itself no longer has, read as "the app left"), every link, and the person's old messages, which get the numbers 1 to n.
+
+## D811: Sessions of workers stand in the same four ways
+
+Sessions in the Workers setup use the same table. A worker's session that finished is resolved by itself. One that failed or was cut off stays in sight.
+
+## D812: A project has one record of models
+
+The project has one record of models. `Project.model` is what every thread asks that has no choice of its own. The coordinator always asks it, or the limit, and has no choice of its own. A thread's own choice is optional. A change by hand in the project's settings is the person's instruction and lifts "only this". Workers and helpers ask what their starter asks. How hard a model thinks stays as it was.
+
+## D813: Whose wish counts for the model of a new thread
+
+At a start the person's quoted word for that thread counts first, then "only this", then the project's model. The starter's own wish counts only while the person has said nothing for the project, and never for a model that they cannot use.
+
+This narrows D237, by which `start_agent` may name a model.
+
+## D814: A thread keeps its first number
+
+A thread has one number for good: its first. Links, tools and screens use it. The number of its seat in the tree may change and is never shown.
+
+## D815: When all places are taken, the person’s words wait and are not lost
+
+When no seat is free, the person's words wait in the thread, which shows Working "Waiting for a free place", and it is seated as soon as a seat is free or a thread at rest can give up its own. A thread that gives up its seat comes back as it left.
+
+## D816: What the app left in the middle has one offer to go on
+
+Work that the app left in the middle has one offer to go on, in the project's own conversation, for all of it. The tap takes away every reason to stand still but the project's hold, and what still stands in the way says so again. Writing anywhere in the project goes on as well, also in a thread that has to wait for a seat. Nothing else does: no seat is given and no work goes on by itself.
+
+## D817: What arrives for a stopped coordinator waits for the person
+
+A coordinator that the person stopped, or whose model failed, is not woken by a report, by a message of a thread or by a copy of what the person writes in one. All of it waits, also what its last request had carried, until the person writes to it.

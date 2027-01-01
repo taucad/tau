@@ -5,7 +5,7 @@
 //! below the project's own conversation. Records from a file could go round in a circle, and everything here ends all the
 //! same.
 
-use crate::protocol::{SessionMark, session_group};
+use crate::protocol::{ThreadStands, status_group};
 
 /// Whether `inner` was started by `outer`, or by one that stands inside it.
 pub fn is_inside(starters: &[Option<usize>], inner: usize, outer: usize) -> bool {
@@ -32,13 +32,13 @@ pub fn depth(starters: &[Option<usize>], of: usize) -> usize {
     starters.len()
 }
 
-/// Under which heading a session is found: its own mark, or that of work inside it which goes on or waits for the person,
-/// however deep that is and whatever else is beside it.
-pub fn heading(starters: &[Option<usize>], marks: &[SessionMark], of: usize) -> SessionMark {
-    let mut group = marks[of];
-    for (place, mark) in marks.iter().enumerate() {
+/// Under which heading a session is found: how it stands itself, or how work inside it stands that goes on or needs the
+/// person, however deep that is and whatever else is beside it.
+pub fn heading(starters: &[Option<usize>], stand: &[ThreadStands], of: usize) -> ThreadStands {
+    let mut group = stand[of];
+    for (place, inside) in stand.iter().enumerate() {
         if is_inside(starters, place, of) {
-            group = session_group(group, *mark);
+            group = status_group(group, *inside);
         }
     }
     group

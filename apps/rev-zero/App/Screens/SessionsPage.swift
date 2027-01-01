@@ -9,7 +9,7 @@ struct SessionsList: View {
     var isSide = false
     @Environment(AppModel.self) private var app
     /// The headings the person folded or unfolded. What is resolved is folded at first.
-    @State private var isOpen: [SessionMark: Bool] = [:]
+    @State private var isOpen: [ThreadStands: Bool] = [:]
     /// What the sessions remember is for them first, and can be long.
     @State private var showsMemory = false
     @State private var isSearching = false
@@ -25,7 +25,7 @@ struct SessionsList: View {
             Group {
                 if wanted.isEmpty {
                     main
-                    ForEach(markHeadings(), id: \.self) { heading in
+                    ForEach(standingHeadings(), id: \.self) { heading in
                         let its = sessions.filter { headings[$0.id] == heading }.sorted { $0.changedAt > $1.changedAt }
                         if !its.isEmpty { group(heading, its) }
                     }
@@ -70,7 +70,7 @@ struct SessionsList: View {
 
     // MARK: - The groups
 
-    @ViewBuilder private func group(_ heading: SessionMark, _ sessions: [TeamMember]) -> some View {
+    @ViewBuilder private func group(_ heading: ThreadStands, _ sessions: [TeamMember]) -> some View {
         let isOpen = isOpen[heading] ?? (heading != .resolved)
         self.heading(heading.title, sessions.count, spoken: team.word.count(sessions.count), isOpen: isOpen) { self.isOpen[heading] = !isOpen }
         if isOpen { ForEach(sessions) { SessionRow(team: team, session: $0) } }
@@ -178,6 +178,7 @@ private struct SessionRow: View {
     /// Without those it started.
     var isAlone = false
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var textSize
     /// Folded or unfolded by the person. Otherwise it is open while anything inside goes on.
     @State private var isOpen: Bool?
 
@@ -202,15 +203,22 @@ private struct SessionRow: View {
         } words: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(session.title).styled(.name).multilineTextAlignment(.leading)
+                    Text(team.name(of: session)).styled(.name).multilineTextAlignment(.leading)
                     Text(team.line(about: session)).styled(.detail).lineLimit(1).contentTransition(.opacity)
                 }
                 Spacer(minLength: 0)
-                if team.hasNews(session) {
-                    MarkInLine(side: 8, role: .name) { Circle().fill(Theme.taskMark) }.accessibilityElement().accessibilityLabel("Something new")
-                } else if !team.isAtWork(session.id) {
-                    Text(age).styled(.count)
+                // Where the words are large the model goes first, and then the age.
+                VStack(alignment: .trailing, spacing: 1) {
+                    if session.role == .thread, !textSize.isAccessibilitySize { Text(team.modelTitle(of: session)).styled(.count).lineLimit(1) }
+                    HStack(spacing: 6) {
+                        if !team.isAtWork(session.id), textSize < .accessibility3 { Text(age).styled(.count).lineLimit(1) }
+                        if team.showsDot(session) {
+                            MarkInLine(side: 8, role: .count) { Circle().fill(Theme.taskMark) }.accessibilityElement().accessibilityLabel("Something new")
+                        }
+                    }
                 }
+                // The name is cut before these are.
+                .fixedSize(horizontal: true, vertical: false)
             }
         }
         .padding(Theme.rows.pad)
@@ -246,34 +254,32 @@ private struct SessionRow: View {
     }
 }
 
-/// How a session stands, in one mark that is the same wherever its name is. The core says which (`session_mark`).
+/// How a session stands, in one sign that is the same wherever its name is. The core says which (`session_standing`).
 struct SessionSymbol: View {
     let team: Team
     let session: TeamMember
 
-    var body: some View { SessionMarkView(mark: team.mark(of: session)) }
+    var body: some View { StandingSign(standing: team.standing(of: session)) }
 }
 
-/// Each has a shape of its own, so that nobody needs the colour.
-struct SessionMarkView: View {
-    let mark: SessionMark
+/// Each has a shape of its own, so that nobody needs the colour. One at rest has none, and keeps its place.
+struct StandingSign: View {
+    let standing: ThreadStands
     @ScaledMetric(relativeTo: .subheadline) private var side = 24
 
     var body: some View {
         Group {
-            switch mark {
-            case .working: Wheel(size: .small) // NATIVE
-            case .waiting: symbol("circle.righthalf.filled").warningSign(beside: .name)
-            case .failed: symbol("exclamationmark.circle").warningSign(beside: .name)
-            case .paused: symbol("pause.circle").styled(.name, .back)
-            case .open: symbol("circle.dotted").styled(.name, .back)
-            case .done: symbol("checkmark.circle").styled(.name, .back)
+            switch standing {
+            case .open(.working): Wheel(size: .small) // NATIVE
+            case .open(.needsYou): symbol("questionmark.circle.fill").warningSign(beside: .name)
+            case .open(.failed): symbol("exclamationmark.triangle.fill").warningSign(beside: .name)
+            case .open(.idle): Color.clear
             case .resolved: symbol("checkmark.circle.fill").styled(.name, .back)
             }
         }
         .frame(width: side, height: side)
         .accessibilityElement()
-        .accessibilityLabel(mark.title)
+        .accessibilityLabel(standing.title)
     }
 
     private func symbol(_ name: String) -> some View {

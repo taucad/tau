@@ -28,6 +28,16 @@ nonisolated struct SentPictures: Sendable {
     func picture(_ name: UUID) -> Attachment? { kept.lazy.flatMap(\.pictures).first { $0.id == name } }
 }
 
+nonisolated extension ChatEntry {
+    /// Words of the person's as every agent reads them: with the number of the message before them, by which a tool names it.
+    static func told(_ words: String, number: UInt64?) -> String { number.map { "(Message \($0)) \(words)" } ?? words }
+
+    /// What the person typed or tapped here, and no copy of it.
+    var isPersons: Bool { role == .person && author == nil && forwarded == nil && asks == nil }
+    /// Their own words in it. The question before a tapped choice is not theirs.
+    var inTheirWords: String { tapped ?? text }
+}
+
 /// A message of the person's on its way to another agent.
 struct Forwarding {
     /// As it stands in the conversation of the one that gets it.
@@ -37,16 +47,23 @@ struct Forwarding {
 }
 
 extension Team {
+    /// The number of a message of the person's. A copy of one has that of the original.
+    func number(of entry: ChatEntry) -> UInt64? {
+        entry.number ?? entry.forwarded.flatMap { from in
+            (from.conversation == 0 ? conversation : session(numbered: from.conversation)?.chat ?? []).first { $0.id == from.entry }?.number
+        }
+    }
+
     /// The person's newest messages in the conversation that `member` reads, for `reader`, who has not got them yet. `nil`
     /// when the person has written nothing there. What stays on this device is never passed on.
     func forwarding(_ count: Int, from member: TeamMember, to reader: TeamMember?) -> [Forwarding]? {
         let written: [(entry: ChatEntry, from: Forwarded)] = if member.id == 0, !reading.isEmpty {
             // It reads copies of what the person wrote in other conversations.
             reading.compactMap { copy in
-                copy.session.chat.first { $0.id == copy.entry }.map { ($0, Forwarded(conversation: copy.session.id, title: copy.session.title, entry: $0.id)) }
+                copy.session.chat.first { $0.id == copy.entry }.map { ($0, Forwarded(conversation: copy.session.number, title: copy.session.title, entry: $0.id)) }
             }
         } else {
-            (member.id == 0 ? conversation : member.chat).map { ($0, $0.forwarded ?? Forwarded(conversation: member.id, title: member.id == 0 ? "" : member.title, entry: $0.id)) }
+            (member.id == 0 ? conversation : member.chat).map { ($0, $0.forwarded ?? Forwarded(conversation: member.number, title: member.id == 0 ? "" : member.title, entry: $0.id)) }
         }
         let facts = written.map { entry, from in
             WrittenFact(entry: from.entry.uuidString, byPerson: entry.role == .person, byAgent: entry.author != nil, isQuestion: entry.asks != nil, staysHere: entry.staysHere == true)
@@ -58,7 +75,7 @@ extension Team {
             let words = forwardedWords(text: message.text, session: from.conversation == 0 ? nil : title(of: from.conversation), lacksPictures: (message.pictures ?? 0) > pictures.count)
             return Forwarding(
                 entry: ChatEntry(role: .person, text: message.text, pictures: message.pictures, shown: message.shown, forwarded: from),
-                blocks: [["type": "text", "text": .string(words)]] + pictures.map(Attachment.block)
+                blocks: [["type": "text", "text": .string(ChatEntry.told(words, number: number(of: message)))]] + pictures.map(Attachment.block)
             )
         }
     }

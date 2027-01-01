@@ -1,31 +1,35 @@
 import RevZeroCore
 import SwiftUI
 
-/// What went wrong, or that work stands still.
+/// What went wrong, or that the app left work in the middle.
 struct Matter {
     let words: String
     let trouble: Trouble
+    /// The thread whose own matter it is. `nil` for what the main conversation or the whole project has.
+    var thread: TeamMember?
     /// The person put it away over the model.
     var isRead = false
+    /// It left its place over the bar and stands in the conversation.
+    var isFolded = false
     /// What there is to say about the credit that it waits for. `nil` while none has come.
     var topUp: TopUpWords?
 
-    var isPause: Bool { trouble.cause == .paused }
     /// All that is said when there is room for a line or two.
     var headline: String {
         if let topUp { return topUp.heading }
-        return isPause ? "Paused" : trouble.isCleared ? "You are signed in now." : words
+        return trouble.isCleared ? "You are signed in now." : words
     }
     /// The sentences under a heading, or what stands alone.
     var body: String {
-        if let topUp { return topUp.detail + (trouble.isCleared && trouble.waits ? " Resume, and the work goes on where it stopped." : "") }
+        if let topUp { return topUp.detail + (trouble.isCleared && trouble.waits ? " Resume, and the work goes on from there." : "") }
         return trouble.isCleared ? "You are signed in now." + (trouble.waits ? " Resume to go on." : "") : words
     }
     var whole: String { hasHeading ? "\(headline). \(body)" : body }
-    var hasHeading: Bool { isPause || topUp != nil }
-    var sign: MatterSign {
+    var hasHeading: Bool { topUp != nil }
+    /// `nil` for the offer to go on, where nothing is wrong.
+    var sign: MatterSign? {
         if let topUp { return topUp.sign }
-        return isPause ? .paused : trouble.isCleared ? .done : .problem
+        return trouble.cause == .paused ? nil : trouble.isCleared ? .done : .problem
     }
     var remedy: Remedy { RevZeroCore.remedy(trouble: trouble) }
 
@@ -37,19 +41,37 @@ struct Matter {
     /// What keeps the assistant, or the project's agents, from going on.
     static func agent(of app: AppModel) -> Matter? {
         app.agent.trouble.map { Matter(words: app.agent.problem ?? "Work stands still here. What was done so far is kept.", trouble: $0, isRead: app.agent.isPutAway,
-            topUp: app.agent.needsCredit ? TopUpWords(app.credit) : nil
+            isFolded: app.agent.isFolded, topUp: app.agent.needsCredit ? TopUpWords(app.credit) : nil
         ) }
+    }
+
+    /// What there is to say in a thread: first what holds the whole project, then why its own work failed.
+    static func thread(_ member: TeamMember, of team: Team, in app: AppModel) -> Matter? {
+        // The offer to go on with everything stands in the main conversation alone.
+        if let all = agent(of: app), all.trouble.cause != .paused, all.trouble.isShared || [.signedOut, .noCredit].contains(all.trouble.cause) { return all }
+        guard let failure = member.trouble, failure.waits != true || team.standing(of: member) == .open(status: .failed), !team.isAtWork(member.id) else { return nil }
+        let (isCleared, isComing) = switch failure.reason {
+        case .signedOut: (app.account.isSignedIn, false)
+        case .noCredit: (app.credit.topUp == .enough, app.credit.topUp == .coming)
+        default: (false, false)
+        }
+        return Matter(words: failure.words, trouble: failure.trouble(isCleared: isCleared, isComing: isComing), thread: member, isFolded: member.isFolded)
+    }
+
+    /// The person has put it away.
+    func putAway(in app: AppModel) {
+        guard let thread else { return app.agent.fold() }
+        app.agent.team?.fold(thread)
     }
 }
 
 /// What a matter is, at a glance.
 enum MatterSign {
-    case problem, paused, waiting, coming, done
+    case problem, waiting, coming, done
 
     @ViewBuilder func mark(beside role: TextRole) -> some View {
         switch self {
         case .problem: Image(systemName: "exclamationmark.triangle.fill").warningSign(beside: role).accessibilityLabel("Problem")
-        case .paused: Image(systemName: "pause.fill").mark(beside: role).accessibilityHidden(true)
         case .waiting: Image(systemName: "clock").mark(beside: role).accessibilityHidden(true)
         case .coming: Wheel(size: .small, role: role).accessibilityHidden(true)
         case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.taskMark).styled(role).accessibilityHidden(true)
@@ -90,10 +112,12 @@ struct TopUpWords {
 /// and over the bar of a page that has no conversation yet, so no problem ever opens an alert (D545).
 struct RemedyCard: View {
     let matter: Matter
-    let dismiss: () -> Void
+    /// `nil` where it stands in the conversation and cannot be put away any further.
+    let dismiss: (() -> Void)?
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var isAddingCredit = false
+    @State private var isChoosing = false
 
     var body: some View {
         let remedy = matter.remedy
@@ -101,19 +125,14 @@ struct RemedyCard: View {
             said
         } below: {
             if let first = remedy.first {
-                // Beside each other the words of two buttons would break in large text.
-                let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Theme.gap)) : AnyLayout(HStackLayout(spacing: Theme.gap))
-                layout {
-                    if let second = remedy.second {
-                        Button { take(second) } label: { face(second) }.buttonStyle(.bordered) // NATIVE
-                    }
-                    Button { take(first) } label: { face(first, isMain: true) }
-                        .buttonStyle(.borderedProminent) // NATIVE
-                        .disabled(first == .signIn && app.account.isSigningIn || first == .checkCredit && app.credit.isLooking)
+                // The words of a button never break, so where they have no room beside each other they stand one over the other.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.gap) { buttons(first, remedy.second, isBeside: true) }
+                    VStack(spacing: Theme.gap) { buttons(first, remedy.second) }
                 }
                 .buttonBorderShape(.capsule)
             }
-            if matter.trouble.waits, let model = app.agent.standIn {
+            if matter.thread == nil, matter.trouble.waits, let model = app.agent.standIn {
                 Button { app.agent.askHere() } label: {
                     Text("Ask \(app.models.name(of: model)) on this \(ThisDevice.name)").styled(.action).frame(maxWidth: .infinity, minHeight: 32)
                 }
@@ -132,11 +151,38 @@ struct RemedyCard: View {
             }
             .environment(app)
         }
+        .sheet(isPresented: $isChoosing) { // NATIVE
+            ModelChooser(project: app.document?.id, recipient: recipient, scope: scope, picked: goOn) { isChoosing = false }.environment(app)
+        }
     }
+
+    @ViewBuilder private func buttons(_ first: RemedyStep, _ second: RemedyStep?, isBeside: Bool = false) -> some View {
+        if let second { Button { take(second) } label: { face(second, isBeside: isBeside) }.buttonStyle(.bordered) } // NATIVE
+        Button { take(first) } label: { face(first, isMain: true, isBeside: isBeside) }
+            .buttonStyle(.borderedProminent) // NATIVE
+            .disabled(first == .signIn && app.account.isSigningIn || first == .checkCredit && app.credit.isLooking)
+    }
+
+    /// Whom another model is chosen for: whoever this one follows.
+    private var scope: SwitchScope {
+        app.agent.team?.modelNow(of: matter.thread).remedy ?? choiceNow(project: app.models.choices(app.content.pack, in: app.document?.about), thread: threadChoiceInitial()).remedy
+    }
+    private var recipient: AgentBar.Recipient? {
+        guard scope == .one, let thread = matter.thread, let team = app.agent.team else { return nil }
+        return .init(team: team, session: thread)
+    }
+
+    /// The work of this conversation goes on, and after another model was picked also that of the threads which wait for one.
+    private func goOn() {
+        resume()
+        app.agent.team?.goOnElsewhere(but: matter.thread)
+    }
+
+    private func resume() { if let thread = matter.thread { app.agent.team?.say("Go on.", to: thread.id) } else { app.agent.goOn() } }
 
     private var said: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            matter.sign.mark(beside: .words)
+            matter.sign?.mark(beside: .words)
             VStack(alignment: .leading, spacing: 2) {
                 if matter.hasHeading { Text(matter.headline).styled(.heading) }
                 Text(matter.body).styled(matter.hasHeading ? .detail : .words).fixedSize(horizontal: false, vertical: true)
@@ -145,8 +191,9 @@ struct RemedyCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func face(_ step: RemedyStep, isMain: Bool = false) -> some View {
-        Text(title(of: step)).styled(.action, isMain ? .filled : .usual).frame(maxWidth: .infinity, minHeight: 32)
+    /// Beside another one the longer words take more than half of the row, and are not cut short.
+    private func face(_ step: RemedyStep, isMain: Bool = false, isBeside: Bool) -> some View {
+        Text(title(of: step)).styled(.action, isMain ? .filled : .usual).lineLimit(1).fixedSize(horizontal: isBeside, vertical: false).frame(maxWidth: .infinity, minHeight: 32)
     }
 
     private func title(of step: RemedyStep) -> String {
@@ -154,9 +201,19 @@ struct RemedyCard: View {
         case .signIn: "Sign in"
         case .addCredit: "Add credit"
         case .checkCredit: "Check again"
-        case .otherModel: "Try \(app.agent.alternative.map(app.models.name(of:)) ?? "another model")"
+        case .otherModel: "Change model" + whom
         case .mend: "Fix it"
-        case .resume: "Resume"
+        case .resume: matter.trouble.cause == .paused ? "Go on" : "Resume"
+        }
+    }
+
+    /// Nothing where there is only one to choose for.
+    private var whom: String {
+        guard let team = app.agent.team, !team.threads.isEmpty else { return "" }
+        return switch scope {
+        case .one: ""
+        case .project: " for the project"
+        case .all: " for all \(team.word.many)"
         }
     }
 
@@ -165,9 +222,9 @@ struct RemedyCard: View {
         case .signIn: Task { await app.signIn() }
         case .addCredit: isAddingCredit = true
         case .checkCredit: Task { await app.credit.check() }
-        case .otherModel: app.agent.retry()
+        case .otherModel: isChoosing = true
         case .mend: app.agent.send("The model does not build. Put it right, and keep everything else as it is.")
-        case .resume: app.agent.goOn()
+        case .resume: resume()
         }
     }
 }

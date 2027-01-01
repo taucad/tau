@@ -1,54 +1,67 @@
-//! How a session stands, in words: for the person, and the names that agents know the states by.
+//! How a session stands, in words: for the person, and the names that agents know the statuses by.
 //!
-//! Nothing here decides: `protocol/sessions.rs` says how it stands and which mark it has, and `protocol/roster.rs` what the
-//! line about it says.
+//! Nothing here decides: `protocol/status.rs` says how it stands and what the line about it says.
 
-use crate::protocol::{QuestionPhase, QuestionState, SessionMark, SessionSays, ThreadState, tells_tasks};
+use crate::protocol::{QuestionPhase, QuestionState, ThreadStands, Status, StatusSays, tells_tasks};
 use crate::traffic::{TeamWords, team_count, without_session_links};
 
-/// Every state that an agent can ask for.
+/// Every way to stand that an agent can ask for.
 #[uniffi::export]
-pub fn thread_states() -> Vec<ThreadState> {
-    vec![ThreadState::WaitingOnYou, ThreadState::Working, ThreadState::Idle, ThreadState::Resolved]
+pub fn standings() -> Vec<ThreadStands> {
+    let open = |status| ThreadStands::Open { status };
+    vec![open(Status::NeedsYou), open(Status::Failed), open(Status::Working), open(Status::Idle), ThreadStands::Resolved]
 }
 
 /// For the models.
 #[uniffi::export]
-pub fn thread_state_name(state: ThreadState) -> String {
-    match state {
-        ThreadState::WaitingOnYou => "asks_person",
-        ThreadState::Working => "working",
-        ThreadState::Idle => "idle",
-        ThreadState::Resolved => "closed",
+pub fn standing_name(standing: ThreadStands) -> String {
+    match standing {
+        ThreadStands::Open { status: Status::NeedsYou } => "needs_person",
+        ThreadStands::Open { status: Status::Failed } => "failed",
+        ThreadStands::Open { status: Status::Working } => "working",
+        ThreadStands::Open { status: Status::Idle } => "idle",
+        ThreadStands::Resolved => "resolved",
     }
     .into()
 }
 
-/// The marks as headings, from the one that needs the person first to the one nobody has to look at again.
+/// What an agent wrote for it, also in the words of an older app.
 #[uniffi::export]
-pub fn mark_headings() -> Vec<SessionMark> {
-    use SessionMark::*;
-    let mut marks = vec![Resolved, Done, Open, Paused, Working, Failed, Waiting];
-    marks.sort_by(|one, other| other.cmp(one));
-    marks
+pub fn standing_named(name: String) -> Option<ThreadStands> {
+    let open = |status| Some(ThreadStands::Open { status });
+    match name.as_str() {
+        "needs_person" | "asks_person" => open(Status::NeedsYou),
+        "failed" => open(Status::Failed),
+        "working" => open(Status::Working),
+        "idle" => open(Status::Idle),
+        "resolved" | "closed" => Some(ThreadStands::Resolved),
+        _ => None,
+    }
 }
 
-/// What a mark means, also for those who hear it.
+/// The headings of the page of all sessions, from the one that needs the person first to the one nobody has to look at
+/// again.
 #[uniffi::export]
-pub fn mark_title(mark: SessionMark) -> String {
-    match mark {
-        SessionMark::Waiting => WAITING,
-        SessionMark::Failed => "Did not work",
-        SessionMark::Working => "Working",
-        SessionMark::Paused => "Paused",
-        SessionMark::Open => "Not finished",
-        SessionMark::Done => "Done",
-        SessionMark::Resolved => "Resolved",
+pub fn standing_headings() -> Vec<ThreadStands> {
+    let mut all = standings();
+    all.sort_by(|one, other| other.cmp(one));
+    all
+}
+
+/// What a status is called, also for those who hear it.
+#[uniffi::export]
+pub fn standing_title(standing: ThreadStands) -> String {
+    match standing {
+        ThreadStands::Open { status: Status::NeedsYou } => NEEDS_YOU,
+        ThreadStands::Open { status: Status::Failed } => "Failed",
+        ThreadStands::Open { status: Status::Working } => "Working",
+        ThreadStands::Open { status: Status::Idle } => "Idle",
+        ThreadStands::Resolved => "Resolved",
     }
     .into()
 }
 
-const WAITING: &str = "Waiting on you";
+const NEEDS_YOU: &str = "Needs you";
 
 /// What the line about a session is made of.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -62,38 +75,47 @@ pub struct StandingFact {
     pub progress: String,
     /// The titles of those at work for it.
     pub others: Vec<String>,
+    /// What the person has to do before the project goes on, as the card in the conversation says it.
+    pub remedy: Option<String>,
+    /// What the project waits for, where it goes on by itself.
+    pub way: Option<String>,
 }
 
 /// What it does or did.
 #[uniffi::export]
-pub fn standing_words(says: SessionSays, fact: StandingFact, words: TeamWords) -> String {
+pub fn standing_words(says: StatusSays, fact: StandingFact, words: TeamWords) -> String {
     match says {
-        SessionSays::Question => fact.question.unwrap_or_default(),
-        SessionSays::AskedOther => format!("Asked “{}”", fact.asked.unwrap_or_else(|| format!("another {}", words.one))),
-        SessionSays::LastWords => fact.answer.unwrap_or_default(),
-        SessionSays::WaitsOnPerson => WAITING.into(),
-        SessionSays::Flawed => "Done, but one thing is not right".into(),
-        SessionSays::GaveUp => "Could not get it right".into(),
-        SessionSays::NoAnswer => "Got no answer from its model".into(),
-        SessionSays::Declined => "Declined the task".into(),
-        SessionSays::Stopped => "Stopped".into(),
-        SessionSays::FirstLine => fact.answer.map_or_else(|| "Done".into(), first_line),
-        SessionSays::Done => "Done".into(),
-        SessionSays::Paused => "Paused".into(),
-        SessionSays::WaitsForOthers => match fact.others.as_slice() {
+        StatusSays::Question => fact.question.unwrap_or_default(),
+        StatusSays::AskedOther => format!("Asked “{}”", fact.asked.unwrap_or_else(|| format!("another {}", words.one))),
+        StatusSays::LastWords => fact.answer.unwrap_or_default(),
+        StatusSays::NeedsYou => NEEDS_YOU.into(),
+        StatusSays::Remedy => fact.remedy.unwrap_or_else(|| "Cannot go on".into()),
+        StatusSays::Flawed => "Finished, but one thing is not right".into(),
+        StatusSays::GaveUp => "Could not get it right".into(),
+        StatusSays::NoAnswer => "Got no answer from its model".into(),
+        StatusSays::Declined => "Declined the task".into(),
+        StatusSays::Interrupted => "Interrupted".into(),
+        StatusSays::AppClosed => "Interrupted when the app closed".into(),
+        StatusSays::OnHold => "Project on hold".into(),
+        StatusSays::FirstLine => fact.answer.map_or_else(|| "Finished".into(), first_line),
+        StatusSays::TasksLeft => "Tasks left".into(),
+        StatusSays::Finished => "Finished".into(),
+        StatusSays::WaitsForPlace => "Waiting for a free place".into(),
+        StatusSays::WaitsForWay => fact.way.unwrap_or_else(|| "Waiting to go on".into()),
+        StatusSays::WaitsForOthers => match fact.others.as_slice() {
             [one] => format!("Waiting for “{one}”"),
             others => format!("Waiting for {}", team_count(words, others.len() as u32)),
         },
-        SessionSays::TriesAgain => "Trying again".into(),
-        SessionSays::Progress if fact.progress.is_empty() => "Thinking".into(),
-        SessionSays::Progress => fact.progress,
+        StatusSays::TriesAgain => "Trying again".into(),
+        StatusSays::Progress if fact.progress.is_empty() => "Thinking".into(),
+        StatusSays::Progress => fact.progress,
     }
 }
 
 /// The same after how far its tasks are, where that is told.
 #[uniffi::export]
-pub fn standing_line(done: u32, tasks: u32, state: ThreadState, status: String) -> String {
-    if tells_tasks(tasks, state) { format!("{done} of {tasks} tasks · {status}") } else { status }
+pub fn standing_line(done: u32, tasks: u32, standing: ThreadStands, status: String) -> String {
+    if tells_tasks(tasks, standing) { format!("{done} of {tasks} tasks · {status}") } else { status }
 }
 
 /// Without the marks that a model writes for bold words and headings.

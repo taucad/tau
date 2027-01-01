@@ -149,15 +149,27 @@ final class ModelCatalog {
         return autoTakes(isOnDevice: Self.isOnDevice(id), isNamed: company != nil, isAllowed: company.map(allowed.contains) == true, allowsAny: !allowed.isEmpty)
     }
 
-    /// The person's own choice, while it can answer. `nil` is Auto. A choice that is gone or paused gives way to Auto, so
-    /// nobody is left on a model that cannot answer. A model on this device stays chosen: whoever picked it was told that
-    /// nothing leaves the device.
+    /// The person's own choice, whether or not it can answer now. `nil` is Auto. Nothing takes its place behind their back:
+    /// work on a model that cannot answer ends, and the card asks them for another.
     ///
-    /// The open project's own choice comes first, then the one in the settings, then Auto.
+    /// “Only this” comes first, then the project's own choice, the one in the settings, and Auto.
     func choice(_ pack: ContentPack, in project: Project?) -> String? {
+        let model = choiceNow(project: choices(pack, in: project), thread: threadChoiceInitial()).model
+        return model.isEmpty ? nil : model
+    }
+
+    /// What a project says about models, as the core reads it. Where it has none of its own it follows the settings.
+    func choices(_ pack: ContentPack, in project: Project?) -> ProjectChoice {
+        ProjectChoice(
+            usual: usual(in: project) ?? "", usualSince: project?.modelSince ?? 0, only: project?.onlyModel ?? "", onlySince: project?.onlySince ?? 0,
+            said: project?.said ?? 0
+        )
+    }
+
+    private func usual(in project: Project?) -> String? {
         func made(_ id: String?) -> MadeChoice {
             guard let id else { return .nothing }
-            return id == Self.auto ? .auto : .model(isOnDevice: Self.isOnDevice(id), canAnswer: absence(of: id, pack) == nil)
+            return id == Self.auto ? .auto : .model(isOnDevice: Self.isOnDevice(id))
         }
         return switch whoseChoice(project: made(project?.model), settings: made(chosen)) {
         case .project: project?.model
@@ -197,19 +209,37 @@ final class ModelCatalog {
         return substitute(for: demand, pack, in: project, at: level)
     }
 
-    /// The model for one agent among several, started by one of the role `starter`. What was named for it comes first, then
-    /// the project's choice, the one in the settings, and Auto. The core decides who always thinks as little as it can.
-    func pick(for role: AgentRole, startedBy starter: AgentRole, in topology: Topology, asked: TeamRecord.Asked = .init(), _ pack: ContentPack, in project: Project?) -> ModelPick {
-        let usual = pick(for: .standard, pack, in: project, at: pack.roles?[role.name]?.effort)
-        // One that is named goes nowhere the person did not allow, and never replaces a model on this device.
-        let named = asked.model.flatMap { id in
-            mayBeNamed(isPrivate: isPrivate(pack, in: project), isOnDevice: Self.isOnDevice(id), isAllowed: mayReceive(id), canAnswer: trouble(with: id, pack) == nil) ? id : nil
+    /// The model for one agent among several, started by one of the role `starter`. `model` is the one in force for it
+    /// (`choiceNow`), and empty where the app picks: then what its starter `wished` for comes first. The core decides who
+    /// always thinks as little as it can.
+    func pick(
+        for role: AgentRole, startedBy starter: AgentRole, in topology: Topology, model: String, wished: String? = nil, effort asked: String? = nil,
+        _ pack: ContentPack, in project: Project?
+    ) -> ModelPick {
+        let usual = pack.roles?[role.name]?.effort
+        func thinking(_ id: String) -> ModelPick { ModelPick(model: id, effort: effort(in: pack, for: id, of: project, route: usual)) }
+        let taken: ModelPick = if !model.isEmpty {
+            thinking(model)
+        } else if let wished, mayName(wished, pack, in: project) {
+            thinking(wished)
+        } else {
+            substitute(for: .standard, pack, in: project, at: usual)
         }
-        let model = named ?? usual.model
-        let thinks = named.map { effort(in: pack, for: $0, of: project, route: pack.roles?[role.name]?.effort) } ?? usual.effort
-        let level = effortLevel(topology: topology, starter: starter.rawValue, role: role.rawValue, asked: asked.effort.flatMap(Effort.init(rawValue:))?.step, usual: thinks.step)
-        return ModelPick(model: model, effort: accepted(Effort(step: level), by: model, pack))
+        let level = effortLevel(topology: topology, starter: starter.rawValue, role: role.rawValue, asked: asked.flatMap(Effort.init(rawValue:))?.step, usual: taken.effort.step)
+        return ModelPick(model: taken.model, effort: accepted(Effort(step: level), by: taken.model, pack))
     }
+
+    /// Whether an agent may have a model that another one names for it. It goes nowhere the person did not allow, and never
+    /// replaces a model on this device.
+    func mayName(_ id: String, _ pack: ContentPack, in project: Project?) -> Bool {
+        mayBeNamed(isPrivate: isPrivate(pack, in: project), isOnDevice: Self.isOnDevice(id), isAllowed: mayReceive(id), canAnswer: trouble(with: id, pack) == nil)
+    }
+
+    /// Tau's models that the person can use: on the list, and from a company that they allowed.
+    var usable: [AssistantModel] { models.filter { mayReceive($0.id) } }
+
+    /// How a model is called where the person reads it. An empty name is Auto.
+    func title(of model: String) -> String { model.isEmpty ? "Auto" : name(of: model) }
 
     /// The same, whatever the person chose.
     func substitute(for demand: Demand, _ pack: ContentPack, in project: Project?, at level: String? = nil) -> ModelPick {
@@ -250,8 +280,12 @@ final class ModelCatalog {
         return resting[id].flatMap { $0 > .now ? "It did not answer a moment ago." : nil }
     }
 
-    /// Leave a model alone for ten minutes, after it failed. The person's own choice is still asked.
-    func rest(_ id: String) { resting[id] = .now + 600 }
+    /// Leave a model alone for a while after it failed, for as long as the core says (`model_rests`). The person's own
+    /// choice is still asked.
+    func rest(_ id: String, after error: any Error) {
+        let seconds = modelRests(fault: error.answerFault, backIn: error.backIn)
+        if seconds > 0 { resting[id] = .now + TimeInterval(seconds) }
+    }
 
     func answered(_ id: String) {
         last = id
@@ -283,7 +317,7 @@ final class ModelCatalog {
         return accepted(Effort(step: wanted), by: id, pack)
     }
 
-    private func accepted(_ wanted: Effort, by id: String, _ pack: ContentPack) -> Effort {
+    func accepted(_ wanted: Effort, by id: String, _ pack: ContentPack) -> Effort {
         Effort(step: acceptedEffort(wanted: wanted.step, takes: Data(levels(of: id).map(\.step)), usual: usualEffort(pack).step))
     }
 
@@ -294,7 +328,7 @@ final class ModelCatalog {
         if let model = known.first(where: { $0.id == id }) { return model.name }
         // Before the first list arrives: “openai-gpt-6.2-sol” reads “GPT-6.2 Sol”.
         let words = id.split(separator: "-").dropFirst().filter { $0 != "claude" }.map { $0 == "gpt" ? "GPT" : $0.capitalized }
-        return words.joined(separator: " ").replacing("GPT ", with: "GPT-")
+        return words.joined(separator: " ").replacing("GPT ", with: "GPT-").replacing(/\b(\d) (\d)\b/) { "\($0.1).\($0.2)" }
     }
 }
 

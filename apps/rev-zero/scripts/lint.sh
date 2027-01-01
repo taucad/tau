@@ -99,6 +99,19 @@ if before="$(git show HEAD^1:./scripts/logic.txt 2> /dev/null)"; then
   fi
 fi
 
+# Two types or two functions that cross to Swift under one name do not link, and `cargo check` does not see it. Only the
+# build of the library does, which takes minutes.
+twice="$(find core/src -name '*.rs' -exec awk '
+  /^[[:space:]]*(#\[|\/\/\/)/ { marks = marks $0; next }
+  /^[[:space:]]*pub (enum|struct) / && marks ~ /uniffi::(Enum|Record|Object|Error)/ { sub(/^ */, ""); split($3, name, /[^A-Za-z0-9_]/); print "type " toupper(name[1]) }
+  /^[[:space:]]*pub fn / && marks ~ /uniffi::export/ { sub(/^ */, ""); split($3, name, /[^A-Za-z0-9_]/); print "function " toupper(name[1]) }
+  { marks = "" }
+' {} + | sort | uniq -d)"
+if [[ -n "$twice" ]]; then
+  printf 'The core gives Swift two things of one name:\n%s\n\n' "$twice"
+  failed=1
+fi
+
 # A rule without a proof is an opinion. Its proofs are in a file of the same name, or its own first lines say where.
 while IFS= read -r file; do
   grep -qs 'kani::proof' "core/proofs/src/$file" && continue
@@ -163,5 +176,21 @@ if ! jq -e '(.instructions | length) as $n | .roles | .coordinator.blocks == [ra
   printf 'content/pack.json: the coordinator reads every block of the instructions, and those that lead read how to speak to the person and what Rev0 does not make. Check the numbers of the other roles too.\n\n'
   failed=1
 fi
+
+# A refusal that Tau marks "never" must not be sent again, so the core's table of those names is Tau's own
+# (core/src/refusals.rs, protocol/failing.rs).
+refusals=../../packages/agent-host/src/wire/refusals.ts
+theirs="$(grep -oE "^  [A-Z_0-9]+: \{ owner: '[a-z]+', retry: 'never' \}" "$refusals" | sed -E 's/^  ([A-Z_0-9]+):.*/\1/' | sort)"
+ours="$(sed -n '/^pub const LASTING/,/^];/p' core/src/refusals.rs | grep -oE '"[A-Z_0-9]+"' | tr -d '"' | sort)"
+if [[ -z "$theirs" || "$theirs" != "$ours" ]]; then
+  printf 'core/src/refusals.rs: LASTING is not the names that %s marks retry never.\n%s\n\n' "$refusals" "$(diff <(echo "$theirs") <(echo "$ours") || true)"
+  failed=1
+fi
+for name in $(sed -n '/^pub const MODEL_OUT/,/^];/p' core/src/refusals.rs | grep -oE '"[A-Z_0-9]+"' | tr -d '"'); do
+  if ! grep -qx "$name" <<< "$ours"; then
+    printf 'core/src/refusals.rs: MODEL_OUT has %s, which LASTING does not have.\n\n' "$name"
+    failed=1
+  fi
+done
 
 exit "$failed"

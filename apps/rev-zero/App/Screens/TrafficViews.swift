@@ -324,7 +324,7 @@ extension [Passed] {
             say("Question from", { "\($0) questions from" }) { !$0.isSent && $0.kind == .question },
             say("Sent to", { "Sent \($0) messages to" }) { $0.isSent && isMessage.contains($0.kind) },
             say("Asked", { "Sent \($0) questions to" }) { $0.isSent && $0.kind == .question },
-            say("Stopped", nil) { $0.kind == .stop },
+            say("Interrupted", nil) { $0.kind == .stop },
             say("Resolved", nil) { $0.kind == .resolve },
             say("Did not reach", { "\($0) messages did not reach" }) { $0.kind == .lost && team.session(numbered: $0.other) != nil },
             nowhere == 0 ? nil : nowhere == 1 ? "1 message did not arrive" : "\(nowhere) messages did not arrive",

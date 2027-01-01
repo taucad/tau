@@ -28,7 +28,7 @@ extension Demo {
             )
         case "device-models-chooser":
             await app.deviceModels.pose([record("b", .fetching, received: 420_000_000), record("c", .ready)], listed: [entry("a")])
-            return await show(List { DeviceModelGroup(project: nil, done: {}, open: { _ in }) }.navigationTitle("Select model"), in: app) // NATIVE
+            return await show(List { DeviceModelGroup(scope: ModelScope(app: app, project: nil), done: {}, open: { _ in }) }.navigationTitle("Select model"), in: app) // NATIVE
         default:
             await app.deviceModels.pose([], listed: [
                 entry("a"), entry("b") { $0.needs.memory = 64 << 30 }, entry("c") { $0.needs.build = .max }, entry("d") { $0.needs.system = "99.0" },

@@ -295,10 +295,10 @@ In Rev0:
 - Every row does something or says something true. A part with nothing in it is not listed.
 - Changes count at once. There is nothing to save, so closing never loses anything.
 - What most people never need is behind a switch in Feature flags, off at first, and adds nothing anywhere until it is on (D224).
-- Outside the app a project has one notice at most: done, stopped, or a question. It comes only while the person is away and goes when they are back (D286).
+- Outside the app a project has one notice at most for itself, and one for each thread that needs the person or failed: Finished, Needs you or Failed, with the thread's title. It comes only while the person is away and goes when they are back (D286).
 - What belongs to one project is in that project's settings, under its picture and name: General, Setup and Usage. General runs from the name and the link to share, through the pin and the facts, to the reports and Delete. The name is changed there and in no menu.
 - A project's usage is its totals, one bar of its tokens by kind, and its sessions, the largest first (D256). The four colours of the bar are used nowhere else, and each stands beside its name.
-- All work in a project is stopped by pausing it there, not by a button over the conversation (D227). While it is paused, one row with Resume takes the place of the composer.
+- All work in a project stands still when it is put on hold there, not by a button over the conversation (D227). While it is, one row with “Go on” takes the place of the composer.
 
 ### Conversation
 
@@ -334,17 +334,19 @@ In Rev0:
 
 ### Marks and lines of sessions
 
-One mark stands beside a session's name wherever that is. Each has a shape of its own, and `session_mark` picks the most unresolved of the session and its tasks (D239). The rows below stand in that order.
+One sign stands beside a session's name wherever that is. Each has a shape of its own. `session_standing` works out which from what the session does, and nothing keeps it (D800). Resolved is a switch beside the four others (D801). The rows below stand in the order of the headings.
 
-| Mark                  | Means                                                             | Heading        |
-| --------------------- | ----------------------------------------------------------------- | -------------- |
-| Half a disc, orange   | It asked the person something                                     | Waiting on you |
-| Exclamation, orange   | Its work ended without a result                                   | Did not work   |
-| The system's wheel    | At work                                                           | Working        |
-| Pause                 | Something is begun and does not go on: it, a task, or the project | Paused         |
-| Dotted ring           | It rests, and some of its tasks are not begun                     | Not finished   |
-| Tick in a ring        | Nothing is left to do                                             | Done           |
-| Tick in a filled disc | Somebody said that it is done with                                | Resolved       |
+| Sign                        | Means                                                     | Heading   |
+| --------------------------- | --------------------------------------------------------- | --------- |
+| Question in a disc, orange  | It asked the person something                             | Needs you |
+| Exclamation, orange         | Its work ended without a result, and the card says why    | Failed    |
+| The system's wheel          | At work, or the person's words wait for a free place      | Working   |
+| None, the column stays free | It rests: it finished, was interrupted, or has tasks left | Idle      |
+| Tick in a filled disc       | Somebody said that it is done with                        | Resolved  |
+
+Paused, Stopped and Done are no words for a session, and no sign is a pause. The line under the name says what the sign does not: “Interrupted”, “Tasks left”, “Waiting for “Lid””.
+
+A task has an empty ring, the wheel only while its session works, half a disc where the work goes on, and a tick. In a resolved session what is left is struck through (`task_sign`).
 
 What passes between sessions has one of three forms (`passed_place`), also when one answer has all of them.
 
@@ -365,14 +367,17 @@ The app's own lines between messages have a form that depends on whose conversat
 | What goes on now       | The system's wheel and the time          | The same, with "Rounding the edges"         |
 | What was done          | Not there. Under Show steps              | "Worked for 8s, 3 steps"                    |
 | Where a session stands | Not there                                | "Desk tidy › Lid"                           |
+| What became of it      | "Interrupted", "Model: Sonnet 5.6"       | The same, and "Waiting for a free place"    |
 
-Work that was left open when the app was closed is "Paused" in the bar, with Resume beside it. A tap opens the conversation, where a card over the bar says it in full, with Resume, and the bar is free to write in. The same card stands there for whatever else keeps work from going on, and what can go on always has Resume on it (D545). No message covers the screen for it.
+Work that was left open when the app was closed has one card for all of it, in the main conversation: “Rev0 closed while 3 were at work.”, with “Go on” (D816). Over the model the bar says the same in a line.
+
+What went wrong stands on a card over the bar and never as a message (D808). It goes when the work goes on. What can still go on always has Resume on it, and “Change model” beside it where that may help, which goes on by itself once one is picked. Put away, the card stands at the end of its conversation, and the session stays Failed. A thread shows its own. No message covers the screen for it (D545).
 
 Names on one arc belong together, so 4 points lie between them (`SESSIONS_BETWEEN`), and the line beside them is one line without marks where the rows meet. Each name can be tapped over the whole width, 24 points high, which is the least that WCAG 2.2 asks for.
 
 - The way back from a session leads to where the person opened it: the project's conversation, the page of all sessions, or another session, and from there on to where they were before (D249). Nothing they did not open lies in between. On a wide screen the page stands beside the model, and at the left while a session is open.
-- It has a heading for each mark, and a session is under the one of its most unresolved part. A dot says that there is something new. What is resolved is folded, and so is what the project remembers, because the sessions need it more often than the person does.
-- A long hold on a row of that page shows the end of its conversation, with its mark and where it stands, over what can be done to it: open it, mark it as seen, rename it, resolve or reopen it, stop it (D250). It is the same conversation as on its page, without the place to write, and what is new there stays new. The project's own conversation has the same.
+- It has a heading for each way to stand, and a session is under the one of its most urgent part. At the end of a row stand the thread's model and its age. A dot says that something ended there that the person has not seen. The button to the page has one while a thread needs the person or failed. What is resolved is folded, and so is what the project remembers, because the sessions need it more often than the person does.
+- A long hold on a row of that page shows the end of its conversation, with its sign and where it stands, over what can be done to it: open it, rename it, pick its model, resolve or reopen it, stop it (D250). It is the same conversation as on its page, without the place to write, and what is new there stays new. The project's own conversation has the same.
 - No screen shows what a tool was given. Each tool has its words in `words(for:)`, or the app does not build, and a tap leads to the session or unfolds what was said.
 
 ### Questions

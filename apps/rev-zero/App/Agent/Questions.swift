@@ -116,6 +116,6 @@ extension Team {
 
     /// To whom the person can give a question to decide. `nil` stands for the main conversation.
     func deciders(for member: TeamMember) -> [TeamMember] {
-        sessions(of: member.starter).filter { mayDecide(isThread: $0.role == .thread, isAsker: $0 === member, state: state(of: $0), isHalted: $0.halt != nil) }
+        sessions(of: member.starter).filter { mayDecide(isThread: $0.role == .thread, isAsker: $0 === member, standing: standing(of: $0), isHalted: $0.halt != nil) }
     }
 }

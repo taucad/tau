@@ -3,7 +3,7 @@
 //! Nothing here decides: `protocol/roster.rs` says which messages may be read, how many, and which sessions are named.
 
 use crate::asking::holds_quote;
-use crate::protocol::{MOST_NAMED, MOST_READ, USUALLY_READ, heard_room, is_among_latest, last_alike, others_may_read, read_back};
+use crate::protocol::{MOST_NAMED, MOST_READ, TitleMeans, USUALLY_READ, heard_room, is_among_latest, last_alike, others_may_read, read_back, shows_number, title_means};
 
 /// The longest part of one message that another agent reads, and that is kept of what the person wrote, in characters.
 const LONGEST: usize = 3_000;
@@ -40,14 +40,55 @@ pub struct NamedFact {
     pub line: String,
     /// When it changed last, in milliseconds since 1970.
     pub changed: u64,
+    /// The model that answers in it, by the name the person reads. `None`: the agent is told nothing of it.
+    #[uniffi(default = None)]
+    pub model: Option<String>,
+    /// The number of the open thread that took its work over, for a resolved one.
+    #[uniffi(default = None)]
+    pub replaced_by: Option<u32>,
 }
 
-/// Such as: 3 “Suspension” (thread, idle): 3 of 3 tasks · The springs are in.
+/// Such as: 3 “Suspension” (thread, idle, Opus 5.6): 3 of 3 tasks · The springs are in.
 #[uniffi::export]
 pub fn named_line(session: NamedFact) -> String {
-    let NamedFact { number, title, role, state, is_halted, line, .. } = session;
-    let halted = if is_halted { ", stopped by the person" } else { "" };
-    format!("{number} “{title}” ({role}, {state}{halted}): {}", first(&line, LINE).unwrap_or(&line))
+    let NamedFact { number, title, role, state, is_halted, line, model, replaced_by, .. } = session;
+    let halted = if is_halted { ", interrupted by the person" } else { "" };
+    let model = model.map(|name| format!(", {name}")).unwrap_or_default();
+    let replaced = replaced_by.map(|other| format!(", work goes on in {other}")).unwrap_or_default();
+    format!("{number} “{title}” ({role}, {state}{halted}{replaced}{model}): {}", first(&line, LINE).unwrap_or(&line))
+}
+
+/// What a title means to an agent that names a session by it.
+#[derive(Clone, Debug, PartialEq, uniffi::Enum)]
+pub enum TitleNamed {
+    Nobody,
+    /// The session at this place of `titles`.
+    One { place: u32 },
+    /// Several have the title. The agent is told so and names one by its number.
+    Several,
+}
+
+fn alike(title: &str, titles: &[String]) -> Vec<bool> {
+    let title = title.trim().to_lowercase();
+    titles.iter().map(|one| one.trim().to_lowercase() == title).collect()
+}
+
+/// Which of the sessions with these titles an agent means by a title (`title_means`). Never the first or the last of
+/// several by chance.
+#[uniffi::export]
+pub fn title_named(title: String, titles: Vec<String>) -> TitleNamed {
+    match title_means(&alike(&title, &titles)) {
+        TitleMeans::Nobody => TitleNamed::Nobody,
+        TitleMeans::Several => TitleNamed::Several,
+        TitleMeans::One { place } => u32::try_from(place).map_or(TitleNamed::Nobody, |place| TitleNamed::One { place }),
+    }
+}
+
+/// Whether a session's number stands beside its title where the person reads it (`shows_number`): exactly when another
+/// session in sight has the same title. `titles` are those in sight, with its own.
+#[uniffi::export]
+pub fn number_shown(title: String, titles: Vec<String>) -> bool {
+    shows_number(&alike(&title, &titles))
 }
 
 /// The others, for the start of a turn. `None` when there are none.

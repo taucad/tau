@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::protocol::*;
 use crate::sealing::{call, kind, said, taken, text};
+use crate::refusals::refusal_named;
 
 /// One finished reply.
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
@@ -30,9 +31,11 @@ pub struct CalledTool {
 
 #[derive(uniffi::Error, thiserror::Error, Clone, Debug, PartialEq, Eq)]
 pub enum ReplyFault {
-    /// The supplier broke it off.
+    /// The supplier broke it off, or Tau did. `name`: what Tau's name for it means, where the line had one, so that a
+    /// refusal that never passes is not sent again because it came inside a stream. `back_in`: in how many seconds Tau
+    /// says the model answers again.
     #[error("{}", reason.as_deref().unwrap_or("The assistant stopped part way. Try again."))]
-    Stopped { reason: Option<String> },
+    Stopped { reason: Option<String>, name: RefusalName, back_in: Option<u64> },
     #[error("The connection dropped before the assistant finished. Try again.")]
     Unfinished,
 }
@@ -51,6 +54,38 @@ pub struct Arrived {
 pub fn gateway_reason(answer: String) -> Option<String> {
     let answer: Value = serde_json::from_str(&answer).ok()?;
     answer["error"]["message"].as_str().or(answer["message"].as_str()).map(str::to_owned)
+}
+
+/// What Tau calls the refusal, where it says so, in either of the two shapes that it writes: the answer in place of a
+/// stream, `{"error": {"type": NAME, …}}`, and the line that ends a stream that had begun, `{"type": "error", "code":
+/// NAME, "error": {"type": "tau_gateway", "code": NAME, …}}`.
+#[uniffi::export]
+pub fn gateway_refusal(answer: String) -> RefusalName {
+    serde_json::from_str::<Value>(&answer).map(|answer| refusal_of(&answer)).unwrap_or(RefusalName::Other)
+}
+
+fn refusal_of(answer: &Value) -> RefusalName {
+    let named = |name: &Value| refusal_named(name.as_str());
+    refusal_read(named(&answer["error"]["code"]), named(&answer["code"]), named(&answer["error"]["type"]))
+}
+
+/// In how many seconds Tau says the model answers again, where it says so (`error.details.retryAfterSeconds`, the same in
+/// both shapes).
+#[uniffi::export]
+pub fn gateway_back_in(answer: String) -> Option<u64> {
+    back_in(&serde_json::from_str(&answer).ok()?)
+}
+
+fn back_in(answer: &Value) -> Option<u64> {
+    answer["error"]["details"]["retryAfterSeconds"].as_u64().filter(|seconds| *seconds > 0)
+}
+
+/// What the card says when a model is out. `model`: what the person calls it. `back`: the day and time it should answer
+/// again, in their words, where Tau said so.
+#[uniffi::export]
+pub fn out_words(model: String, back: Option<String>) -> String {
+    let until = back.map(|back| format!(" It should be back {back}.")).unwrap_or_default();
+    format!("{model} is not available right now. This is on Tau's side, and your credit is not touched.{until} Choose another model to go on, or resume later.")
 }
 
 /// The same in words for the person.
@@ -87,7 +122,7 @@ impl ReplyReader {
         if data == "[DONE]" {
             return Ok(Arrived { text: None, is_over: true });
         }
-        let event: Value = serde_json::from_str(data).map_err(|_| ReplyFault::Stopped { reason: None })?;
+        let event: Value = serde_json::from_str(data).map_err(|_| ReplyFault::Stopped { reason: None, name: RefusalName::Other, back_in: None })?;
         let mut reading = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let text = match reading.wire {
             Wire::Messages => reading.messages(event),
@@ -159,8 +194,9 @@ impl Default for Reading {
 
 type Words = Result<Option<String>, ReplyFault>;
 
-fn stopped(error: &Value) -> ReplyFault {
-    ReplyFault::Stopped { reason: error["message"].as_str().map(str::to_owned) }
+/// `line`: the whole line of the stream, which is where Tau writes its name. `error`: the part with the sentence.
+fn stopped(line: &Value, error: &Value) -> ReplyFault {
+    ReplyFault::Stopped { reason: error["message"].as_str().map(str::to_owned), name: refusal_of(line), back_in: back_in(line) }
 }
 
 /// The input of a call, where it can run.
@@ -251,7 +287,7 @@ impl Reading {
                 }
             }
             "message_stop" => self.is_closed = true,
-            "error" => return Err(stopped(&event["error"])),
+            "error" => return Err(stopped(&event, &event["error"])),
             _ => {}
         }
         Ok(None)
@@ -302,8 +338,8 @@ impl Reading {
                 let is_filtered = event["response"]["incomplete_details"]["reason"] == "content_filter";
                 (self.is_closed, self.ended) = (true, Some(if is_filtered { Ended::Filtered } else { Ended::CutOff }));
             }
-            "response.failed" => return Err(stopped(&event["response"]["error"])),
-            "error" => return Err(stopped(if event["error"]["message"].is_string() { &event["error"] } else { &event })),
+            "response.failed" => return Err(stopped(&event, &event["response"]["error"])),
+            "error" => return Err(stopped(&event, if event["error"]["message"].is_string() { &event["error"] } else { &event })),
             _ => {}
         }
         Ok(None)
@@ -340,7 +376,7 @@ impl Reading {
 
     fn completions(&mut self, event: Value) -> Words {
         if !event["error"].is_null() {
-            return Err(stopped(&event["error"]));
+            return Err(stopped(&event, &event["error"]));
         }
         let choice = &event["choices"][0];
         let told = choice["finish_reason"].as_str().map(|reason| match reason {

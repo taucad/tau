@@ -32,7 +32,7 @@ struct ConversationPanel: View {
 
     /// Everything that was said, and what goes on now in the order it will stand in once it is over.
     private var parts: [TalkPart] {
-        let (chat, agent) = (document.about.chat.withoutRepeats, app.agent)
+        let (chat, agent) = (document.about.chat.withoutOldProblems, app.agent)
         let unnamed = team?.unnamed(in: chat, and: agent.log, of: 0) ?? [:]
         let heard = team?.heard(in: chat) ?? [:]
         var parts = chat.flatMap { [TalkPart].message($0, by: agent.pen, in: team, place: 0, unnamed: unnamed[$0.id], heard: heard[$0.id]) }
@@ -41,6 +41,10 @@ struct ConversationPanel: View {
             isWorking: app.activity(in: document.id) != nil
         )
         parts += agent.waiting.map { TalkPart(id: .init(message: $0.id, place: .words), content: .waiting($0), isPersons: true) }
+        if let waits = team?.updatesWait, waits > 0, !agent.isWorking {
+            parts.append(TalkPart(id: .init(message: TalkPart.queue, place: .note), content: .state(waits == 1 ? "1 update waits" : "\(waits) updates wait")))
+        }
+        if let matter = Matter.agent(of: app), matter.isFolded { parts.append(TalkPart(id: .init(message: TalkPart.trouble, place: .note), content: .matter(matter))) }
         // The card over the bar says the last problem, with what can be done about it.
         if agent.trouble != nil, let last = chat.last, last.role == .problem, last.text == agent.problem { parts.removeAll { $0.id == .init(message: last.id, place: .words) } }
         return parts.rows(isLed: isLed)
@@ -53,13 +57,13 @@ struct ConversationPanel: View {
     private var team: Team? { app.agent.team.flatMap { $0.project == document.id ? $0 : nil } }
 }
 
-/// The way to all sessions. A dot says that one of them waits for the person.
+/// The way to all sessions. A dot says that a thread needs the person or failed.
 struct SessionsButton: View {
     let team: Team
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let waiting = team.members.count { team.state(of: $0) == .waitingOnYou }
+        let waiting = team.counted
         Button {
             app.showSessions()
         } label: {
@@ -71,6 +75,6 @@ struct SessionsButton: View {
             }
         }
         .accessibilityLabel(team.word.titles)
-        .accessibilityValue(waiting > 0 ? "\(waiting) waiting on you" : "")
+        .accessibilityValue(waiting > 0 ? waiting == 1 ? "1 needs you" : "\(waiting) need you" : "")
     }
 }

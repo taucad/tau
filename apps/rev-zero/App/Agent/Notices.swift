@@ -18,7 +18,7 @@ final class Notices {
     nonisolated struct Words: Sendable {
         /// The project.
         var title: String
-        /// The session it is about, if it is not the project's own conversation.
+        /// The thread it is about, with its one number, if it is not the project's own conversation.
         var session: (number: UInt32, title: String)?
         var text: String
     }
@@ -61,8 +61,9 @@ final class Notices {
     }
 
     /// Somebody works on a project. The first time the system is told that there will be notices, which asks the person nothing.
-    func goesOn(_ project: UUID) {
-        step(project, .goesOn)
+    /// `thread` is the number of the one that does, and 0 the project's own conversation.
+    func goesOn(_ project: UUID, _ thread: UInt32 = 0) {
+        step(project, .goesOn(about: thread))
         guard isOn, !isPrepared, leftAt == nil else { return }
         isPrepared = true
         Task { await ask([.alert, .sound, .provisional]) }
@@ -70,8 +71,11 @@ final class Notices {
 
     func news(_ notice: Notice, of project: UUID, _ words: Words) {
         guard isOn else { return }
-        step(project, .news(notice: notice), words)
+        step(project, .news(notice: notice, about: words.session?.number ?? 0), words)
     }
+
+    /// Whether what is shown of a project is about one of its threads.
+    func isAboutThread(in project: UUID) -> Bool { (shown[project]?.state.about ?? 0) != 0 }
 
     private func step(_ project: UUID, _ event: NoticeEvent, _ words: Words? = nil) {
         let before = shown[project]
@@ -151,9 +155,9 @@ final class Notices {
 private nonisolated extension Notice {
     var heading: String {
         switch self {
-        case .done: "Done"
-        case .stopped: "Stopped"
-        case .asks: "Question for you"
+        case .done: "Finished"
+        case .stopped: "Failed"
+        case .asks: "Needs you"
         }
     }
 }
@@ -174,26 +178,26 @@ private final class NoticeTaps: NSObject, UNUserNotificationCenterDelegate {
 }
 
 extension AppModel {
-    /// The work of a project has come to rest, or stands still. A question of a session was told when it was asked.
+    /// The work of a project has come to rest, or stands still. What a thread needs or failed at is told by itself.
     func tellOfRest(_ session: AgentSession) {
         guard let leftAt = notices.leftAt, !session.isAtWork, let document = session.document else { return }
         let project = document.about
-        func tell(_ notice: Notice, _ text: String, _ member: TeamMember? = nil) {
-            notices.news(notice, of: project.id, .init(title: project.name, session: member.map { ($0.id, $0.title) }, text: Self.short(text)))
-        }
+        func tell(_ notice: Notice, _ text: String) { notices.news(notice, of: project.id, .init(title: project.name, text: Self.short(text))) }
         if let problem = session.problem { return tell(.stopped, problem) }
-        func last(_ chat: [ChatEntry]) -> ChatEntry? { chat.last { $0.role != .person } }
-        let said: [(TeamMember?, ChatEntry?)] = [(nil, last(project.chat))] + (session.team?.threads ?? []).map { ($0 as TeamMember?, last($0.chat)) }
+        func last(_ chat: [ChatEntry]) -> ChatEntry? { chat.last { $0.role != .person && $0.modelLine == nil } }
         // Whoever spoke last, and not what the person has read before they left.
-        guard let (member, entry) = said.compactMap({ member, entry in entry.map { (member, $0) } }).max(by: { ($0.1.at ?? .distantPast) < ($1.1.at ?? .distantPast) }),
-              let at = entry.at, at > leftAt, entry.asks == nil, member == nil || entry.question == nil
+        let said = ([last(project.chat)] + (session.team?.threads ?? []).map { last($0.chat) }).compactMap(\.self)
+        guard !notices.isAboutThread(in: project.id), let entry = said.max(by: { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }),
+              let at = entry.at, at > leftAt, entry.asks == nil, session.team?.counted ?? 0 == 0
         else { return }
-        tell(entry.role == .problem ? .stopped : entry.question?.isOpen == true ? .asks : .done, entry.text, member)
+        // A question of the assistant's own stands in the project's conversation.
+        tell(entry.question?.isOpen == true ? .asks : .done, entry.text)
     }
 
-    /// A session asks the person.
-    func tellOfQuestion(_ entry: ChatEntry, of member: TeamMember, in project: Project) {
-        notices.news(.asks, of: project.id, .init(title: project.name, session: (member.id, member.title), text: Self.short(entry.text)))
+    /// A thread stands in another way than before. The core says whether the person is told (`status_notice`).
+    func tell(of member: TeamMember, _ standing: ThreadStands, _ line: String, in project: Project) {
+        guard let notice = statusNotice(isThread: member.role == .thread, standing: standing) else { return }
+        notices.news(notice, of: project.id, .init(title: project.name, session: (member.number, member.title), text: Self.short(line)))
     }
 
     private static func short(_ text: String) -> String {

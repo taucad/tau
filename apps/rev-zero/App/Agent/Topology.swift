@@ -169,6 +169,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     case writeMemory = "write_memory"
     case readMemory = "read_memory"
     case setTasks = "set_tasks"
+    case switchModel = "switch_model"
 
     /// The tool a call means. Conversations from before the project's memory had its name still call it notes.
     init?(calledAs name: String) {
@@ -197,6 +198,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .writeMemory: .writeMemory
         case .readMemory: .readMemory
         case .setTasks: .setTasks
+        case .switchModel: .switchModel
         }
     }
 
@@ -215,6 +217,8 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .resolveThread: failed ? "Could not resolve \(name)" : "Resolved \(name)"
         case .renameAgent: failed ? "Could not rename \(name)" : "Renamed a \(word.one) to “\(title)”"
         case .chooseVariant: failed ? "Could not take the variant of \(name)" : "Took the variant of \(name)"
+        case .switchModel where other == nil: failed ? "Could not change the project's model" : "Changed the project's model"
+        case .switchModel: failed ? "Could not change the model of \(name)" : "Changed the model of \(name)"
         case .listAgents: "Looked through the \(word.many)"
         case .readAgent: failed ? "Could not read \(name)" : "Read \(name)"
         case .writeMemory where failed: "Could not save “\(title)” in the project memory"
@@ -231,20 +235,21 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .answerQuestion: input?["answer"]?.string
         // The other session has it at its top.
         case .startAgent: nil
-        case .listAgents, .readAgent, .wait, .stopAgent, .resolveThread, .renameAgent, .chooseVariant, .askPerson, .passQuestion, .readMemory, .setTasks: nil
+        case .listAgents, .readAgent, .wait, .stopAgent, .resolveThread, .renameAgent, .chooseVariant, .askPerson, .passQuestion, .readMemory, .setTasks, .switchModel: nil
         }
         return text?.isEmpty == false ? text : nil
     }
 
-    private var summary: String {
+    /// `isMain` is whether it goes to the agent of the project's own conversation.
+    private func summary(isMain: Bool) -> String {
         switch self {
-        case .startAgent: "Give a task to a new agent. It works by itself, beside you, and reports back to you. Say everything it needs: it has not read this conversation. Use wait to rest until a report comes. For more work on something an agent already had, use message_agent instead."
-        case .messageAgent: "Write to an agent you started, to the one that started you, or to a thread beside you. One at work reads this with its next request. One that has finished or is closed goes on from what was said in it, and one you started reports back to you again. A thread beside you does not report back; ask it to write to you. Leave one that the person stopped until they ask for its work."
+        case .startAgent: "Give a task to a new agent. It works by itself, beside you, and reports back to you. Say everything it needs: it has not read this conversation. Use wait to rest until a report comes. For more work on something an agent already had, use message_agent instead. Give said and quote only for a model the person asked for by name. Without them the thread follows the project."
+        case .messageAgent: "Write to an agent you started, to the one that started you, or to a thread beside you. One at work reads this with its next request. One that has finished or is resolved takes it up, and one you started reports back to you again. A thread beside you does not report back; ask it to write to you. You cannot write to a thread the person interrupted until they have written to it. Name a thread by its number when several share a title."
         case .listAgents: "See the agents you can write to: their numbers, titles, how far they are and what they said last. Your request already names the latest. Use this when they may have changed since."
         case .readAgent: "Read what was said in another agent's conversation, and its tasks. It does not disturb that agent."
         case .wait: "Rest until an agent you started reports. Returns at once if a report is already here."
-        case .stopAgent: "Stop an agent you started, and everything it started."
-        case .resolveThread: "Close a thread you started whose work is finished. It opens again when you or the person write to it."
+        case .stopAgent: "Stop a worker or a helper you started, and everything it started. A thread cannot be stopped."
+        case .resolveThread: "Resolve a thread you started when its work is no longer wanted, or when nothing is left to do in it. It ends work that still runs. It is refused while the person has not seen how its last turn ended, while a question waits in it, after they interrupted it, and while it works on something they wrote. When the person tells you to resolve it, give the number of their message in said and their words in quote. It counts only until they write in that thread again. When another thread goes on with the work, name it in replaced_by. It opens again when the person writes in it."
         case .renameAgent: "Give an agent you started another title, when its work is no longer what the title says."
         case .chooseVariant: "Take the variant of a thread you started into the model you work on. Look at the variants first, and measure them. When the person asked for variants to pick from, the choice is theirs: leave them open, say in a sentence each what sets them apart, and show them side by side. A variant you do not take stays open for the person."
         case .askPerson: "Ask one question and rest until the answer comes, which begins your next turn. Ask early, before you build on a guess, and only when the answer changes the result. What the model, the memory or the conversation shows, find out by yourself; what is easy to change later, decide by yourself and say so. The person sees your question on a card and may have read nothing else, so it has to make sense alone. When you can name the likely answers, give them as choices to tap; they can always write something else. Say what kind of question it is: a preference or a permission goes to the person, and a fact or an approach first to the agent that started you, if there is one. Never ask for passwords or other secrets."
@@ -253,14 +258,17 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         case .writeMemory: "Save something in the project memory, for every agent of this project, also later ones: a size that has to fit, a choice the person made, what was tried and did not work. An entry with the same title is replaced, and one without text is taken away. Every agent is told the titles of the newest, and older ones can still be read. Not for reports or for what the model shows by itself."
         case .readMemory: "Read the project memory: what the agents of this project have saved for each other."
         case .setTasks: "Keep the list of your tasks, which the person watches. Give the whole list each time: it replaces the one before. Call it in the same answer as your next other tool, so that it costs no time."
+        case .switchModel where isMain: "Change the model when the person asks for it, and only then. Give the number of the message in which they ask, and quote it. It counts from the next request on and keeps the conversation and the tasks, so never start a new thread for it. If it is refused, do as the answer says. If you think another model would do better, tell the person why and let them decide. Never write a rule about models into the project's memory."
+        case .switchModel: "Change your own model when the person asks for it here, and only then. Give the number of the message in which they ask, and quote it. It counts from your next request on. If you think another model would do better, tell the person why and let them decide."
         }
     }
 
-    private func input(_ roles: [AgentRole], _ models: [ContentPack.Route], _ variants: Bool) -> JSONValue {
+    private func input(_ roles: [AgentRole], _ models: [ContentPack.Route], _ variants: Bool, isMain: Bool) -> JSONValue {
         func object(_ properties: JSONValue, _ required: JSONValue) -> JSONValue {
             ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
         }
         let agent: JSONValue = ["type": "integer", "description": "The agent's number."]
+        let (said, quote) = (Self.said(), Self.quote())
         let forward: JSONValue = ["type": "integer", "description": .string("Passes on the person's own newest messages here, word for word and with their pictures: 1 for the last one, at most \(passedOn(asked: .max)). The app copies them, and the person sees them there as theirs. Leave out when this is not about what they wrote.")]
         let title: JSONValue = ["type": "string", "description": "Two to four words for the work, in sentence case."]
         switch self {
@@ -279,14 +287,16 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
                 let uses = models.map { "\($0.model) for \($0.suits) work" }.joined(separator: ", ")
                 properties["model"] = [
                     "type": "string", "enum": .array(models.map { .string($0.model) }),
-                    "description": .string("Which model it uses: \(uses). Leave out for the project's usual."),
+                    "description": .string("Which model it uses: \(uses). Leave out for the project's usual. It counts only while the person has chosen no model for the project, unless you give said and quote."),
                 ]
+                let when = "Only with model, when the person asked for that model by name for this work: "
+                (properties["said"], properties["quote"]) = (Self.said(when), Self.quote(when))
             }
             return object(.object(properties), ["role", "title", "task"])
         case .messageAgent: 
             return object(["agent": agent, "text": ["type": "string", "description": "Your own words. Leave out when a message you forward says it all."], "forward": forward], ["agent"])
         case .listAgents:
-            let states = threadStates().map { JSONValue.string($0.name) }
+            let states = standings().map { JSONValue.string($0.name) }
             return object(["state": ["type": "string", "enum": .array(states), "description": "Only those in this state. Leave out for all."]], [])
         case .readAgent:
             return object([
@@ -295,7 +305,28 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
             ], ["agent"])
         case .renameAgent: return object(["agent": agent, "title": title], ["agent", "title"])
         case .wait: return object([:], [])
-        case .stopAgent, .resolveThread, .chooseVariant: return object(["agent": agent], ["agent"])
+        case .stopAgent, .chooseVariant: return object(["agent": agent], ["agent"])
+        case .resolveThread:
+            let when = "Only when the person told you to resolve it, in a message newer than what they last wrote in that thread: "
+            return object([
+                "agent": ["type": "integer", "description": "The thread's number."],
+                "replaced_by": ["type": "integer", "description": "The number of the open thread that goes on with its work, if there is one. The person is led there. Leave out when the work is done or no longer wanted."],
+                "said": Self.said(when), "quote": Self.quote(when),
+            ], ["agent"])
+        case .switchModel:
+            let model = "The model's name, such as Sonnet 5.6. “Auto” lets the app pick one for each request. "
+            guard isMain else {
+                return object(["model": ["type": "string", "description": .string(model + "“none”: as in the project.")], "said": said, "quote": quote], ["model", "said", "quote"])
+            }
+            return object([
+                "model": ["type": "string", "description": .string(model + "“none” takes a choice back: with agent, that thread follows the project again, and with for “all”, other models may be used again.")],
+                "agent": ["type": "integer", "description": "The number of one thread, when they ask for that thread alone. Leave out for the project, which this conversation and every thread without a choice of its own go by."],
+                "for": [
+                    "type": "string", "enum": ["project", "all"],
+                    "description": "Only without agent. all: they want this model alone in every thread from now on, such as “use only Sonnet”. project: the project's usual model. Leave out when they just name a model.",
+                ],
+                "said": said, "quote": quote,
+            ], ["model", "said", "quote"])
         case .askPerson:
             let choice = object([
                 "title": ["type": "string", "description": "The answer as the person would say it, in one to five words. It is sent to you when they tap it."],
@@ -339,6 +370,15 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
         }
     }
 
+    /// The message in which the person asks for something, so that the app can look whether they did.
+    static func said(_ when: String = "") -> JSONValue {
+        ["type": "integer", "description": .string(when + "The number of the person's message in which they ask for this. It stands before their words, as in: (Message 12).")]
+    }
+
+    static func quote(_ when: String = "") -> JSONValue {
+        ["type": "string", "description": .string(when + "Their words from that message that ask for it, letter for letter: at least three words, or the whole message when it is shorter. For a choice that they tapped after ask_person, the title of the choice.")]
+    }
+
     /// Those an agent of this role has. `others` is whether the project has threads that one who starts nobody can write to.
     static func offered(to role: AgentRole, in topology: Topology, others: Bool = false) -> [TeamTool] {
         allCases.filter { toolOffered(topology: topology, role: role.rawValue, sees: true, others: others, tool: $0.kind) }
@@ -347,7 +387,7 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     /// The same as they are sent, in the same words every time. `models` are those it may name for another.
     static func definitions(of role: AgentRole, in topology: Topology, others: Bool = false, variants: Bool = true, naming models: [ContentPack.Route] = []) -> [JSONValue] {
         let starts = role.starts(in: topology)
-        return offered(to: role, in: topology, others: others).map { $0.definition(starts, models, variants: variants) }
+        return offered(to: role, in: topology, others: others).map { $0.definition(starts, models, variants: variants, isMain: role == .coordinator) }
     }
 
     static let memory = [writeMemory, readMemory]
@@ -357,9 +397,10 @@ nonisolated enum TeamTool: String, CaseIterable, Sendable {
     static func alone(hasProject: Bool) -> [JSONValue] { ([askPerson] + (hasProject ? memory : [])).map { $0.definition() } }
 
     /// As it is sent to a model.
-    func definition(_ starts: [AgentRole] = [], _ models: [ContentPack.Route] = [], variants: Bool = true) -> JSONValue {
+    func definition(_ starts: [AgentRole] = [], _ models: [ContentPack.Route] = [], variants: Bool = true, isMain: Bool = true) -> JSONValue {
+        let words = summary(isMain: isMain)
         let isWithout = self == .startAgent && starts.contains(.thread) && !variants
-        return ["name": .string(rawValue), "description": .string(isWithout ? "\(summary) \(variantsAreOff)" : summary), "input_schema": input(starts, models, variants)]
+        return ["name": .string(rawValue), "description": .string(isWithout ? "\(words) \(variantsAreOff)" : words), "input_schema": input(starts, models, variants, isMain: isMain)]
     }
 }
 
@@ -367,7 +408,7 @@ extension Denial {
     /// As the model that asked reads it.
     var words: String {
         switch self {
-        case .notRunning: "Everything is paused."
+        case .notRunning: "Nothing is running now."
         case .notAllowed: "You cannot do that to that agent."
         case .notPermitted: "Your role does not allow that."
         case .tooManyAtOnce: "Too many agents are at work. Do it yourself if you can, or wait for one to report first."
@@ -376,6 +417,7 @@ extension Denial {
         case .gone: "That agent has finished and is not at work."
         case .busy: "It, or an agent it started, is still working, or it waits for the person's answer."
         case .unread: "Something arrived that you have not read. Read it first."
+        case .halted: "The person interrupted that work. What becomes of it is theirs to say. Nothing was changed."
         case .answering: "It has words it has not answered yet. Try again later."
         }
     }

@@ -47,6 +47,7 @@ pub fn tool_does(tool: ToolKind) -> TurnDoes {
         | ToolKind::MessageAgent
         | ToolKind::StopAgent
         | ToolKind::ResolveThread
+        | ToolKind::SwitchModel
         | ToolKind::RenameAgent
         | ToolKind::ChooseVariant
         | ToolKind::AnswerQuestion

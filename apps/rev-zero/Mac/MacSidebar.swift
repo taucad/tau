@@ -70,7 +70,7 @@ struct MacSidebar: View {
     private func heading(_ words: String) -> some View { Text(words).systemWords(on: .rows, as: .detail) }
 
     private func row(_ project: Project) -> some View {
-        let state = app.activity(in: project.id)?.words ?? (project.isPaused ? "Paused" : nil) ?? app.news(in: project.id)?.words
+        let state = app.activity(in: project.id)?.words ?? (project.isPaused ? "On hold" : nil) ?? app.news(in: project.id)?.words
         return HStack(spacing: 8) {
             StillPicture(piece: .project(project.id), place: .list)
                 .frame(width: 28, height: 28)

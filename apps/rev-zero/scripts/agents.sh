@@ -5,7 +5,7 @@
 # build runs them only when a file they read has changed (.github/workflows/rev-zero-agents.yml).
 #
 #   scripts/agents.sh            every proof
-#   scripts/agents.sh 2 3        the second of three parts, for runners side by side
+#   scripts/agents.sh 2 6        the second of six parts, for runners side by side
 #   scripts/agents.sh a_reply    the proofs that are named
 #
 # Needs Kani 0.69. It runs without the checks of which assertions can be reached, which cost about as much again:

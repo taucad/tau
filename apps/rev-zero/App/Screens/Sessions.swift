@@ -44,7 +44,7 @@ struct SessionBranches: View {
             SessionSymbol(team: team, session: row.session).anchorPreference(key: MarkMiddle.self, value: .center) { $0 }
         } words: {
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.session.title).styled(.name)
+                Text(team.name(of: row.session)).styled(.name)
                 Text(team.line(about: row.session)).styled(.detail).contentTransition(.opacity)
             }
             .lineLimit(1)
@@ -159,10 +159,12 @@ struct SessionPage: View {
             .safeAreaBar(edge: .bottom) { // NATIVE: blurs the messages that scroll beneath
                 VStack(spacing: 0) {
                     // Beside the model the assistant's own bar says it, and the card to write in brings its own.
-                    if !isPanelBeside, !hasComposer, let matter = Matter.agent(of: app) {
-                        RemedyCard(matter: matter, dismiss: app.agent.dismiss).padding(.horizontal, Theme.pad).padding(.top, Theme.gap)
+                    if !isPanelBeside, !hasComposer, let matter = Matter.agent(of: app), !matter.isFolded {
+                        RemedyCard(matter: matter, dismiss: app.agent.fold).padding(.horizontal, Theme.pad).padding(.top, Theme.gap)
                     }
-                    if session.role == .thread, !app.agent.isPaused, team.state(of: session) == .resolved { closed.padding(.horizontal, Theme.pad).padding(.top, Theme.gap) }
+                    if session.role == .thread, !app.agent.isPaused, team.standing(of: session) == .resolved {
+                        Group { if let other = team.takenOver(session) { replaced(by: other) } else { closed } }.padding(.horizontal, Theme.pad).padding(.top, Theme.gap)
+                    }
                     // The same card as everywhere. While the project is paused it says so, also to a worker.
                     if hasComposer {
                         AgentBar(placeholder: "Reply in \(session.title)", recipient: .init(team: team, session: session))
@@ -184,6 +186,33 @@ struct SessionPage: View {
     }
 
     private var starter: String { team.starter(of: session, in: app) }
+
+    /// The person decides whether their words go to the thread that took over, or whether this one goes on.
+    private func replaced(by other: TeamMember) -> some View {
+        let (name, hasWords) = (team.name(of: other), !session.draft.isEmpty)
+        return VStack(alignment: .leading, spacing: Theme.gap) {
+            Text("“\(name)” took over this work.").styled(.heading)
+            // Names can be long, so each has a line of its own.
+            Button {
+                if hasWords { app.say(session.takeDraft(), to: other, of: team) }
+                app.open(other)
+            } label: {
+                Text(hasWords ? "Send to “\(name)”" : "Open “\(name)”").styled(.action, .filled).lineLimit(1).frame(maxWidth: .infinity, minHeight: 32)
+            }
+            .buttonStyle(.borderedProminent) // NATIVE
+            Button {
+                team.reopen(session)
+                if hasWords { app.say(session.takeDraft(), to: session, of: team) }
+            } label: {
+                Text("Continue here").styled(.action).frame(maxWidth: .infinity, minHeight: 32)
+            }
+            .buttonStyle(.bordered) // NATIVE
+        }
+        .buttonBorderShape(.capsule)
+        .surface(.rows)
+        .padding(.horizontal, Theme.pad).padding(.vertical, 10)
+        .background(Theme.assistantBubble, in: .rect(cornerRadius: Theme.rowRadius))
+    }
 
     private var closed: some View {
         // Beside large words the button would break its own.
@@ -210,12 +239,18 @@ struct SessionPage: View {
 
     private var hasComposer: Bool { session.role == .thread || app.agent.isPaused }
 
+    /// How its work ended, as a sentence of its own.
+    private var ending: String {
+        let words = team.status(of: session)
+        return [".", "!", "?", "…"].contains { words.hasSuffix($0) } ? words : words + "."
+    }
+
     private var worker: some View {
         HStack(spacing: Theme.gap) {
-            Text(team.isAtWork(session.id) ? "\(starter) gives this \(team.word.one) its work. Write there to change it." : "This \(team.word.one) has finished. Write in \(starter) to go on from here.")
+            Text(team.isAtWork(session.id) ? "\(starter) gives this \(team.word.one) its work. Write there to change it." : "\(ending) Write in \(starter) to go on from here.")
                 .styled(.detail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if team.isAtWork(session.id) {
+            if team.offersStop(session) {
                 Button { team.stop(session.id) } label: { Chip(symbol: "stop.fill", isMain: true) }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Stop this \(team.word.one)")
@@ -252,18 +287,20 @@ struct SessionTalk: View {
 
     private var parts: [TalkPart] {
         let unnamed = team.unnamed(in: session.chat, and: session.log, of: session.id)
-        let heard = team.heard(in: session.chat)
+        let (heard, standing) = (team.heard(in: session.chat), team.standing(of: session))
         var parts: [TalkPart] = []
         if session.starter != 0 {
             let path = [app.document?.about.name ?? ""] + team.path(to: session).map(\.title)
             parts.append(TalkPart(id: .init(message: TalkPart.start, place: .note), content: .note(path.joined(separator: " › "))))
         }
-        parts += session.chat.flatMap { [TalkPart].message($0, by: session.pen, in: team, place: session.id, unnamed: unnamed[$0.id], heard: heard[$0.id], tasks: $0.id == session.tasksPlace ? session.tasks : []) }
+        parts += session.chat.flatMap { [TalkPart].message($0, by: session.pen, in: team, place: session.id, unnamed: unnamed[$0.id], heard: heard[$0.id], tasks: $0.id == session.tasksPlace ? session.tasks : [], standing: standing) }
         if let resolver { parts.append(TalkPart(id: .init(message: TalkPart.end, place: .note), content: .note(resolver))) }
         if team.isAtWork(session.id) {
             // The list of tasks moves down here with the first change in this turn.
-            parts.add(session.pen, in: team, place: session.id, passed: session.log?.passed, heard: heard[TalkPart.live], isWorking: true, tasks: session.tasksPlace == nil ? session.tasks : [], isMoving: team.isMoving(session))
+            parts.add(session.pen, in: team, place: session.id, passed: session.log?.passed, heard: heard[TalkPart.live], isWorking: true, tasks: session.tasksPlace == nil ? session.tasks : [], standing: standing)
         }
+        if session.isQueued { parts.append(TalkPart(id: .init(message: TalkPart.queue, place: .note), content: .state("Waiting for a free place"))) }
+        if let matter = Matter.thread(session, of: team, in: app), matter.isFolded { parts.append(TalkPart(id: .init(message: TalkPart.trouble, place: .note), content: .matter(matter))) }
         return parts.rows(isLed: false)
     }
 
@@ -299,16 +336,27 @@ private struct SessionTitle: View {
     }
 
     private var face: some View {
-        HStack(spacing: 6) {
-            SessionSymbol(team: team, session: session)
-            Text(session.title).styled(.title).lineLimit(1)
-            if !session.tasks.isEmpty {
-                Text("\(session.tasks.count { $0.state == .done })/\(session.tasks.count)").styled(.count)
-            }
+        // On a narrow screen the model goes first, then the sign. The title is cut last.
+        ViewThatFits(in: .horizontal) {
+            words(hasSign: true, hasModel: true)
+            words(hasSign: true, hasModel: false)
+            words(hasSign: false, hasModel: false)
         }
         .titlePill(answers: !session.tasks.isEmpty)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+
+    private func words(hasSign: Bool, hasModel: Bool) -> some View {
+        HStack(spacing: 6) {
+            // One at rest has no sign, and here no column to keep.
+            if hasSign, team.standing(of: session) != .open(status: .idle) { SessionSymbol(team: team, session: session) }
+            Text(team.name(of: session)).styled(.title).lineLimit(1)
+            if !session.tasks.isEmpty {
+                Text("\(session.tasks.count { $0.state == .done })/\(session.tasks.count)").styled(.count)
+            }
+            if hasModel, session.role == .thread { Text(team.modelTitle(of: session)).styled(.count).lineLimit(1) }
+        }
     }
 }
 

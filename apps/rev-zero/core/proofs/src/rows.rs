@@ -149,12 +149,12 @@ fn only_what_was_sent_hangs() {
     }
 }
 
-/// Only a problem is left out, and only when the next message says the same. So the last message always stays.
+/// Only a problem is left out, and only once something follows it. So the last message always stays.
 #[kani::proof]
-fn only_a_repeated_problem_is_left_out() {
-    let (problem, next, same): (bool, bool, bool) = (kani::any(), kani::any(), kani::any());
-    assert!(is_said_again(problem, next, same) == (problem && next && same));
-    assert!(!is_said_again(problem, false, same));
+fn only_a_problem_that_is_over_is_left_out() {
+    let (problem, followed): (bool, bool) = (kani::any(), kani::any());
+    assert!(is_over_with(problem, followed) == (problem && followed));
+    assert!(!is_over_with(problem, false));
 }
 
 /// What came in is told by the next answer, by no other, and never by the card of a question. Four messages, each more

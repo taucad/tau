@@ -37,24 +37,25 @@ nonisolated extension Reply {
 }
 
 nonisolated enum GatewayError: LocalizedError {
-    case status(Int, String?)
+    /// `name` is what Tau's name for the refusal means, and `backIn` in how many seconds Tau says that the model answers again.
+    case status(Int, String?, name: RefusalName = .other, backIn: UInt64? = nil)
     /// The account has too little for this request, which would have set aside `needs`.
     case credit(needs: Int64?)
-    case stream(String?)
+    case stream(String?, name: RefusalName = .other, backIn: UInt64? = nil)
     case unfinished
 
     var errorDescription: String? {
         switch self {
-        case .status(let code, let reason): gatewayWords(status: UInt16(clamping: code), reason: reason)
+        case .status(let code, let reason, _, _): gatewayWords(status: UInt16(clamping: code), reason: reason)
         case .credit: gatewayWords(status: 402, reason: nil)
-        case .stream(let reason): faultWords(fault: .Stopped(reason: reason))
+        case .stream(let reason, let name, let backIn): faultWords(fault: .Stopped(reason: reason, name: name, backIn: backIn))
         case .unfinished: faultWords(fault: .Unfinished)
         }
     }
 
     init(_ fault: ReplyFault) {
         self = switch fault {
-        case .Stopped(let reason): .stream(reason)
+        case .Stopped(let reason, let name, let backIn): .stream(reason, name: name, backIn: backIn)
         case .Unfinished: .unfinished
         }
     }
@@ -72,9 +73,19 @@ nonisolated extension Error {
         case is AccountError: .account
         case is PermissionError: .notAllowed
         case GatewayError.credit: .noCredit
-        case GatewayError.status(let code, _): .status(code: UInt16(clamping: code))
+        case GatewayError.status(let code, _, let name, _): refusalFault(code: UInt16(clamping: code), name: name)
+        // A line of a stream has no status.
+        case GatewayError.stream(_, let name, _): refusalFault(code: 0, name: name)
         case GatewayError.unfinished: .unfinished
         default: .other
+        }
+    }
+
+    /// In how many seconds Tau says that the model answers again.
+    var backIn: UInt64? {
+        switch self as any Error {
+        case GatewayError.status(_, _, _, let backIn), GatewayError.stream(_, _, let backIn): backIn
+        default: nil
         }
     }
 }
@@ -139,7 +150,7 @@ nonisolated enum Gateway {
             for try await byte in bytes.prefix(16_384) { data.append(byte) }
             let answer = String(decoding: data, as: UTF8.self)
             if status == 402 { throw GatewayError.credit(needs: readCreditNeeded(answer: answer)) }
-            throw GatewayError.status(status, gatewayReason(answer: answer))
+            throw GatewayError.status(status, gatewayReason(answer: answer), name: gatewayRefusal(answer: answer), backIn: gatewayBackIn(answer: answer))
         }
         let reader = ReplyReader(wire: sealed.wire)
         do {

@@ -76,6 +76,7 @@ mod measure;
 mod memo;
 mod morph;
 mod mesh;
+mod models;
 mod modules;
 mod names;
 mod openrscad;
@@ -100,6 +101,7 @@ mod scripted;
 #[cfg(feature = "replicad")]
 mod solidgrad;
 mod refusal;
+mod refusals;
 mod repository;
 mod reuse;
 mod saved;

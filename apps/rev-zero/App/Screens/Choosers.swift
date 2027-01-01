@@ -4,38 +4,71 @@ import SwiftUI
 /// Something the composer can open a list of.
 enum Chooser { case model, design, kernel, team }
 
-/// Whom a model is chosen for: every project, one project, or one thread in it.
+/// Whom a model is chosen for: every project, one project, all its threads, or one thread in it.
 struct ModelScope {
     let app: AppModel
     /// `nil` for every project without a choice of its own.
     let project: UUID?
     var recipient: AgentBar.Recipient?
+    /// Given where the list is about more or less than what it usually is in this place.
+    var scope: SwitchScope?
+    /// It is in the project's settings and not in the conversation.
+    var isInSettings = false
 
     var own: Project? { project.flatMap { app.about($0) } }
+    private var says: ProjectChoice { app.models.choices(app.content.pack, in: own) }
+    /// The one model that everything here has to take, if the person said so.
+    var only: String? { own == nil || says.only.isEmpty ? nil : says.only }
+    /// Whether the list is about that one.
+    var isAboutOnly: Bool { recipient == nil && !isInSettings && only != nil && scope != .project }
+    private var now: ChoiceNow { choiceNow(project: says, thread: recipient?.session.ownChoice ?? threadChoiceInitial()) }
+
     /// Whether what is chosen was chosen here, and not a step further up.
-    var isOwn: Bool { recipient.map { $0.session.asked.model != nil } ?? (own == nil || own?.model != nil) }
-    /// `nil` is Auto.
-    var choice: String? { recipient?.session.asked.model ?? app.models.choice(app.content.pack, in: own) }
-    var inUse: String { recipient.map { $0.team.pick(for: $0.session).model } ?? app.models.inUse(app.content.pack, in: own) }
+    var isOwn: Bool { recipient.map { $0.session.ownChoice.chosen != nil } ?? (own == nil || own?.model != nil || isAboutOnly) }
+    /// What has the tick. `nil` is Auto.
+    var choice: String? {
+        if let recipient { return recipient.session.ownChoice.chosen.flatMap { $0.isEmpty ? nil : $0 } }
+        if own == nil { return app.models.choice(app.content.pack, in: nil) }
+        let model = isAboutOnly ? says.only : says.usual
+        return model.isEmpty ? nil : model
+    }
+    var inUse: String { now.model.isEmpty ? recipient.map { $0.team.pick(for: $0.session).model } ?? app.models.inUse(app.content.pack, in: own) : now.model }
     var effort: Effort { recipient.map { $0.team.pick(for: $0.session).effort } ?? app.models.effort(in: app.content.pack, for: inUse, of: own) }
     /// What the composer calls it.
-    var title: String { choice == nil ? "Auto" : app.models.name(of: recipient == nil ? choice ?? "" : inUse) }
+    var title: String {
+        if let recipient { return recipient.team.modelTitle(of: recipient.session) }
+        return only.map { "Only \(app.models.title(of: $0))" } ?? app.models.title(of: now.model)
+    }
     /// A thread goes nowhere the person did not allow, and does not run on this device.
     var models: [AssistantModel] { recipient == nil ? app.models.models : app.models.models.filter { app.models.mayReceive($0.id) } }
 
+    /// The heading over the list.
+    var heading: String {
+        if let recipient { return "Model in this \(recipient.team.word.one)" }
+        if isAboutOnly { return "Only model in every \(app.agent.team?.word.one ?? "thread")" }
+        return project == nil ? "Select model" : "Model in this project"
+    }
+
+    /// `nil` is Auto.
     func choose(_ model: String?) {
-        guard let recipient else { return app.choose(model, for: project) }
-        recipient.team.choose(.init(model: model, effort: recipient.session.asked.effort), for: recipient.session)
+        if let recipient, let project {
+            _ = app.switchModel(model ?? "", .one, in: project, of: recipient.session, askedIn: recipient.session.id)
+        } else {
+            app.choose(model, for: project, scope: isInSettings ? .project : scope, isInConversation: !isInSettings)
+        }
     }
 
     func choose(_ effort: Effort) {
         guard let recipient else { return app.choose(effort, for: project) }
-        recipient.team.choose(.init(model: recipient.session.asked.model, effort: effort.rawValue), for: recipient.session)
+        recipient.team.choose(effort.rawValue, for: recipient.session)
     }
 
     /// No choice of its own any more.
     func follow() {
-        if let recipient { recipient.team.choose(.init(), for: recipient.session) } else if let own { app.followSettings(own.id) }
+        if let recipient, let project {
+            _ = app.switchModel(nil, .one, in: project, of: recipient.session, askedIn: recipient.session.id)
+            recipient.team.choose(nil as String?, for: recipient.session)
+        } else if let own { app.followSettings(own.id) }
     }
 }
 
@@ -47,7 +80,12 @@ struct ModelChooser: View {
     let project: UUID?
     /// The thread it chooses for.
     var recipient: AgentBar.Recipient?
-    let done: () -> Void
+    /// As in `ModelScope`.
+    var scope: SwitchScope?
+    var isInSettings = false
+    /// A model was tapped, also the one that there is already.
+    var picked: (() -> Void)?
+    let close: () -> Void
     @Environment(AppModel.self) private var app
     #if DEBUG
     @State private var path: [Page] = Demo.view == "effort" ? [.effort] : Demo.view == "more-models" ? [.more] : []
@@ -58,20 +96,27 @@ struct ModelChooser: View {
     var body: some View {
         NavigationStack(path: $path) {
             List { // NATIVE
-                if scope.own != nil {
+                if recipient != nil, let only = what.only {
                     Section {
-                        ChoiceRow(title: recipient == nil ? "As in the settings" : "As in the project", detail: usual, symbol: "gearshape", isOn: !scope.isOwn) {
-                            scope.follow()
+                        ChoiceRow(title: "Only \(app.models.title(of: only))", isOn: true, isPaused: true) {}.listRowInsets(EdgeInsets())
+                    } footer: {
+                        Text("Every \(recipient?.team.word.one ?? "thread") asks this one. Change that in the project’s settings, or pick a model for this one alone.").footnote()
+                    }
+                }
+                if what.own != nil, !what.isAboutOnly {
+                    Section {
+                        ChoiceRow(title: recipient == nil ? "As in the settings" : "As in the project", detail: usual, symbol: "gearshape", isOn: !what.isOwn) {
+                            what.follow()
                             done()
                         }
                         .listRowInsets(EdgeInsets())
                     }
                 }
                 // The project says for its threads whether one is picked for them.
-                if recipient == nil {
+                if recipient == nil || what.isOwn && what.choice == nil {
                     Section {
-                        ChoiceRow(title: "Auto", detail: automatic, symbol: "sparkles", isOn: scope.isOwn && scope.choice == nil) {
-                            scope.choose(nil as String?)
+                        ChoiceRow(title: "Auto", detail: automatic, symbol: "sparkles", isOn: what.isOwn && what.choice == nil) {
+                            what.choose(nil as String?)
                             done()
                         }
                         .listRowInsets(EdgeInsets())
@@ -80,15 +125,15 @@ struct ModelChooser: View {
                         if app.models.models.isEmpty { Text("Tau’s models appear when you are online.").footnote() }
                     }
                 }
-                ModelRows(scope: scope, models: scope.models.filter { $0.recommended == true || $0.id == inUse }, done: done)
+                ModelRows(scope: what, models: what.models.filter { $0.recommended == true || $0.id == inUse }, done: done)
                 if !app.models.levels(of: inUse).isEmpty {
                     Section {
                         NavigationLink(value: Page.effort) {
                             HStack {
                                 Text("Effort")
                                 Spacer()
-                                if scope.effort == app.models.usualEffort(app.content.pack) { Badge("Recommended") }
-                                Text(scope.effort.title).styled(.words, .back)
+                                if what.effort == app.models.usualEffort(app.content.pack) { Badge("Recommended") }
+                                Text(what.effort.title).styled(.words, .back)
                             }
                             .systemWords(on: .page)
                         }
@@ -97,14 +142,14 @@ struct ModelChooser: View {
                 if !others.isEmpty {
                     Section { NavigationLink("More models", value: Page.more).systemWords(on: .page) }
                 }
-                if recipient == nil { DeviceModelGroup(project: project, done: done, open: showDevice) }
+                if recipient == nil { DeviceModelGroup(scope: what, done: done, open: showDevice) }
             }
-            .choices(recipient.map { "Model in this \($0.team.word.one)" } ?? (project == nil ? "Select model" : "Model in this project"), isFirst: true)
-            .modifier(LeavesSheet(done: done))
+            .choices(what.heading, isFirst: true)
+            .modifier(LeavesSheet(done: close))
             .navigationDestination(for: Page.self) { page in
                 switch page {
-                case .effort: EffortChooser(scope: scope)
-                case .more: List { ModelRows(scope: scope, models: others, done: done) }.choices("More models") // NATIVE
+                case .effort: EffortChooser(scope: what)
+                case .more: List { ModelRows(scope: what, models: others, done: done) }.choices("More models") // NATIVE
                 case .device(let id): DeviceModelsPage(focus: id)
                 }
             }
@@ -122,7 +167,7 @@ struct ModelChooser: View {
     private func showDevice(_ id: String) {
         #if os(macOS)
         // Its page is in the window of the settings already.
-        done()
+        close()
         app.settingsPage = .models
         app.showsSettings = true
         #else
@@ -130,14 +175,23 @@ struct ModelChooser: View {
         #endif
     }
 
-    private var scope: ModelScope { ModelScope(app: app, project: project, recipient: recipient) }
+    private var what: ModelScope { ModelScope(app: app, project: project, recipient: recipient, scope: scope, isInSettings: isInSettings) }
+
+    private func done() {
+        close()
+        picked?()
+    }
+
     /// What it has without a choice of its own.
-    private var usual: String { app.models.choice(app.content.pack, in: recipient == nil ? nil : scope.own).map(app.models.name(of:)) ?? "Auto" }
+    private var usual: String {
+        guard recipient != nil else { return app.models.title(of: app.models.choice(app.content.pack, in: nil) ?? "") }
+        return app.models.title(of: app.models.choices(app.content.pack, in: what.own).usual)
+    }
     private var automatic: String {
         "Picks a model for each request" + (app.models.last.map { ". Last: \(app.models.name(of: $0))" } ?? "")
     }
-    private var inUse: String { scope.inUse }
-    private var others: [AssistantModel] { scope.models.filter { $0.recommended != true && $0.id != inUse } }
+    private var inUse: String { what.inUse }
+    private var others: [AssistantModel] { what.models.filter { $0.recommended != true && $0.id != inUse } }
 }
 
 /// One section for each maker.

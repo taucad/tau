@@ -63,8 +63,8 @@ nonisolated struct Attachment: Identifiable, Hashable, Sendable {
 
 nonisolated extension ChatEntry {
     /// What the person sent.
-    init(_ words: String, with pictures: [Attachment], staysHere: Bool? = nil, answers: ChatEntry.ID? = nil) {
-        self.init(role: .person, text: words, pictures: pictures.isEmpty ? nil : pictures.count, shown: pictures.isEmpty ? nil : pictures.map(\.id), staysHere: staysHere, answers: answers)
+    init(_ words: String, with pictures: [Attachment], staysHere: Bool? = nil, answers: ChatEntry.ID? = nil, number: UInt64? = nil, tapped: String? = nil) {
+        self.init(role: .person, text: words, pictures: pictures.isEmpty ? nil : pictures.count, shown: pictures.isEmpty ? nil : pictures.map(\.id), staysHere: staysHere, answers: answers, number: number, tapped: tapped)
     }
 }
 
@@ -75,6 +75,10 @@ nonisolated struct FollowUp: Identifiable, Equatable {
     let pictures: [Attachment]
     /// The question it answers with a tap.
     var answers: ChatEntry.ID?
+    /// The title of the choice, when it is one.
+    var tapped: String?
+    /// Its place on the project's one count of what the person says.
+    var number: UInt64?
     /// What the assistant has to know of the screen that it was written at.
     var aside: String?
     /// The project's agents have it, and read it when their coordinator is next asked. It cannot be taken back.
@@ -82,7 +86,7 @@ nonisolated struct FollowUp: Identifiable, Equatable {
 
     /// As the assistant gets it, in the middle of its work.
     var blocks: [JSONValue] {
-        [["type": "text", "text": .string(meanwhileWords(text: words, aside: aside))]] + pictures.map(\.block)
+        [["type": "text", "text": .string(meanwhileWords(text: ChatEntry.told(words, number: number), aside: aside))]] + pictures.map(\.block)
     }
 }
 
@@ -91,6 +95,7 @@ nonisolated struct FollowUp: Identifiable, Equatable {
 nonisolated struct Draft: Equatable {
     var words = ""
     var pictures: [Attachment] = []
+    var isEmpty: Bool { pictures.isEmpty && words.allSatisfy(\.isWhitespace) }
 
     /// Put something that was sent back before what is written now.
     mutating func take(back message: FollowUp) {

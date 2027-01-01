@@ -9,6 +9,10 @@
 use crate::protocol::*;
 
 const MEMORY: &str = "You can always read the project memory and write to it. Read what bears on your work before you begin, and save what others will need to know later.";
+/// For one that starts threads. It has no tool that stops one (`offers`), and a title is not a name.
+const THREADS: &str = "You cannot stop a thread. Write to it, change its model when the person asks for that, or resolve it when its work is no longer wanted. Two threads may have the same title: name a thread by its number.";
+/// For a thread: the person's words in it always lead to work going on there (`words_meet`).
+const GOES_ON: &str = "When the person writes to you, go on with the work here, whatever they write and whatever happened before. Never send them to another thread instead of answering.";
 const READING: &str = "You can always read the project memory. Put what is worth keeping for later into your report, and the one that started you saves it.";
 
 /// The roles every topology names, by their place in it, as a model is told of them.
@@ -40,6 +44,17 @@ impl Team<'_> {
         let starts = [0, 1, 2, 3].map(|role| self.0.roles.get(role).map_or(0, |rule| rule.starts));
         let told = told_of(&starts, role);
         (0..CALLED.len() as u8).filter(|role| told >> role & 1 == 1).collect()
+    }
+
+    fn is_thread(&self, role: u8) -> bool {
+        role != 0 && self.0.roles.get(usize::from(role)).is_some_and(|rule| rule.durable)
+    }
+
+    /// What it is told about threads: one that starts them, and one that is one.
+    fn threads(&self, role: u8) -> String {
+        let starts = self.starts(role).iter().any(|other| self.is_thread(*other));
+        let told = [(starts, THREADS), (self.is_thread(role), GOES_ON)];
+        told.into_iter().filter(|(is_told, _)| *is_told).map(|(_, words)| format!(" {words}")).collect()
     }
 
     /// Which work is whose, for the one that reads this.
@@ -119,5 +134,5 @@ pub fn role_brief(topology: &Topology, role: u8) -> String {
     });
     let lines: Vec<String> = lines.collect();
     let memory = if team.is_helper(role) { READING } else { MEMORY };
-    format!("Who does what in this project. The app holds everyone to it:\n{}\n{} {memory}", lines.join("\n"), team.end(role))
+    format!("Who does what in this project. The app holds everyone to it:\n{}\n{}{} {memory}", lines.join("\n"), team.end(role), team.threads(role))
 }

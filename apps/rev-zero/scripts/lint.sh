@@ -99,6 +99,19 @@ if before="$(git show HEAD^1:./scripts/logic.txt 2> /dev/null)"; then
   fi
 fi
 
+# Two types or two functions that cross to Swift under one name do not link, and `cargo check` does not see it. Only the
+# build of the library does, which takes minutes.
+twice="$(find core/src -name '*.rs' -exec awk '
+  /^[[:space:]]*(#\[|\/\/\/)/ { marks = marks $0; next }
+  /^[[:space:]]*pub (enum|struct) / && marks ~ /uniffi::(Enum|Record|Object|Error)/ { sub(/^ */, ""); split($3, name, /[^A-Za-z0-9_]/); print "type " toupper(name[1]) }
+  /^[[:space:]]*pub fn / && marks ~ /uniffi::export/ { sub(/^ */, ""); split($3, name, /[^A-Za-z0-9_]/); print "function " toupper(name[1]) }
+  { marks = "" }
+' {} + | sort | uniq -d)"
+if [[ -n "$twice" ]]; then
+  printf 'The core gives Swift two things of one name:\n%s\n\n' "$twice"
+  failed=1
+fi
+
 # A rule without a proof is an opinion. Its proofs are in a file of the same name, or its own first lines say where.
 while IFS= read -r file; do
   grep -qs 'kani::proof' "core/proofs/src/$file" && continue

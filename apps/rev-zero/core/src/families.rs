@@ -3,7 +3,7 @@
 //! Nothing here decides: `protocol/lineage.rs` says what stands inside what, and `session_under` where one stands whose
 //! starter is gone.
 
-use crate::protocol::{Numbered, ShelfEvent, Shelved, Stands, WordsMeet, depth, heading, is_inside, shelf_mend, shelf_step, thread_named, words_meet};
+use crate::protocol::{Numbered, ShelfEvent, Shelved, ThreadStands, WordsMeet, depth, heading, is_inside, shelf_mend, shelf_step, thread_named, words_meet};
 
 /// A session and the one that started it. `0` is the project's own conversation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
@@ -19,7 +19,7 @@ fn starters(family: &[Kin]) -> Vec<Option<usize>> {
 
 /// Under which heading each session is found, in the order of `family`.
 #[uniffi::export]
-pub fn session_headings(family: Vec<Kin>, stand: Vec<Stands>) -> Vec<Stands> {
+pub fn session_headings(family: Vec<Kin>, stand: Vec<ThreadStands>) -> Vec<ThreadStands> {
     let starters = starters(&family);
     if stand.len() != family.len() {
         return stand;

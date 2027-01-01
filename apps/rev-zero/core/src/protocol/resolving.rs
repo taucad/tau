@@ -8,7 +8,7 @@
 //!    threads as there are, to one that is open. A link that would not is taken away in the same step.
 //! 4. `words_meet`: what happens when the person writes in a thread. It always goes on, there or in the one that took over.
 
-use crate::protocol::{Stands, Status, resolves_by_itself};
+use crate::protocol::{ThreadStands, Status, resolves_by_itself};
 
 /// What changes whether a thread has news.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,7 +50,8 @@ pub fn news_after(had: bool, event: NewsEvent, is_in_front: bool) -> bool {
 pub enum Resolver {
     Person,
     /// The agent that started it, with its tool. `asked`: the person asked for it, in a message that the agent named
-    /// and the app found (`quote_found`). Then it is the person's own resolve.
+    /// and the app found, and that is their newest word on the thread ([`resolve_asked`]). Then it is the person's own
+    /// resolve.
     Agent { asked: bool },
     /// Nobody: a week went by.
     Time,
@@ -61,7 +62,7 @@ pub enum Resolver {
 #[cfg_attr(not(kani), derive(uniffi::Record))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Resolving {
-    pub standing: Stands,
+    pub standing: ThreadStands,
     /// False for a worker, which nobody resolves but the person.
     pub is_thread: bool,
     /// A turn of it ended, it asked, it failed or a change of it landed, and the person has not seen that.
@@ -108,6 +109,16 @@ pub enum ResolveMeets {
     Stays { why: Unresolved },
 }
 
+/// Whether a message of the person's that an agent quotes (`quote_found`, by its number) asks for the thread to be resolved
+/// now. `written`: the number of the newest message that they wrote in the thread or in one that it started, which goes
+/// with it, or zero. `reopened`: how many messages they had written in the project when the thread was last opened again,
+/// or zero. An older message was about the thread as it was: they have written in it since, or it was resolved and opened
+/// again.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn resolve_asked(found: Option<u64>, written: u64, reopened: u64) -> bool {
+    found.is_some_and(|found| found >= written && found > reopened)
+}
+
 /// The person may always resolve, with their hand or by telling the agent to. Without their word an agent never
 /// resolves what rests on a question, what the person has not seen, what they interrupted, or what is at work with
 /// their words. Work under way with nothing unseen it resolves at once. Time resolves only what rests, with nothing
@@ -116,10 +127,10 @@ pub enum ResolveMeets {
 pub fn resolve_meets(by: Resolver, of: Resolving) -> ResolveMeets {
     let stays = |why| ResolveMeets::Stays { why };
     let resolves = ResolveMeets::Resolves { ends_work: of.works, drops_questions: true };
-    if of.standing == Stands::Resolved {
+    if of.standing == ThreadStands::Resolved {
         return ResolveMeets::Already;
     }
-    let needs_person = of.asks || of.standing == (Stands::Open { status: Status::NeedsYou });
+    let needs_person = of.asks || of.standing == (ThreadStands::Open { status: Status::NeedsYou });
     match by {
         Resolver::Person => resolves,
         // An agent resolves threads. A worker's session is the person's to put away, also when they ask through it.

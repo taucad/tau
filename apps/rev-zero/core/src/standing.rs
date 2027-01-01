@@ -2,39 +2,39 @@
 //!
 //! Nothing here decides: `protocol/status.rs` says how it stands and what the line about it says.
 
-use crate::protocol::{QuestionPhase, QuestionState, Stands, Status, StatusSays, tells_tasks};
+use crate::protocol::{QuestionPhase, QuestionState, ThreadStands, Status, StatusSays, tells_tasks};
 use crate::traffic::{TeamWords, team_count, without_session_links};
 
 /// Every way to stand that an agent can ask for.
 #[uniffi::export]
-pub fn standings() -> Vec<Stands> {
-    let open = |status| Stands::Open { status };
-    vec![open(Status::NeedsYou), open(Status::Failed), open(Status::Working), open(Status::Idle), Stands::Resolved]
+pub fn standings() -> Vec<ThreadStands> {
+    let open = |status| ThreadStands::Open { status };
+    vec![open(Status::NeedsYou), open(Status::Failed), open(Status::Working), open(Status::Idle), ThreadStands::Resolved]
 }
 
 /// For the models.
 #[uniffi::export]
-pub fn standing_name(standing: Stands) -> String {
+pub fn standing_name(standing: ThreadStands) -> String {
     match standing {
-        Stands::Open { status: Status::NeedsYou } => "needs_person",
-        Stands::Open { status: Status::Failed } => "failed",
-        Stands::Open { status: Status::Working } => "working",
-        Stands::Open { status: Status::Idle } => "idle",
-        Stands::Resolved => "resolved",
+        ThreadStands::Open { status: Status::NeedsYou } => "needs_person",
+        ThreadStands::Open { status: Status::Failed } => "failed",
+        ThreadStands::Open { status: Status::Working } => "working",
+        ThreadStands::Open { status: Status::Idle } => "idle",
+        ThreadStands::Resolved => "resolved",
     }
     .into()
 }
 
 /// What an agent wrote for it, also in the words of an older app.
 #[uniffi::export]
-pub fn standing_named(name: String) -> Option<Stands> {
-    let open = |status| Some(Stands::Open { status });
+pub fn standing_named(name: String) -> Option<ThreadStands> {
+    let open = |status| Some(ThreadStands::Open { status });
     match name.as_str() {
         "needs_person" | "asks_person" => open(Status::NeedsYou),
         "failed" => open(Status::Failed),
         "working" => open(Status::Working),
         "idle" => open(Status::Idle),
-        "resolved" | "closed" => Some(Stands::Resolved),
+        "resolved" | "closed" => Some(ThreadStands::Resolved),
         _ => None,
     }
 }
@@ -42,7 +42,7 @@ pub fn standing_named(name: String) -> Option<Stands> {
 /// The headings of the page of all sessions, from the one that needs the person first to the one nobody has to look at
 /// again.
 #[uniffi::export]
-pub fn standing_headings() -> Vec<Stands> {
+pub fn standing_headings() -> Vec<ThreadStands> {
     let mut all = standings();
     all.sort_by(|one, other| other.cmp(one));
     all
@@ -50,13 +50,13 @@ pub fn standing_headings() -> Vec<Stands> {
 
 /// What a status is called, also for those who hear it.
 #[uniffi::export]
-pub fn standing_title(standing: Stands) -> String {
+pub fn standing_title(standing: ThreadStands) -> String {
     match standing {
-        Stands::Open { status: Status::NeedsYou } => NEEDS_YOU,
-        Stands::Open { status: Status::Failed } => "Failed",
-        Stands::Open { status: Status::Working } => "Working",
-        Stands::Open { status: Status::Idle } => "Idle",
-        Stands::Resolved => "Resolved",
+        ThreadStands::Open { status: Status::NeedsYou } => NEEDS_YOU,
+        ThreadStands::Open { status: Status::Failed } => "Failed",
+        ThreadStands::Open { status: Status::Working } => "Working",
+        ThreadStands::Open { status: Status::Idle } => "Idle",
+        ThreadStands::Resolved => "Resolved",
     }
     .into()
 }
@@ -114,7 +114,7 @@ pub fn standing_words(says: StatusSays, fact: StandingFact, words: TeamWords) ->
 
 /// The same after how far its tasks are, where that is told.
 #[uniffi::export]
-pub fn standing_line(done: u32, tasks: u32, standing: Stands, status: String) -> String {
+pub fn standing_line(done: u32, tasks: u32, standing: ThreadStands, status: String) -> String {
     if tells_tasks(tasks, standing) { format!("{done} of {tasks} tasks · {status}") } else { status }
 }
 

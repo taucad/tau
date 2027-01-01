@@ -13,7 +13,9 @@ pub enum AnswerFault {
     Cancelled,
     /// The connection was ended from this side, with the work or by the system.
     LineCut,
-    /// The connection broke or never came about.
+    /// The connection broke or never came about. `is_offline`: the system says that there is no network now. It has to be
+    /// the same source that later says that there is one, because nothing else ends the pause that this leads to. A request
+    /// that says so by itself while the system has a network is a line that broke.
     Line { is_offline: bool },
     /// The answer stopped before its end.
     Unfinished,

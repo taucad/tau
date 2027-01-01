@@ -1867,7 +1867,7 @@ fn nothing_is_lost_at_the_boundary() {
 
 /// A tree from disk may have a reason to pause that this app does not know: an older one gave one that is gone, and a newer
 /// one may give others. It is put right, so that it fits and nobody loses their place, and it says that the app was
-/// closed. So there is an offer to go on, and the tap leaves no reason that nobody can lift.
+/// closed. The person's hold goes the same way, because the project keeps it and the app gives it again. So there is an offer to go on, and the tap leaves no reason that nobody can lift.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
@@ -1883,6 +1883,7 @@ fn a_reason_nobody_knows_is_put_right() {
     assert!(board_fits(&rules, &mended), "a tree with a reason that nobody knows fits once it is put right");
     let known = tree_pauses(&mended.tree()).iter().fold(0, |bits, one| bits | pause_bit(*one));
     assert!(mended.why == known, "every reason that is left has a name");
+    assert!(mended.why & pause_bit(Pause::Held) == 0, "the person's hold is the project's to say, and never stays behind in a tree");
     let strange = why != mended.why;
     assert!(strange || tree == mended, "a tree that this app wrote stays as it is");
     assert!(!strange || mended.why & pause_bit(Pause::Suspended) != 0, "a reason that nobody knows reads as the app having been closed");
@@ -2007,18 +2008,18 @@ fn a_row_says_what_the_tree_does() {
     let agent = tree.agents[slot];
     assert!(place_of(&tree, record) == Place::Seated { phase: agent.phase, outcome: agent.outcome }, "a seat counts before what was kept");
     let stands = stands_of(&tree, record, holder);
-    assert!(stands != Stands::Resolved, "nothing that has a seat is shown as resolved");
+    assert!(stands != ThreadStands::Resolved, "nothing that has a seat is shown as resolved");
     let moves = tree.why & !(pause_bit(Pause::Offline) | pause_bit(Pause::Limited)) == 0;
     let answers = matches!(holder, Some(QuestionHolder::Agent { id }) if seat_of(&tree, id).is_some_and(|other| at_work(tree.agents[other].phase)));
-    if stands == (Stands::Open { status: Status::Working }) {
+    if stands == (ThreadStands::Open { status: Status::Working }) {
         assert!(moves && (at_work(agent.phase) || (agent.outcome == Outcome::Asked && answers)), "what is shown at work has an agent at work in a project that nothing holds");
     }
     if at_work(agent.phase) {
-        assert!((stands == Stands::Open { status: Status::Working }) == moves, "an agent at work is shown at work exactly while nothing holds the project");
-        assert!(moves || stands == (Stands::Open { status: Status::Failed }) || stands == (Stands::Open { status: Status::Idle }));
+        assert!((stands == ThreadStands::Open { status: Status::Working }) == moves, "an agent at work is shown at work exactly while nothing holds the project");
+        assert!(moves || stands == (ThreadStands::Open { status: Status::Failed }) || stands == (ThreadStands::Open { status: Status::Idle }));
     }
     // The person's question comes before everything, also in a seat.
-    assert!(stands_of(&tree, record, Some(QuestionHolder::Person)) == Stands::Open { status: Status::NeedsYou });
+    assert!(stands_of(&tree, record, Some(QuestionHolder::Person)) == ThreadStands::Open { status: Status::NeedsYou });
 }
 
 /// What the app tells an agent that wants to resolve a thread is what the tree answers. The rule comes first
@@ -2047,7 +2048,7 @@ fn a_resolve_meets_what_the_tree_answers() {
             assert!(answer == Answer::Released, "what the rule lets through the tree never refuses");
             assert!(asked || !has_news && holder != Some(QuestionHolder::Person), "nothing unseen and no question of the person's goes without their word");
             let kept = record_after(&tree, record, RecordEvent::Resolved);
-            assert!(stands_of(&next, kept, None) == Stands::Resolved && !works_at_or_below(&next, target), "what was resolved stands resolved and runs nothing");
+            assert!(stands_of(&next, kept, None) == ThreadStands::Resolved && !works_at_or_below(&next, target), "what was resolved stands resolved and runs nothing");
             assert!(kept.aside.is_some_and(|kept| u16::from(kept.unread) == unanswered(&tree.agents[target]).min(u16::from(u8::MAX))), "what nobody has read is kept with a thread that is resolved");
         }
         ResolveMeets::Stays { why } => {
@@ -2085,7 +2086,7 @@ fn the_persons_resolve_meets_what_the_tree_answers() {
     assert!(answer == Answer::Released, "the tree never refuses the person's resolve of a thread");
     let kept = record_after(&tree, record, RecordEvent::Resolved);
     // Its questions went with it (`drops_questions`), so nobody holds one.
-    assert!(stands_of(&next, kept, None) == Stands::Resolved && !works_at_or_below(&next, target), "what the person resolved stands resolved and runs nothing");
+    assert!(stands_of(&next, kept, None) == ThreadStands::Resolved && !works_at_or_below(&next, target), "what the person resolved stands resolved and runs nothing");
 }
 
 /// A thread without a seat is resolved under the same conditions as one that has one. Words of the person's that wait for
@@ -2108,12 +2109,12 @@ fn a_thread_without_a_seat_keeps_its_words() {
             assert!(by == Resolver::Time || outcome != Outcome::Stopped, "no agent resolves what the person interrupted");
         }
         let kept = record_after(&tree, record, RecordEvent::Resolved);
-        assert!(stands_of(&tree, kept, None) == Stands::Resolved && !kept.is_queued, "what was resolved waits for no seat");
+        assert!(stands_of(&tree, kept, None) == ThreadStands::Resolved && !kept.is_queued, "what was resolved waits for no seat");
         let unread = |record: SessionRecord| record.aside.map_or(0, |kept| kept.unread);
         assert!(unread(kept) == unread(record), "what nobody has read is kept with a thread that is resolved");
         // Opened again it asks nothing a second time and runs nothing until it is written to.
         let back = record_after(&tree, kept, RecordEvent::Opened);
-        assert!(matches!(stands_of(&tree, back, None), Stands::Open { status: Status::Idle | Status::Failed }) || !record.is_thread);
+        assert!(matches!(stands_of(&tree, back, None), ThreadStands::Open { status: Status::Idle | Status::Failed }) || !record.is_thread);
         assert!(!record.is_queued || says_of(&tree, back, None, kani::any(), kani::any()) == StatusSays::Interrupted, "words that were not answered are not shown as done");
     } else {
         assert!(!matches!(by, Resolver::Person) || meets == ResolveMeets::Already, "the person is never refused");
@@ -2182,15 +2183,16 @@ fn what_was_stopped_is_shown_as_interrupted() {
     let aside = Some(Kept { outcome: after.outcome, reports: false, heard: false, unread: 0 });
     let record = SessionRecord { id: Some(before.id), is_thread: before.durable, aside, is_resolved: false, is_queued: false };
     assert!(after.outcome == Outcome::Stopped, "work that was cut off says that it was stopped");
-    assert!(stands_of(&next, record, None) == Stands::Open { status: Status::Idle }, "what was stopped is idle, not resolved");
+    assert!(stands_of(&next, record, None) == ThreadStands::Open { status: Status::Idle }, "what was stopped is idle, not resolved");
     assert!(says_of(&next, record, None, kani::any(), kani::any()) == StatusSays::Interrupted, "what was stopped says that it was interrupted");
     kani::cover!(!before.durable);
 }
 
 /// Work that the app left in the middle is never without its offer to go on: in every phase of the tree, whenever an
 /// agent has work under way and a reason says the app or the project was closed, the offer is there, and whenever a
-/// row says "Interrupted when the app closed" it is too. One tap, which says both reasons have passed, takes the offer
-/// away and leaves the project moving unless another reason holds it. The tap loses nothing.
+/// row says "Interrupted when the app closed" it is too. One tap takes the offer away and sets the project going, whatever
+/// else stood in the way: only the person's own hold is left. So no row says "Working" in a project that waits for a word
+/// nobody gives. The tap loses nothing.
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
@@ -2220,11 +2222,12 @@ fn work_the_app_left_always_has_its_offer() {
         board_step(&rules, &mut next, TreeEvent::Resume { why });
         lifted |= pause_bit(why);
     }
-    assert!(lifted == left && go_on_offer(&next, waiting) == 0 && next.why == tree.why & !left, "one tap takes the offer away, and no other reason with it");
+    let held = pause_bit(Pause::Held);
+    assert!(lifted & held == 0 && go_on_offer(&next, waiting) == 0 && next.why == tree.why & held, "one tap takes the offer and every reason away, but the person's own hold");
     assert!(next.agents[slot].phase == agent.phase && board_fits(&rules, &next), "the tap loses nothing");
-    if suspended && tree.why & !left == 0 && tree.phase == RunPhase::Paused {
-        assert!(next.phase == RunPhase::Running, "after the tap the work goes on, unless something else holds it");
-        assert!(!at_work(agent.phase) || !seated(&agent) || stands_of(&next, record_of(&next, slot), None) == Stands::Open { status: Status::Working });
+    if tree.why & held == 0 && tree.phase == RunPhase::Paused {
+        assert!(next.phase == RunPhase::Running, "after the tap the work goes on, unless the project is on hold");
+        assert!(!at_work(agent.phase) || !seated(&agent) || stands_of(&next, record_of(&next, slot), None) == ThreadStands::Open { status: Status::Working });
     }
 }
 

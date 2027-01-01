@@ -10,7 +10,7 @@
 //! 4. `seating`: whether a thread that the person wrote in gets a seat now, after room is made, or waits.
 
 use super::{
-    Asks, Board, Kept, MAXIMUM_AGENTS, Outcome, Pause, Phase, Place, QuestionHolder, Resolving, Stands, StatusSays, Tree, asks_at_or_below,
+    Asks, Board, Kept, MAXIMUM_AGENTS, Outcome, Pause, Phase, Place, QuestionHolder, Resolving, ThreadStands, StatusSays, Tree, asks_at_or_below,
     halted_at_or_below, heard_at_or_below, kept_of, pause_bit, seat_of, session_stands, standstill, status_says, works_at_or_below,
 };
 
@@ -111,7 +111,7 @@ pub fn may_answer(tree: &Board, id: u32) -> bool {
 }
 
 /// How the session stands.
-pub fn stands_of(tree: &Board, record: SessionRecord, holder: Option<QuestionHolder>) -> Stands {
+pub fn stands_of(tree: &Board, record: SessionRecord, holder: Option<QuestionHolder>) -> ThreadStands {
     session_stands(record.is_thread, place_of(tree, record), asks_of(tree, holder), standstill(tree.why))
 }
 
@@ -157,7 +157,8 @@ const LEFT: u16 = 1 | 1 << 6;
 
 /// How much work was under way when the app was closed or ended, and still is: agents at work, and `waiting`, the threads
 /// with words that wait for a seat. More than none: the project's own conversation offers "Go on" once, for all of it. One
-/// tap takes both reasons away ([`go_on_lifts`]).
+/// tap takes both reasons away ([`go_on_lifts`]). None: nothing was left, and the app lifts these reasons by itself when it
+/// opens the project.
 pub fn go_on_offer(tree: &Board, waiting: u8) -> u8 {
     if tree.why & LEFT == 0 {
         return 0;
@@ -171,16 +172,13 @@ pub fn go_on_offer(tree: &Board, waiting: u8) -> u8 {
     count
 }
 
-/// The reasons that the tap on "Go on" says have passed, each with a `Resume`. Words in a thread without a seat say the
-/// same: the app sends these before it asks for the seat (`seating`), because there is no agent yet to say them to.
+/// The reasons that the person's "Go on" or "Resume" says have passed, each with a `Resume`: every one but their own hold,
+/// which they end in the project's settings. Where one still holds, the next request meets it and says so again. A tap that
+/// left one behind would take the offer away and set nothing going. Words in a thread without a seat say the same: the app
+/// sends these before it asks for the seat (`seating`), because there is no agent yet to say them to.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn go_on_lifts() -> Vec<Pause> {
-    vec![Pause::Suspended, Pause::Closed]
-}
-
-/// Whether a reason is one that the tap on "Go on" takes away.
-pub fn is_left(why: Pause) -> bool {
-    pause_bit(why) & LEFT != 0
+    vec![Pause::Suspended, Pause::Offline, Pause::Limited, Pause::SignedOut, Pause::NoCredit, Pause::ModelPaused, Pause::Closed]
 }
 
 /// Whether a thread without a seat gets one.
@@ -233,7 +231,7 @@ pub fn seating(tree: &Board) -> Seating {
 
 /// How a session stands.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn session_standing(tree: &Tree, record: SessionRecord, holder: Option<QuestionHolder>) -> Stands {
+pub fn session_standing(tree: &Tree, record: SessionRecord, holder: Option<QuestionHolder>) -> ThreadStands {
     stands_of(&board(tree), record, holder)
 }
 

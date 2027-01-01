@@ -42,9 +42,9 @@ fn only_the_persons_own_words_go_on() {
 #[kani::proof]
 fn a_question_is_given_only_to_who_can_answer() {
     let (is_thread, is_halted): (bool, bool) = kani::any();
-    let (asker, to, state): (u32, u32, Stands) = kani::any();
+    let (asker, to, state): (u32, u32, ThreadStands) = kani::any();
     if may_decide(is_thread, asker == to, state, is_halted) {
-        assert!(is_thread && !is_halted && state != Stands::Resolved);
+        assert!(is_thread && !is_halted && state != ThreadStands::Resolved);
         let asked = question_asked(asker, QuestionKind::Preference, None);
         let step = question_step(asked, QuestionEvent::Passed { by: QuestionHolder::Person, to: QuestionHolder::Agent { id: to } });
         assert!(step.effect == QuestionEffect::Show && step.next.holder == QuestionHolder::Agent { id: to });
@@ -54,10 +54,10 @@ fn a_question_is_given_only_to_who_can_answer() {
 /// What a session wants of the person is never hidden behind a count, and nothing is counted where there is nothing.
 #[kani::proof]
 fn a_count_never_hides_a_question() {
-    let (tasks, state): (u32, Stands) = kani::any();
+    let (tasks, state): (u32, ThreadStands) = kani::any();
     let tells = tells_tasks(tasks, state);
     assert!(!tells || tasks > 0);
-    assert!(state != (Stands::Open { status: Status::NeedsYou }) || !tells);
+    assert!(state != (ThreadStands::Open { status: Status::NeedsYou }) || !tells);
 }
 
 /// Whatever number an agent asks for, it reads something where there is something, never more than twenty, and exactly what

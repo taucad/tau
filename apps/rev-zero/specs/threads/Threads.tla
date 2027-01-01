@@ -30,6 +30,10 @@
 (*   Check    "apply":    whether the person has seen the result is looked *)
 (*                        at when the thread is resolved                   *)
 (*            "compose":  when the coordinator decides to resolve it       *)
+(*   Quote    "newest":   the message that the coordinator names when it    *)
+(*                        says that the person asked counts only while it  *)
+(*                        is their newest word on the thread               *)
+(*            "any":      it counts however old it is                      *)
 (*   Late     "dropped":  an answer under an old ticket is dropped         *)
 (*            "taken":    it is taken                                      *)
 (*   Ack      "saved":    the coordinator is told "switched" after the     *)
@@ -75,7 +79,7 @@ CONSTANTS Threads,
           MaxWrites,    \* how often the person writes in a conversation
           MaxCrashes,   \* how often the app is ended
           MaxResolves,  \* how often somebody sets out to resolve a thread
-          Order, Lookup, Stamp, Check, Late, Ack, Refusal, Relaunch, Halt, Copy, Seating, NoSeat
+          Order, Lookup, Stamp, Check, Quote, Late, Ack, Refusal, Relaunch, Halt, Copy, Seating, NoSeat
 
 None == "none"
 NoFlight == [model |-> None, ticket |-> 0]
@@ -117,6 +121,8 @@ VARIABLES clock,      \* how many instructions the person has given
           suspended,  \* the app was ended in the middle of the work, and nobody has said to go on
           offered,    \* the offer to go on is shown
           unasked,    \* work that the app left went on without the person's word (kept to compare with)
+          written,    \* how often the person has written in each thread
+          overruled,  \* an agent resolved a thread over words that the person wrote in it afterwards (kept to compare with)
           writes, crashes, resolves
 
 models == <<clock, said, calls, chosen, since, usual, usualSince, only, onlySince, reached, acked, toAck, unsaved>>
@@ -125,7 +131,7 @@ shelf == <<kept, by, news>>
 room == <<seated, queued, dropped>>
 lead == <<coord, unread, lost, woke>>
 app == <<suspended, offered, unasked>>
-counts == <<writes, crashes, resolves>>
+counts == <<written, overruled, writes, crashes, resolves>>
 vars == <<models, runs, shelf, room, lead, app, counts>>
 
 Max(S) == IF S = {} THEN 0 ELSE CHOOSE n \in S : \A o \in S : o <= n
@@ -163,6 +169,7 @@ Init ==
   /\ dropped = FALSE
   /\ coord = "rest" /\ unread = {} /\ lost = FALSE /\ woke = FALSE
   /\ suspended = FALSE /\ offered = FALSE /\ unasked = FALSE
+  /\ written = [t \in Threads |-> 0] /\ overruled = FALSE
   /\ writes = 0 /\ crashes = 0 /\ resolves = 0
 
 \* ---------------------------------------------------------------- models ----
@@ -327,7 +334,7 @@ WriteMain ==
   /\ writes' = writes + 1
   /\ coord' = "work"
   /\ suspended' = FALSE /\ offered' = FALSE
-  /\ UNCHANGED <<models, runs, shelf, room, unread, lost, woke, unasked, crashes, resolves>>
+  /\ UNCHANGED <<models, runs, shelf, room, unread, lost, woke, unasked, written, overruled, crashes, resolves>>
 
 \* --------------------------------------------------------------- requests ----
 
@@ -429,6 +436,7 @@ Interrupt(t) ==
 Write(t) ==
   /\ writes < MaxWrites /\ ticket[t] <= MaxTicket
   /\ writes' = writes + 1
+  /\ written' = [written EXCEPT ![t] = @ + 1]
   /\ kept' = [kept EXCEPT ![t] = "open"]
   /\ by' = [by EXCEPT ![t] = None]
   /\ news' = [news EXCEPT ![t] = FALSE]
@@ -442,7 +450,7 @@ Write(t) ==
                      THEN work' = [work EXCEPT ![t] = TRUE] /\ queued' = [queued EXCEPT ![t] = TRUE] /\ UNCHANGED <<seated, dropped>>
                      ELSE dropped' = TRUE /\ UNCHANGED <<work, seated, queued>>
   /\ Hears(t, Copy = "wakes")
-  /\ UNCHANGED <<models, flight, ticket, tries, net, made, maker, foreign, lateTaken, blamed, unasked, crashes, resolves>>
+  /\ UNCHANGED <<models, flight, ticket, tries, net, made, maker, foreign, lateTaken, blamed, unasked, overruled, crashes, resolves>>
 
 \* The person opens the thread and reads.
 Open(t) ==
@@ -461,25 +469,26 @@ Resolved(t, who) ==
   /\ queued' = [queued EXCEPT ![t] = FALSE]
 
 \* The coordinator decides to resolve a thread. `seen` is what it knows then. `asked`: the person told it to, and the
-\* call names their message.
-Decide(t, asked) ==
-  /\ kept[t] = "open" /\ resolves < MaxResolves
+\* call names their message. `n`: how often they had written in the thread by then. It may be an old message.
+Decide(t, asked, n) ==
+  /\ kept[t] = "open" /\ resolves < MaxResolves /\ (asked \/ n = written[t])
   /\ resolves' = resolves + 1
   /\ ~\E c \in calls : c.kind = "resolve" /\ c.for = t
-  /\ calls' = calls \cup {[kind |-> "resolve", k |-> "none", for |-> t, model |-> First, n |-> 0, seen |-> ~news[t], asked |-> asked]}
+  /\ calls' = calls \cup {[kind |-> "resolve", k |-> "none", for |-> t, model |-> First, n |-> n, seen |-> ~news[t], asked |-> asked]}
   /\ UNCHANGED <<clock, said, chosen, since, usual, usualSince, only, onlySince, reached, acked, toAck, unsaved, runs, shelf, room, lead, app,
-                 writes, crashes>>
+                 written, overruled, writes, crashes>>
 
 \* Its tool call arrives. Resolving ends what runs, also in the middle of a turn. With the person's word it is their
-\* own resolve. Without, it is refused while something is unseen.
+\* own resolve, unless they have written in the thread since. Without, it is refused while something is unseen.
 Resolve(c) ==
   /\ c \in calls /\ c.kind = "resolve"
   /\ calls' = calls \ {c}
-  /\ IF kept[c.for] = "open" /\ (c.asked \/ (IF Check = "apply" THEN ~news[c.for] ELSE c.seen))
-       THEN Resolved(c.for, IF c.asked THEN "person" ELSE "agent")
-       ELSE UNCHANGED <<kept, by, work, flight, seated, queued>>
+  /\ LET holds == c.asked /\ (Quote = "any" \/ c.n = written[c.for])
+     IN IF kept[c.for] = "open" /\ (holds \/ (IF Check = "apply" THEN ~news[c.for] ELSE c.seen))
+          THEN Resolved(c.for, IF holds THEN "person" ELSE "agent") /\ overruled' = (overruled \/ (holds /\ c.n < written[c.for]))
+          ELSE UNCHANGED <<kept, by, work, flight, seated, queued, overruled>>
   /\ UNCHANGED <<clock, said, chosen, since, usual, usualSince, only, onlySince, reached, acked, toAck, unsaved, ticket, tries, net, made, maker,
-                 foreign, lateTaken, failed, blamed, news, dropped, lead, app, counts>>
+                 foreign, lateTaken, failed, blamed, news, dropped, lead, app, written, writes, crashes, resolves>>
 
 \* The person resolves it: always.
 PersonResolves(t) ==
@@ -487,7 +496,7 @@ PersonResolves(t) ==
   /\ resolves' = resolves + 1
   /\ Resolved(t, "person")
   /\ news' = [news EXCEPT ![t] = FALSE]
-  /\ UNCHANGED <<models, ticket, tries, net, made, maker, foreign, lateTaken, failed, blamed, dropped, lead, app, writes, crashes>>
+  /\ UNCHANGED <<models, ticket, tries, net, made, maker, foreign, lateTaken, failed, blamed, dropped, lead, app, written, overruled, writes, crashes>>
 
 \* ------------------------------------------------------------------ the app ----
 
@@ -503,7 +512,7 @@ Crash ==
   /\ suspended' = (suspended \/ AtWork)
   /\ offered' = IF Relaunch = "offer" THEN (suspended \/ AtWork) ELSE offered
   /\ UNCHANGED <<clock, said, calls, chosen, since, usual, usualSince, only, onlySince, reached, acked, toAck, work, ticket, tries, net, made,
-                 maker, foreign, lateTaken, failed, blamed, shelf, room, lead, unasked, writes, resolves>>
+                 maker, foreign, lateTaken, failed, blamed, shelf, room, lead, unasked, written, overruled, writes, resolves>>
 
 \* The person taps "Go on".
 GoOn ==
@@ -519,7 +528,7 @@ Next ==
   \/ \E c \in toAck : Answer(c)
   \/ \E c \in unsaved : SaveLater(c)
   \/ \E t \in Threads : Send(t) \/ Spent(t) \/ Seat(t) \/ Interrupt(t) \/ Write(t) \/ Open(t) \/ PersonResolves(t)
-  \/ \E t \in Threads, asked \in BOOLEAN : Decide(t, asked)
+  \/ \E t \in Threads, asked \in BOOLEAN : \E n \in 0..written[t] : Decide(t, asked, n)
   \/ \E r \in net : Answered(r)
   \/ CoordReads \/ CoordEnds \/ StopCoord \/ WriteMain
   \/ Crash \/ GoOn
@@ -560,6 +569,9 @@ MarkedByItsMaker == \A t \in Threads : made[t] = maker[t]
 \* The coordinator never resolves, of its own accord, a thread with something the person has not seen, and nothing
 \* unseen comes to light in it afterwards.
 UnseenNeverResolved == \A t \in Threads : (kept[t] = "resolved" /\ by[t] = "agent") => ~news[t]
+
+\* An agent never resolves a thread with an older word of the person's over what they have written in it since.
+NewerWordsStand == ~overruled
 
 \* Nothing that is resolved runs, has a seat or waits for one.
 ResolvedRunsNothing == \A t \in Threads : kept[t] = "resolved" => (~work[t] /\ flight[t] = NoFlight /\ t \notin seated /\ ~queued[t])

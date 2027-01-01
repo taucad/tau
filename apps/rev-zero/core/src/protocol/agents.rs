@@ -870,7 +870,9 @@ pub fn tree_restart(births: u32, confined: bool) -> Tree {
 
 /// A tree as it is read from disk, with every reason to pause that this app does not know turned into the one that says
 /// the app was closed: an older app gave one that is gone, and a newer one may give others. Nobody here could say that such
-/// a reason has passed, and the offer to go on takes this one away. The host does this before it asks [`tree_fits`].
+/// a reason has passed, and the offer to go on takes this one away. So does the person's hold: the project itself says
+/// whether it is on hold, and the host gives the reason again where it is. One left in the tree of a project whose hold was
+/// ended meanwhile would never pass. The host does this before it asks [`tree_fits`].
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn tree_mended(tree: Tree) -> Tree {
     Tree { why: why_mended(tree.why), ..tree }
@@ -878,7 +880,8 @@ pub fn tree_mended(tree: Tree) -> Tree {
 
 /// [`tree_mended`] for the reasons alone.
 pub fn why_mended(why: u16) -> u16 {
-    if why & !ANY_PAUSE == 0 { why } else { why & ANY_PAUSE | pause_bit(Pause::Suspended) }
+    let known = ANY_PAUSE & !pause_bit(Pause::Held);
+    if why & !known == 0 { why } else { why & known | pause_bit(Pause::Suspended) }
 }
 
 /// The reasons for which nothing may move now, for the host to say. None when the tree is free

@@ -1,7 +1,7 @@
 //! What one session can know and say of another: where it stands in the project, who may write to it, which words of the
 //! person's go on to it, and which one a title means.
 
-use crate::protocol::{Stands, Status};
+use crate::protocol::{ThreadStands, Status};
 
 /// Whether a session is listed under another one. `of` is that one's number, and 0 is the project's own conversation, which
 /// also has those whose starter is gone for good.
@@ -51,14 +51,14 @@ pub fn is_persons_to_pass(by_person: bool, by_agent: bool, is_question: bool, st
 /// Whether the person can give a question of one session to this one to decide. Never to the one that asks, and only to a
 /// thread that goes on: one that is resolved, or that they interrupted, would never answer.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn may_decide(is_thread: bool, is_asker: bool, standing: Stands, is_halted: bool) -> bool {
-    is_thread && !is_asker && standing != Stands::Resolved && !is_halted
+pub fn may_decide(is_thread: bool, is_asker: bool, standing: ThreadStands, is_halted: bool) -> bool {
+    is_thread && !is_asker && standing != ThreadStands::Resolved && !is_halted
 }
 
 /// Whether the line about a session begins with how far its tasks are. While it needs the person, what it wants of them
 /// is all that counts.
-pub fn tells_tasks(tasks: u32, standing: Stands) -> bool {
-    tasks > 0 && standing != (Stands::Open { status: Status::NeedsYou })
+pub fn tells_tasks(tasks: u32, standing: ThreadStands) -> bool {
+    tasks > 0 && standing != (ThreadStands::Open { status: Status::NeedsYou })
 }
 
 /// How many messages of another conversation an agent reads when it does not say, and at most.

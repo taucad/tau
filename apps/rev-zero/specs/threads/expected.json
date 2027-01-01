@@ -108,6 +108,14 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "Threads.mistake-old-word-resolves.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NewerWordsStand"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "Threads.before-nobody-continues.cfg": {
       "tier": "pr",
       "expect": {

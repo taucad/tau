@@ -56,16 +56,16 @@ fn each_stands_one_deeper() {
 #[kani::unwind(6)]
 fn work_inside_is_never_overlooked() {
     let starters = a_family();
-    let stand: [Stands; ALL] = kani::any();
+    let stand: [ThreadStands; ALL] = kani::any();
     let (of, probe) = (a_place(), a_place());
     let found = heading(&starters, &stand, of);
-    let pressing = |stands: Stands| matches!(stands, Stands::Open { status: Status::NeedsYou | Status::Working });
+    let pressing = |stands: ThreadStands| matches!(stands, ThreadStands::Open { status: Status::NeedsYou | Status::Working });
     assert!(found >= stand[of]);
-    if stand[of] != Stands::Resolved && is_inside(&starters, probe, of) && pressing(stand[probe]) {
+    if stand[of] != ThreadStands::Resolved && is_inside(&starters, probe, of) && pressing(stand[probe]) {
         assert!(found >= stand[probe]);
     }
     assert!(found == stand[of] || pressing(found));
     // What went wrong inside is for the one that started it, and nothing inside opens a resolved one.
-    assert!(found != (Stands::Open { status: Status::Failed }) || stand[of] == found);
-    assert!(stand[of] != Stands::Resolved || found == Stands::Resolved);
+    assert!(found != (ThreadStands::Open { status: Status::Failed }) || stand[of] == found);
+    assert!(stand[of] != ThreadStands::Resolved || found == ThreadStands::Resolved);
 }

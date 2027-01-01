@@ -37,7 +37,7 @@ pub enum Status {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
-pub enum Stands {
+pub enum ThreadStands {
     Resolved,
     Open { status: Status },
 }
@@ -75,7 +75,8 @@ pub enum Asks {
 pub enum Standstill {
     /// Nothing is in the way.
     Moving,
-    /// It goes on by itself: the phone is offline, or Tau asked for fewer requests.
+    /// It passes without the person: the phone is offline, or Tau asked for fewer requests. The app sees when the phone is
+    /// back on a network and says so to the tree (`Resume`).
     Passing,
     /// The app was closed or ended in the middle of the work, or the person closed the project. Nobody said to stop. It
     /// goes on with one tap, or when the person writes.
@@ -135,14 +136,14 @@ pub fn is_at_work(place: Place) -> bool {
 /// A question to the person is never behind "resolved": whoever resolves a thread drops its questions first
 /// (`drops_questions`), and should one be left all the same, it is shown.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn session_stands(is_thread: bool, place: Place, asks: Asks, still: Standstill) -> Stands {
-    let open = |status| Stands::Open { status };
+pub fn session_stands(is_thread: bool, place: Place, asks: Asks, still: Standstill) -> ThreadStands {
+    let open = |status| ThreadStands::Open { status };
     let outcome = match place {
         _ if asks == Asks::Person => return open(Status::NeedsYou),
-        Place::Aside { is_resolved: true, .. } => return Stands::Resolved,
+        Place::Aside { is_resolved: true, .. } => return ThreadStands::Resolved,
         // A worker that has finished is done with, and nobody has to say so. One that failed stays in sight, and so
         // does one that was cut off: its work is not done.
-        Place::Aside { outcome: Outcome::Done | Outcome::Flawed, .. } if !is_thread => return Stands::Resolved,
+        Place::Aside { outcome: Outcome::Done | Outcome::Flawed, .. } if !is_thread => return ThreadStands::Resolved,
         _ if is_at_work(place) => {
             return open(match still {
                 Standstill::Lasting => Status::Failed,
@@ -166,10 +167,10 @@ pub fn session_stands(is_thread: bool, place: Place, asks: Asks, still: Standsti
 
 /// The status of a session that is open, and idle for one that is resolved.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn status_of(standing: Stands) -> Status {
+pub fn status_of(standing: ThreadStands) -> Status {
     match standing {
-        Stands::Open { status } => status,
-        Stands::Resolved => Status::Idle,
+        ThreadStands::Open { status } => status,
+        ThreadStands::Resolved => Status::Idle,
     }
 }
 
@@ -243,8 +244,8 @@ pub fn status_says(is_thread: bool, place: Place, asks: Asks, still: Standstill,
         Place::Queued => Outcome::Done,
     };
     match outcome {
-        Outcome::Asked if matches!(asks, Asks::Agent { .. }) && stands != Stands::Resolved => StatusSays::AskedOther,
-        Outcome::Asked if stands == (Stands::Open { status: Status::NeedsYou }) => {
+        Outcome::Asked if matches!(asks, Asks::Agent { .. }) && stands != ThreadStands::Resolved => StatusSays::AskedOther,
+        Outcome::Asked if stands == (ThreadStands::Open { status: Status::NeedsYou }) => {
             if has_answer { StatusSays::LastWords } else { StatusSays::NeedsYou }
         }
         Outcome::Flawed => StatusSays::Flawed,
@@ -254,7 +255,7 @@ pub fn status_says(is_thread: bool, place: Place, asks: Asks, still: Standstill,
         Outcome::Stopped => StatusSays::Interrupted,
         Outcome::Done | Outcome::Asked if has_answer => StatusSays::FirstLine,
         // "Finished" would promise more than is so.
-        Outcome::Done | Outcome::Asked if has_tasks_left && stands != Stands::Resolved => StatusSays::TasksLeft,
+        Outcome::Done | Outcome::Asked if has_tasks_left && stands != ThreadStands::Resolved => StatusSays::TasksLeft,
         Outcome::Done | Outcome::Asked => StatusSays::Finished,
     }
 }
@@ -262,9 +263,9 @@ pub fn status_says(is_thread: bool, place: Place, asks: Asks, still: Standstill,
 /// Where the page of all sessions has one, by how it stands itself and how one `inside` it does (`heading` goes through
 /// them all). One that is idle while a part of its work goes on, or needs the person, is found where that part would be.
 /// What failed inside is for the session that started it to deal with, and nothing inside opens a resolved one.
-pub fn status_group(own: Stands, inside: Stands) -> Stands {
+pub fn status_group(own: ThreadStands, inside: ThreadStands) -> ThreadStands {
     match (own, inside) {
-        (Stands::Open { .. }, Stands::Open { status: Status::NeedsYou | Status::Working }) => own.max(inside),
+        (ThreadStands::Open { .. }, ThreadStands::Open { status: Status::NeedsYou | Status::Working }) => own.max(inside),
         _ => own,
     }
 }
@@ -274,8 +275,8 @@ pub fn status_group(own: Stands, inside: Stands) -> Stands {
 /// says so, and the person knows why nobody resolves it. `has_news`: a turn of it ended, it asked, it failed or a change
 /// of it landed since the person last had it open (`news_after`).
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn shows_dot(standing: Stands, has_news: bool) -> bool {
-    has_news && matches!(standing, Stands::Open { status: Status::Idle | Status::Working })
+pub fn shows_dot(standing: ThreadStands, has_news: bool) -> bool {
+    has_news && matches!(standing, ThreadStands::Open { status: Status::Idle | Status::Working })
 }
 
 /// Whether a session counts in the number on the button that opens the page of all sessions: one that needs the person,
@@ -283,11 +284,11 @@ pub fn shows_dot(standing: Stands, has_news: bool) -> bool {
 /// its starter was told, and what the starter does about it is seen there. Its row still says that it failed, until the
 /// starter is resolved, the person resolves it, or a week has passed.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn is_counted(is_thread: bool, standing: Stands) -> bool {
+pub fn is_counted(is_thread: bool, standing: ThreadStands) -> bool {
     match standing {
-        Stands::Open { status: Status::NeedsYou } => true,
-        Stands::Open { status: Status::Failed } => is_thread,
-        Stands::Open { status: Status::Working | Status::Idle } | Stands::Resolved => false,
+        ThreadStands::Open { status: Status::NeedsYou } => true,
+        ThreadStands::Open { status: Status::Failed } => is_thread,
+        ThreadStands::Open { status: Status::Working | Status::Idle } | ThreadStands::Resolved => false,
     }
 }
 
@@ -295,10 +296,10 @@ pub fn is_counted(is_thread: bool, standing: Stands) -> bool {
 /// is idle: finished work waits with its dot. That everybody in a project is done is still said once, for the project
 /// and not for a session.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn status_notice(is_thread: bool, standing: Stands) -> Option<Notice> {
+pub fn status_notice(is_thread: bool, standing: ThreadStands) -> Option<Notice> {
     match standing {
         _ if !is_counted(is_thread, standing) => None,
-        Stands::Open { status: Status::NeedsYou } => Some(Notice::Asks),
+        ThreadStands::Open { status: Status::NeedsYou } => Some(Notice::Asks),
         _ => Some(Notice::Stopped),
     }
 }
@@ -331,22 +332,22 @@ pub enum TaskSign {
 
 /// The sign of a task follows the status of its session. Tasks never change a status, and no task has a pause sign.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn task_sign(task: TaskState, standing: Stands) -> TaskSign {
+pub fn task_sign(task: TaskState, standing: ThreadStands) -> TaskSign {
     match (task, standing) {
         (TaskState::Done, _) => TaskSign::Done,
-        (_, Stands::Resolved) => TaskSign::Dropped,
-        (TaskState::Doing, Stands::Open { status: Status::Working }) => TaskSign::Turning,
-        (TaskState::Doing, Stands::Open { .. }) => TaskSign::Place,
-        (TaskState::Open, Stands::Open { .. }) => TaskSign::Open,
+        (_, ThreadStands::Resolved) => TaskSign::Dropped,
+        (TaskState::Doing, ThreadStands::Open { status: Status::Working }) => TaskSign::Turning,
+        (TaskState::Doing, ThreadStands::Open { .. }) => TaskSign::Place,
+        (TaskState::Open, ThreadStands::Open { .. }) => TaskSign::Open,
     }
 }
 
 /// How many of a session's tasks count as left to do, of those not done. None of a resolved one.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn tasks_left(standing: Stands, open: u32, doing: u32) -> u32 {
+pub fn tasks_left(standing: ThreadStands, open: u32, doing: u32) -> u32 {
     match standing {
-        Stands::Resolved => 0,
-        Stands::Open { .. } => open.saturating_add(doing),
+        ThreadStands::Resolved => 0,
+        ThreadStands::Open { .. } => open.saturating_add(doing),
     }
 }
 
@@ -357,7 +358,7 @@ pub const UNUSED_SECONDS: u64 = 7 * 24 * 60 * 60;
 /// while it, or one it started, is at work or needs the person (`is_live`), and not while it `has_news` that they have
 /// not seen: somebody who was away for two weeks finds everything where it was.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn resolves_by_itself(standing: Stands, is_live: bool, has_news: bool, unused: u64) -> bool {
-    let rests = matches!(standing, Stands::Open { status: Status::Idle | Status::Failed });
+pub fn resolves_by_itself(standing: ThreadStands, is_live: bool, has_news: bool, unused: u64) -> bool {
+    let rests = matches!(standing, ThreadStands::Open { status: Status::Idle | Status::Failed });
     rests && !is_live && !has_news && unused >= UNUSED_SECONDS
 }

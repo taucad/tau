@@ -5,8 +5,8 @@
 
 use crate::protocol::*;
 
-fn open(status: Status) -> Stands {
-    Stands::Open { status }
+fn open(status: Status) -> ThreadStands {
+    ThreadStands::Open { status }
 }
 
 fn failed(outcome: Outcome) -> bool {
@@ -34,13 +34,13 @@ fn every_session_has_exactly_one_status() {
     let waits = rests && outcome == Outcome::Asked && asks == (Asks::Agent { works: true });
     let works = !resolved && !needs && moves(still) && (!rests || waits);
     let fails = !resolved && !needs && if rests { failed(outcome) } else { still == Standstill::Lasting };
-    assert!((stands == Stands::Resolved) == resolved);
+    assert!((stands == ThreadStands::Resolved) == resolved);
     assert!((stands == open(Status::NeedsYou)) == needs);
     assert!((stands == open(Status::Working)) == works);
     assert!((stands == open(Status::Failed)) == fails);
     assert!((stands == open(Status::Idle)) == !(resolved || needs || works || fails));
     // The status of a resolved one, where a status is asked for, is idle.
-    assert!(stands != Stands::Resolved || status_of(stands) == Status::Idle);
+    assert!(stands != ThreadStands::Resolved || status_of(stands) == Status::Idle);
 }
 
 /// Resolved and running never hold together. A session that has a seat, or whose words wait for one, is never resolved,
@@ -50,16 +50,16 @@ fn every_session_has_exactly_one_status() {
 fn nothing_resolved_runs() {
     let (is_thread, place, asks, still): (bool, Place, Asks, Standstill) = kani::any();
     let stands = session_stands(is_thread, place, asks, still);
-    if stands == Stands::Resolved {
+    if stands == ThreadStands::Resolved {
         assert!(!is_at_work(place) && matches!(place, Place::Aside { .. }) && asks != Asks::Person);
     }
     if matches!(place, Place::Seated { .. } | Place::Queued) {
-        assert!(stands != Stands::Resolved);
+        assert!(stands != ThreadStands::Resolved);
     }
     let outcome: Outcome = kani::any();
     let cut = session_stands(false, Place::Aside { outcome, is_resolved: false }, asks, still);
     if !matches!(outcome, Outcome::Done | Outcome::Flawed) {
-        assert!(cut != Stands::Resolved);
+        assert!(cut != ThreadStands::Resolved);
     }
     if outcome == Outcome::Stopped && asks != Asks::Person {
         assert!(cut == open(Status::Idle));
@@ -151,14 +151,14 @@ fn what_was_interrupted_is_idle_and_says_by_whom() {
 /// the tasks of a resolved session count no longer.
 #[kani::proof]
 fn tasks_follow_the_status() {
-    let (task, stands, open_tasks, doing): (TaskState, Stands, u32, u32) = kani::any();
+    let (task, stands, open_tasks, doing): (TaskState, ThreadStands, u32, u32) = kani::any();
     let sign = task_sign(task, stands);
     assert!((sign == TaskSign::Turning) == (task == TaskState::Doing && stands == open(Status::Working)));
     assert!((sign == TaskSign::Done) == (task == TaskState::Done));
-    assert!((sign == TaskSign::Dropped) == (task != TaskState::Done && stands == Stands::Resolved));
+    assert!((sign == TaskSign::Dropped) == (task != TaskState::Done && stands == ThreadStands::Resolved));
     let left = tasks_left(stands, open_tasks, doing);
-    assert!(stands != Stands::Resolved || left == 0);
-    assert!(stands == Stands::Resolved || left >= open_tasks.max(doing));
+    assert!(stands != ThreadStands::Resolved || left == 0);
+    assert!(stands == ThreadStands::Resolved || left >= open_tasks.max(doing));
 }
 
 /// The dot, the count and the notice. The dot shows whenever there is news and the status does not ask for the person
@@ -166,8 +166,8 @@ fn tasks_follow_the_status() {
 /// outside the app. An idle or a resolved one never is.
 #[kani::proof]
 fn only_what_needs_the_person_draws_the_eye() {
-    let (stands, has_news, is_thread): (Stands, bool, bool) = kani::any();
-    let quiet = matches!(stands, Stands::Open { status: Status::Idle | Status::Working });
+    let (stands, has_news, is_thread): (ThreadStands, bool, bool) = kani::any();
+    let quiet = matches!(stands, ThreadStands::Open { status: Status::Idle | Status::Working });
     assert!(shows_dot(stands, has_news) == (has_news && quiet));
     // A worker that failed is its starter's to deal with: the person cannot write to it.
     let pressing = stands == open(Status::NeedsYou) || (stands == open(Status::Failed) && is_thread);
@@ -175,7 +175,7 @@ fn only_what_needs_the_person_draws_the_eye() {
     assert!(status_notice(is_thread, stands).is_some() == pressing);
     assert!(status_notice(is_thread, stands) != Some(Notice::Done));
     // Whatever keeps an agent from resolving a thread as unseen is in sight: the dot, or a status that asks for more.
-    assert!(!has_news || stands == Stands::Resolved || shows_dot(stands, has_news) || is_counted(true, stands));
+    assert!(!has_news || stands == ThreadStands::Resolved || shows_dot(stands, has_news) || is_counted(true, stands));
     // Opening the thread takes the dot away.
     assert!(!shows_dot(stands, news_after(has_news, NewsEvent::Opened, kani::any())));
 }
@@ -189,15 +189,15 @@ fn a_line_says_what_the_status_says() {
     let is_well = matches!(says, StatusSays::Finished | StatusSays::FirstLine);
     let goes = matches!(says, StatusSays::Progress | StatusSays::WaitsForOthers | StatusSays::TriesAgain | StatusSays::WaitsForWay | StatusSays::WaitsForPlace);
     match stands {
-        Stands::Open { status: Status::NeedsYou } => {
+        ThreadStands::Open { status: Status::NeedsYou } => {
             assert!(matches!(says, StatusSays::Question | StatusSays::LastWords | StatusSays::NeedsYou));
         }
-        Stands::Open { status: Status::Failed } => {
+        ThreadStands::Open { status: Status::Failed } => {
             assert!(matches!(says, StatusSays::Remedy | StatusSays::GaveUp | StatusSays::NoAnswer | StatusSays::Declined));
         }
-        Stands::Open { status: Status::Working } => assert!(goes || says == StatusSays::AskedOther),
-        Stands::Open { status: Status::Idle } => assert!(!goes && !matches!(says, StatusSays::Remedy | StatusSays::Question)),
-        Stands::Resolved => assert!(!goes && says != StatusSays::Question && says != StatusSays::AskedOther),
+        ThreadStands::Open { status: Status::Working } => assert!(goes || says == StatusSays::AskedOther),
+        ThreadStands::Open { status: Status::Idle } => assert!(!goes && !matches!(says, StatusSays::Remedy | StatusSays::Question)),
+        ThreadStands::Resolved => assert!(!goes && says != StatusSays::Question && says != StatusSays::AskedOther),
     }
     // Nothing says that it went well when it did not, or that it is at work when it is not.
     assert!(!is_well || !is_at_work(place));
@@ -206,7 +206,7 @@ fn a_line_says_what_the_status_says() {
     assert!(says != StatusSays::OnHold || (still == Standstill::Held && is_at_work(place) && stands == open(Status::Idle)));
     assert!(says != StatusSays::AppClosed || (still == Standstill::Left && is_at_work(place) && stands == open(Status::Idle)));
     // "Finished" is never said beside tasks that are left.
-    assert!(says != StatusSays::Finished || !has_tasks_left || stands == Stands::Resolved);
+    assert!(says != StatusSays::Finished || !has_tasks_left || stands == ThreadStands::Resolved);
     assert!(says != StatusSays::TasksLeft || (has_tasks_left && !has_answer));
 }
 
@@ -237,12 +237,12 @@ fn a_standstill_means_one_thing() {
 /// inside opens a resolved one.
 #[kani::proof]
 fn a_question_inside_is_found() {
-    let (own, inside): (Stands, Stands) = kani::any();
+    let (own, inside): (ThreadStands, ThreadStands) = kani::any();
     let group = status_group(own, inside);
     assert!(group >= own);
-    assert!(own == Stands::Resolved || inside != open(Status::NeedsYou) || group == open(Status::NeedsYou));
+    assert!(own == ThreadStands::Resolved || inside != open(Status::NeedsYou) || group == open(Status::NeedsYou));
     assert!(group == own || group == inside);
-    assert!(own != Stands::Resolved || group == Stands::Resolved);
+    assert!(own != ThreadStands::Resolved || group == ThreadStands::Resolved);
     // What went wrong inside is for the one that started it.
     assert!(group != open(Status::Failed) || own == open(Status::Failed));
 }
@@ -250,9 +250,9 @@ fn a_question_inside_is_found() {
 /// Time alone never hides what needs the person, what is at work, or what they have not seen.
 #[kani::proof]
 fn only_what_nobody_needs_resolves_by_itself() {
-    let (stands, is_live, has_news, unused): (Stands, bool, bool, u64) = kani::any();
+    let (stands, is_live, has_news, unused): (ThreadStands, bool, bool, u64) = kani::any();
     if resolves_by_itself(stands, is_live, has_news, unused) {
-        assert!(matches!(stands, Stands::Open { status: Status::Idle | Status::Failed }));
+        assert!(matches!(stands, ThreadStands::Open { status: Status::Idle | Status::Failed }));
         assert!(!is_live && !has_news && unused >= UNUSED_SECONDS);
         // Waiting longer changes nothing about that.
         let longer: u64 = kani::any();

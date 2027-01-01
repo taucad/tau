@@ -26,7 +26,7 @@ fn numbered(shelf: &[Shelved; ALL]) {
 fn an_unseen_result_is_never_resolved_for_the_person() {
     let (by, of): (Resolver, Resolving) = kani::any();
     let meets = resolve_meets(by, of);
-    let needs = of.asks || of.standing == (Stands::Open { status: Status::NeedsYou });
+    let needs = of.asks || of.standing == (ThreadStands::Open { status: Status::NeedsYou });
     let persons = matches!(by, Resolver::Person | Resolver::Agent { asked: true });
     if let ResolveMeets::Resolves { ends_work, drops_questions } = meets {
         if !persons {
@@ -41,13 +41,13 @@ fn an_unseen_result_is_never_resolved_for_the_person() {
     }
     // The person is never refused, and a second resolve changes nothing.
     assert!(by != Resolver::Person || !matches!(meets, ResolveMeets::Stays { .. }));
-    assert!((meets == ResolveMeets::Already) == (of.standing == Stands::Resolved));
+    assert!((meets == ResolveMeets::Already) == (of.standing == ThreadStands::Resolved));
     // Their word through an agent is their own resolve of a thread: unseen news is no obstacle, and nothing else is.
-    if by == (Resolver::Agent { asked: true }) && of.is_thread && of.standing != Stands::Resolved {
+    if by == (Resolver::Agent { asked: true }) && of.is_thread && of.standing != ThreadStands::Resolved {
         assert!(meets == ResolveMeets::Resolves { ends_work: of.works, drops_questions: true });
     }
     // The reasons, in the order in which they are said.
-    if by == (Resolver::Agent { asked: false }) && of.standing != Stands::Resolved {
+    if by == (Resolver::Agent { asked: false }) && of.standing != ThreadStands::Resolved {
         let expected = if !of.is_thread {
             ResolveMeets::Stays { why: Unresolved::NotAThread }
         } else if needs {
@@ -65,6 +65,41 @@ fn an_unseen_result_is_never_resolved_for_the_person() {
         // A thread in the middle of its work, with nothing of the person's in it and nothing unseen, goes at once.
         kani::cover!(matches!(meets, ResolveMeets::Resolves { ends_work: true, .. }));
     }
+}
+
+/// An agent's quote resolves a thread only as the person's newest word on it. The messages are followed step by step: they
+/// write in the thread or in one below it, they write somewhere else, or the thread is opened again. Whatever was quoted
+/// before they wrote in the thread, or before it was opened again, asks for nothing any more, and what they write
+/// afterwards does, also in the thread itself. So an agent that quotes an older message is refused like one that quotes
+/// none, and never ends work on their newer words or hides what they have not seen.
+#[kani::proof]
+fn an_old_message_resolves_nothing() {
+    // The count of their messages, and what the app keeps of the thread.
+    let (said, written, reopened): (u64, u64, u64) = kani::any();
+    kani::assume(written <= said && reopened <= said && said < u64::MAX);
+    let (found, step): (Option<u64>, u8) = kani::any();
+    // A quote is found in a message that was written.
+    kani::assume(found.is_none_or(|found| 1 <= found && found <= said));
+    let counted = resolve_asked(found, written, reopened);
+    let new = said + 1;
+    let (written, reopened) = match step {
+        // They write in it.
+        0 => (new, reopened),
+        // It is opened again.
+        1 => (written, said),
+        // They write somewhere else.
+        _ => (written, reopened),
+    };
+    let counts = resolve_asked(found, written, reopened);
+    assert!(counts == (counted && step > 1), "only a newer word about the thread itself takes the older one away");
+    assert!(resolve_asked(Some(new), written, reopened), "their newest message counts, wherever they wrote it");
+    assert!(!resolve_asked(None, written, reopened), "without a message nothing was asked");
+    let of: Resolving = kani::any();
+    if let ResolveMeets::Resolves { .. } = resolve_meets(Resolver::Agent { asked: counts }, of) {
+        assert!(counts || !of.is_answering && !of.has_news && !of.asks && !of.is_halted, "an old message ends nothing of theirs and hides nothing");
+    }
+    kani::cover!(counted && !counts);
+    kani::cover!(counts && step > 1 && written > 0 && reopened > 0);
 }
 
 /// What the person has not seen is settled by how turns end, not by words on the way: every end of a turn out of their
@@ -92,7 +127,7 @@ fn a_resolved_thread_runs_nothing() {
     let (outcome, is_thread, asks, still): (Outcome, bool, Asks, Standstill) = kani::any();
     let place = Place::Aside { outcome, is_resolved: true };
     assert!(!is_at_work(place));
-    let expected = if asks == Asks::Person { Stands::Open { status: Status::NeedsYou } } else { Stands::Resolved };
+    let expected = if asks == Asks::Person { ThreadStands::Open { status: Status::NeedsYou } } else { ThreadStands::Resolved };
     assert!(session_stands(is_thread, place, asks, still) == expected);
 }
 

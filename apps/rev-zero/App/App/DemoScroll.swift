@@ -264,6 +264,9 @@ enum DemoStream {
         var lower = 0.0
         /// For how many layouts on end it was that far below.
         var late = 0
+        /// Each height the conversation had: when, how far below the end, how high the bubbles and the place they come into
+        /// were, and its last parts.
+        var way: [String] = []
         var latest = 0
         /// For how many pictures on end the line that says what goes on stood there with the answer.
         var together = 0
@@ -272,6 +275,7 @@ enum DemoStream {
     private static var seen: Seen?
     private static var heights: [ObjectIdentifier: Double] = [:]
     private static var lists: [UUID: CGFloat] = [:]
+    private static var drawn = (height: 0.0, slot: 0.0)
     private static weak var app: AppModel?
 
     /// No more pictures: what is half written stays so, to be photographed.
@@ -282,6 +286,7 @@ enum DemoStream {
         let height = picture.bubbles.reduce(0) { $0 + $1.size.height + $1.gap }
         if let freezesAt, height > freezesAt, !picture.isStill { isFrozen = true }
         defer { heights[ObjectIdentifier(one)] = height }
+        drawn = (height, picture.slot)
         guard var now = seen else { return }
         now.pictures += 1
         now.higher = max(now.higher, height - (heights[ObjectIdentifier(one)] ?? 0))
@@ -300,7 +305,10 @@ enum DemoStream {
         now.latest = max(now.latest, now.late)
         if let before = lists[column] {
             now.lower = max(now.lower, before - height)
-            if before - height > 1 { print("stream lower: \(before) to \(height): \((Ruler.parts[column] ?? []).suffix(4).map { "\($0.id.place)" }.joined(separator: " "))") } // lint: allow read by CI
+        }
+        if lists[column] != height || below > 2 {
+            let parts = (Ruler.parts[column] ?? []).suffix(2).map { "\($0.id.place)" }.joined(separator: "+")
+            now.way.append("\(Int(CACurrentMediaTime() * 1_000) % 100_000):\(tenths(height))/\(tenths(below))/\(tenths(drawn.height))/\(tenths(drawn.slot))/\(parts)")
         }
         seen = now
     }
@@ -312,6 +320,7 @@ enum DemoStream {
         try await Task.sleep(for: .seconds(4))
         guard let its = seen else { return }
         seen = nil
+        print("stream way: \(name): \(its.way.prefix(600).joined(separator: " "))") // lint: allow read by CI
         let isSteady = its.pictures > 60 && its.latest <= 1 && its.lower <= 1 && its.most <= 6
         print("stream: \(name): \(its.pictures) pictures, the longest \(Int(its.longest * 1_000)) ms, its work at most \(Int(its.work / .microseconds(1))) µs, higher by \(tenths(its.higher)), below the end \(tenths(its.below)) for \(its.latest), lower by \(tenths(its.lower)), with another line \(its.most), steady: \(isSteady)") // lint: allow read by CI
     }

@@ -1,15 +1,8 @@
-import { useCallback } from 'react';
 import type { Rendering } from '@taucad/runtime';
 import { ViewerControls } from '@taucad/viewer/cad/viewer-controls';
 import type { ViewerViewFields } from '@taucad/viewer/cad/viewer-view-fields';
 import { useChatSessionInScope } from '#hooks/active-chat-provider.js';
 import { CaptureViewControl } from '#components/geometry/cad/capture-view-control.js';
-import { useCad, useCadSelector } from '#hooks/use-cad.js';
-import { selectCadOperationTimeout } from '#machines/cad.machine.js';
-import { defaultOperationTimeout } from '@taucad/ui-core/constants/editor.constants';
-import type { ViewerFrameRateLimit } from '@taucad/viewer/graphics/graphics-settings';
-import { cookieName } from '@taucad/ui-core/constants/cookie.constants';
-import { useCookie } from '#hooks/use-cookie.js';
 
 type ChatViewerControlsProps = Readonly<{
   /** Capture writes to the active chat draft and is unavailable in read-only shared sessions. */
@@ -29,8 +22,8 @@ type ChatViewerControlsProps = Readonly<{
 }>;
 
 /**
- * The project viewer's bar: `@taucad/viewer`'s {@link ViewerControls} with the app's capture and the CAD actor's render
- * timeout, with the navigation keys on (N1).
+ * The project viewer's bar: `@taucad/viewer`'s {@link ViewerControls} with the app's capture and the navigation keys on
+ * (N1).
  */
 export function ChatViewerControls({
   shouldEnableCapture = true,
@@ -42,28 +35,11 @@ export function ChatViewerControls({
   viewFields,
   onFlipBoard,
 }: ChatViewerControlsProps): React.JSX.Element {
-  const cadRef = useCad();
-  const operationTimeoutValue = useCadSelector(selectCadOperationTimeout, defaultOperationTimeout);
-  // Read here rather than through a shared hook module, which would add a chunk to the project route's first load.
-  const [storedFrameRate, setFrameRate] = useCookie<ViewerFrameRateLimit>(cookieName.viewerFrameRate, 'native');
-  const frameRateValue: ViewerFrameRateLimit = storedFrameRate === '60' ? '60' : 'native';
-  const setOperationTimeout = useCallback(
-    (operationTimeout: number) => {
-      cadRef?.send({ type: 'setOperationTimeout', operationTimeout });
-    },
-    [cadRef],
-  );
   return (
     <ViewerControls
       mobileAction={mobileAction}
       capture={shouldEnableCapture ? <AvailableCaptureViewControl captureRendering={captureRendering} /> : undefined}
       kernelSettings={kernelSettings}
-      operationTimeout={{
-        value: operationTimeoutValue,
-        defaultValue: defaultOperationTimeout,
-        onChange: setOperationTimeout,
-      }}
-      frameRate={{ value: frameRateValue, onChange: setFrameRate }}
       leading={leading}
       aboveControls={aboveControls}
       viewFields={viewFields}

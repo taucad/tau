@@ -22,7 +22,7 @@ import { Topic } from '@taucad/events';
 import type { ActorRefFrom, CallbackActorLogic } from 'xstate';
 import type { DockviewApi, SerializedDockview } from 'dockview-react';
 import { generateWorkbenchViewId } from '@taucad/workbench';
-import type { ViewerNode, WorkbenchEntries, WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
+import type { ViewerNode, WorkbenchView, WorkbenchViewId } from '@taucad/workbench';
 import type { Evaluation } from '@taucad/runtime';
 import { defaultGraphicsSettings } from '@taucad/viewer/graphics/graphics-settings';
 import { graphicsSettingsForView, newViewRecord } from '@taucad/workbench-panes/records/view-record';
@@ -252,7 +252,6 @@ export type ViewerAdapterFacts = Readonly<{
   admitsGeometry: boolean;
   mainEntryPath: string | undefined;
   viewRecords: ReadonlyMap<string, WorkbenchView>;
-  entriesRecord: WorkbenchEntries | undefined;
   /** The project's geometry units, by entry: a panel's title reads its build's offers. */
   geometryUnits: ReadonlyMap<string, CadRef>;
   viewCommands: Readonly<{
@@ -520,7 +519,6 @@ export const createViewerAdapterLogic = (): CallbackActorLogic<ViewerAdapterEven
         project.send({
           type: 'createGeometryUnit',
           entryPath,
-          operationTimeout: current.entriesRecord?.entries[entryPath]?.renderTimeout,
         });
       }
       if (entryPath && visibleGeometryDemand.get(viewId) !== entryPath) {

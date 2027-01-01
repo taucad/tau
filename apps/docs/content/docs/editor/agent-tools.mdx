@@ -27,7 +27,7 @@ This input creates a named view of an existing project file and shows it immedia
 }
 ```
 
-A view can instead use `{ "kind": "look", "direction": [0, -1, 0] }`; the direction points from the model toward the camera. Other view fields include `fieldOfView` (0 means orthographic), `upDirection`, display toggles, `grid.unit`, section cuts, and pinned measurements. Section and measurement lengths use metres in the model frame. `entries` changes a file's render timeout and component visibility for all its views.
+A view can instead use `{ "kind": "look", "direction": [0, -1, 0] }`; the direction points from the model toward the camera. Other view fields include `fieldOfView` (0 means orthographic), `upDirection`, display toggles, `grid.unit`, section cuts, and pinned measurements. Section and measurement lengths use metres in the model frame. `entries` changes a file's component visibility for all its views.
 
 `open` adds and activates a view, utility pane, or file tab. A file tab can request markdown `preview` or `source`; opening into a hidden workbench lane reveals it. `close` removes a tab and deletes a closed view's record. `viewer` and `workbench` replace their respective group trees when a full arrangement is intended. `lanes` sets chat and workbench lane intent. Omitted keys retain their current values; a supplied list or lane tree replaces that list or tree. The tool does not control window pixel widths, focus, print approval, physical starts, revision actions, installs, or machine binding.
 

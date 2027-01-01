@@ -30,6 +30,8 @@ export const cookieName = {
   cadKernel: 'cad-kernel',
   // How often kinematic playback draws on this device: `native` (every display refresh) or `60`.
   viewerFrameRate: 'viewer-frame-rate',
+  // How long one CAD operation may run on this device before it stops. Milliseconds; 0 never stops it.
+  renderTimeout: 'render-timeout',
 
   /* Chat */
   // The last execution used — any agent, with its model, level and config — carried onto new chats.

@@ -155,7 +155,6 @@ vi.mock('#hooks/use-project.js', () => ({
     editorRef: editorStub,
     viewGraphics: new Map([['view-1', actors.graphics]]),
     viewRecords: new Map(),
-    entriesRecord: { version: 1, entries: {} },
     setViewEntryPath: () => undefined,
     geometryUnits: new Map([[entryPath, actors.cad]]),
     mainEntryPath: entryPath,

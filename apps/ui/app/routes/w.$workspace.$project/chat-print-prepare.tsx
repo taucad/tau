@@ -490,15 +490,7 @@ export const usePrintPrepare = ({
   readonly manifest: MachineManifest | undefined;
   readonly isShown?: boolean;
 }): PrintPrepare => {
-  const {
-    cloudProjectId: projectId,
-    projectRef,
-    geometryUnits,
-    mainEntryPath,
-    editorRef,
-    viewRecords,
-    entriesRecord,
-  } = useProject();
+  const { cloudProjectId: projectId, projectRef, geometryUnits, mainEntryPath, editorRef, viewRecords } = useProject();
   const fileManager = useFileManager();
   const [chosenEntryPath, setEntryPath] = useState<string>();
   const entryPaths = useMemo(
@@ -507,17 +499,16 @@ export const usePrintPrepare = ({
   );
   const entryPath =
     chosenEntryPath !== undefined && entryPaths.includes(chosenEntryPath) ? chosenEntryPath : mainEntryPath;
-  const operationTimeout = entriesRecord?.entries[entryPath]?.renderTimeout;
   useEffect(() => {
     if (!isShown || !entryPath) {
       return;
     }
     const claimId = randomUuid();
-    projectRef.send({ type: 'claimGeometryUnit', claimId, entryPath, operationTimeout });
+    projectRef.send({ type: 'claimGeometryUnit', claimId, entryPath });
     return () => {
       projectRef.send({ type: 'releaseGeometryUnit', claimId });
     };
-  }, [entryPath, isShown, projectRef, operationTimeout]);
+  }, [entryPath, isShown, projectRef]);
   const actor = useSelector(projectRef, (state) => state.context.geometryUnits.get(entryPath));
   const kernelClient = useSelector(actor, (state) => state?.context.kernelClient);
   const activeKernelId = useSelector(actor, (state) => state?.context.activeKernelId);
@@ -795,7 +786,7 @@ export const usePrintPrepare = ({
     sliceController.current = activeSlice;
     const started = performance.now();
     const claimId = randomUuid();
-    projectRef.send({ type: 'claimGeometryUnit', claimId, entryPath, operationTimeout });
+    projectRef.send({ type: 'claimGeometryUnit', claimId, entryPath });
     setIsSlicing(true);
     setFailedSlice(undefined);
     let sliceRendering = rendering;
@@ -954,7 +945,6 @@ export const usePrintPrepare = ({
     optionsKey,
     provider,
     projectRef,
-    operationTimeout,
     route,
     sliceOptions,
     submission,

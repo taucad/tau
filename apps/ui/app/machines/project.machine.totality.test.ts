@@ -124,6 +124,7 @@ const samples: Samples = {
     { type: 'projectFileActivity', operation: 'written', paths: ['main.ts'] },
     { type: 'projectFileActivity', operation: 'written', paths: ['tau.json'] },
   ],
+  setOperationTimeout: [{ type: 'setOperationTimeout', operationTimeout: 60_000 }],
   flushNow: [{ type: 'flushNow' }],
   projectRetrieved: [
     { type: 'projectRetrieved', project },

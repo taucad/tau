@@ -72,7 +72,6 @@ export const projectWorkbenchSnapshot = ({
     .slice(0, 16)
     .map(([path, settings]) => ({
       path,
-      ...(settings.renderTimeout === undefined ? {} : { renderTimeout: settings.renderTimeout }),
       hidden: settings.components?.hidden.length ?? 0,
     }));
   const visible = [...activeTabs(layout.viewer), ...(layout.lanes.workbench ? activeTabs(layout.workbench) : [])].slice(

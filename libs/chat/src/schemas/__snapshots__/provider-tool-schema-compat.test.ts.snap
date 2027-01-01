@@ -1,7 +1,7 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`provider-facing tool schema compatibility > tells the model a named view leaf is set in that view and view settings go through arrange_workbench 1`] = `
-"Show the person views: open views from any viewpoint, files and panes, close tabs, and set a view's camera, section cuts, display, grid unit and measurements or a file's render timeout and hidden components.
+"Show the person views: open views from any viewpoint, files and panes, close tabs, and set a view's camera, section cuts, display, grid unit and measurements or a file's hidden components.
 
 Keys you send replace; omitted keys stay. A lane (\`viewer\`, \`workbench\`) you send replaces that lane. New views show at once; \`open\` adds tabs to a lane's first group and activates them. Camera: a preset or \`look\` (a direction from the model toward the camera) frames the model. Lengths are metres.
 

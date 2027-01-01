@@ -74,9 +74,7 @@ export const arrangeWorkbenchInputSchema = z
       .array(entryPatchSchema)
       .max(8)
       .optional()
-      .describe(
-        'Per-file settings shared by every view of that file: render timeout, hidden or isolated components, opacity.',
-      ),
+      .describe('Per-file settings shared by every view of that file: hidden or isolated components, opacity.'),
     viewer: viewerLaneInputSchema
       .optional()
       .describe(
@@ -124,7 +122,7 @@ export type ArrangeWorkbenchOutput = z.output<typeof arrangeWorkbenchOutputSchem
 export type ArrangeWorkbenchErrorCode = 'VALIDATION_ERROR' | 'FILE_NOT_FOUND' | 'RECORD_CONFLICT' | 'INVALID_RECORD';
 
 /** Provider-facing description (≤150 words, host-neutral; context-engineering-policy:290). @public */
-export const arrangeWorkbenchDescription = `Show the person views: open views from any viewpoint, files and panes, close tabs, and set a view's camera, section cuts, display, grid unit and measurements or a file's render timeout and hidden components.
+export const arrangeWorkbenchDescription = `Show the person views: open views from any viewpoint, files and panes, close tabs, and set a view's camera, section cuts, display, grid unit and measurements or a file's hidden components.
 
 Keys you send replace; omitted keys stay. A lane (\`viewer\`, \`workbench\`) you send replaces that lane. New views show at once; \`open\` adds tabs to a lane's first group and activates them. Camera: a preset or \`look\` (a direction from the model toward the camera) frames the model. Lengths are metres.
 

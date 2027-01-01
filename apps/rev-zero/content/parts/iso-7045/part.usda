@@ -25,11 +25,11 @@ def Xform "Part" (
     custom string tau:part:designation = "ISO 7045 - {thread} x {length} - {material} - {recess}"
     custom token tau:part:made = "bought"
     custom token tau:part:fidelity = "detailed"
-    custom string[] tau:part:omits = ["helical thread", "true shape of the recess", "fillet under the head", "draft of the head"]
-    custom string[] tau:part:dimensions = ["ISO 7045, table of dimensions: dk max, k max, rf, recess m and greatest penetration of H and Z, and the lengths of each thread", "ISO 261: pitch", "Generic: the width and the taper of the wings of the recess"]
+    custom string[] tau:part:omits = ["helical thread", "unthreaded length of a long screw", "true shape of the recess", "draft of the head"]
+    custom string[] tau:part:dimensions = ["ISO 7045, table of dimensions: dk max, k max, rf, r min, b min, recess m and greatest penetration of H and Z, and the lengths of each thread", "ISO 261: pitch", "Generic: the width and the taper of the wings of the recess"]
     custom string tau:part:licence = "Apache-2.0"
     custom string tau:part:author = "Rev0"
-    custom string tau:part:version = "1"
+    custom string tau:part:version = "2"
 
     custom string tau:part:params:thread (
         doc = "Thread size"
@@ -130,6 +130,24 @@ def Xform "Part" (
             }
         }
     )
+    custom double tau:part:params:r (
+        doc = "Fillet under the head"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:b (
+        doc = "Length of the thread, on a screw that is longer than that"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
 
     variantSet "thread" = {
         "M1_6" {
@@ -143,6 +161,8 @@ def Xform "Part" (
             custom double tau:part:params:pH = 0.95
             custom double tau:part:params:mZ = 1.6
             custom double tau:part:params:pZ = 0.9
+            custom double tau:part:params:r = 0.1
+            custom double tau:part:params:b = 25
             custom double tau:part:params:length = 5 (
                 customData = {
                     dictionary tau = {
@@ -163,6 +183,8 @@ def Xform "Part" (
             custom double tau:part:params:pH = 1.2
             custom double tau:part:params:mZ = 2.1
             custom double tau:part:params:pZ = 1.42
+            custom double tau:part:params:r = 0.1
+            custom double tau:part:params:b = 25
             custom double tau:part:params:length = 6 (
                 customData = {
                     dictionary tau = {
@@ -183,6 +205,8 @@ def Xform "Part" (
             custom double tau:part:params:pH = 1.55
             custom double tau:part:params:mZ = 2.6
             custom double tau:part:params:pZ = 1.5
+            custom double tau:part:params:r = 0.1
+            custom double tau:part:params:b = 25
             custom double tau:part:params:length = 8 (
                 customData = {
                     dictionary tau = {
@@ -203,6 +227,8 @@ def Xform "Part" (
             custom double tau:part:params:pH = 1.8
             custom double tau:part:params:mZ = 2.8
             custom double tau:part:params:pZ = 1.75
+            custom double tau:part:params:r = 0.1
+            custom double tau:part:params:b = 25
             custom double tau:part:params:length = 10 (
                 customData = {
                     dictionary tau = {
@@ -223,6 +249,8 @@ def Xform "Part" (
             custom double tau:part:params:pH = 2.4
             custom double tau:part:params:mZ = 4.3
             custom double tau:part:params:pZ = 2.34
+            custom double tau:part:params:r = 0.2
+            custom double tau:part:params:b = 38
             custom double tau:part:params:length = 12 (
                 customData = {
                     dictionary tau = {
@@ -243,6 +271,8 @@ def Xform "Part" (
             custom double tau:part:params:pH = 2.9
             custom double tau:part:params:mZ = 4.7
             custom double tau:part:params:pZ = 2.74
+            custom double tau:part:params:r = 0.2
+            custom double tau:part:params:b = 38
             custom double tau:part:params:length = 16 (
                 customData = {
                     dictionary tau = {
@@ -263,6 +293,8 @@ def Xform "Part" (
             custom double tau:part:params:pH = 3.6
             custom double tau:part:params:mZ = 6.7
             custom double tau:part:params:pZ = 3.46
+            custom double tau:part:params:r = 0.25
+            custom double tau:part:params:b = 38
             custom double tau:part:params:length = 20 (
                 customData = {
                     dictionary tau = {
@@ -283,6 +315,8 @@ def Xform "Part" (
             custom double tau:part:params:pH = 4.6
             custom double tau:part:params:mZ = 8.8
             custom double tau:part:params:pZ = 4.5
+            custom double tau:part:params:r = 0.4
+            custom double tau:part:params:b = 38
             custom double tau:part:params:length = 25 (
                 customData = {
                     dictionary tau = {
@@ -303,6 +337,8 @@ def Xform "Part" (
             custom double tau:part:params:pH = 5.8
             custom double tau:part:params:mZ = 9.9
             custom double tau:part:params:pZ = 5.69
+            custom double tau:part:params:r = 0.4
+            custom double tau:part:params:b = 38
             custom double tau:part:params:length = 30 (
                 customData = {
                     dictionary tau = {

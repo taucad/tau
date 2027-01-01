@@ -11,7 +11,7 @@
       "kind": "standard's preview",
       "address": "https://cdn.standards.iteh.ai/samples/78699/a175805085534f98983d6c8aa583a5b0/ISO-7380-1-2022.pdf",
       "read": "2026-12-31",
-      "note": "Table 1: P, dk, dL, k, rf, s, t for M3 to M12; the nought in front of the class"
+      "note": "Table 1: P, dk, dL, k, rf, s, t for M3 to M12; the nought in front of the class; rt"
     },
     {
       "name": "fasten.it, DIN EN ISO 7380-1",
@@ -25,7 +25,7 @@
       "kind": "public table",
       "address": "https://www.westfieldfasteners.co.uk/Standards/ScrewBolt-SHBtn-M.html",
       "read": "2026-12-31",
-      "note": "dk, dL, k, rf and s: all equal. Its row of t min repeats the row of w from M4 on, which is a slip, so t is from the two above"
+      "note": "dk, dL, k, rf and s: all equal. Its row of t min repeats the row of w from M4 on, which is a slip, so t is from the two above; rt and b: equal. b has this source alone"
     },
     {
       "name": "Westfield Fasteners, list of A2 button head screws",
@@ -47,7 +47,7 @@
     "first_build_ms": 500,
     "build_again_ms": 100,
     "mesh_ms": 200,
-    "triangles": 8000,
+    "triangles": 16000,
     "kept_bytes": 2000000,
     "package_bytes": 65536,
     "reason": "More triangles, and the time to make them: a dome is curved in two directions, and as fine as the app shows a shape this one takes some 7,300 where a flat head takes 1,000."
@@ -63,9 +63,9 @@
       "size": [5.7, 5.7, 6.65],
       "solids": 1,
       "volume": {
-        "from": 60.8291,
-        "to": 62.6912,
-        "why": "Head: a slice of a ball of radius 3.5, 2.6 wide on top and 5.7 below, 1.218 high, on a rim of 0.432: 30.74; less the socket (sqrt(3)/2) x 2^2 x 1.04 = 3.60. Shank d 3, 5 long, less its end chamfer of 0.6134 x 0.5: 34.93. Together 62.07 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 61.0155,
+        "to": 62.8833,
+        "why": "Head: a slice of a ball of radius 3.5, 2.6 wide on top and 5.7 below, 1.218 high, on a rim of 0.432: 30.74; less the socket (sqrt(3)/2) x 2^2 x 1.04 = 3.60. Shank d 3, 5 long, less its end chamfer of 0.6134 x 0.5: 34.93. The fillet of 0.3 under the head adds 0.190. Together 62.26 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -82,9 +82,9 @@
       "size": [5.7, 5.7, 31.65],
       "solids": 1,
       "volume": {
-        "from": 234.0094,
-        "to": 241.173,
-        "why": "Head: a slice of a ball of radius 3.5, 2.6 wide on top and 5.7 below, 1.218 high, on a rim of 0.432: 30.74; less the socket (sqrt(3)/2) x 2^2 x 1.04 = 3.60. Shank d 3, 30 long, less its end chamfer of 0.6134 x 0.5: 211.64. Together 238.79 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 234.1958,
+        "to": 241.365,
+        "why": "Head: a slice of a ball of radius 3.5, 2.6 wide on top and 5.7 below, 1.218 high, on a rim of 0.432: 30.74; less the socket (sqrt(3)/2) x 2^2 x 1.04 = 3.60. Shank d 3, 30 long, less its end chamfer of 0.6134 x 0.5: 211.64. The fillet of 0.3 under the head adds 0.190. Together 238.98 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -101,9 +101,9 @@
       "size": [7.6, 7.6, 8.2],
       "solids": 1,
       "volume": {
-        "from": 137.3153,
-        "to": 141.5189,
-        "why": "Head: a slice of a ball of radius 4.4, 3.8 wide on top and 7.6 below, 1.751 high, on a rim of 0.449: 72.83; less the socket (sqrt(3)/2) x 2.5^2 x 1.3 = 7.04. Shank d 4, 6 long, less its end chamfer of 0.6134 x 0.7: 74.32. Together 140.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 137.757,
+        "to": 141.9741,
+        "why": "Head: a slice of a ball of radius 4.4, 3.8 wide on top and 7.6 below, 1.751 high, on a rim of 0.449: 72.83; less the socket (sqrt(3)/2) x 2.5^2 x 1.3 = 7.04. Shank d 4, 6 long, less its end chamfer of 0.6134 x 0.7: 74.32. The fillet of 0.4 under the head adds 0.451. Together 140.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -120,9 +120,9 @@
       "size": [7.6, 7.6, 52.2],
       "solids": 1,
       "volume": {
-        "from": 679.1772,
-        "to": 699.9684,
-        "why": "Head: a slice of a ball of radius 4.4, 3.8 wide on top and 7.6 below, 1.751 high, on a rim of 0.449: 72.83; less the socket (sqrt(3)/2) x 2.5^2 x 1.3 = 7.04. Shank d 4, 50 long, less its end chamfer of 0.6134 x 0.7: 627.24. Together 693.04 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 679.6189,
+        "to": 700.4236,
+        "why": "Head: a slice of a ball of radius 4.4, 3.8 wide on top and 7.6 below, 1.751 high, on a rim of 0.449: 72.83; less the socket (sqrt(3)/2) x 2.5^2 x 1.3 = 7.04. Shank d 4, 50 long, less its end chamfer of 0.6134 x 0.7: 627.24. The fillet of 0.4 under the head adds 0.451. Together 693.49 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -139,9 +139,9 @@
       "size": [9.5, 9.5, 8.75],
       "solids": 1,
       "volume": {
-        "from": 244.3712,
-        "to": 251.852,
-        "why": "Head: a slice of a ball of radius 5.5, 5 wide on top and 9.5 below, 2.126 high, on a rim of 0.624: 145.48; less the socket (sqrt(3)/2) x 3^2 x 1.56 = 12.16. Shank d 5, 6 long, less its end chamfer of 0.6134 x 0.8: 116.04. Together 249.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 245.0671,
+        "to": 252.5691,
+        "why": "Head: a slice of a ball of radius 5.5, 5 wide on top and 9.5 below, 2.126 high, on a rim of 0.624: 145.48; less the socket (sqrt(3)/2) x 3^2 x 1.56 = 12.16. Shank d 5, 6 long, less its end chamfer of 0.6134 x 0.8: 116.04. The fillet of 0.45 under the head adds 0.710. Together 250.07 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -158,9 +158,9 @@
       "size": [9.5, 9.5, 62.75],
       "solids": 1,
       "volume": {
-        "from": 1283.453,
-        "to": 1322.7424,
-        "why": "Head: a slice of a ball of radius 5.5, 5 wide on top and 9.5 below, 2.126 high, on a rim of 0.624: 145.48; less the socket (sqrt(3)/2) x 3^2 x 1.56 = 12.16. Shank d 5, 60 long, less its end chamfer of 0.6134 x 0.8: 1176.33. Together 1309.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 1284.1489,
+        "to": 1323.4595,
+        "why": "Head: a slice of a ball of radius 5.5, 5 wide on top and 9.5 below, 2.126 high, on a rim of 0.624: 145.48; less the socket (sqrt(3)/2) x 3^2 x 1.56 = 12.16. Shank d 5, 60 long, less its end chamfer of 0.6134 x 0.8: 1176.33. The fillet of 0.45 under the head adds 0.710. Together 1310.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -177,9 +177,9 @@
       "size": [10.5, 10.5, 9.3],
       "solids": 1,
       "volume": {
-        "from": 353.5488,
-        "to": 364.3717,
-        "why": "Head: a slice of a ball of radius 5.9, 6 wide on top and 10.5 below, 2.388 high, on a rim of 0.912: 223.24; less the socket (sqrt(3)/2) x 4^2 x 2.08 = 28.82. Shank d 6, 6 long, less its end chamfer of 0.6134 x 1: 166.34. Together 360.76 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 354.5768,
+        "to": 365.4311,
+        "why": "Head: a slice of a ball of radius 5.9, 6 wide on top and 10.5 below, 2.388 high, on a rim of 0.912: 223.24; less the socket (sqrt(3)/2) x 4^2 x 2.08 = 28.82. Shank d 6, 6 long, less its end chamfer of 0.6134 x 1: 166.34. The fillet of 0.5 under the head adds 1.049. Together 361.81 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -196,9 +196,9 @@
       "size": [10.5, 10.5, 103.3],
       "solids": 1,
       "volume": {
-        "from": 2958.1804,
-        "to": 3048.7369,
-        "why": "Head: a slice of a ball of radius 5.9, 6 wide on top and 10.5 below, 2.388 high, on a rim of 0.912: 223.24; less the socket (sqrt(3)/2) x 4^2 x 2.08 = 28.82. Shank d 6, 100 long, less its end chamfer of 0.6134 x 1: 2824.13. Together 3018.55 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 2959.2084,
+        "to": 3049.7964,
+        "why": "Head: a slice of a ball of radius 5.9, 6 wide on top and 10.5 below, 2.388 high, on a rim of 0.912: 223.24; less the socket (sqrt(3)/2) x 4^2 x 2.08 = 28.82. Shank d 6, 100 long, less its end chamfer of 0.6134 x 1: 2824.13. The fillet of 0.5 under the head adds 1.049. Together 3019.60 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -215,9 +215,9 @@
       "size": [14.0, 14.0, 14.4],
       "solids": 1,
       "volume": {
-        "from": 933.6355,
-        "to": 962.2162,
-        "why": "Head: a slice of a ball of radius 7.7, 7.7 wide on top and 14 below, 3.461 high, on a rim of 0.939: 513.24; less the socket (sqrt(3)/2) x 5^2 x 2.6 = 56.29. Shank d 8, 10 long, less its end chamfer of 0.6134 x 1.25: 495.74. Together 952.69 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 936.3267,
+        "to": 964.9898,
+        "why": "Head: a slice of a ball of radius 7.7, 7.7 wide on top and 14 below, 3.461 high, on a rim of 0.939: 513.24; less the socket (sqrt(3)/2) x 5^2 x 2.6 = 56.29. Shank d 8, 10 long, less its end chamfer of 0.6134 x 1.25: 495.74. The fillet of 0.7 under the head adds 2.746. Together 955.44 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -234,9 +234,9 @@
       "size": [14.0, 14.0, 104.4],
       "solids": 1,
       "volume": {
-        "from": 5367.051,
-        "to": 5531.3485,
-        "why": "Head: a slice of a ball of radius 7.7, 7.7 wide on top and 14 below, 3.461 high, on a rim of 0.939: 513.24; less the socket (sqrt(3)/2) x 5^2 x 2.6 = 56.29. Shank d 8, 100 long, less its end chamfer of 0.6134 x 1.25: 5019.63. Together 5476.58 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 5369.7422,
+        "to": 5534.1221,
+        "why": "Head: a slice of a ball of radius 7.7, 7.7 wide on top and 14 below, 3.461 high, on a rim of 0.939: 513.24; less the socket (sqrt(3)/2) x 5^2 x 2.6 = 56.29. Shank d 8, 100 long, less its end chamfer of 0.6134 x 1.25: 5019.63. The fillet of 0.7 under the head adds 2.746. Together 5479.33 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -253,9 +253,9 @@
       "size": [17.5, 17.5, 17.5],
       "solids": 1,
       "volume": {
-        "from": 1808.0688,
-        "to": 1863.4178,
-        "why": "Head: a slice of a ball of radius 9.5, 10 wide on top and 17.5 below, 4.378 high, on a rim of 1.122: 1012.24; less the socket (sqrt(3)/2) x 6^2 x 3.12 = 97.27. Shank d 10, 12 long, less its end chamfer of 0.6134 x 1.5: 930.00. Together 1844.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 1811.4075,
+        "to": 1866.8588,
+        "why": "Head: a slice of a ball of radius 9.5, 10 wide on top and 17.5 below, 4.378 high, on a rim of 1.122: 1012.24; less the socket (sqrt(3)/2) x 6^2 x 3.12 = 97.27. Shank d 10, 12 long, less its end chamfer of 0.6134 x 1.5: 930.00. The fillet of 0.7 under the head adds 3.407. Together 1848.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -272,9 +272,9 @@
       "size": [17.5, 17.5, 125.5],
       "solids": 1,
       "volume": {
-        "from": 10120.7229,
-        "to": 10430.541,
-        "why": "Head: a slice of a ball of radius 9.5, 10 wide on top and 17.5 below, 4.378 high, on a rim of 1.122: 1012.24; less the socket (sqrt(3)/2) x 6^2 x 3.12 = 97.27. Shank d 10, 120 long, less its end chamfer of 0.6134 x 1.5: 9412.30. Together 10327.27 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 10124.0616,
+        "to": 10433.9819,
+        "why": "Head: a slice of a ball of radius 9.5, 10 wide on top and 17.5 below, 4.378 high, on a rim of 1.122: 1012.24; less the socket (sqrt(3)/2) x 6^2 x 3.12 = 97.27. Shank d 10, 120 long, less its end chamfer of 0.6134 x 1.5: 9412.30. The fillet of 0.7 under the head adds 3.407. Together 10330.68 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -291,9 +291,9 @@
       "size": [21.0, 21.0, 22.6],
       "solids": 1,
       "volume": {
-        "from": 3175.5296,
-        "to": 3272.7397,
-        "why": "Head: a slice of a ball of radius 10.85, 12 wide on top and 21 below, 6.306 high, on a rim of 0.294: 1681.77; less the socket (sqrt(3)/2) x 8^2 x 4.16 = 230.57. Shank d 12, 16 long, less its end chamfer of 0.6134 x 1.75: 1789.13. Together 3240.34 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 3185.5159,
+        "to": 3283.0317,
+        "why": "Head: a slice of a ball of radius 10.85, 12 wide on top and 21 below, 6.306 high, on a rim of 0.294: 1681.77; less the socket (sqrt(3)/2) x 8^2 x 4.16 = 230.57. Shank d 12, 16 long, less its end chamfer of 0.6134 x 1.75: 1789.13. The fillet of 1.1 under the head adds 10.190. Together 3250.53 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -310,9 +310,9 @@
       "size": [21.0, 21.0, 126.6],
       "solids": 1,
       "volume": {
-        "from": 14702.4101,
-        "to": 15152.4839,
-        "why": "Head: a slice of a ball of radius 10.85, 12 wide on top and 21 below, 6.306 high, on a rim of 0.294: 1681.77; less the socket (sqrt(3)/2) x 8^2 x 4.16 = 230.57. Shank d 12, 120 long, less its end chamfer of 0.6134 x 1.75: 13551.26. Together 15002.46 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 14712.3964,
+        "to": 15162.7759,
+        "why": "Head: a slice of a ball of radius 10.85, 12 wide on top and 21 below, 6.306 high, on a rim of 0.294: 1681.77; less the socket (sqrt(3)/2) x 8^2 x 4.16 = 230.57. Shank d 12, 120 long, less its end chamfer of 0.6134 x 1.75: 13551.26. The fillet of 1.1 under the head adds 10.190. Together 15012.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02

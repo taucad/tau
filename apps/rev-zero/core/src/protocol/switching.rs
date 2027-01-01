@@ -1,9 +1,16 @@
 //! Which model a thread asks, and who may change that (D803, D804, D805).
 //!
-//! There is one truth. The project has a model, and every thread asks it unless the thread has a choice of its own. The
-//! person may also say "use only this", which holds for every thread over any choice that is older, until they lift it.
-//! The project's own conversation has no choice: it asks what the project says, so what its person picks there is the
-//! project's model. A worker or a helper has none either: it asks what its starter asks.
+//! There are three places, and each gives its model to the next only once, when that one is made (D818, D819):
+//!
+//! - The app's default is what a new project begins with. Afterwards the project has its own, and no change of the app's
+//!   default reaches it (`project_models_seeded`).
+//! - The project has the coordinator's model (`usual`), which its own conversation asks, and what new threads start with
+//!   (`started`), which is the coordinator's until the person says something else.
+//! - A thread gets its model when it starts and keeps it (`start_pick`). No change of the other two reaches it.
+//!
+//! The person may also say "use only this", which holds for every thread over any choice that is older, until they lift
+//! it. In the Workers setup a worker that the coordinator starts is what a thread is in the other (`keeps_own_model`).
+//! Everybody else, such as a helper, asks what its starter asks.
 //!
 //! A model changes only when the person asks: with their own hand, or through an agent that names the message of theirs
 //! it stands on. Every message that the person writes has a number, in the order they wrote them, and so has every choice
@@ -18,11 +25,13 @@
 //! 1. `said_next`, `number_given` and `project_models_mended`: the count of the person's instructions, and a record from
 //!    a file put right.
 //! 2. `quote_counts` and `quote_found`: which message of the person's an agent stands on.
-//! 3. `start_pick`: the model of a new thread.
+//! 3. `project_models_seeded`, `keeps_own_model`, `start_model` and `start_pick`: the model of a new project and of a new thread.
 //! 4. `scope_meant` and `switch_step`: what a pick or a call is for, and one attempt to change a model.
 //! 5. `flight_step`: a request is sent, answered, failed or dropped, which model the answer is marked with, and whether
 //!    the next request goes to another one.
 //! 6. `remedy_scope`: what the card of a thread whose model failed changes.
+
+use super::agents::Topology;
 
 /// The app picks a model for each request.
 pub const AUTO: u32 = 0;
@@ -31,12 +40,16 @@ pub const AUTO: u32 = 0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct ProjectModels {
-    /// The project's model: what the project's own conversation asks, and every thread without a choice of its own. It is the "Model" of the project's settings. `AUTO`: the app picks.
+    /// The project's model, which is the coordinator's: what the project's own conversation asks. `AUTO`: the app picks.
     pub usual: u32,
     /// The number of the instruction that `usual` stands on. Zero: nobody said, or an older app wrote it.
     pub usual_since: u64,
+    /// What new threads start with. `None`: nobody said, so it is the coordinator's model at that moment.
+    pub started: Option<u32>,
+    /// The number of the instruction that `started` stands on.
+    pub started_since: u64,
     /// "Use only this": the model of every thread whose own choice is older. `AUTO`: no such instruction holds, and
-    /// every thread asks what it chose or what the project says.
+    /// every thread asks its own.
     pub only: u32,
     /// The number of the instruction that `only` stands on, also when that instruction lifted it.
     pub only_since: u64,
@@ -48,7 +61,8 @@ pub struct ProjectModels {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct ThreadModel {
-    /// Its own choice. `None`: it has none, and asks what the project says ("As in the project").
+    /// Its own model, since it started. `None` only for the project's own conversation, which asks the project's, and for
+    /// a thread from an older app until its project is opened (`thread_model_mended`).
     pub chosen: Option<u32>,
     /// The number of the instruction that `chosen` stands on. Zero: its starter chose at the start without words of the
     /// person's, or an older app wrote it.
@@ -59,10 +73,31 @@ pub struct ThreadModel {
 
 /// Nothing was said yet.
 pub fn project_models_initial() -> ProjectModels {
-    ProjectModels { usual: AUTO, usual_since: 0, only: AUTO, only_since: 0, said: 0 }
+    ProjectModels { usual: AUTO, usual_since: 0, started: None, started_since: 0, only: AUTO, only_since: 0, said: 0 }
 }
 
-/// A thread that follows the project.
+/// What a new project says about models: the app's default at that moment, and nothing else. The project keeps it, so what
+/// the app's default is later is not asked again.
+pub fn project_models_seeded(default: u32) -> ProjectModels {
+    ProjectModels { usual: default, ..project_models_initial() }
+}
+
+/// Whether an agent has a model of its own from its start: every thread, and a worker of the coordinator's, which is what a
+/// thread is in the Workers setup. Any other worker and every helper asks what its starter asks.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn keeps_own_model(is_thread: bool, is_worker: bool, by_coordinator: bool) -> bool {
+    is_thread || (is_worker && by_coordinator)
+}
+
+/// Whether the coordinator of this setup starts agents that keep a model of their own. Only then is there something to
+/// choose beside the coordinator's model.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn starts_with_own_model(topology: &Topology) -> bool {
+    let starts = topology.roles.first().map_or(0, |role| role.starts);
+    (0..topology.roles.len()).any(|place| place < 8 && starts >> place & 1 == 1 && keeps_own_model(place == 1, place == 2, true))
+}
+
+/// The record of the project's own conversation, which has no model of its own.
 pub fn thread_model_initial() -> ThreadModel {
     ThreadModel { chosen: None, since: 0, flight: None }
 }
@@ -86,7 +121,7 @@ pub enum ModelFrom {
     Only,
     /// Its own choice.
     Own,
-    /// "As in the project".
+    /// It is the project's: the coordinator's own conversation.
     Project,
 }
 
@@ -106,10 +141,11 @@ pub fn said_next(project: ProjectModels) -> ProjectModels {
 }
 
 /// Whether the numbers of a record are as the rules leave them: nothing stands on an instruction that was not counted,
-/// "only this" stands on one and is then the project's model too, and whatever was said for the project is no newer than
-/// what was last said for all, because a model for the project lifts "only this".
+/// "only this" stands on one and is then the project's model too, and whatever was said for the project or for new threads
+/// is no newer than what was last said for all, because both lift "only this".
 pub fn models_fit(project: ProjectModels, thread: ThreadModel) -> bool {
     project.usual_since <= project.only_since
+        && project.started_since <= project.only_since
         && project.only_since <= project.said
         && thread.since <= project.said
         && (project.only == AUTO || (project.only_since > 0 && project.usual == project.only && project.usual_since == project.only_since))
@@ -128,8 +164,9 @@ pub fn number_given(place: u64, kept: u64, highest: u64) -> u64 {
 /// ([`number_given`]) or in a thread's record. Whatever the file says, no instruction is newer than the count afterwards,
 /// and a limit that stands on no instruction is none.
 pub fn project_models_mended(project: ProjectModels, highest: u64) -> ProjectModels {
-    let said = project.said.max(highest).max(project.usual_since).max(project.only_since);
+    let said = project.said.max(highest).max(project.usual_since).max(project.started_since).max(project.only_since);
     let only = if project.only_since == 0 { AUTO } else { project.only };
+    let project = ProjectModels { started_since: project.started_since.min(project.only_since), ..project };
     if only == AUTO {
         ProjectModels { usual_since: project.usual_since.min(project.only_since), only, said, ..project }
     } else {
@@ -138,10 +175,11 @@ pub fn project_models_mended(project: ProjectModels, highest: u64) -> ProjectMod
     }
 }
 
-/// A thread's record as it is read from a file, put right against the project's, which was put right first.
+/// A thread's record as it is read from a file, put right against the project's, which was put right first. One from an
+/// older app that followed the project gets what it asks now, and keeps it.
 pub fn thread_model_mended(project: ProjectModels, thread: ThreadModel) -> ThreadModel {
     // Nothing was under way when the file was written, or the request went with the app that sent it.
-    ThreadModel { since: thread.since.min(project.said), flight: None, ..thread }
+    ThreadModel { chosen: thread.chosen.or(Some(start_model(project))), since: thread.since.min(project.said), flight: None }
 }
 
 /// Whether words that an agent gives count as the person's instruction. `quoted`: how many words the agent gave.
@@ -177,23 +215,28 @@ pub fn quote_found(written: &[SaidOnce], named: Option<u64>) -> Option<u64> {
     found
 }
 
-/// The model of a thread that is started now. `named`: what the agent that starts it asks for, or `AUTO` when it names
+/// What a thread starts with where nobody names a model for it: the one that alone may be used, then the person's choice for
+/// new threads, then the coordinator's.
+pub fn start_model(project: ProjectModels) -> u32 {
+    if project.only != AUTO { project.only } else { project.started.unwrap_or(project.usual) }
+}
+
+/// The model of a thread that is started now, which it keeps. `named`: what the agent that starts it asks for, or `AUTO` when it names
 /// none. `asked`: the number of the person's message that asks for this model for this thread, where the agent quoted
 /// one ([`quote_found`]), and zero otherwise.
 ///
-/// What the person asked for this thread counts when nothing they said for all threads is newer. Without that the thread
-/// has no choice of its own where the person said "only this" or chose a model for the project. Only where they left the
-/// choice to the app does the starter's wish count. `is_offered`: the person can use the model. Where they cannot, the
-/// thread follows the project, and the starter is told which models there are.
+/// What the person asked for this thread counts when nothing they said for all threads is newer. Without that it
+/// is what the project gives to new threads ([`start_model`]). Only where that leaves the choice to the app does the
+/// starter's wish count. `is_offered`: the person can use the model. Where they cannot, the thread starts as if none was
+/// named, and the starter is told which models there are.
 pub fn start_pick(project: ProjectModels, named: u32, asked: u64, is_offered: bool) -> ThreadModel {
     let named = if is_offered { named } else { AUTO };
-    let own = |since| ThreadModel { chosen: Some(named), since, flight: None };
+    let own = |model, since| ThreadModel { chosen: Some(model), since, flight: None };
     if named != AUTO && asked != 0 && asked <= project.said && asked >= project.only_since {
-        own(asked)
-    } else if project.only == AUTO && project.usual == AUTO && named != AUTO {
-        own(0)
+        own(named, asked)
     } else {
-        thread_model_initial()
+        let given = start_model(project);
+        own(if given == AUTO { named } else { given }, 0)
     }
 }
 
@@ -219,16 +262,19 @@ pub enum Switcher {
 pub enum SwitchScope {
     /// One thread.
     One,
-    /// The project's model: what its own conversation asks, every thread without a choice of its own, and every new one.
-    /// It lifts "only this".
+    /// The project's model: what its own conversation asks, and what new threads start with where nothing was chosen for
+    /// them. Threads that there are keep theirs. It lifts "only this".
     Project,
+    /// What new threads start with. It changes no thread that there is, and lifts "only this". Without a model: the
+    /// coordinator's.
+    Started,
     /// "Use only this from now on": every thread, over its own choice, and the project's model. Without a model: "any
     /// model again", which gives each thread its own choice back.
     All,
 }
 
 /// What a pick or a call is for. `names_other`: it names a thread that is not the one it is made in. `word`: what was
-/// said beside the model, `Project` or `All`, or nothing. `is_main`: it is made in the project's own conversation, by the
+/// said beside the model, `Project`, `Started` or `All`, or nothing. `is_main`: it is made in the project's own conversation, by the
 /// person in the composer or by its agent. `leaves_it`: it names no model and leaves the choice to the app.
 ///
 /// The narrowest wins: one thread before a word for all. Without either a thread means itself, and the project's own
@@ -239,6 +285,7 @@ pub fn scope_meant(project: ProjectModels, is_main: bool, names_other: bool, wor
     match word {
         _ if names_other => SwitchScope::One,
         Some(SwitchScope::Project) => SwitchScope::Project,
+        Some(SwitchScope::Started) => SwitchScope::Started,
         Some(SwitchScope::All) => SwitchScope::All,
         _ if !is_main => SwitchScope::One,
         _ if project.only != AUTO && !leaves_it => SwitchScope::All,
@@ -252,8 +299,9 @@ pub fn scope_meant(project: ProjectModels, is_main: bool, names_other: bool, wor
 pub struct SwitchAsk {
     pub by: Switcher,
     pub scope: SwitchScope,
-    /// The model. `None`: no choice here. For one thread that is "As in the project", for all threads it lifts "only
-    /// this", and for the project it leaves the choice to the app.
+    /// The model. `None`: no choice here. New threads then start with the
+    /// coordinator's, for all threads it lifts "only this", and for one thread and for the project it leaves the choice to
+    /// the app.
     pub model: Option<u32>,
     /// The number of the person's message that an agent stands on ([`quote_found`]), or zero when it found none. The
     /// person's own hand needs none: the core gives it the next number.
@@ -324,8 +372,9 @@ pub fn switch_step(project: ProjectModels, thread: ThreadModel, ask: SwitchAsk) 
     }
     // The instruction in force for this scope, and what it says.
     let (since, now, to) = match ask.scope {
-        SwitchScope::One => (thread.since, thread.chosen, ask.model),
+        SwitchScope::One => (thread.since, thread.chosen, Some(ask.model.unwrap_or(AUTO))),
         SwitchScope::Project => (project.usual_since, Some(project.usual), Some(ask.model.unwrap_or(AUTO))),
+        SwitchScope::Started => (project.started_since, project.started, ask.model),
         SwitchScope::All => (project.only_since, Some(project.only), Some(ask.model.unwrap_or(AUTO))),
     };
     // Of two instructions with one number the first that arrives stands. The person's own hand is never older.
@@ -349,11 +398,12 @@ pub fn switch_step(project: ProjectModels, thread: ThreadModel, ask: SwitchAsk) 
         SwitchScope::Project => {
             project.usual = to.unwrap_or(AUTO);
             project.usual_since = said;
-            // A model for the project is said for every thread that follows it. "Only this" from before would hide it.
-            if is_person || project.only_since < said {
-                project.only = AUTO;
-                project.only_since = said;
-            }
+            lift(&mut project, said, is_person);
+        }
+        SwitchScope::Started => {
+            project.started = to;
+            project.started_since = said;
+            lift(&mut project, said, is_person);
         }
         SwitchScope::All => {
             project.only = to.unwrap_or(AUTO);
@@ -367,16 +417,30 @@ pub fn switch_step(project: ProjectModels, thread: ThreadModel, ask: SwitchAsk) 
     }
     // One message may say something for all threads and something else for one of them. Then the one counts for it, in
     // whichever order the two arrive: "only this" holds over choices that are older, not over one with its own number.
-    let waits = matches!(ask.scope, SwitchScope::One) && is_limited(project, thread);
+    // A word for new threads that is older than "only this" waits for the day that is lifted.
+    let waits = match ask.scope {
+        SwitchScope::One => is_limited(project, thread),
+        SwitchScope::Started => project.only != AUTO,
+        SwitchScope::Project | SwitchScope::All => false,
+    };
     SwitchStep { project, thread, meets: if waits { SwitchMeets::Waits } else { SwitchMeets::Switched } }
+}
+
+/// A newer word about which model is asked lifts "only this", which would hide it.
+fn lift(project: &mut ProjectModels, said: u64, is_person: bool) {
+    if is_person || project.only_since < said {
+        project.only = AUTO;
+        project.only_since = said;
+    }
 }
 
 /// Whether a conversation gets the quiet line "Model: ‹model›" after a change. `is_other`: the model in force for its own
 /// agent is another one than before. `is_asked_here`: the words that asked for the change were written in it, or the hand
-/// that made it was in its menu. So the line stands in every thread whose model changed, and where the person asked.
+/// that made it was in its menu. So the line stands in every thread whose model changed, and where the person asked. What
+/// new threads start with is no model of a conversation that there is, so it puts the line nowhere.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn says_model(is_other: bool, is_asked_here: bool, meets: SwitchMeets) -> bool {
-    meets == SwitchMeets::Switched && (is_other || is_asked_here)
+pub fn says_model(is_other: bool, is_asked_here: bool, scope: SwitchScope, meets: SwitchMeets) -> bool {
+    meets == SwitchMeets::Switched && (is_other || (is_asked_here && scope != SwitchScope::Started))
 }
 
 /// What happens to a thread's request.
@@ -438,9 +502,9 @@ pub fn model_asked(project: ProjectModels, thread: ThreadModel, picked: u32, is_
     }
 }
 
-/// What another model picked on the card of a failure is for: what the thread asks the failed one by. A choice of its own
-/// is changed for the thread alone. Otherwise it is one of several that the model failed, so the person chooses once for
-/// the project, and for all while "only this" holds: another model for one thread would not be asked under it.
+/// What another model picked on the card of a failure is for: what the thread asks the failed one by. A thread's own is
+/// changed for that thread, and the coordinator's for the project. While "only this" holds it is for all: another model for
+/// one of them would not be asked under it.
 pub fn remedy_scope(project: ProjectModels, thread: ThreadModel) -> SwitchScope {
     match model_from(project, thread) {
         ModelFrom::Own => SwitchScope::One,

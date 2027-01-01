@@ -176,6 +176,9 @@ said() {
   local log="$out/$prefix$1-light.log"
   case "$1" in
     composer-tapped) opened "$log" ;;
+    # The two rows of a project's settings, each for its own.
+    project-setup-threads) grep -Fxq 'setup: coordinator claude-opus-5-6, new ones claude-sonnet-5-6' "$log" ;;
+    project-setup-workers) grep -Fxq 'setup: coordinator claude-opus-5-6, new ones the same' "$log" ;;
     # What a project's settings add to every request. A model on the device gets the same without the pictures, and
     # the instructions even when there is no room for the rest.
     project-setup)
@@ -263,7 +266,7 @@ said() {
       for line in 'variants: at once: Main 6, Thick foot 10, Thin foot 3, at work: Thick foot, Thin foot, problem: none' \
         'variants: chosen: Main 10, Thick foot used, Thin foot 3, answer: The thick one is your model now. The thin one is still there.' \
         'variants: went on: Main 10, Thick foot 2 8, Thick foot used, Thin foot 3' \
-        'variants: offered as in the settings, on, off: yes no yes yes no no' \
+        'variants: offered in an older project, on, off: yes yes yes yes no no' \
         'variants: off: threads 2, an idea was refused: true' \
         'variants: while off: Main 10, Thick foot 2 8, Thick foot used, Thin foot 3'; do
         grep -Fxq "$line" "$log" || { echo "variants: not said: $line"; return 1; }
@@ -514,7 +517,8 @@ said() {
         && grep -Fxq 'states: replaced: leads on: true, says so: true, opened again leads nowhere: true, idle' "$log" \
         && grep -Fxq 'states: interrupted: working, then idle, Interrupted, late words: false, marked: true' "$log" \
         && grep -Fxq 'states: stopped here: the thread: working, updates waiting: 1, then 0, They are blue now.' "$log" \
-        && grep -Fxq 'states: models: one: auto sonnet auto, only: opus opus opus, one again: opus opus haiku, lifted: opus sonnet haiku, project: haiku sonnet haiku' "$log" \
+        && grep -Fxq 'states: models: one: auto sonnet auto, only: opus opus opus, one again: opus opus haiku, lifted: opus sonnet haiku, project: haiku sonnet haiku, new: haiku sonnet haiku' "$log" \
+        && grep -Fxq 'states: default: changed nobody: true, a new one starts with Opus 5.6, a new project with Sonnet 5.6' "$log" \
         && grep -Fxq 'states: model out: asked 1 time, offers otherModel and resume, not in the conversation: true, then idle, by haiku' "$log" \
         && grep -Fxq 'states: closed: Rev0 closed while this was at work., Interrupted when the app closed, then They tick.' "$log"
       ;;
@@ -784,7 +788,7 @@ said() {
     together)
       grep '^together: ' "$log" || true
       local line
-      for line in 'at work: 2, done: The answer is ready' 'pictures: 3' 'kept on the device: true, as in the settings again: true' 'the same copy: true, still working: true' 'Pencil stand: 100, The answer is ready' \
+      for line in 'at work: 2, done: The answer is ready' 'pictures: 3' 'kept on the device: true, back to Auto: true, the same under other defaults: true' 'the same copy: true, still working: true' 'Pencil stand: 100, The answer is ready' \
         'Shelf tidy: 120, The answer is ready' 'Plant pot: 90, The answer is ready' 'the memory is back: true' \
         'opened again: The cup is 100 mm tall now.'; do
         grep -Fxq "together: $line" "$log" || { echo "together: not said: $line"; return 1; }
@@ -808,10 +812,10 @@ said() {
 }
 
 if wants phone; then
-  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-usage threads-usage threads-usage-list permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-on-hold "${downloads[@]}"
+  views light welcome projects preview sidebar examples examples-held examples-tapped model plain composer photos models effort kernels teams selection quick command away paused offer reply reply-parameters reply-conversation talk talk-working working working-parameters working-conversation working-typing working-waiting follow parameters parts conversation settings settings-usage settings-assistant settings-models settings-account settings-privacy settings-about settings-signatures project-general project-setup project-setup-threads project-setup-workers project-usage threads-usage threads-usage-list permission credit no-credit refused licences threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-on-hold "${downloads[@]}"
   views light settings-notifications
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
-  views light threads-writing threads-model
+  views light threads-writing threads-model threads-model-new
   views light steps-refused threads-hop threads-states threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-interrupted threads-tasks-left threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
@@ -862,10 +866,10 @@ if wants work; then
   views light trial-still trial-tendons trial-tendon-pulled trial-soft trial-touched arm-passed
 fi
 if wants dark; then
-  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views dark welcome projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup project-setup-threads threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views dark settings-notifications
   views dark composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
-  views dark threads-writing threads-model
+  views dark threads-writing threads-model threads-model-new
   views dark steps-refused threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-interrupted threads-tasks-left threads-news
   views dark threads-left-chat
   views dark no-credit-chat threads-no-credit
@@ -918,7 +922,7 @@ if wants phone; then
   shape=sideways prefix=sideways-
   views light welcome composer photos parameters sidebar-conversation
   views light composer-pictures threads-status threads-draft threads-pictures compare
-  views light threads-writing threads-model
+  views light threads-writing threads-model threads-model-new
   shape= prefix=
 fi
 # A long hold on a row of the page of threads.
@@ -950,13 +954,13 @@ if wants text; then
   views light threads-held threads-held-main
   views light title-long title-long-conversation threads-long
   views light formatting formatting-lists formatting-wide formatting-formulas
-  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
+  views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup project-setup-threads threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light settings-notifications
   views light things history-look history-ideas compare
   views light real-things-page catalogue catalogue-search part-sheet parts-refused parts-newer parts-needed parts-clash wood-needed wood-shared-out wood-part wood-maker
   views light known-answers
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
-  views light threads-writing threads-model
+  views light threads-writing threads-model threads-model-new
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-interrupted threads-tasks-left threads-news
   views light threads-left-chat
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open
@@ -1151,7 +1155,7 @@ if wants ipad; then
   views light welcome projects examples model composer photos models
   views light kernels reply-parameters parameters parts conversation settings settings-usage settings-assistant settings-models project-setup threads-usage permission credit "${downloads[@]}" assembly-parts alone-parts room room-parameters sidebar sidebar-conversation teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved threads-working threads-on-hold
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
-  views light threads-writing threads-model
+  views light threads-writing threads-model threads-model-new
   views light threads-started threads-silent threads-gathered threads-lost threads-steps threads-marks threads-search threads-failed threads-interrupted threads-tasks-left threads-news
   views light threads-left threads-left-chat threads-left-open
   views light no-credit-chat no-credit-typing threads-no-credit threads-no-credit-open

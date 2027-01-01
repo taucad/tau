@@ -21,7 +21,7 @@ struct ProjectUseSections: View {
     }
 
     var body: some View {
-        let word = TeamWords(for: app.project(id)?.team ?? app.usualTeam, hasThreads: sessions?.hasThreads == true)
+        let word = TeamWords(for: app.team(of: app.project(id)), hasThreads: sessions?.hasThreads == true)
         Section {
             if let sessions {
                 row(word.titles, sessions.count.formatted())

@@ -228,43 +228,49 @@ final class AppModel {
         let open = session.document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
         return (open ?? (kernel == .auto && session.making == .exact ? .replicad : kernel)) == .replicad ? "replicad" : "openscad"
     }
-    /// How the assistant shares out its work where a project does not say otherwise.
-    var usualTeam = TeamChoice(rawValue: UserDefaults.standard.string(forKey: "topology") ?? "") ?? .solo {
-        didSet { UserDefaults.standard.set(usualTeam.rawValue, forKey: "topology") }
+    /// Read at the start, before anybody can change a default.
+    private let defaultsBefore = ProjectSeed.before
+    /// How the assistant shares out its work in new projects.
+    var usualTeam = ProjectSeed.now.team {
+        didSet { UserDefaults.standard.set(usualTeam.rawValue, forKey: ProjectSeed.teamKey) }
     }
     /// How it does now. A choice made in an open project is that project's own.
     var team: TeamChoice {
         get { team(in: document) }
         set { if let document { document.note { $0.team = newValue } } else { usualTeam = newValue } }
     }
-    func team(in document: ModelDocument?) -> TeamChoice { document?.about.team ?? usualTeam }
-    /// Whether the assistant may make versions beside the model, for whoever asks for them, where a project does not say otherwise.
-    var usualVariants = UserDefaults.standard.object(forKey: "variants") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(usualVariants, forKey: "variants") }
+    func team(in document: ModelDocument?) -> TeamChoice { team(of: document?.about) }
+    func team(of project: Project?) -> TeamChoice { ProjectSeed.setting(\.team, \.team, of: project, now: usualTeam) }
+    /// Whether the assistant may make versions beside the model, for whoever asks for them, in new projects.
+    var usualVariants = ProjectSeed.now.variants {
+        didSet { UserDefaults.standard.set(usualVariants, forKey: ProjectSeed.variantsKey) }
     }
-    func makesVariants(in document: ModelDocument?) -> Bool { document?.about.variants ?? usualVariants }
+    func makesVariants(in document: ModelDocument?) -> Bool { makesVariants(in: document?.about) }
+    func makesVariants(in project: Project?) -> Bool { ProjectSeed.setting(\.variants, \.variants, of: project, now: usualVariants) }
 
-    /// What models are designed for where a project does not say otherwise.
-    var usualDesign = DesignGoal(rawValue: UserDefaults.standard.string(forKey: "design") ?? "") ?? .realistic {
-        didSet { UserDefaults.standard.set(usualDesign.rawValue, forKey: "design") }
+    /// What models are designed for in new projects.
+    var usualDesign = ProjectSeed.now.design {
+        didSet { UserDefaults.standard.set(usualDesign.rawValue, forKey: ProjectSeed.designKey) }
     }
     /// What they are designed for now. A choice made in an open project is that project's own.
     var design: DesignGoal {
         get { design(in: document) }
         set { if let id = document?.id { choose(newValue, for: id) } else { usualDesign = newValue } }
     }
-    func design(in document: ModelDocument?) -> DesignGoal { document?.about.design ?? usualDesign }
-    /// `nil` lets the project follow the settings.
-    func choose(_ design: DesignGoal?, for project: UUID) { change(project) { $0.design = design } }
+    func design(in document: ModelDocument?) -> DesignGoal { design(of: document?.about) }
+    func design(of project: Project?) -> DesignGoal { ProjectSeed.setting(\.design, \.design, of: project, now: usualDesign) }
+    func choose(_ design: DesignGoal, for project: UUID) { change(project) { $0.design = design } }
 
-    /// The person picks a model by hand, or with no project for all that have none of their own. `nil` is Auto.
+    /// The person picks a model by hand, or with no project the one that new projects begin with. `nil` is Auto.
     ///
     /// - Parameters:
     ///   - scope: Given in the project's settings, where the list is always about the project. Elsewhere the core says what a pick
     ///     in the main conversation means: under “only this” it is about the limit.
     ///   - isInConversation: Picked where the person talks with the assistant, so the quiet line stands there.
     func choose(_ model: String?, for project: UUID?, scope: SwitchScope? = nil, isInConversation: Bool = true) {
-        guard let project, let now = self.project(project) else { return models.choose(model) }
+        guard let project else { return models.choose(model) }
+        // One that was deleted meanwhile says nothing about the next ones.
+        guard let now = self.project(project) else { return }
         let meant = choiceMeant(project: models.choices(content.pack, in: now), isMain: true, namesOther: false, word: scope, model: model ?? "")
         switchModel(model ?? "", meant, in: project, askedIn: isInConversation ? 0 : nil)
     }
@@ -284,7 +290,7 @@ final class AppModel {
     ) -> SwitchMeets {
         guard let project = self.project(id) else { return .stays(why: .notAsked) }
         let team = session(of: id)?.team.flatMap { $0.project == id ? $0 : nil }
-        let (before, threads) = (models.choices(content.pack, in: project), team?.threads ?? [])
+        let (before, threads) = (models.choices(content.pack, in: project), team?.choosers ?? [])
         func inForce(_ choice: ProjectChoice) -> [String] {
             [choiceNow(project: choice, thread: threadChoiceInitial()).model] + threads.map { choiceNow(project: choice, thread: $0.ownChoice).model }
         }
@@ -292,14 +298,14 @@ final class AppModel {
         let step = choiceStep(project: before, thread: thread?.ownChoice ?? threadChoiceInitial(), by: who, scope: scope, model: model, said: said, isOffered: isOffered)
         if let thread { team?.keep(step.thread, of: thread) }
         let now = inForce(step.project)
-        let line = saysModel(isOther: now[0] != was[0], isAskedHere: asked == 0, meets: step.meets) ? modelLine(step.project, nil) : nil
+        let line = saysModel(isOther: now[0] != was[0], isAskedHere: asked == 0, scope: scope, meets: step.meets) ? modelLine(step.project, nil) : nil
         if step.project != before || line != nil {
             change(id) {
                 $0.take(step.project, after: before)
                 if let line { $0.sayModel(line) }
             }
         }
-        for (place, member) in threads.enumerated() where saysModel(isOther: now[place + 1] != was[place + 1], isAskedHere: asked == member.id, meets: step.meets) {
+        for (place, member) in threads.enumerated() where saysModel(isOther: now[place + 1] != was[place + 1], isAskedHere: asked == member.id, scope: scope, meets: step.meets) {
             team?.sayModel(modelLine(step.project, member), in: member)
         }
         if !ModelCatalog.isOnDevice(now[0]) { language.rest() }
@@ -322,7 +328,8 @@ final class AppModel {
         let isMain = member == nil || member?.id == 0
         let word: SwitchScope? = switch input["for"]?.string {
         case "all": .all
-        case "project": .project
+        case "coordinator", "project": .project
+        case "new": .started
         default: isNone && thread == nil ? .all : nil
         }
         let scope = isMain ? choiceMeant(project: models.choices(content.pack, in: project), isMain: true, namesOther: thread != nil, word: word, model: model) : .one
@@ -341,13 +348,11 @@ final class AppModel {
         let word = effort == models.usualEffort(content.pack) ? ModelCatalog.usual : effort.rawValue
         change(project) { $0.effort = word }
     }
-    /// The project has no choice of its own any more. That is a choice of the person's too, and lifts “only this”.
-    func followSettings(_ id: UUID) {
-        guard let project = project(id) else { return }
-        var settings = project
-        settings.model = nil
-        switchModel(models.choices(content.pack, in: settings).usual, .project, in: id)
-        change(id) { ($0.model, $0.effort) = (nil, nil) }
+    /// Whether the person can choose what new threads, or workers, start with beside the coordinator's model. Under Auto a request may
+    /// begin some. A model on this device works alone.
+    func hasStartedModel(_ project: Project) -> Bool {
+        guard !models.isPrivate(content.pack, in: project) else { return false }
+        return (team(of: project).topology.map { [$0] } ?? [.solo, .threaded]).contains { startsWithOwnModel(topology: $0.rules) }
     }
 
     /// The person's words go to a session.
@@ -537,7 +542,7 @@ final class AppModel {
     /// An empty project, on the screen or for the assistant that asks for one.
     func create(named name: String, in session: AgentSession? = nil) async throws {
         if session == nil { await stepAway() }
-        try await open(Project(name: name), files: [], in: session ?? agent)
+        try await open(Project(name: name, with: (session ?? agent).seed), files: [], in: session ?? agent)
     }
 
     /// A long hold on a project or an example shows it larger, starting from its picture. A tap takes the picture on to
@@ -706,7 +711,7 @@ final class AppModel {
     /// - Parameter stops: It takes the place of what the assistant is making.
     func open(_ example: Example, inPlaceOfWork stops: Bool = false) async throws {
         guard let folder = example.folder else { throw AppError.noExample }
-        let project = Project(name: example.name, entry: example.entry)
+        let project = Project(name: example.name, entry: example.entry, with: agent.seed)
         // Made for the request that this takes the place of, with nothing in it but that.
         let early = document.flatMap { stops && $0.isEmpty && $0.project.chat.count(where: { $0.role == .person }) == 1 ? $0.project : nil }
         opening = project.id
@@ -1412,6 +1417,9 @@ final class AppModel {
         projects[index].made = project.made
         projects[index].model = project.model
         projects[index].effort = project.effort
+        (projects[index].modelSince, projects[index].said) = (project.modelSince, project.said)
+        (projects[index].threadsModel, projects[index].threadsSince) = (project.threadsModel, project.threadsSince)
+        (projects[index].onlyModel, projects[index].onlySince) = (project.onlyModel, project.onlySince)
         projects[index].cloudAccount = project.cloudAccount
         projects[index].cloudProject = project.cloudProject
     }
@@ -1484,7 +1492,7 @@ final class AppModel {
         let project: Project, files: [ProjectFile]?
         switch self.piece(piece) {
         case .project(let found): (project, files) = (found, try? await store.files(of: found))
-        case .example(let example): (project, files) = (Project(name: example.name, entry: example.entry), await example.files())
+        case .example(let example): (project, files) = (Project(name: example.name, entry: example.entry, with: nil), await example.files())
         case nil: return nil
         }
         guard let files, let scene = await unopened(project, files: files, on: device), !Task.isCancelled else { return nil }
@@ -1691,7 +1699,7 @@ final class AppModel {
 
     /// What models are to be designed for, for everyone who works on them. The rules for it are in the content pack.
     func designBrief(in session: AgentSession, picked: [String: PartWay]? = nil) -> String {
-        let design = design(in: session.document)
+        let design = design(of: session.own)
         let open = session.document.flatMap { $0.isEmpty ? nil : $0.project.kernel }
         var lines = [design.brief]
         if !designSuits(design: design.rule, made: (open ?? kernel) == .openscad ? .solids : .either) {

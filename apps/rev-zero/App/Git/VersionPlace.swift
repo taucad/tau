@@ -122,7 +122,7 @@ nonisolated struct CloudProject: Decodable, Equatable, Sendable {
 nonisolated extension Project {
     /// One that is not on this device, for the list.
     init(_ there: CloudProject, of account: String?) {
-        self.init(name: there.name)
+        self.init(name: there.name, with: nil)
         id = there.here
         (createdAt, updatedAt) = (there.changed, there.changed)
         (cloudAccount, cloudProject) = (account, there.id)

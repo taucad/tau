@@ -50,7 +50,7 @@ nonisolated extension PartWay {
 
 extension AppModel {
     /// What a project is designed for.
-    func rule(of project: Project?) -> Design { (project?.design ?? usualDesign).rule }
+    func rule(of project: Project?) -> Design { design(of: project).rule }
 
     /// How the parts of the open model are made, as far as the project says.
     func ways(in document: ModelDocument?) -> Ways { Ways(design: rule(of: document?.about), picked: document?.picked ?? [:]) }

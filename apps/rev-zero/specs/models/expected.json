@@ -1,0 +1,52 @@
+{
+  "configs": {
+    "Models.target.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "Models.target-projects.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "Models.before-project-follows.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CoordinatorKeeps"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "Models.before-agent-follows.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AgentKeeps"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "Models.mistake-lost-pick.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "DefaultKeeps"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "Models.mistake-lifted-to-project.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AgentKeeps"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "Models.before-settings-follow.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "SettingsKeep"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    }
+  }
+}

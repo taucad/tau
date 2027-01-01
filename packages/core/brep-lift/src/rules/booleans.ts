@@ -868,8 +868,10 @@ export function* guardBooleans({
   };
   /** Every face of the two operands that are compared. */
   let faces: readonly Face[] = [];
-  /** Where walls cross a whole circle, from its centre. */
-  const crossings = new Map<Face, Vec[]>();
+  /** Which of the two shapes of a hollow is compared, where there are two: its own walls, or those the kernel joins. */
+  let shape: 'sharp' | 'round' | undefined;
+  /** Where walls cross a whole circle, from its centre, and in which of those. */
+  const crossings = new Map<Face, Array<Readonly<{ at: Vec; of: typeof shape }>>>();
   /**
    * Let a wall cross a plane at an angle, or end on it by an identity: the ends of its side keep to their sides of the
    * plane, and no third face comes to where the two meet but one across both.
@@ -914,8 +916,10 @@ export function* guardBooleans({
         if (ease && !firm(math.vlen(vsub(at, seam)))) {
           return false;
         }
-        const isApart = known.every((other) => firm(sub(math.vlen(vsub(at, other)), mul(g.r!, leastSpan))));
-        known.push(at);
+        const isApart = known
+          .filter(({ of }) => !of || !shape || of === shape)
+          .every((other) => firm(sub(math.vlen(vsub(at, other.at)), mul(g.r!, leastSpan))));
+        known.push({ at, of: shape });
         return isApart && firm(sub(math.held(by), g.r!));
       });
       if (!isCrossed) {
@@ -1534,7 +1538,38 @@ export function* guardBooleans({
     return true;
   };
 
-  for (const [index, { operation, cut, common, operands, profiles, hollows }] of booleans.entries()) {
+  const rounded = new Map<Leaf, Leaf>();
+  /**
+   * The regions to guard for one: itself, and with the hollows of its shells as the kernel joins their sides. Both, for
+   * a cut that leaves the sharp corner of one may reach the arc of the other.
+   */
+  const shapesOf = (region: Region): readonly Region[] => {
+    const roundOf = (leaf: Leaf): Leaf => {
+      const { joined, source, outline } = leaf;
+      const known =
+        rounded.get(leaf) ??
+        (joined
+          ? { ...leaf, outline: { ...outline, segments: joined }, joined: undefined, source: source && roundOf(source) }
+          : leaf);
+      rounded.set(leaf, known);
+      return known;
+    };
+    const round = (part: Region): Region =>
+      'parts' in part ? { ...part, parts: [round(part.parts[0]), round(part.parts[1])] } : roundOf(part);
+    return leavesOf(region).some(({ joined }) => joined) ? [region, round(region)] : [region];
+  };
+  const uses: Array<BooleanUse & Readonly<{ index: number; of?: typeof shape }>> = [];
+  for (const [index, use] of booleans.entries()) {
+    const regions = use.operands.map(({ region }) => region && shapesOf(region));
+    if (regions.some((shapes) => shapes && shapes.length > 1)) {
+      const operands = use.operands.map((solid, at) => ({ ...solid, region: regions[at]?.at(-1) }));
+      uses.push({ ...use, index, of: 'sharp' }, { ...use, index, operands, of: 'round' });
+    } else {
+      uses.push({ ...use, index });
+    }
+  }
+  for (const { index, operation, cut, common, operands, profiles, hollows, of } of uses) {
+    shape = of;
     const name = `${operation} ${String(index)}`;
     ease = undefined;
     try {
@@ -1633,11 +1668,13 @@ export function* guardBooleans({
     const touched: Finding[] = [];
     try {
       demand(!opaque, 'beside an operation with no rule');
-      const solids: Body[] = [];
-      for (const leaf of new Set(leavesOf(region))) {
-        solids.push(yield* keep(leaf));
+      for (const each of shapesOf(region)) {
+        const solids: Body[] = [];
+        for (const leaf of new Set(leavesOf(each))) {
+          solids.push(yield* keep(leaf));
+        }
+        yield* guardEdges(use, solids, touched);
       }
-      yield* guardEdges(use, solids, touched);
       for (const item of touched) {
         coincidences.set(item.value.r, item);
       }

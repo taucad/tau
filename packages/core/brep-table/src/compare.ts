@@ -563,9 +563,10 @@ const placesAlike = (a: FaceTable, b: FaceTable): boolean => {
  * Compare what an artifact's program would draw with a table a kernel built: every part, once for each way an instance
  * places it. The faces of a part are compared as a set: in their order first, then those that differ there, or all of
  * them between two structures, are paired one to one on the same surface with the same trims. A loop may start at any of
- * its corners and run either way, and neighbouring lines of one line count as one (`relisted`). A plane is compared
- * without regard to where its frame sits inside it, and a cylinder to where its origin sits on its axis (their trims are
- * compared where they fall), and a part whose instance moved by where its transform puts it, radii included.
+ * its corners and run either way, and neighbouring lines of one line count as one (`relisted`). So does a plane that is
+ * written from behind with its `reversed` flag turned as well; either of the two alone is a difference. A plane is
+ * compared without regard to where its frame sits inside it, and a cylinder to where its origin sits on its axis (their
+ * trims are compared where they fall), and a part whose instance moved by where its transform puts it, radii included.
  *
  * The words {@link applyOutputs} wrote into the artifact's table do not change the answer: every output is replaced.
  * @param drawn - The artifact's table and outputs, with the outputs' values.

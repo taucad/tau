@@ -104,6 +104,30 @@
     "test": "src/room.differential.test.ts"
   },
   {
+    "id": "arc-met-twice",
+    "drift": "an arc may reach the face it touched at both crossings (a tie to the kernel)",
+    "file": "src/room.ts",
+    "find": "sub(past, mul(rest, 0.1))",
+    "replace": "sub(past, mul(rest, 0))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "arc-met-from-behind",
+    "drift": "the other crossing may be on the far end of an arc of almost a whole turn",
+    "file": "src/room.ts",
+    "find": "sub(mul(rest, 0.9), past)",
+    "replace": "sub(rest, past)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "ring-first-tube",
+    "drift": "only the last torus has to be a ring, and not those that it is the offset of",
+    "file": "src/room.ts",
+    "find": "widest = max(widest, minor)",
+    "replace": "widest = widest.v > 0 ? widest : minor",
+    "test": "src/room.differential.test.ts"
+  },
+  {
     "id": "box-looser",
     "drift": "a face may be a tenth as wide as its 32 bits need (fault 4)",
     "file": "src/room.ts",
@@ -238,5 +262,29 @@
     "find": "mul(sqrt(max(least, term(0))), radius)",
     "replace": "sqrt(max(least, term(0)))",
     "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "seam-without-the-tolerance",
+    "drift": "a cut may end within the tolerance of a shell of the seam of its hollow",
+    "file": "src/room.ts",
+    "find": "sub(min(past, sub(quarter, past)), div(shellTolerance, radius))",
+    "replace": "min(past, sub(quarter, past))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "seam-of-one-side",
+    "drift": "only the quarter point before the end is kept off",
+    "file": "src/room.ts",
+    "find": "sub(min(past, sub(quarter, past)), div(shellTolerance, radius))",
+    "replace": "sub(past, div(shellTolerance, radius))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "flat-whatever-the-length",
+    "drift": "a long cone may be as good as flat",
+    "file": "src/room.ts",
+    "find": "sub(rise, mul(length, 2e-7))",
+    "replace": "rise",
+    "test": "src/room.differential.test.ts"
   }
 ]

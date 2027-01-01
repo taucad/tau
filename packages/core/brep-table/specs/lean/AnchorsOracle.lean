@@ -1,8 +1,10 @@
 import Anchors
+import Writings
 
 /-!
-Oracle for `Anchors`: replays a trace and prints what the model decides, one line per question.
-`anchor-rules.differential.test.ts` writes the traces and compares the TypeScript with these goldens.
+Oracle for `Anchors` and `Writings`: replays a trace and prints what the models decide, one line per question.
+`anchor-rules.differential.test.ts` and `writings.differential.test.ts` write the traces and compare the TypeScript with
+these goldens.
 
 Every number is a whole one; `<d>` is what those after it are divided by. A place is three numbers, or `-` for none.
 
@@ -14,6 +16,8 @@ Every number is a whole one; `<d>` is what those after it are divided by. A plac
 - `L <d> <first> <n> <numbers of all places before, then after>` prints `L <0|1>`: whether the loop of `n` starts at
   another corner.
 - `M <bound> <list>/<list>… <places>` prints `M <0|1>`: whether what meets stays together. A list is `0,3,4`.
+- `O <d> <x> <y> <z> <x'> <y'> <z'> <reversed> <twin>` prints `O <sense> <0|1>`: whether the normals of two planes are
+  the same or opposite, and whether two faces on them have one outside.
 -/
 open Anchors
 
@@ -77,6 +81,12 @@ def runLine (line : String) : List String :=
     let corners := (places r).toArray
     let meetings := (lists.splitOn "/").map fun l => (l.splitOn ",").map String.toNat!
     [s!"M {bit (together bound.toInt! (corners.getD · none) meetings)}"]
+  | ["O", d, x, y, z, x', y', z', reversed, twin] =>
+    match numbers d [x, y, z, x', y', z'] |>.toList with
+    | [x, y, z, x', y', z'] =>
+      let sense := senseOf (Normal.dot ⟨x, y, z⟩ ⟨x', y', z'⟩)
+      [s!"O {sense} {bit (sameSide sense (reversed == "1") (twin == "1"))}"]
+    | _ => [s!"ERROR {line}"]
   | _ => [s!"ERROR {line}"]
 
 def main (args : List String) : IO Unit := do

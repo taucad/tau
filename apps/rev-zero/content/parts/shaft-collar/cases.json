@@ -1,0 +1,475 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The slit (a twentieth of the outside), the seat of the head (from half the chord outwards) and the edge breaks are generic.",
+  "sources": [
+    {
+      "name": "DIN 705 (the standard followed for the set-screw style; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "Fasten.it, DIN 705",
+      "kind": "table of a fastener site",
+      "address": "https://www.fasten.it/en/norms/norm/din_705",
+      "read": "2026-12-31",
+      "note": "All bores of form A: outside, width and set screw. It lists the edition of March 2019 as current"
+    },
+    {
+      "name": "Keller & Kalmbach, DIN 705 A",
+      "kind": "dealer's datasheet",
+      "address": "https://www.keller-kalmbach.de/p/5207051x/pdf",
+      "read": "2026-12-31",
+      "note": "Bores 10, 12, 15, 16, 20 and 25: all equal. It calls the standard withdrawn"
+    },
+    {
+      "name": "A dealer's catalogue, page K43 681, DIN 705 A",
+      "kind": "dealer's catalogue",
+      "address": "https://static.mercateo.com/1d/9a5f0255457b4f298630c80399569d87/pdf/K43_681.pdf",
+      "read": "2026-12-31",
+      "note": "All eleven bores with outside, width and set screw: all equal"
+    },
+    {
+      "name": "Ruland, one-piece clamp collars, series MCL",
+      "kind": "maker's datasheet",
+      "address": "https://nonprod.docs.rs-online.com/8d61/0900766b801e34ed.pdf",
+      "read": "2026-12-31",
+      "note": "Outside, width and screw of all bores. It is the only maker read, so the clamp style has one source: this maker"
+    },
+    {
+      "name": "Ruland, MCL-6-F, MCL-8-F and MCL-15-F",
+      "kind": "maker's datasheet",
+      "address": "https://docs.rs-online.com/402e/0900766b816574f4.pdf",
+      "read": "2026-12-31",
+      "note": "The same sizes and the distance of the screw from the axis: 5.51, 6.50 and 12.50"
+    },
+    {
+      "name": "Ruland, MCL-12-F and MCL-25-F",
+      "kind": "maker's datasheet",
+      "address": "https://docs.rs-online.com/6d59/A700000013979746.pdf",
+      "read": "2026-12-31",
+      "note": "The distance of the screw: 10.01 and 17.50. For the bore of 20 it was not found; 15 is worked out from its neighbours, half the outside less 5"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "style": "set-screw",
+        "bore": "3"
+      },
+      "designation": "Shaft collar DIN 705 A 3",
+      "size": [7.0, 7.0, 5.0],
+      "solids": 1,
+      "volume": {
+        "from": 142.9065,
+        "to": 148.0365,
+        "why": "pi/4 (7^2 - 3^2) x 5, less the edge breaks and one hole of 2 through the wall; together 146.57 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "DIN 705, form A: outside and width"
+    },
+    {
+      "set": {
+        "style": "set-screw",
+        "bore": "4"
+      },
+      "designation": "Shaft collar DIN 705 A 4",
+      "size": [8.0, 8.0, 5.0],
+      "solids": 1,
+      "volume": {
+        "from": 169.3412,
+        "to": 175.4201,
+        "why": "pi/4 (8^2 - 4^2) x 5, less the edge breaks and one hole of 2.5 through the wall; together 173.68 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "DIN 705, form A: outside and width"
+    },
+    {
+      "set": {
+        "style": "set-screw",
+        "bore": "5"
+      },
+      "designation": "Shaft collar DIN 705 A 5",
+      "size": [10.0, 10.0, 6.0],
+      "solids": 1,
+      "volume": {
+        "from": 318.9097,
+        "to": 330.3577,
+        "why": "pi/4 (10^2 - 5^2) x 6, less the edge breaks and one hole of 3 through the wall; together 327.09 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "DIN 705, form A: outside and width"
+    },
+    {
+      "set": {
+        "style": "set-screw",
+        "bore": "6"
+      },
+      "designation": "Shaft collar DIN 705 A 6",
+      "size": [12.0, 12.0, 8.0],
+      "solids": 1,
+      "volume": {
+        "from": 614.0378,
+        "to": 636.0802,
+        "why": "pi/4 (12^2 - 6^2) x 8, less the edge breaks and one hole of 4 through the wall; together 629.78 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "DIN 705, form A: outside and width"
+    },
+    {
+      "set": {
+        "style": "set-screw",
+        "bore": "8"
+      },
+      "designation": "Shaft collar DIN 705 A 8",
+      "size": [16.0, 16.0, 8.0],
+      "solids": 1,
+      "volume": {
+        "from": 1113.3982,
+        "to": 1153.3663,
+        "why": "pi/4 (16^2 - 8^2) x 8, less the edge breaks and one hole of 4 through the wall; together 1141.95 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "DIN 705, form A: outside and width"
+    },
+    {
+      "set": {
+        "style": "set-screw",
+        "bore": "10"
+      },
+      "designation": "Shaft collar DIN 705 A 10",
+      "size": [20.0, 20.0, 10.0],
+      "solids": 1,
+      "volume": {
+        "from": 2183.6821,
+        "to": 2262.0707,
+        "why": "pi/4 (20^2 - 10^2) x 10, less the edge breaks and one hole of 5 through the wall; together 2239.67 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "DIN 705, form A: outside and width"
+    },
+    {
+      "set": {
+        "style": "set-screw",
+        "bore": "12"
+      },
+      "designation": "Shaft collar DIN 705 A 12",
+      "size": [22.0, 22.0, 12.0],
+      "solids": 1,
+      "volume": {
+        "from": 2965.8998,
+        "to": 3072.368,
+        "why": "pi/4 (22^2 - 12^2) x 12, less the edge breaks and one hole of 6 through the wall; together 3041.95 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "DIN 705, form A: outside and width"
+    },
+    {
+      "set": {
+        "style": "set-screw",
+        "bore": "15"
+      },
+      "designation": "Shaft collar DIN 705 A 15",
+      "size": [25.0, 25.0, 12.0],
+      "solids": 1,
+      "volume": {
+        "from": 3515.3598,
+        "to": 3641.5523,
+        "why": "pi/4 (25^2 - 15^2) x 12, less the edge breaks and one hole of 6 through the wall; together 3605.50 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "DIN 705, form A: outside and width"
+    },
+    {
+      "set": {
+        "style": "set-screw",
+        "bore": "16"
+      },
+      "designation": "Shaft collar DIN 705 A 16",
+      "size": [28.0, 28.0, 12.0],
+      "solids": 1,
+      "volume": {
+        "from": 4661.588,
+        "to": 4828.927,
+        "why": "pi/4 (28^2 - 16^2) x 12, less the edge breaks and one hole of 6 through the wall; together 4781.12 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "DIN 705, form A: outside and width"
+    },
+    {
+      "set": {
+        "style": "set-screw",
+        "bore": "20"
+      },
+      "designation": "Shaft collar DIN 705 A 20",
+      "size": [32.0, 32.0, 14.0],
+      "solids": 1,
+      "volume": {
+        "from": 6496.3961,
+        "to": 6729.6,
+        "why": "pi/4 (32^2 - 20^2) x 14, less the edge breaks and one hole of 6 through the wall; together 6662.97 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "DIN 705, form A: outside and width"
+    },
+    {
+      "set": {
+        "style": "set-screw",
+        "bore": "25"
+      },
+      "designation": "Shaft collar DIN 705 A 25",
+      "size": [40.0, 40.0, 16.0],
+      "solids": 1,
+      "volume": {
+        "from": 11541.8651,
+        "to": 11956.1885,
+        "why": "pi/4 (40^2 - 25^2) x 16, less the edge breaks and one hole of 8 through the wall; together 11837.81 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "DIN 705, form A: outside and width"
+    },
+    {
+      "set": {
+        "style": "clamp",
+        "bore": "3"
+      },
+      "designation": "Clamp collar 3",
+      "size": [16.0, 16.0, 9.0],
+      "solids": 1,
+      "volume": {
+        "from": 1526.5431,
+        "to": 1581.3421,
+        "why": "pi/4 (16^2 - 3^2) x 9, less the edge breaks, the slit of 0.8, the thread of 3 below it, the hole of 3.3 above it and the seat of the head of 5.5 from 2.90 outwards; together 1565.69 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "The clamp collar table: outside and width"
+    },
+    {
+      "set": {
+        "style": "clamp",
+        "bore": "4"
+      },
+      "designation": "Clamp collar 4",
+      "size": [16.0, 16.0, 9.0],
+      "solids": 1,
+      "volume": {
+        "from": 1481.7195,
+        "to": 1534.9094,
+        "why": "pi/4 (16^2 - 4^2) x 9, less the edge breaks, the slit of 0.8, the thread of 3 below it, the hole of 3.3 above it and the seat of the head of 5.5 from 2.90 outwards; together 1519.71 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "The clamp collar table: outside and width"
+    },
+    {
+      "set": {
+        "style": "clamp",
+        "bore": "5"
+      },
+      "designation": "Clamp collar 5",
+      "size": [16.0, 16.0, 9.0],
+      "solids": 1,
+      "volume": {
+        "from": 1423.0992,
+        "to": 1474.1848,
+        "why": "pi/4 (16^2 - 5^2) x 9, less the edge breaks, the slit of 0.8, the thread of 3 below it, the hole of 3.3 above it and the seat of the head of 5.5 from 2.90 outwards; together 1459.59 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "The clamp collar table: outside and width"
+    },
+    {
+      "set": {
+        "style": "clamp",
+        "bore": "6"
+      },
+      "designation": "Clamp collar 6",
+      "size": [16.0, 16.0, 9.0],
+      "solids": 1,
+      "volume": {
+        "from": 1350.6887,
+        "to": 1399.175,
+        "why": "pi/4 (16^2 - 6^2) x 9, less the edge breaks, the slit of 0.8, the thread of 3 below it, the hole of 3.3 above it and the seat of the head of 5.5 from 2.90 outwards; together 1385.32 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "The clamp collar table: outside and width"
+    },
+    {
+      "set": {
+        "style": "clamp",
+        "bore": "8"
+      },
+      "designation": "Clamp collar 8",
+      "size": [18.0, 18.0, 9.0],
+      "solids": 1,
+      "volume": {
+        "from": 1611.4744,
+        "to": 1669.3222,
+        "why": "pi/4 (18^2 - 8^2) x 9, less the edge breaks, the slit of 0.9, the thread of 3 below it, the hole of 3.3 above it and the seat of the head of 5.5 from 3.11 outwards; together 1652.79 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "The clamp collar table: outside and width"
+    },
+    {
+      "set": {
+        "style": "clamp",
+        "bore": "10"
+      },
+      "designation": "Clamp collar 10",
+      "size": [24.0, 24.0, 9.0],
+      "solids": 1,
+      "volume": {
+        "from": 3011.1572,
+        "to": 3119.2501,
+        "why": "pi/4 (24^2 - 10^2) x 9, less the edge breaks, the slit of 1.2, the thread of 3 below it, the hole of 3.3 above it and the seat of the head of 5.5 from 4.23 outwards; together 3088.37 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "The clamp collar table: outside and width"
+    },
+    {
+      "set": {
+        "style": "clamp",
+        "bore": "12"
+      },
+      "designation": "Clamp collar 12",
+      "size": [28.0, 28.0, 11.0],
+      "solids": 1,
+      "volume": {
+        "from": 4905.5404,
+        "to": 5081.6368,
+        "why": "pi/4 (28^2 - 12^2) x 11, less the edge breaks, the slit of 1.4, the thread of 4 below it, the hole of 4.4 above it and the seat of the head of 7 from 4.89 outwards; together 5031.32 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "The clamp collar table: outside and width"
+    },
+    {
+      "set": {
+        "style": "clamp",
+        "bore": "15"
+      },
+      "designation": "Clamp collar 15",
+      "size": [34.0, 34.0, 13.0],
+      "solids": 1,
+      "volume": {
+        "from": 8427.1154,
+        "to": 8729.6272,
+        "why": "pi/4 (34^2 - 15^2) x 13, less the edge breaks, the slit of 1.7, the thread of 5 below it, the hole of 5.5 above it and the seat of the head of 8.5 from 5.76 outwards; together 8643.20 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "The clamp collar table: outside and width"
+    },
+    {
+      "set": {
+        "style": "clamp",
+        "bore": "16"
+      },
+      "designation": "Clamp collar 16",
+      "size": [34.0, 34.0, 13.0],
+      "solids": 1,
+      "volume": {
+        "from": 8129.1858,
+        "to": 8421.0027,
+        "why": "pi/4 (34^2 - 16^2) x 13, less the edge breaks, the slit of 1.7, the thread of 5 below it, the hole of 5.5 above it and the seat of the head of 8.5 from 5.76 outwards; together 8337.63 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "The clamp collar table: outside and width"
+    },
+    {
+      "set": {
+        "style": "clamp",
+        "bore": "20"
+      },
+      "designation": "Clamp collar 20",
+      "size": [40.0, 40.0, 15.0],
+      "solids": 1,
+      "volume": {
+        "from": 12475.7976,
+        "to": 12923.6468,
+        "why": "pi/4 (40^2 - 20^2) x 15, less the edge breaks, the slit of 2, the thread of 6 below it, the hole of 6.6 above it and the seat of the head of 10 from 6.61 outwards; together 12795.69 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "The clamp collar table: outside and width"
+    },
+    {
+      "set": {
+        "style": "clamp",
+        "bore": "25"
+      },
+      "designation": "Clamp collar 25",
+      "size": [45.0, 45.0, 15.0],
+      "solids": 1,
+      "volume": {
+        "from": 14665.8286,
+        "to": 15192.2942,
+        "why": "pi/4 (45^2 - 25^2) x 15, less the edge breaks, the slit of 2.25, the thread of 6 below it, the hole of 6.6 above it and the seat of the head of 10 from 7.07 outwards; together 15041.88 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "The clamp collar table: outside and width"
+    },
+    {
+      "set": {
+        "style": "clamp",
+        "bore": "7"
+      },
+      "refused": ["notAmong bore"],
+      "from": "The datasheet: there is no bore of 7"
+    },
+    {
+      "set": {
+        "style": "clip",
+        "bore": "5"
+      },
+      "refused": ["notAmong style", "notAmong bore"],
+      "from": "The datasheet: a collar is held by a set screw or clamped"
+    }
+  ]
+}

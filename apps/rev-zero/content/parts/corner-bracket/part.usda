@@ -1,0 +1,141 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string series = "20"
+    }
+    prepend variantSets = ["series"]
+)
+{
+    custom string tau:part:name = "Corner bracket"
+    custom string tau:part:summary = "Cast angle bracket with two side walls for T-slot profiles. Its two outer faces lie on Z = 0 and on X = 0, and it is centred on Y."
+    custom token tau:part:category = "structure/brackets"
+    custom string[] tau:part:words = ["angle bracket", "L bracket", "gusset", "2020 corner", "corner connector", "T-slot bracket"]
+    custom string tau:part:designation = "Corner bracket for {series} mm profiles"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["centring lugs", "draft of the casting", "the screws and the cap"]
+    custom string[] tau:part:dimensions = ["Makers' drawings: the length of a leg, the width, the wall and the slot", "Generic: the side walls of the 40, and the inner round"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Aluminium>
+
+    custom string tau:part:params:series (
+        doc = "Grid of the profiles it joins"
+    )
+    custom double tau:part:params:leg (
+        doc = "Length of a leg"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:width (
+        doc = "Width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:wall (
+        doc = "Thickness of a leg"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:side (
+        doc = "Thickness of a side wall"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:slot (
+        doc = "Width of the slot"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:near (
+        doc = "Start of the slot from the outer face"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:far (
+        doc = "End of the slot from the outer face"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "series" = {
+        "20" {
+            custom string tau:part:params:series = "20"
+            custom double tau:part:params:leg = 18
+            custom double tau:part:params:width = 18
+            custom double tau:part:params:wall = 3
+            custom double tau:part:params:side = 1.6
+            custom double tau:part:params:slot = 4.5
+            custom double tau:part:params:near = 7.7
+            custom double tau:part:params:far = 14.7
+        }
+        "30" {
+            custom string tau:part:params:series = "30"
+            custom double tau:part:params:leg = 27
+            custom double tau:part:params:width = 28
+            custom double tau:part:params:wall = 6
+            custom double tau:part:params:side = 2.8
+            custom double tau:part:params:slot = 6.4
+            custom double tau:part:params:near = 10
+            custom double tau:part:params:far = 20
+        }
+        "40" {
+            custom string tau:part:params:series = "40"
+            custom double tau:part:params:leg = 36
+            custom double tau:part:params:width = 38
+            custom double tau:part:params:wall = 5.5
+            custom double tau:part:params:side = 3.5
+            custom double tau:part:params:slot = 9
+            custom double tau:part:params:near = 9
+            custom double tau:part:params:far = 29.5
+        }
+    }
+
+    def Material "Aluminium"
+    {
+        custom string tau:material:id = "aluminium-6061-t6"
+    }
+
+    def Xform "Foot"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

@@ -70,7 +70,7 @@ struct ParameterRow: View {
 
     var body: some View {
         ValueControl(
-            title: parameterTitle(name: parameter.name), detail: parameter.summary, unit: parameter.unit, shownIn: parameter.shownIn,
+            title: parameter.title ?? parameterTitle(name: parameter.name), detail: parameter.summary, unit: parameter.unit, shownIn: parameter.shownIn,
             limits: document.facts.limits.filter { $0.parameter == parameter.name }, control: parameter.control,
             literal: document.literal(of: parameter), original: parameter.literal,
             set: { document.set(parameter, to: $0, gesture: "parameter \(parameter.name)") }, end: document.endGesture

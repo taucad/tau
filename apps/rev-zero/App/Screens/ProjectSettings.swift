@@ -130,13 +130,6 @@ private struct ProjectGeneral: View {
     }
 
     var body: some View {
-        if let source = project.source { GitHubSection(project: project, source: source) }
-        if project.source == nil, project.cloudAccount != nil { LinkSection(project: project) }
-        Section {
-            NavigationLink("Reports") { ReportsPage(project: project.id) }
-        } footer: {
-            Text("Findings that the assistant wrote down here, with pictures, a PDF and files for a shop.").footnote()
-        }
         Section("Name") {
             TextField("Name", text: $name)
                 .focused($isNaming)
@@ -146,6 +139,8 @@ private struct ProjectGeneral: View {
                 .onChange(of: isNaming) { if !isNaming { rename() } }
                 .onDisappear(perform: rename)
         }
+        if let source = project.source { GitHubSection(project: project, source: source) }
+        if project.source == nil, project.cloudAccount != nil { LinkSection(project: project) }
         Section {
             Toggle("Pinned", isOn: Binding(get: { project.isPinned }, set: { pin in Task { await app.pin(project, pin) } }))
                 .tint(Theme.switchOn)
@@ -158,6 +153,11 @@ private struct ProjectGeneral: View {
             LabeledContent("Last changed") { Text(project.updatedAt, format: .relative(presentation: .named)) }
         } footer: {
             if let trouble = app.trouble(in: project.id) { Text(trouble.words).footnote() }
+        }
+        Section {
+            NavigationLink("Reports") { ReportsPage(project: project.id) }
+        } footer: {
+            Text("Findings that the assistant wrote down here, with pictures, a PDF and files for a shop.").footnote()
         }
         if app.flags.contains(.debugging) {
             Section {
@@ -204,10 +204,8 @@ private struct LinkSection: View {
                     if isLooking { Wheel().accessibilityLabel("Making a link") } else { Text("Not yet") }
                 }
             }
-        } header: {
-            Text("Tau Cloud")
         } footer: {
-            Text(link == nil && !isLooking ? "There is a link once Tau Cloud has everything you changed." : "A link opens the project as it is now, as a copy. It works for you on every device, and for people the project is shared with in Tau.").footnote()
+            Text(link == nil && !isLooking ? "There is a link once your latest changes are uploaded." : "A link opens the project as it is now, as a copy. It works for you on every device, and for people the project is shared with in Tau.").footnote()
         }
         .task(id: project.updatedAt) {
             isLooking = true

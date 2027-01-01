@@ -1,0 +1,299 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string section = "round"
+        string material = "S235"
+    }
+    prepend variantSets = ["section", "material"]
+)
+{
+    custom string tau:part:name = "Steel bar"
+    custom string tau:part:summary = "Hot-rolled round, square or flat bar cut to length. It runs up from Z = 0, centred on Z, with the width of a flat bar along X."
+    custom token tau:part:category = "structure/stock"
+    custom string[] tau:part:words = ["round bar", "square bar", "flat bar", "rod", "steel bar", "flat iron", "round steel"]
+    custom string[] tau:part:standard = ["EN 10060", "EN 10059", "EN 10058"]
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the rounded edges of a rolled square or flat bar, which the standards only limit"]
+    custom string[] tau:part:dimensions = ["EN 10060: the preferred diameters of round bars", "EN 10059: the preferred sides of square bars", "EN 10058: the preferred widths of flat bars and the thicknesses that go with each"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:section (
+        doc = "Shape of the section"
+    )
+    custom string tau:part:params:material (
+        doc = "Steel"
+    )
+    custom double tau:part:params:size (
+        doc = "Diameter of a round bar, side of a square one or width of a flat one"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+            }
+        }
+    )
+    custom double tau:part:params:thickness (
+        doc = "Thickness of a flat bar. A round or square bar has none and says 0"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+            }
+        }
+    )
+    custom double tau:part:params:length = 1000 (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 10
+                double most = 6000
+            }
+        }
+    )
+
+    variantSet "section" = {
+        "round" {
+            custom string tau:part:params:section = "round"
+            custom string tau:part:designation = "Round EN 10060 - {size} x {length} - {material}"
+            custom double tau:part:params:size = 20 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [10, 12, 13, 14, 15, 16, 18, 20, 22, 25, 28, 30, 32, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100]
+                        double least = 10
+                        double most = 100
+                    }
+                }
+            )
+            custom double tau:part:params:thickness = 0 (
+                customData = {
+                    dictionary tau = {
+                        string role = "fixed"
+                    }
+                }
+            )
+        }
+        "square" {
+            custom string tau:part:params:section = "square"
+            custom string tau:part:designation = "Square EN 10059 - {size} x {length} - {material}"
+            custom double tau:part:params:size = 20 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [8, 10, 12, 14, 15, 16, 18, 20, 22, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100]
+                        double least = 8
+                        double most = 100
+                    }
+                }
+            )
+            custom double tau:part:params:thickness = 0 (
+                customData = {
+                    dictionary tau = {
+                        string role = "fixed"
+                    }
+                }
+            )
+        }
+        "flat" (
+            variants = {
+                string width = "30"
+            }
+            prepend variantSets = ["width"]
+        ) {
+            custom string tau:part:params:section = "flat"
+            custom string tau:part:designation = "Flat EN 10058 - {width} x {thickness} x {length} - {material}"
+            custom string tau:part:params:width (
+                doc = "Width of a flat bar"
+            )
+            variantSet "width" = {
+                "20" {
+                    custom string tau:part:params:width = "20"
+                    custom double tau:part:params:size = 20 (
+                        customData = {
+                            dictionary tau = {
+                                string role = "fixed"
+                            }
+                        }
+                    )
+                    custom double tau:part:params:thickness = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [5, 6, 8, 10, 12, 15]
+                                double least = 5
+                                double most = 15
+                            }
+                        }
+                    )
+                }
+                "25" {
+                    custom string tau:part:params:width = "25"
+                    custom double tau:part:params:size = 25 (
+                        customData = {
+                            dictionary tau = {
+                                string role = "fixed"
+                            }
+                        }
+                    )
+                    custom double tau:part:params:thickness = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [5, 6, 8, 10, 12, 15]
+                                double least = 5
+                                double most = 15
+                            }
+                        }
+                    )
+                }
+                "30" {
+                    custom string tau:part:params:width = "30"
+                    custom double tau:part:params:size = 30 (
+                        customData = {
+                            dictionary tau = {
+                                string role = "fixed"
+                            }
+                        }
+                    )
+                    custom double tau:part:params:thickness = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [5, 6, 8, 10, 12, 15, 20, 25]
+                                double least = 5
+                                double most = 25
+                            }
+                        }
+                    )
+                }
+                "40" {
+                    custom string tau:part:params:width = "40"
+                    custom double tau:part:params:size = 40 (
+                        customData = {
+                            dictionary tau = {
+                                string role = "fixed"
+                            }
+                        }
+                    )
+                    custom double tau:part:params:thickness = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [5, 6, 8, 10, 12, 15, 20, 25, 30]
+                                double least = 5
+                                double most = 30
+                            }
+                        }
+                    )
+                }
+                "50" {
+                    custom string tau:part:params:width = "50"
+                    custom double tau:part:params:size = 50 (
+                        customData = {
+                            dictionary tau = {
+                                string role = "fixed"
+                            }
+                        }
+                    )
+                    custom double tau:part:params:thickness = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [5, 6, 8, 10, 12, 15, 20, 25, 30]
+                                double least = 5
+                                double most = 30
+                            }
+                        }
+                    )
+                }
+                "60" {
+                    custom string tau:part:params:width = "60"
+                    custom double tau:part:params:size = 60 (
+                        customData = {
+                            dictionary tau = {
+                                string role = "fixed"
+                            }
+                        }
+                    )
+                    custom double tau:part:params:thickness = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40]
+                                double least = 5
+                                double most = 40
+                            }
+                        }
+                    )
+                }
+                "80" {
+                    custom string tau:part:params:width = "80"
+                    custom double tau:part:params:size = 80 (
+                        customData = {
+                            dictionary tau = {
+                                string role = "fixed"
+                            }
+                        }
+                    )
+                    custom double tau:part:params:thickness = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 50, 60]
+                                double least = 5
+                                double most = 60
+                            }
+                        }
+                    )
+                }
+                "100" {
+                    custom string tau:part:params:width = "100"
+                    custom double tau:part:params:size = 100 (
+                        customData = {
+                            dictionary tau = {
+                                string role = "fixed"
+                            }
+                        }
+                    )
+                    custom double tau:part:params:thickness = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double[] choices = [5, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 50, 60]
+                                double least = 5
+                                double most = 60
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    variantSet "material" = {
+        "S235" {
+            custom string tau:part:params:material = "S235"
+            rel material:binding = </Part/Steel_S235>
+        }
+        "S355" {
+            custom string tau:part:params:material = "S355"
+            rel material:binding = </Part/Steel_S355>
+        }
+    }
+
+    def Material "Steel_S235"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Material "Steel_S355"
+    {
+        custom string tau:material:id = "steel-s355"
+    }
+
+    def Xform "End"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

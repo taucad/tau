@@ -1,0 +1,241 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string style = "rigid"
+    }
+    prepend variantSets = ["style"]
+)
+{
+    custom string tau:part:name = "Shaft coupling"
+    custom string tau:part:summary = "Joins two shafts end to end. Its axis is Z and it is centred on its length; bore A is at the lower end."
+    custom token tau:part:category = "transmission/couplings"
+    custom string[] tau:part:words = ["coupler", "motor coupling", "rigid coupling", "jaw coupling", "spider coupling", "plum coupling", "beam coupling", "flexible coupling"]
+    custom string tau:part:designation = "Shaft coupling, {style}, {size}, {bore_a} to {bore_b}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the cuts of a beam coupling", "the set screws", "the threads of their holes"]
+    custom string[] tau:part:dimensions = ["Outside, length and bores: as several shops give them for the sizes D14 L25, D19 L25, D20 L30, D25 L30 and D30 L40", "M4 set screws, two in each end; their place is generic", "The jaws and the spider are generic in shape"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Aluminium>
+
+    custom string tau:part:params:style (
+        doc = "Kind"
+    )
+    custom string tau:part:params:size (
+        doc = "Outside by length"
+    )
+    custom double tau:part:params:outside (
+        doc = "Outside diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:length (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:screw = 4 (
+        doc = "Set screw thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:bore_a (
+        doc = "Bore at the lower end"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double[] choices = [3, 4, 5, 6, 6.35, 8, 10, 12, 14]
+            }
+        }
+    )
+    custom double tau:part:params:bore_b (
+        doc = "Bore at the upper end"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double[] choices = [3, 4, 5, 6, 6.35, 8, 10, 12, 14]
+            }
+        }
+    )
+
+    variantSet "style" = {
+        "rigid" (
+            variants = {
+                string size = "14x25"
+            }
+            prepend variantSets = ["size"]
+        ) {
+            custom string tau:part:params:style = "rigid"
+
+            variantSet "size" = {
+                "14x25" {
+                    custom string tau:part:params:size = "14x25"
+                    custom double tau:part:params:outside = 14
+                    custom double tau:part:params:length = 25
+                    custom double tau:part:params:bore_a = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 5
+                                double most = 8
+                            }
+                        }
+                    )
+                    custom double tau:part:params:bore_b = 8 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 5
+                                double most = 8
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        "beam" (
+            variants = {
+                string size = "19x25"
+            }
+            prepend variantSets = ["size"]
+        ) {
+            custom string tau:part:params:style = "beam"
+
+            variantSet "size" = {
+                "19x25" {
+                    custom string tau:part:params:size = "19x25"
+                    custom double tau:part:params:outside = 19
+                    custom double tau:part:params:length = 25
+                    custom double tau:part:params:bore_a = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 3
+                                double most = 10
+                            }
+                        }
+                    )
+                    custom double tau:part:params:bore_b = 8 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 3
+                                double most = 10
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        "jaw" (
+            variants = {
+                string size = "25x30"
+            }
+            prepend variantSets = ["size"]
+        ) {
+            custom string tau:part:params:style = "jaw"
+
+            variantSet "size" = {
+                "20x30" {
+                    custom string tau:part:params:size = "20x30"
+                    custom double tau:part:params:outside = 20
+                    custom double tau:part:params:length = 30
+                    custom double tau:part:params:bore_a = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 3
+                                double most = 10
+                            }
+                        }
+                    )
+                    custom double tau:part:params:bore_b = 8 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 3
+                                double most = 10
+                            }
+                        }
+                    )
+                }
+                "25x30" {
+                    custom string tau:part:params:size = "25x30"
+                    custom double tau:part:params:outside = 25
+                    custom double tau:part:params:length = 30
+                    custom double tau:part:params:bore_a = 5 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 5
+                                double most = 10
+                            }
+                        }
+                    )
+                    custom double tau:part:params:bore_b = 8 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 5
+                                double most = 10
+                            }
+                        }
+                    )
+                }
+                "30x40" {
+                    custom string tau:part:params:size = "30x40"
+                    custom double tau:part:params:outside = 30
+                    custom double tau:part:params:length = 40
+                    custom double tau:part:params:bore_a = 8 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 5
+                                double most = 14
+                            }
+                        }
+                    )
+                    custom double tau:part:params:bore_b = 10 (
+                        customData = {
+                            dictionary tau = {
+                                double least = 5
+                                double most = 14
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    def Material "Aluminium"
+    {
+        custom string tau:material:id = "aluminium-6061-t6"
+    }
+
+    def Xform "Bore_A"
+    {
+        custom token tau:mate:kind = "bore"
+        custom string tau:mate:size = "{bore_a}"
+    }
+
+    def Xform "Bore_B"
+    {
+        custom token tau:mate:kind = "bore"
+        custom string tau:mate:size = "{bore_b}"
+    }
+}

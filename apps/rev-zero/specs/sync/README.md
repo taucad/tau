@@ -65,6 +65,7 @@ Each `mistake-*` configuration turns one rule off and must fail, so the properti
 
 - **Bounds.** Two or three devices, two cells, two to four edits, at most one of each misfortune, one merged model that does not work and one answered question. TLC checks every order of events within those bounds and says nothing beyond them.
 - **What is inside a cell.** That a text merge gives the right text, and that two changes which merge cleanly also make sense together, is outside the model. The app builds and measures a merged model before using it.
+- **The copies of parts from a library.** They are settled by groups and not by cells, which [`specs/warehouse`](../warehouse/README.md) covers. To this model a group that both changed is one more cell with a clash.
 - **Time.** How long to wait before recording, sending or trying again.
 - **The conversation**, which stays on the device in the first version.
 - **The cloud's own races on deletion**, which `apps/api/specs/project-deletion` covers.

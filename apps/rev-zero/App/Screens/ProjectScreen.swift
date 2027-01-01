@@ -7,8 +7,6 @@ struct ProjectScreen: View {
     /// The button at the left of the title, which `HomeScreen` puts there. None while the list stands beside the model.
     let left: BarSide
     @Environment(AppModel.self) private var app
-    @State private var isRenaming = false
-    @State private var name = ""
     @State private var exported: ExportedFile?
     @State private var isExporting = false
     @State private var size = CGSize.zero
@@ -62,11 +60,6 @@ struct ProjectScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .barTitle(between: left, and: buttons) { title }
-        .alert("Rename project", isPresented: $isRenaming) {
-            TextField("Name", text: $name)
-            Button("Cancel", role: .cancel) {}
-            Button("Rename") { app.rename(document, to: name) }
-        }
         // One sheet for every panel, so its buttons change what is in it and it stays up.
         .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).environment(app).environment(\.isInPanelSheet, true).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
         .showsChecks(of: document, here: !isCovered)
@@ -265,7 +258,6 @@ struct ProjectScreen: View {
     private var title: some View {
         ProjectTitle(
             document: document, visit: isRoomOpen && !isTalking ? visit : nil, isBusy: isExporting,
-            rename: rename,
             showSettings: {
                 // On a phone the panel is a sheet too, and there is room for one.
                 if isCovered { app.panel = nil }
@@ -314,16 +306,10 @@ struct ProjectScreen: View {
 
     private var team: Team? { app.agent.team.flatMap { $0.project == document.id && !document.about.chat.isEmpty ? $0 : nil } }
 
-    private func rename() {
-        name = document.about.name
-        isRenaming = true
-    }
-
     /// What a menu or a key asks of this screen. False when it is for something else on it.
     private func answer(_ act: Act) -> Bool {
         switch act {
         case .fit: viewpoint.fit()
-        case .rename: rename()
         case .share: export(.threeMf)
         // As everything about the parameters it is taken back by one step of undo.
         case .resetParameters: document.resetParameters()

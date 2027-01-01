@@ -1,0 +1,200 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string pitch = "2_54"
+        string angled = "false"
+    }
+    prepend variantSets = ["pitch", "angled"]
+)
+{
+    custom string tau:part:name = "Pin header"
+    custom string tau:part:summary = "Square pins in a plastic body that lies on the board at Z = 0. Pin 1 is at the origin, the row runs along +X and a second row lies at +Y. Bent pins point to -Y."
+    custom token tau:part:category = "electronics/connectors"
+    custom string[] tau:part:words = ["header pins", "male header", "0.1 inch header", "pin strip"]
+    custom string tau:part:designation = "Pin header {pitch} mm, {rows} x {pins}, {form}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the channel under the body", "the holes in the body, which the pins fill"]
+    custom string[] tau:part:dimensions = ["2.54 mm: Wurth WR-PHD 61300411121, 61300821121 and 6130xx11021, and Harwin M20-999", "2.00 mm: W+P series 314, Wurth 62000411121 and 62000821121, and GCT BF050", "1.27 mm: Multicomp Pro MC-HVT1, W+P series 707, Wurth 62200821121 and Sullins GRPB", "The notches, the points of the pins and the radius of the bend are the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Plastic>
+
+    custom string tau:part:params:pitch (
+        doc = "Pitch, in millimetres"
+    )
+    custom bool tau:part:params:angled (
+        doc = "Bent at a right angle"
+    )
+    custom int tau:part:params:pins = 4 (
+        doc = "Pins in a row"
+        customData = {
+            dictionary tau = {
+                double least = 1
+                double most = 40
+            }
+        }
+    )
+    custom int tau:part:params:rows = 1 (
+        doc = "Rows"
+        customData = {
+            dictionary tau = {
+                double least = 1
+                double most = 2
+            }
+        }
+    )
+    custom double tau:part:params:grid (
+        doc = "Pitch"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pin (
+        doc = "Side of the square pin"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:one (
+        doc = "Width of a body with one row"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:two (
+        doc = "Width of a body with two rows"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:height (
+        doc = "Height of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:above (
+        doc = "Length of the pins over the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:below (
+        doc = "Length of the pins under the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:setback (
+        doc = "From the body to the first row of bent pins"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom string tau:part:params:form (
+        doc = "How the pins stand"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "pitch" = {
+        "2_54" {
+            custom string tau:part:params:pitch = "2.54"
+            custom double tau:part:params:grid = 2.54
+            custom double tau:part:params:pin = 0.64
+            custom double tau:part:params:one = 2.54
+            custom double tau:part:params:two = 5.08
+            custom double tau:part:params:height = 2.54
+            custom double tau:part:params:above = 6
+            custom double tau:part:params:below = 3
+            custom double tau:part:params:setback = 1.5
+        }
+        "2_00" {
+            custom string tau:part:params:pitch = "2.00"
+            custom double tau:part:params:grid = 2
+            custom double tau:part:params:pin = 0.5
+            custom double tau:part:params:one = 2
+            custom double tau:part:params:two = 4
+            custom double tau:part:params:height = 2
+            custom double tau:part:params:above = 4
+            custom double tau:part:params:below = 2.8
+            custom double tau:part:params:setback = 0.9
+        }
+        "1_27" {
+            custom string tau:part:params:pitch = "1.27"
+            custom double tau:part:params:grid = 1.27
+            custom double tau:part:params:pin = 0.4
+            custom double tau:part:params:one = 2.1
+            custom double tau:part:params:two = 3.4
+            custom double tau:part:params:height = 1.5
+            custom double tau:part:params:above = 3
+            custom double tau:part:params:below = 2.3
+            custom double tau:part:params:setback = 0.7
+        }
+    }
+
+    variantSet "angled" = {
+        "false" {
+            custom bool tau:part:params:angled = false
+            custom string tau:part:params:form = "straight"
+        }
+        "true" {
+            custom bool tau:part:params:angled = true
+            custom string tau:part:params:form = "angled"
+        }
+    }
+
+    def Material "Plastic"
+    {
+        custom string tau:material:id = "nylon-6"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Pin_1"
+    {
+        custom token tau:mate:kind = "axis"
+        custom string tau:mate:size = "{pin}"
+    }
+}

@@ -24,16 +24,18 @@ struct Filled<Rows: View>: View {
     let vacancy: Vacancy
     /// It can be pulled down, to look again or to put the keyboard away, also while there is nothing.
     let pulls: Bool
+    /// What it waits for, where that can take a while.
+    let looking: String?
     let rows: () -> Rows
 
-    init(_ fill: PageFill, or vacancy: Vacancy, pulls: Bool = false, @ViewBuilder rows: @escaping () -> Rows) {
-        (self.fill, self.vacancy, self.pulls, self.rows) = (fill, vacancy, pulls, rows)
+    init(_ fill: PageFill, or vacancy: Vacancy, pulls: Bool = false, looking: String? = nil, @ViewBuilder rows: @escaping () -> Rows) {
+        (self.fill, self.vacancy, self.pulls, self.looking, self.rows) = (fill, vacancy, pulls, looking, rows)
     }
 
     var body: some View {
         switch fill {
         case .rows: rows()
-        case .looking: alone { LateWheel() }
+        case .looking: alone { LateWheel(words: looking) }
         case .nothing: alone { VacancyWords(vacancy: vacancy) }
         }
     }
@@ -87,16 +89,21 @@ private struct VacancyWords: View {
 
 /// Most is found at once, and a wheel would only flash. So it comes after a second.
 private struct LateWheel: View {
+    let words: String?
     @State private var isLate = false
 
     var body: some View {
-        Wheel()
-            .opacity(isLate ? 1 : 0)
-            .accessibilityLabel("One moment")
-            .task {
-                guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
-                withAnimation(Theme.quick) { isLate = true }
-            }
+        VStack(spacing: Theme.gap) {
+            Wheel()
+            if let words { Text(words).styled(.words, .back).multilineTextAlignment(.center) }
+        }
+        .opacity(isLate ? 1 : 0)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words ?? "One moment")
+        .task {
+            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            withAnimation(Theme.quick) { isLate = true }
+        }
     }
 }
 

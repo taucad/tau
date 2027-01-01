@@ -1,0 +1,241 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "3M Bumpon protective products, technical data sheet",
+      "kind": "maker's datasheet",
+      "address": "https://www.farnell.com/datasheets/52865.pdf",
+      "read": "2026-12-31",
+      "note": "Width and height of each"
+    },
+    {
+      "name": "3M Bumpon, brochure for Europe",
+      "kind": "maker's brochure",
+      "address": "https://docs.rs-online.com/72f8/A700000014533095.pdf",
+      "read": "2026-12-31",
+      "note": "The same sizes. The data sheet rounds the wide cylinder to 19 x 4.0, and gives 0.75 x 0.16 inch, which is 19.1 x 4.1"
+    },
+    {
+      "name": "What this means",
+      "kind": "note",
+      "note": "Both papers are of one maker, and no standard gives feet. Sizes on which the two differ are left out (10.2 or 10.4 x 2.5), and so is one that is shaped like a hat (22.3 x 10.1)"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 300,
+    "triangles": 15000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "reason": "A dome is curved in two directions, and as fine as the app shows a shape the widest one takes 13,809 triangles. A cylinder takes 2,346 and a square 524, within the class."
+  },
+  "cases": [
+    {
+      "set": {
+        "style": "dome",
+        "size": "7.9x2.2"
+      },
+      "designation": "Foot, dome, 7.9x2.2",
+      "size": [7.9, 7.9, 2.2],
+      "solids": 1,
+      "volume": {
+        "from": 65.4398,
+        "to": 67.4431,
+        "why": "Cap of a ball, pi x 1.8 / 6 x (3 x 3.95^2 + 1.8^2) = 47.17; plus the rim pi x 3.95^2 x 0.4 = 19.61; together 66.78 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "3M: 7.9 wide, 2.2 high"
+    },
+    {
+      "set": {
+        "style": "dome",
+        "size": "9.5x3.8"
+      },
+      "designation": "Foot, dome, 9.5x3.8",
+      "size": [9.5, 9.5, 3.8],
+      "solids": 1,
+      "volume": {
+        "from": 166.0435,
+        "to": 171.1264,
+        "why": "Cap of a ball, pi x 3.4 / 6 x (3 x 4.75^2 + 3.4^2) = 141.08; plus the rim pi x 4.75^2 x 0.4 = 28.35; together 169.43 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "3M: 9.5 wide, 3.8 high"
+    },
+    {
+      "set": {
+        "style": "dome",
+        "size": "11.1x5"
+      },
+      "designation": "Foot, dome, 11.1x5",
+      "size": [11.1, 11.1, 5],
+      "solids": 1,
+      "volume": {
+        "from": 305.9962,
+        "to": 315.3635,
+        "why": "Cap of a ball, pi x 4.6 / 6 x (3 x 5.55^2 + 4.6^2) = 273.53; plus the rim pi x 5.55^2 x 0.4 = 38.71; together 312.24 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "3M: 11.1 wide, 5 high"
+    },
+    {
+      "set": {
+        "style": "dome",
+        "size": "16x7.9"
+      },
+      "designation": "Foot, dome, 16x7.9",
+      "size": [16, 16, 7.9],
+      "solids": 1,
+      "volume": {
+        "from": 1034.1942,
+        "to": 1065.8532,
+        "why": "Cap of a ball, pi x 7.5 / 6 x (3 x 8^2 + 7.5^2) = 974.88; plus the rim pi x 8^2 x 0.4 = 80.42; together 1055.30 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "3M: 16 wide, 7.9 high"
+    },
+    {
+      "set": {
+        "style": "dome",
+        "size": "19x9.6"
+      },
+      "designation": "Foot, dome, 19x9.6",
+      "size": [19, 19, 9.6],
+      "solids": 1,
+      "volume": {
+        "from": 1788.8565,
+        "to": 1843.6174,
+        "why": "Cap of a ball, pi x 9.2 / 6 x (3 x 9.5^2 + 9.2^2) = 1711.95; plus the rim pi x 9.5^2 x 0.4 = 113.41; together 1825.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "3M: 19 wide, 9.6 high"
+    },
+    {
+      "set": {
+        "style": "cylinder",
+        "size": "12.7x3.5"
+      },
+      "designation": "Foot, cylinder, 12.7x3.5",
+      "size": [12.7, 12.7, 3.5],
+      "solids": 1,
+      "volume": {
+        "from": 391.08,
+        "to": 403.0518,
+        "why": "Two slices of a cone: the broken edge from radius 5.125 to 5.93 over 0.7 = 67.31, and the side from there to 6.35 over 2.8 = 331.75; together 399.06 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "3M: 12.7 wide, 3.5 high"
+    },
+    {
+      "set": {
+        "style": "cylinder",
+        "size": "19.1x4.1"
+      },
+      "designation": "Foot, cylinder, 19.1x4.1",
+      "size": [19.1, 19.1, 4.1],
+      "solids": 1,
+      "volume": {
+        "from": 1060.6798,
+        "to": 1093.1496,
+        "why": "Two slices of a cone: the broken edge from radius 8.115 to 9.058 over 0.82 = 190.12, and the side from there to 9.55 over 3.28 = 892.20; together 1082.33 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "3M: 19.1 wide, 4.1 high"
+    },
+    {
+      "set": {
+        "style": "square",
+        "size": "12.7x3.1"
+      },
+      "designation": "Foot, square, 12.7x3.1",
+      "size": [12.7, 12.7, 3.1],
+      "solids": 1,
+      "volume": {
+        "from": 445.3547,
+        "to": 458.988,
+        "why": "Square slices, twice the half width on each side, summed over the height of 3.1 = 455.50; less the four round corners of 1.27 = 1.06; together 454.44 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "3M: 12.7 wide, 3.1 high"
+    },
+    {
+      "set": {
+        "style": "square",
+        "size": "12.7x5.8"
+      },
+      "designation": "Foot, square, 12.7x5.8",
+      "size": [12.7, 12.7, 5.8],
+      "solids": 1,
+      "volume": {
+        "from": 768.6963,
+        "to": 792.2279,
+        "why": "Square slices, twice the half width on each side, summed over the height of 5.8 = 785.44; less the four round corners of 1.27 = 1.06; together 784.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "3M: 12.7 wide, 5.8 high"
+    },
+    {
+      "set": {
+        "style": "square",
+        "size": "20.5x7.6"
+      },
+      "designation": "Foot, square, 20.5x7.6",
+      "size": [20.5, 20.5, 7.6],
+      "solids": 1,
+      "volume": {
+        "from": 2711.8475,
+        "to": 2794.8632,
+        "why": "Square slices, twice the half width on each side, summed over the height of 7.6 = 2771.63; less the four round corners of 2.05 = 4.44; together 2767.19 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "3M: 20.5 wide, 7.6 high"
+    },
+    {
+      "set": {
+        "style": "dome",
+        "size": "12.7x3.5"
+      },
+      "refused": ["notAmong size"],
+      "from": "12.7 x 3.5 is a cylinder"
+    },
+    {
+      "set": {
+        "style": "square",
+        "size": "20.5x7.6",
+        "h": 9
+      },
+      "refused": ["notFree h"],
+      "from": "The datasheet: the height is fixed by the size"
+    },
+    {
+      "set": {
+        "style": "cone"
+      },
+      "refused": ["notAmong style"],
+      "from": "The datasheet has dome, cylinder and square"
+    }
+  ]
+}

@@ -14,11 +14,11 @@ fn an_empty_page_has_no_rows() {
 /// The same for the parts, whose rows come from different places: the page is called empty exactly when not one row stands
 /// in it. A model that was built always has rows, also when it is in one piece.
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(9)]
 fn no_parts_means_no_rows() {
     let facts: PartsFacts = kani::any();
     let rows = parts_rows(facts);
-    let any = rows.things || rows.weight || rows.parts || rows.steps || rows.says_one_piece || rows.adds;
+    let any = rows.news || rows.things || rows.weight || rows.parts || rows.steps || rows.says_one_piece || rows.adds;
     assert!((rows.fill == PageFill::Nothing) == !any);
     assert!((rows.fill == PageFill::Rows) == any);
     assert!(!facts.has_model || any);
@@ -26,7 +26,7 @@ fn no_parts_means_no_rows() {
 
 /// That it is in one piece is said of a model that was built, and never beside parts or steps.
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(9)]
 fn one_piece_is_said_of_one_piece() {
     let facts: PartsFacts = kani::any();
     let rows = parts_rows(facts);

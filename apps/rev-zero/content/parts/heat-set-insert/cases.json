@@ -1,0 +1,257 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "ruthex, table of sizes, on the page of its insert M3 x 5.7",
+      "kind": "maker's table, a picture",
+      "address": "https://www.ruthex.de/products/ruthex-gewindeeinsatz-m3-100-stuck-rx-m3x5-7-messing-gewindebuchsen",
+      "read": "2026-12-31",
+      "note": "d1, d2, d3 and L of every insert here"
+    },
+    {
+      "name": "3DJake, the pages of the same inserts",
+      "kind": "dealer's table",
+      "address": "https://www.3djake.ch/de-CH/ruthex/m2-m3-m4-m5-gewindeeinsatz-sortimentskasten",
+      "read": "2026-12-31",
+      "note": "A dealer: M2, M3, M4 and M5 of the standard length, all equal. M3 short on https://www.3djake.ch/de-CH/ruthex/gewindeeinsatz-m3s-100-stueck: equal"
+    },
+    {
+      "name": "CNC Kitchen, dimensions and design guidelines",
+      "kind": "maker's table, a picture",
+      "address": "https://cnckitchen.store/products/heat-set-insert-m3-x-5-7-100-pieces",
+      "read": "2026-12-31",
+      "note": "Another maker. d1 equal for all six threads; L equal for M3 x 5.7 and for both lengths of M4, M5 and M6. Its M2 is 3 long, its M2.5 is 4 and its short M3 is 3. The hole is equal up to M3, and 0.1 wider for M4, M5 and M6 (5.7, 6.5, 8.1)"
+    },
+    {
+      "name": "What one source has alone",
+      "kind": "note",
+      "address": "https://www.ruthex.de",
+      "read": "2026-12-31",
+      "note": "The lower end d2 of M2.5, of M6 and of the short M4 and M5, and the length of M2.5, are read from the maker alone. The holes of M6 (8.0 against 8.1) and the two others above are the maker's own advice"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 6000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "reason": "Fifteen turned faces: two bands, two necks and their steps, which are what is seen of an insert"
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M2",
+        "length": "standard"
+      },
+      "designation": "Heat-set insert M2 x 4",
+      "size": [3.6, 3.6, 4],
+      "solids": 1,
+      "volume": {
+        "from": 26.3155,
+        "to": 27.1211,
+        "why": "Two bands pi x 1.8^2 x 0.55 x 4 = 22.39; two necks pi x 1.385^2 x 0.21 x 4 = 5.06; the cone between, 0.1 of the length, 3.20; the end of 3.1, 0.14 of the length with its edge broken, 4.16; less the hole of 1.567, sunk to 2 at both ends, 7.97; together 26.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 3.6, d2 3.1, L 4, pitch 0.4. The shares of the length are the model's own, as the datasheet says"
+    },
+    {
+      "set": {
+        "thread": "M2.5",
+        "length": "standard"
+      },
+      "designation": "Heat-set insert M2.5 x 5.7",
+      "size": [4.6, 4.6, 5.7],
+      "solids": 1,
+      "volume": {
+        "from": 60.4216,
+        "to": 62.2712,
+        "why": "Two bands pi x 2.3^2 x 0.55 x 5.7 = 52.10; two necks pi x 1.740^2 x 0.21 x 5.7 = 11.39; the cone between, 0.1 of the length, 7.35; the end of 3.9, 0.14 of the length with its edge broken, 9.36; less the hole of 2.013, sunk to 2.5 at both ends, 18.54; together 61.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 4.6, d2 3.9, L 5.7, pitch 0.45. The shares of the length are the model's own, as the datasheet says"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": "short"
+      },
+      "designation": "Heat-set insert M3 x 4",
+      "size": [4.6, 4.6, 4],
+      "solids": 1,
+      "volume": {
+        "from": 36.8511,
+        "to": 37.9792,
+        "why": "Two bands pi x 2.3^2 x 0.55 x 4 = 36.56; two necks pi x 1.815^2 x 0.21 x 4 = 8.69; the cone between, 0.1 of the length, 5.34; the end of 3.9, 0.14 of the length with its edge broken, 6.60; less the hole of 2.459, sunk to 3 at both ends, 19.60; together 37.60 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 4.6, d2 3.9, L 4, pitch 0.5. The shares of the length are the model's own, as the datasheet says"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": "standard"
+      },
+      "designation": "Heat-set insert M3 x 5.7",
+      "size": [4.6, 4.6, 5.7],
+      "solids": 1,
+      "volume": {
+        "from": 52.716,
+        "to": 54.3298,
+        "why": "Two bands pi x 2.3^2 x 0.55 x 5.7 = 52.10; two necks pi x 1.815^2 x 0.21 x 5.7 = 12.39; the cone between, 0.1 of the length, 7.62; the end of 3.9, 0.14 of the length with its edge broken, 9.36; less the hole of 2.459, sunk to 3 at both ends, 27.67; together 53.79 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 4.6, d2 3.9, L 5.7, pitch 0.5. The shares of the length are the model's own, as the datasheet says"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": "short"
+      },
+      "designation": "Heat-set insert M4 x 4",
+      "size": [6.3, 6.3, 4],
+      "solids": 1,
+      "volume": {
+        "from": 72.661,
+        "to": 74.8853,
+        "why": "Two bands pi x 3.15^2 x 0.55 x 4 = 68.58; two necks pi x 2.525^2 x 0.21 x 4 = 16.82; the cone between, 0.1 of the length, 10.16; the end of 5.5, 0.14 of the length with its edge broken, 13.18; less the hole of 3.242, sunk to 4 at both ends, 34.60; together 74.14 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 6.3, d2 5.5, L 4, pitch 0.7. The shares of the length are the model's own, as the datasheet says"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": "standard"
+      },
+      "designation": "Heat-set insert M4 x 8.1",
+      "size": [6.3, 6.3, 8.1],
+      "solids": 1,
+      "volume": {
+        "from": 148.4797,
+        "to": 153.025,
+        "why": "Two bands pi x 3.15^2 x 0.55 x 8.1 = 138.87; two necks pi x 2.525^2 x 0.21 x 8.1 = 34.07; the cone between, 0.1 of the length, 20.57; the end of 5.5, 0.14 of the length with its edge broken, 26.45; less the hole of 3.242, sunk to 4 at both ends, 68.45; together 151.51 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 6.3, d2 5.5, L 8.1, pitch 0.7. The shares of the length are the model's own, as the datasheet says"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "length": "short"
+      },
+      "designation": "Heat-set insert M5 x 5.8",
+      "size": [7.1, 7.1, 5.8],
+      "solids": 1,
+      "volume": {
+        "from": 121.1314,
+        "to": 124.8395,
+        "why": "Two bands pi x 3.55^2 x 0.55 x 5.8 = 126.30; two necks pi x 2.955^2 x 0.21 x 5.8 = 33.41; the cone between, 0.1 of the length, 19.33; the end of 6.3, 0.14 of the length with its edge broken, 25.02; less the hole of 4.134, sunk to 5 at both ends, 80.46; together 123.60 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 7.1, d2 6.3, L 5.8, pitch 0.8. The shares of the length are the model's own, as the datasheet says"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "length": "standard"
+      },
+      "designation": "Heat-set insert M5 x 9.5",
+      "size": [7.1, 7.1, 9.5],
+      "solids": 1,
+      "volume": {
+        "from": 199.7415,
+        "to": 205.856,
+        "why": "Two bands pi x 3.55^2 x 0.55 x 9.5 = 206.87; two necks pi x 2.955^2 x 0.21 x 9.5 = 54.73; the cone between, 0.1 of the length, 31.66; the end of 6.3, 0.14 of the length with its edge broken, 40.68; less the hole of 4.134, sunk to 5 at both ends, 130.12; together 203.82 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 7.1, d2 6.3, L 9.5, pitch 0.8. The shares of the length are the model's own, as the datasheet says"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "length": "short"
+      },
+      "designation": "Heat-set insert M6 x 6.8",
+      "size": [8.7, 8.7, 6.8],
+      "solids": 1,
+      "volume": {
+        "from": 224.5508,
+        "to": 231.4248,
+        "why": "Two bands pi x 4.35^2 x 0.55 x 6.8 = 222.33; two necks pi x 3.665^2 x 0.21 x 6.8 = 60.26; the cone between, 0.1 of the length, 34.39; the end of 7.9, 0.14 of the length with its edge broken, 46.16; less the hole of 4.918, sunk to 6 at both ends, 134.01; together 229.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 8.7, d2 7.9, L 6.8, pitch 1. The shares of the length are the model's own, as the datasheet says"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "length": "standard"
+      },
+      "designation": "Heat-set insert M6 x 12.7",
+      "size": [8.7, 8.7, 12.7],
+      "solids": 1,
+      "volume": {
+        "from": 422.7326,
+        "to": 435.6734,
+        "why": "Two bands pi x 4.35^2 x 0.55 x 12.7 = 415.24; two necks pi x 3.665^2 x 0.21 x 12.7 = 112.54; the cone between, 0.1 of the length, 64.23; the end of 7.9, 0.14 of the length with its edge broken, 85.41; less the hole of 4.918, sunk to 6 at both ends, 246.06; together 431.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 8.7, d2 7.9, L 12.7, pitch 1. The shares of the length are the model's own, as the datasheet says"
+    },
+    {
+      "set": {
+        "thread": "M2",
+        "length": "short"
+      },
+      "refused": ["notAmong length"],
+      "from": "The datasheet: M2 comes in one length"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": "long"
+      },
+      "refused": ["notAmong length"],
+      "from": "The datasheet: there is no longer one than the standard length"
+    },
+    {
+      "set": {
+        "thread": "M8"
+      },
+      "refused": ["notAmong thread"],
+      "from": "The datasheet: M6 is the largest here"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "hole": 4.2
+      },
+      "refused": ["notFree hole"],
+      "from": "The datasheet: the hole is what the maker asks for"
+    }
+  ]
+}

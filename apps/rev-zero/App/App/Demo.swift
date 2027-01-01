@@ -468,6 +468,7 @@ enum Demo {
             if view == "repository" { return try await openFromRepository(in: app) }
             if view.hasPrefix("link") { return try await openLink(in: app) }
             if view == "samples" { return try await openEach(in: app) }
+            if view == "part-pictures" { return try await drawParts(in: app) }
             if view == "project-before" { return try await DemoBefore.run(in: app) }
             if view == "project-versions" { return try await DemoVersions.run(in: app) }
             if view == "project-question" { return try await DemoVersions.ask(in: app) }
@@ -831,6 +832,8 @@ enum Demo {
                 present(UIHostingController(rootView: NavigationStack { LicencesScreen() }.environment(app)))
             case "things", "things-open", "things-turning": try await showThings(view, in: app)
             case "real-things", "real-things-page": try await bringThings(in: app)
+            case "catalogue", "catalogue-search", "part-sheet", "parts-refused", "parts-newer", "parts-updated", "parts-update-undone", "parts-needed": try await showParts(view, in: app)
+            case "parts-projects", "parts-theirs", "parts-clash": try await showTheirs(view, in: app)
             case "history", "history-look", "history-ideas", "history-picture": try await showHistory(view, in: app)
             case "compare", "compare-two", "compare-kept": try await showComparison(view, in: app)
             case "selection":

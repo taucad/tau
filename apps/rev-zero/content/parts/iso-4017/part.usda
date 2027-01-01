@@ -1,0 +1,242 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string thread = "M3"
+        string material = "8_8"
+    }
+    prepend variantSets = ["thread", "material"]
+)
+{
+    custom string tau:part:name = "Hexagon head screw"
+    custom string tau:part:summary = "Hexagon head and thread up to the head. The seat is at Z = 0, the head above it, and the shank goes down."
+    custom token tau:part:category = "fasteners/screws"
+    custom string[] tau:part:words = ["hex bolt", "hexagon bolt", "set bolt", "machine bolt", "hex cap screw"]
+    custom string[] tau:part:standard = ["ISO 4017", "DIN 933"]
+    custom string tau:part:designation = "ISO 4017 - {thread} x {length} - {material}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["helical thread", "washer face", "fillet under the head"]
+    custom string[] tau:part:dimensions = ["ISO 4017, table of dimensions: s max, k nominal, and the lengths of each thread", "ISO 261: pitch"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:thread (
+        doc = "Thread size"
+    )
+    custom string tau:part:params:material (
+        doc = "Property class"
+    )
+    custom double tau:part:params:length (
+        doc = "Length under the head"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double[] choices = [6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120]
+            }
+        }
+    )
+    custom double tau:part:params:d (
+        doc = "Thread diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pitch (
+        doc = "Pitch"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:s (
+        doc = "Width across flats"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:k (
+        doc = "Head height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "thread" = {
+        "M3" {
+            custom string tau:part:params:thread = "M3"
+            custom double tau:part:params:d = 3
+            custom double tau:part:params:pitch = 0.5
+            custom double tau:part:params:s = 5.5
+            custom double tau:part:params:k = 2
+            custom double tau:part:params:length = 12 (
+                customData = {
+                    dictionary tau = {
+                        double least = 6
+                        double most = 30
+                    }
+                }
+            )
+        }
+        "M4" {
+            custom string tau:part:params:thread = "M4"
+            custom double tau:part:params:d = 4
+            custom double tau:part:params:pitch = 0.7
+            custom double tau:part:params:s = 7
+            custom double tau:part:params:k = 2.8
+            custom double tau:part:params:length = 16 (
+                customData = {
+                    dictionary tau = {
+                        double least = 8
+                        double most = 40
+                    }
+                }
+            )
+        }
+        "M5" {
+            custom string tau:part:params:thread = "M5"
+            custom double tau:part:params:d = 5
+            custom double tau:part:params:pitch = 0.8
+            custom double tau:part:params:s = 8
+            custom double tau:part:params:k = 3.5
+            custom double tau:part:params:length = 20 (
+                customData = {
+                    dictionary tau = {
+                        double least = 10
+                        double most = 50
+                    }
+                }
+            )
+        }
+        "M6" {
+            custom string tau:part:params:thread = "M6"
+            custom double tau:part:params:d = 6
+            custom double tau:part:params:pitch = 1
+            custom double tau:part:params:s = 10
+            custom double tau:part:params:k = 4
+            custom double tau:part:params:length = 25 (
+                customData = {
+                    dictionary tau = {
+                        double least = 12
+                        double most = 60
+                    }
+                }
+            )
+        }
+        "M8" {
+            custom string tau:part:params:thread = "M8"
+            custom double tau:part:params:d = 8
+            custom double tau:part:params:pitch = 1.25
+            custom double tau:part:params:s = 13
+            custom double tau:part:params:k = 5.3
+            custom double tau:part:params:length = 30 (
+                customData = {
+                    dictionary tau = {
+                        double least = 16
+                        double most = 80
+                    }
+                }
+            )
+        }
+        "M10" {
+            custom string tau:part:params:thread = "M10"
+            custom double tau:part:params:d = 10
+            custom double tau:part:params:pitch = 1.5
+            custom double tau:part:params:s = 16
+            custom double tau:part:params:k = 6.4
+            custom double tau:part:params:length = 40 (
+                customData = {
+                    dictionary tau = {
+                        double least = 20
+                        double most = 100
+                    }
+                }
+            )
+        }
+        "M12" {
+            custom string tau:part:params:thread = "M12"
+            custom double tau:part:params:d = 12
+            custom double tau:part:params:pitch = 1.75
+            custom double tau:part:params:s = 18
+            custom double tau:part:params:k = 7.5
+            custom double tau:part:params:length = 50 (
+                customData = {
+                    dictionary tau = {
+                        double least = 25
+                        double most = 120
+                    }
+                }
+            )
+        }
+    }
+
+    variantSet "material" = {
+        "8_8" {
+            custom string tau:part:params:material = "8.8"
+            rel material:binding = </Part/Steel_8_8>
+        }
+        "10_9" {
+            custom string tau:part:params:material = "10.9"
+            rel material:binding = </Part/Steel_10_9>
+        }
+        "A2-70" {
+            custom string tau:part:params:material = "A2-70"
+            rel material:binding = </Part/Stainless_A2>
+        }
+        "A4-70" {
+            custom string tau:part:params:material = "A4-70"
+            rel material:binding = </Part/Stainless_A4>
+        }
+    }
+
+    def Material "Steel_8_8"
+    {
+        custom string tau:material:id = "steel-8-8"
+    }
+
+    def Material "Steel_10_9"
+    {
+        custom string tau:material:id = "steel-10-9"
+    }
+
+    def Material "Stainless_A2"
+    {
+        custom string tau:material:id = "stainless-304"
+    }
+
+    def Material "Stainless_A4"
+    {
+        custom string tau:material:id = "stainless-316"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Thread"
+    {
+        custom token tau:mate:kind = "thread-external"
+        custom string tau:mate:size = "{thread}"
+    }
+}

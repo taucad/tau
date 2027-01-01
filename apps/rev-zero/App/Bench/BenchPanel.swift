@@ -328,13 +328,27 @@ private extension Rule {
 }
 
 extension BenchDesk {
-    /// For the assistant, which can neither link to a board nor let one move.
+    /// For the assistant, which may set a value while the person lets the board move, and stop it.
     var inWords: String {
         let board = "The board: \([shown.sign.words, shown.sign.more].compactMap(\.self).joined(separator: ". "))"
+        let firmware = shown.isLinked ? "What is on the board fits this app." : Self.hasFirmware ? "This app has what goes on a board." : "This build of the app has nothing to put on a board."
         let wiring = page.map { page in
-            "The wiring: \(page.stands.verdict). \((page.unlike + page.rules.flatMap(\.sentences)).joined(separator: " "))"
-        }
+            let words = page.unlike + page.rules.flatMap { $0.sentences.isEmpty ? ["Nobody can say whether the rule “\($0.rule.words)” holds."] : $0.sentences }
+            let safety = page.rules.filter(\.isSafety).map(\.rule.words)
+            let unmet = safety.isEmpty ? "" : " Rules of safety among them: \(safety.joined(separator: ", "))."
+            return "The wiring: \(page.stands.verdict). \(words.joined(separator: " "))\(unmet)"
+        } ?? problem.map { "The circuit cannot be read. \($0)" }
         let list = shown.isConfirmed ? "They have confirmed that the bench is like the list of what is plugged where." : "They have not confirmed the list of what is plugged where."
-        return [board, wiring, list, "Only they can install Rev0 on a board, confirm the list, let it move and stop it."].compactMap(\.self).joined(separator: "\n")
+        let needs = shown.needs.map { "What is needed first: \($0.words)." } ?? "Nothing is missing but their word."
+        let moves = shown.isAllowed ? "They let it move now." : "It may not move now. \(needs)"
+        let values = page.flatMap { page -> String? in
+            guard !page.sliders.isEmpty else { return page.noProgram }
+            let all = page.sliders.map { slider in
+                "\(slider.name) is at \(writtenNumber(number: place(of: slider))), from \(writtenNumber(number: slider.scale.least)) to \(writtenNumber(number: slider.scale.most))"
+            }
+            return "Its values: \(all.joined(separator: "; "))."
+        }
+        let last = "Only they can install Rev0 on a board, confirm the list and let it move. You can set a value while they let it move, and stop it at any time."
+        return [board, firmware, wiring, list, moves, values, last].compactMap(\.self).joined(separator: "\n")
     }
 }

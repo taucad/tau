@@ -1,0 +1,78 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    custom string tau:part:name = "Spur gear"
+    custom string tau:part:summary = "Straight teeth of 20 degrees. Its axis is Z, it is centred on its width, and a tooth points along +X."
+    custom token tau:part:category = "transmission/gears"
+    custom string[] tau:part:words = ["gear", "cog", "pinion", "straight cut gear", "toothed wheel"]
+    custom string[] tau:part:standard = ["ISO 53", "ISO 54"]
+    custom string tau:part:designation = "Spur gear m{m} x {teeth} x {width}, bore {bore}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the undercut of a gear with fewer than 17 teeth", "the root radius of a gear with 42 teeth or more, which is one flat", "backlash", "edge breaks of the teeth"]
+    custom string[] tau:part:dimensions = ["ISO 53: the profile of the basic rack, 20 degrees, addendum 1 m, dedendum 1.25 m, root radius 0.38 m", "ISO 54: the modules from 1. The modules 0.5 and 0.8 are sizes of the trade and outside it", "The chamfer of the bore is the model's own: a quarter of the module and at most 0.5 mm"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom double tau:part:params:m = 1 (
+        doc = "Module"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double[] choices = [0.5, 0.8, 1, 1.25, 1.5, 2, 2.5, 3]
+            }
+        }
+    )
+    custom int tau:part:params:teeth = 20 (
+        doc = "Number of teeth"
+        customData = {
+            dictionary tau = {
+                double least = 8
+                double most = 120
+            }
+        }
+    )
+    custom double tau:part:params:width = 10 (
+        doc = "Face width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 2
+                double most = 60
+            }
+        }
+    )
+    custom double tau:part:params:bore = 5 (
+        doc = "Bore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 2
+                double most = 40
+            }
+        }
+    )
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Bore"
+    {
+        custom token tau:mate:kind = "bore"
+        custom string tau:mate:size = "{bore}"
+    }
+}

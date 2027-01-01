@@ -126,6 +126,8 @@ pub fn page_fill(rows: u32, is_looking: bool) -> PageFill {
 #[cfg_attr(not(kani), derive(uniffi::Record))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct PartsFacts {
+    /// A part of the catalogue is not built, or the catalogue has it newer.
+    pub has_news: bool,
     /// How many things stand in the scene, the model among them.
     pub things: u32,
     /// Nothing was made yet.
@@ -144,6 +146,8 @@ pub struct PartsFacts {
 #[cfg_attr(not(kani), derive(uniffi::Record))]
 pub struct PartsRows {
     pub fill: PageFill,
+    /// What there is to know of parts from the catalogue, above everything else.
+    pub news: bool,
     pub things: bool,
     /// What it weighs, and how its checks stand where there are any.
     pub weight: bool,
@@ -157,14 +161,15 @@ pub struct PartsRows {
 
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn parts_rows(facts: PartsFacts) -> PartsRows {
+    let news = facts.has_news;
     let things = facts.things > 1;
     let weight = facts.has_model;
     let parts = facts.lists_parts;
     let steps = facts.steps > 0;
     let says_one_piece = facts.has_model && !facts.can_have_steps && !parts && !steps;
     let adds = facts.things == 1 && !facts.is_empty;
-    let rows = [things, weight, parts, steps, says_one_piece, adds].iter().map(|is_there| u32::from(*is_there)).sum();
-    PartsRows { fill: page_fill(rows, false), things, weight, parts, steps, says_one_piece, adds }
+    let rows = [news, things, weight, parts, steps, says_one_piece, adds].iter().map(|is_there| u32::from(*is_there)).sum();
+    PartsRows { fill: page_fill(rows, false), news, things, weight, parts, steps, says_one_piece, adds }
 }
 
 /// Where something without words stands in a row.

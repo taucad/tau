@@ -15,7 +15,7 @@ Not taken: the integrals that the list of copies keeps for each shape (`bulk.rs`
 
 ## D338: A sum says what it leaves out and what it assumes
 
-A total that quietly skips a part is worse than none. So a weight is stated, assumed or unknown, and the sum remembers each kind. If a part is missing, the whole weighs "at least" so much, and the line below says how many parts are not counted and why. If a material was assumed, it weighs "about" so much. Kani proves for any number of parts that neither is ever left out (`core/proofs/src/weight.rs`), and that the number on the screen is within half a step of the weight, never 0 for something that has one.
+A total that quietly skips a part is worse than none. So a weight is given (D735), stated, assumed or unknown, and the sum remembers each kind. If a part is missing, the whole weighs "at least" so much, and the line below says how many parts are not counted and why. If a material was assumed, it weighs "about" so much. Kani proves for any number of parts that neither is ever left out (`core/proofs/src/weight.rs`), and that the number on the screen is within half a step of the weight, never 0 for something that has one.
 
 Up to 100 g a weight has one decimal, up to a kilogram none, and above it is in kilograms with two. Grams and kilograms everywhere, as sizes are in millimetres everywhere.
 

@@ -8,8 +8,11 @@
 //! app's words for things into theirs.
 
 mod camera;
+mod parts;
+mod parts_from;
 
 pub use camera::{SceneBox, SceneLandmark, SceneSide, SceneSpot, TrialPart};
+pub use parts::{PartsAnswer, PartsFound, PartsPlanned, PartsReady, PartsTold};
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -19,12 +22,13 @@ use crate::claims::{CheckedClaim, Claim};
 use crate::engine::{Build, EngineError, ExportFormat, ProjectFile};
 use crate::inspect::{Expectation, Inspection};
 use crate::kernel::{Shape as BuiltShape, ShapeKey};
+use crate::listing::{LOCK, ListedPart, NeededParts};
 use crate::mesh::PartMesh;
 use crate::ways::Ways;
 use crate::protocol::scene::*;
 use crate::reads::{folder, surface};
 use crate::scene_build::{Mended, Model, Reading, SceneEngine};
-use crate::scene_draw::{CardShape, compose, picture_content};
+use crate::scene_draw::{CardShape, compose, needed, picture_content};
 use crate::scene_log::{Contents, Copied, Reply, SceneError, SceneLog, address_of};
 use crate::scene_view::{Done, Export, OnCard, SceneView, SurfaceName, Trouble, Work};
 use crate::source::{Parameter, ParameterOverride, is_same};
@@ -178,8 +182,8 @@ pub enum SceneAnswer {
     /// An agent's change was not tried on the newest version, so nobody knows whether the model still builds with it. Try it
     /// and ask again.
     Untested,
-    /// An agent's change would have left this item without the shape that it has. `why` is what the kernel says, or `None`
-    /// when nothing solid would be left of it.
+    /// An agent's change would have left this item without the shape that it has. `why` is what the kernel says, or what is
+    /// wrong with its parts, or `None` when all of it is right and nothing solid would be left.
     Worse {
         item: String,
         why: Option<String>,
@@ -427,6 +431,8 @@ struct Owner {
     exports: u64,
     /// Shapes that were made since the last drawing.
     made: u32,
+    /// The parts that the project can take, and the words of all that it can find.
+    shelf: parts::Shelf,
 }
 
 /// The scene of one open project.
@@ -749,9 +755,10 @@ impl Owner {
         &mut self,
         who: Who,
         view: View,
-        writes: Vec<Entry<Register, Value>>,
-        contents: Vec<Vec<u8>>,
+        mut writes: Vec<Entry<Register, Value>>,
+        mut contents: Vec<Vec<u8>>,
     ) -> Result<SceneAnswer, SceneFault> {
+        self.add_own_lines(view, &mut writes, &mut contents);
         let base = self.newest(view);
         if writes.is_empty() {
             return Ok(SceneAnswer::Unchanged { view: view_text(view), version: version_text(base) });
@@ -977,8 +984,10 @@ impl SceneHost {
             exported: HashMap::new(),
             exports: 0,
             made: 0,
+            shelf: parts::Shelf::default(),
         };
-        owner.take_in(plain_files, left)?;
+        // A person or another program may have changed the project's own parts, and their lines follow from their files.
+        owner.take_in(parts::with_own_lines(plain_files), left)?;
         owner.turn_page();
         Ok(Self { engine, owner: Mutex::new(owner) })
     }
@@ -1234,7 +1243,7 @@ impl SceneHost {
     pub fn adopt(&self, by: Option<SceneAgent>, view: String, regardless: bool) -> Result<SceneAnswer, SceneFault> {
         let mut owner = self.owner();
         let (Some(who), Some(source)) = (owner.who(by), view_of(&view)) else { return Ok(SceneAnswer::Refused) };
-        owner.ask(who, Ask::Adopt { source, regardless })
+        owner.take(who, source, regardless, &[])
     }
 
     // Agents
@@ -1300,7 +1309,7 @@ impl SceneHost {
         if owner.log.event(base).is_none() {
             return Ok(SceneAnswer::Refused);
         }
-        let Some((writes, contents)) = writes(change) else { return Ok(SceneAnswer::Refused) };
+        let Some((mut writes, mut contents)) = writes(change) else { return Ok(SceneAnswer::Refused) };
         let Some(read) = read.iter().map(register).collect::<Option<Vec<Register>>>() else {
             return Ok(SceneAnswer::Refused);
         };
@@ -1309,9 +1318,18 @@ impl SceneHost {
         let read = read.into_iter().filter(|register| *register != Register::Items);
         // What it says about an item it says of one that is there.
         let of = writes.iter().filter_map(|(register, _)| shown_by(register));
-        let reads = owner.seen(Some(base), written.chain(of).chain(read));
+        let mut reads = owner.seen(Some(base), written.chain(of).chain(read));
         if is_agents && let Some(answer) = self.withheld(&owner, view, &writes, tested) {
             return Ok(answer);
+        }
+        if !owner.copies_land(is_agents, view, &writes, &contents) {
+            return Ok(SceneAnswer::Refused);
+        }
+        owner.add_own_lines(view, &mut writes, &mut contents);
+        for lock in owner.seen(Some(base), writes.iter().map(|(register, _)| register.clone())) {
+            if !reads.contains(&lock) {
+                reads.push(lock);
+            }
         }
         owner.ask_with(who, Ask::Propose { view, base: Some(base), reads, listed, writes }, contents, None)
     }
@@ -1454,6 +1472,16 @@ impl SceneHost {
         let page = owner.page_on(name);
         let building = unsettled.iter().filter_map(|item| page.map(|page| owner.called(page, *item))).collect();
         SceneDrawing { turn, build, troubles, older, building, settled: unsettled.is_empty() }
+    }
+
+    /// What there is to buy and to make for all that a surface draws now. `parts` is what the build of its last drawing listed.
+    pub fn needed_parts(&self, name: u32, parts: Vec<ListedPart>, ways: Ways) -> NeededParts {
+        let owner = self.owner();
+        let lock = owner.page_on(name).and_then(|page| match page.value(&Register::File(LOCK.to_owned())) {
+            Some(Value::Content(address)) => page.content(address),
+            _ => None,
+        });
+        needed(&owner.view.drawings(name), &parts, lock.as_deref(), &ways)
     }
 
     /// The surface's picture shows this drawing, and no older one can be seen in it any more.

@@ -205,6 +205,8 @@ mod part_bom;
 #[cfg(feature = "warehouse")]
 mod part_datasheet;
 #[cfg(feature = "warehouse")]
+mod part_door;
+#[cfg(feature = "warehouse")]
 mod part_guard;
 #[cfg(feature = "warehouse")]
 mod part_json;
@@ -214,6 +216,8 @@ mod part_lock;
 mod part_meet;
 #[cfg(feature = "warehouse")]
 mod part_model;
+#[cfg(feature = "warehouse")]
+mod part_page;
 #[cfg(feature = "warehouse")]
 mod part_pin;
 #[cfg(feature = "warehouse")]

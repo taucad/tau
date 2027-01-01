@@ -17,9 +17,11 @@ struct PartsPanel: View {
         ScrollViewReader { reader in
             Filled(shows.fill, or: Vacancy("No parts yet", symbol: "square.stack.3d.up", words: "Say what you want to make.")) {
                 List { // NATIVE
+                    if shows.news { PartNews(document: document) }
                     ThingRows(document: document)
                     if shows.weight {
                         WeightRow(document: document)
+                        NeededRow(document: document)
                         ChecksRow(desk: document.checks)
                     }
                     if hasCopies {
@@ -55,7 +57,9 @@ struct PartsPanel: View {
 
     /// Which rows there are is decided in one place, so that the page is only called empty when it has none.
     private var rows: PartsRows {
-        partsRows(facts: PartsFacts(
+        let state = document.partsState
+        return partsRows(facts: PartsFacts(
+            hasNews: !state.troubles.isEmpty || !state.offers.isEmpty || document.updatedPart != nil,
             things: UInt32(clamping: document.items.count), isEmpty: document.isEmpty, hasModel: document.hasModel, listsParts: hasCopies,
             steps: UInt32(clamping: document.outline.count), canHaveSteps: document.about.hasOutline
         ))

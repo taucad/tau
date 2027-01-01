@@ -1,0 +1,169 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string heatsink = "false"
+    }
+    prepend variantSets = "heatsink"
+)
+{
+    custom string tau:part:name = "Stepper driver"
+    custom string tau:part:summary = "Driver for a stepper motor on a carrier of 20.32 by 15.24 mm, with two rows of eight pins 12.7 mm apart. The board lies on Z = 0, centred, with its small screw for the current at -X. Pin headers stand down from it."
+    custom token tau:part:category = "electronics/modules"
+    custom string[] tau:part:words = ["A4988", "DRV8825", "TMC2209", "stepper stick", "motor driver"]
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["small components", "the small holes between the layers", "the slot of the current screw"]
+    custom string[] tau:part:dimensions = ["Pololu, dimension diagram of the A4988 carrier: outline, thickness, holes, rows and highest part. Others make carriers of the same outline and rows", "The chip, the current screw and the capacitor are measured in the drawing", "The heat sink is 9 by 9 by 5 with five fins, as shops sell it for these carriers; its fins and base are the model's own, and it stands 0.57 off the middle of the chip so that it clears the pins"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom bool tau:part:params:heatsink (
+        doc = "With its heat sink"
+    )
+    custom bool tau:part:params:headers (
+        doc = "With pin headers soldered on"
+    )
+    custom double tau:part:params:long = 20.32 (
+        doc = "Length of the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:wide = 15.24 (
+        doc = "Width of the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:thick = 1.57 (
+        doc = "Thickness of the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "heatsink" = {
+        "false" (
+            variants = {
+                string headers = "false"
+            }
+            prepend variantSets = "headers"
+        ) {
+            custom bool tau:part:params:heatsink = false
+            variantSet "headers" = {
+                "false" {
+                    custom bool tau:part:params:headers = false
+                    custom string tau:part:designation = "Stepper driver on a carrier"
+                    float physics:mass = 0.0013
+                }
+                "true" {
+                    custom bool tau:part:params:headers = true
+                    custom string tau:part:designation = "Stepper driver on a carrier, with headers"
+                    float physics:mass = 0.0024
+
+                    def Xform "Header_1" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 8
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-8.89, 6.35, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+
+                    def Xform "Header_2" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 8
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-8.89, -6.35, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+                }
+            }
+        }
+        "true" (
+            variants = {
+                string headers = "false"
+            }
+            prepend variantSets = "headers"
+        ) {
+            custom bool tau:part:params:heatsink = true
+            variantSet "headers" = {
+                "false" {
+                    custom bool tau:part:params:headers = false
+                    custom string tau:part:designation = "Stepper driver on a carrier, with heat sink"
+                    float physics:mass = 0.0021
+                }
+                "true" {
+                    custom bool tau:part:params:headers = true
+                    custom string tau:part:designation = "Stepper driver on a carrier, with heat sink and headers"
+                    float physics:mass = 0.0032
+
+                    def Xform "Header_1" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 8
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-8.89, 6.35, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+
+                    def Xform "Header_2" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 8
+                        custom int tau:part:params:rows = 1
+                        double3 xformOp:translate = (-8.89, -6.35, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+                }
+            }
+
+            def Xform "Heat_sink" (
+                references = @../heatsink/part.usda@
+            )
+            {
+                custom double tau:part:params:width = 9
+                custom double tau:part:params:depth = 9
+                custom double tau:part:params:height = 5
+                custom double tau:part:params:fin = 0.9
+                custom double tau:part:params:base = 1
+                custom int tau:part:params:fins = 5
+                double3 xformOp:translate = (1.15, 1.2, 2.47)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    def Xform "Board" (
+        payload = @./model.ts@
+    )
+    {
+    }
+}

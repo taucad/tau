@@ -1,6 +1,6 @@
 //! Writes a scene of several items for other programs: each item from a stage of its own, where the scene has it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::io::Cursor;
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use openusd::usdc::CrateWriter;
 use openusd::vt::Value;
 
 use super::export::{self, ItemPrim, Spaces, Stood};
-use super::{Space, controls, failed, joints, look, mapper, open, open_set};
+use super::{Checked, Space, controls, failed, joints, look, mapper, open, open_checked, open_set};
 use crate::engine::{EngineError, ExportFormat};
 use crate::kernel::{Input, Plan, Stop};
 use crate::matrix::Matrix;
@@ -291,7 +291,7 @@ fn small(planner: &Planner, files: &Arc<dyn Files>, item: &Exported) -> Result<I
         .map_err(failed)?;
     let placed = space.to_ours.then_inside(&super::matrix(world));
     let bytes = stage.root_layer().export_to_string().map_err(failed)?.into_bytes();
-    Ok(ItemLayer { bytes, space, placed })
+    Ok(ItemLayer { bytes, space, placed, given: Vec::new() })
 }
 
 /// A scene whose items are payloads, as the live layer has them, flattened and with its geometry.
@@ -302,12 +302,16 @@ fn composed(
     stop: &Stop,
 ) -> Result<Vec<u8>, EngineError> {
     let mut ours = BTreeMap::new();
-    let mut spaces = Spaces { all: Matrix::IDENTITY, items: Vec::new() };
+    let mut spaces = Spaces { all: Matrix::IDENTITY, items: Vec::new(), given: HashMap::new() };
     let mut root = Root::default();
     for (index, (item, drawn)) in items.iter().enumerate() {
         stop.check()?;
         let (payload, op, from_ours, values) = if mapper::is_layer(&item.file) {
             let layer = layer(planner, files, item, drawn).map_err(of_item(&item.name))?;
+            for (inside, values) in layer.given {
+                let prim = Path::new(&format!("/{SCENE}/{}{inside}", prim_name(index))).map_err(failed)?;
+                spaces.given.insert(prim, values);
+            }
             let path = format!("{OURS}/item-{index}.usdc");
             ours.insert(path.clone(), layer.bytes.into());
             let op = match item.place {
@@ -340,6 +344,8 @@ struct ItemLayer {
     space: Space,
     /// Where the file puts its root, from its own units into millimetres with Z up.
     placed: Matrix,
+    /// [`export::given`], by what comes after the root in the name of a prim.
+    given: Vec<(String, export::Given)>,
 }
 
 /// `drawn` are the prims that its parts come from.
@@ -349,7 +355,10 @@ fn layer(
     item: &Exported,
     drawn: &BTreeSet<Arc<str>>,
 ) -> Result<ItemLayer, EngineError> {
-    let (stage, _) = open_set(&item.file, &Recorder::new(files), &planner.kernels, &item.values)?;
+    let files = Recorder::new(files);
+    // That nothing is wrong with a part is asked of the plan, before this.
+    let Checked { stage, used, .. } = open_checked(&item.file, &files, &planner.kernels, &item.values)?;
+    let given = export::given(planner, &files, &stage, &used)?;
     joints::complete(&stage)?;
     joints::pose(&stage)?;
     let space = Space::of(&stage)?;
@@ -369,9 +378,10 @@ fn layer(
         spec.add("defaultPrim", Value::Token(name.into()));
     }
     turn_gravity(&mut data, &space);
+    let inside_item = |(prim, values): (Path, _)| Some((prim.as_str().strip_prefix(top.as_str())?.to_owned(), values));
     let mut bytes = Cursor::new(Vec::new());
     CrateWriter::write(&data, &mut bytes).map_err(failed)?;
-    Ok(ItemLayer { bytes: bytes.into_inner(), space, placed })
+    Ok(ItemLayer { bytes: bytes.into_inner(), space, placed, given: given.into_iter().filter_map(inside_item).collect() })
 }
 
 /// Gravity points the way it did although the scene has Z up.

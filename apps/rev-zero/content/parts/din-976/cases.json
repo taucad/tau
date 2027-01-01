@@ -1,0 +1,373 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "DIN 976-1:2016 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "fasten.it, DIN 976-1",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_976-1",
+      "read": "2026-12-31",
+      "note": "The coarse pitch of each thread"
+    },
+    {
+      "name": "Aspen Fasteners, DIN 976",
+      "kind": "public table",
+      "address": "https://www.aspenfasteners.com/content/pdf/Metric_DIN_976_spec.pdf",
+      "read": "2026-12-31",
+      "note": "The coarse pitch of M3 to M8: equal. It lists 1.75 beside M10 and 2 beside M12, one line out of step with every other table; the next source is used for these. Rods of one metre are what is sold"
+    },
+    {
+      "name": "Westfield Fasteners, DIN 1587",
+      "kind": "public table",
+      "address": "https://westfieldfasteners.co.uk/Standards/Nut-Dome-M.pdf",
+      "read": "2026-12-31",
+      "note": "The coarse pitch of M4 to M12, which is that of ISO 261: equal to fasten.it"
+    },
+    {
+      "name": "Fabory, DIN 976",
+      "kind": "public table",
+      "address": "https://www.fabory.com/en/Standards/DIN-standards/DIN-976/c/DIN976",
+      "read": "2026-12-31",
+      "note": "Rods in 4.8, 8.8 and A2-70, of one metre and more, and shorter pieces"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M3",
+        "length": 10,
+        "material": "4.8"
+      },
+      "designation": "DIN 976-1 - M3 x 10 - 4.8",
+      "size": [3.0, 3.0, 10],
+      "solids": 1,
+      "volume": {
+        "from": 68.4625,
+        "to": 70.5583,
+        "why": "pi x 1.5^2 x 10 = 70.69; less two ends broken by 0.307 at 45 degrees, 0.83; together 69.86 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 3, pitch 0.5; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "length": 1000,
+        "material": "8.8"
+      },
+      "designation": "DIN 976-1 - M3 x 1000 - 8.8",
+      "size": [3.0, 3.0, 1000],
+      "solids": 1,
+      "volume": {
+        "from": 6926.4022,
+        "to": 7138.4349,
+        "why": "pi x 1.5^2 x 1000 = 7068.58; less two ends broken by 0.307 at 45 degrees, 0.83; together 7067.76 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 3, pitch 0.5; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": 10,
+        "material": "A2-70"
+      },
+      "designation": "DIN 976-1 - M4 x 10 - A2-70",
+      "size": [4.0, 4.0, 10],
+      "solids": 1,
+      "volume": {
+        "from": 121.0424,
+        "to": 124.7478,
+        "why": "pi x 2^2 x 10 = 125.66; less two ends broken by 0.429 at 45 degrees, 2.15; together 123.51 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 4, pitch 0.7; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "length": 1000,
+        "material": "4.8"
+      },
+      "designation": "DIN 976-1 - M4 x 1000 - 4.8",
+      "size": [4.0, 4.0, 1000],
+      "solids": 1,
+      "volume": {
+        "from": 12312.9352,
+        "to": 12689.8618,
+        "why": "pi x 2^2 x 1000 = 12566.37; less two ends broken by 0.429 at 45 degrees, 2.15; together 12564.22 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 4, pitch 0.7; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "length": 10,
+        "material": "8.8"
+      },
+      "designation": "DIN 976-1 - M5 x 10 - 8.8",
+      "size": [5.0, 5.0, 10],
+      "solids": 1,
+      "volume": {
+        "from": 188.9582,
+        "to": 194.7426,
+        "why": "pi x 2.5^2 x 10 = 196.35; less two ends broken by 0.491 at 45 degrees, 3.54; together 192.81 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 5, pitch 0.8; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "length": 1000,
+        "material": "A2-70"
+      },
+      "designation": "DIN 976-1 - M5 x 1000 - A2-70",
+      "size": [5.0, 5.0, 1000],
+      "solids": 1,
+      "volume": {
+        "from": 19238.7906,
+        "to": 19827.7332,
+        "why": "pi x 2.5^2 x 1000 = 19634.95; less two ends broken by 0.491 at 45 degrees, 3.54; together 19631.42 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 5, pitch 0.8; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "length": 10,
+        "material": "4.8"
+      },
+      "designation": "DIN 976-1 - M6 x 10 - 4.8",
+      "size": [6.0, 6.0, 10],
+      "solids": 1,
+      "volume": {
+        "from": 270.6117,
+        "to": 278.8957,
+        "why": "pi x 3^2 x 10 = 282.74; less two ends broken by 0.613 at 45 degrees, 6.61; together 276.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 6, pitch 1; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "length": 1000,
+        "material": "8.8"
+      },
+      "designation": "DIN 976-1 - M6 x 1000 - 8.8",
+      "size": [6.0, 6.0, 1000],
+      "solids": 1,
+      "volume": {
+        "from": 27702.3704,
+        "to": 28550.4022,
+        "why": "pi x 3^2 x 1000 = 28274.33; less two ends broken by 0.613 at 45 degrees, 6.61; together 28267.72 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 6, pitch 1; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "length": 10,
+        "material": "A2-70"
+      },
+      "designation": "DIN 976-1 - M8 x 10 - A2-70",
+      "size": [8.0, 8.0, 10],
+      "solids": 1,
+      "volume": {
+        "from": 479.0468,
+        "to": 493.7115,
+        "why": "pi x 4^2 x 10 = 502.65; less two ends broken by 0.767 at 45 degrees, 13.83; together 488.82 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, pitch 1.25; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "length": 1000,
+        "material": "4.8"
+      },
+      "designation": "DIN 976-1 - M8 x 1000 - 4.8",
+      "size": [8.0, 8.0, 1000],
+      "solids": 1,
+      "volume": {
+        "from": 49246.6179,
+        "to": 50754.1674,
+        "why": "pi x 4^2 x 1000 = 50265.48; less two ends broken by 0.767 at 45 degrees, 13.83; together 50251.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, pitch 1.25; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "length": 10,
+        "material": "8.8"
+      },
+      "designation": "DIN 976-1 - M10 x 10 - 8.8",
+      "size": [10.0, 10.0, 10],
+      "solids": 1,
+      "volume": {
+        "from": 745.2247,
+        "to": 768.0377,
+        "why": "pi x 5^2 x 10 = 785.40; less two ends broken by 0.920 at 45 degrees, 24.96; together 760.43 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, pitch 1.5; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "length": 1000,
+        "material": "A2-70"
+      },
+      "designation": "DIN 976-1 - M10 x 1000 - A2-70",
+      "size": [10.0, 10.0, 1000],
+      "solids": 1,
+      "volume": {
+        "from": 76944.5545,
+        "to": 79300.0,
+        "why": "pi x 5^2 x 1000 = 78539.82; less two ends broken by 0.920 at 45 degrees, 24.96; together 78514.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, pitch 1.5; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "length": 10,
+        "material": "4.8"
+      },
+      "designation": "DIN 976-1 - M12 x 10 - 4.8",
+      "size": [12.0, 12.0, 10],
+      "solids": 1,
+      "volume": {
+        "from": 1068.321,
+        "to": 1101.0247,
+        "why": "pi x 6^2 x 10 = 1130.97; less two ends broken by 1.073 at 45 degrees, 40.85; together 1090.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 12, pitch 1.75; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "length": 1000,
+        "material": "8.8"
+      },
+      "designation": "DIN 976-1 - M12 x 1000 - 8.8",
+      "size": [12.0, 12.0, 1000],
+      "solids": 1,
+      "volume": {
+        "from": 110795.3559,
+        "to": 114187.0505,
+        "why": "pi x 6^2 x 1000 = 113097.34; less two ends broken by 1.073 at 45 degrees, 40.85; together 113056.49 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 12, pitch 1.75; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "length": 137.5,
+        "material": "8.8"
+      },
+      "designation": "DIN 976-1 - M8 x 137.5 - 8.8",
+      "size": [8.0, 8.0, 137.5],
+      "solids": 1,
+      "volume": {
+        "from": 6759.7188,
+        "to": 6966.649,
+        "why": "pi x 4^2 x 137.5 = 6911.50; less two ends broken by 0.767 at 45 degrees, 13.83; together 6897.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, pitch 1.25; the length is what was asked for"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "length": 1001
+      },
+      "refused": ["above length"],
+      "from": "The datasheet: the length goes from 10 to 1000"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "length": 9
+      },
+      "refused": ["below length"],
+      "from": "The datasheet: the length goes from 10 to 1000"
+    },
+    {
+      "set": {
+        "thread": "M7"
+      },
+      "refused": ["notAmong thread"],
+      "from": "The datasheet: there is no M7 here"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "pitch": 1
+      },
+      "refused": ["notFree pitch"],
+      "from": "The datasheet: the pitch is the coarse one of the thread"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "material": "12.9"
+      },
+      "refused": ["notAmong material"],
+      "from": "The datasheet: 12.9 is none of its materials"
+    }
+  ]
+}

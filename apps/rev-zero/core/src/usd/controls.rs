@@ -7,6 +7,10 @@
 //!
 //! A control is named after its prim and its value: `Core.cell`, or `Top/Cap.port_height`. The
 //! prim that holds everything goes by its own name, as in `HeatExchanger.view`.
+//!
+//! A part of the warehouse offers what its datasheet leaves free, within the ends that hold under the choices made, and a
+//! choice by the labels that people read. A thing of the scene that is such a part has nothing around it, so its controls go
+//! by the names of the parameters alone, `thread` and `length` (docs/decisions/warehouse.md, D731).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -17,10 +21,14 @@ use openusd::usd::{Prim, PrimPredicate, Stage};
 use openusd::vt::Value;
 
 use super::mapper::{self, PARAMETERS, SOURCE};
+use super::used::Found;
 use super::{driven, failed, joints, source_of};
 use crate::engine::EngineError;
+use crate::protocol::{PartKind, PartParameter, PartSet, PartValue, part_chosen};
 use crate::reads::{Files as _, Kernels, Recorder};
 use crate::source::{Parameter, ParameterChoice, ParameterControl, ParameterOverride, literal};
+use crate::warehouse::datasheet::{self, About, Sheet, Supply};
+use crate::warehouse::page::heading;
 
 /// What a joint's own control is called, after the joint: `Hinge.position`.
 pub(super) const JOINT: &str = "position";
@@ -73,6 +81,7 @@ pub(super) fn list(
     files: &Recorder,
     kernels: &Kernels,
     written: &HashMap<String, String>,
+    parts: &[Found],
 ) -> Result<Vec<Parameter>, EngineError> {
     let Some(top) = top(stage) else { return Ok(Vec::new()) };
     let mut found = Vec::new();
@@ -83,6 +92,16 @@ pub(super) fn list(
         let group = words(&called);
         let sites = prim.prim_stack().map_err(failed)?;
         let said_in = files_of(stage, &sites, files);
+        if let Some(part) = parts.iter().find(|part| part.prim == *prim.path()) {
+            let read_from: Vec<String> = said_in.into_iter().collect();
+            let offered = of_part(stage, &prim, &sites, &called, part, written)?;
+            found.extend(offered.into_iter().map(|one| Parameter { group: group.clone(), read_from: read_from.clone(), ..one }));
+            continue;
+        }
+        // What a datasheet writes for the parts and models inside it is not a person's to set.
+        if parts.iter().any(|part| part.is_thing() && prim.path().has_prefix(&part.prim)) {
+            continue;
+        }
         if written_here(stage, &sites, prim.path(), "variantSetNames") {
             for name in prim.variant_sets().names().map_err(failed)? {
                 let set = prim.variant_set(name.clone());
@@ -94,6 +113,7 @@ pub(super) fn list(
                 };
                 found.push(Parameter {
                     name,
+                    title: None,
                     group: group.clone(),
                     summary: None,
                     unit: None,
@@ -144,6 +164,7 @@ pub(super) fn list(
         let position = joints::position(&prim)?;
         found.push(Parameter {
             name: format!("{called}.{JOINT}"),
+            title: None,
             group: words(&called),
             summary: None,
             unit: joint.unit(stage),
@@ -157,12 +178,149 @@ pub(super) fn list(
     Ok(found)
 }
 
+/// What a part of the warehouse offers: everything when it is a thing of the scene, and in an assembly what the file writes.
+fn of_part(
+    stage: &Stage,
+    prim: &Prim,
+    sites: &[SpecSiteRecord],
+    called: &str,
+    part: &Found,
+    written: &HashMap<String, String>,
+) -> Result<Vec<Parameter>, EngineError> {
+    let Some(sheet) = part.sheet() else { return Ok(Vec::new()) };
+    let mut supply = part.supply(prim, &|_| true)?.0;
+    // With a choice that is not there nobody could choose another one.
+    let sets = sheet.sets();
+    supply.picks.retain(|(set, label)| sets.iter().any(|(one, _)| one.name == *set && one.labels.contains(label)));
+    let choice = part_chosen(sheet, &supply.picks);
+    let Some(says) = sheet.says(&choice) else { return Ok(Vec::new()) };
+    let root = stage.root_layer();
+    let is_selected_here = |set: &str| {
+        let here = sites.iter().filter(|site| site.layer == root && site.path.strip_variant_selections() == *prim.path());
+        here.into_iter().any(|site| match root.borrow().data().try_field(&site.path, "variantSelection").ok().flatten().as_deref() {
+            Some(Value::VariantSelectionMap(all)) => all.contains_key(set),
+            _ => false,
+        })
+    };
+    let named = |name: &str| if part.is_thing() { name.to_owned() } else { format!("{called}.{name}") };
+    let mut found = Vec::new();
+    for (one, about) in says.declared.iter().zip(&says.about) {
+        let shown = |value: &PartValue<String>| datasheet::literal(value).unwrap_or_default();
+        if let Some((set, at)) = sheet.in_force(&choice).find(|(set, _)| set.name == one.name) {
+            if !part.is_thing() && !is_selected_here(&set.name) {
+                continue;
+            }
+            // What the file has where another one was chosen by hand.
+            let before = written.get(&format!("{called}.{}", set.name)).and_then(|variant| {
+                set.labels.iter().find(|label| quoted(&datasheet::label_name(label)) == *variant)
+            });
+            let own = if part.is_thing() { set.labels.get(set.own) } else { None };
+            found.push(chosen(named(&set.name), set, about, before.or(own).or(set.labels.get(at))));
+            continue;
+        }
+        let attribute = prim.attribute(format!("{PARAMETERS}{}", one.name));
+        let is_written = || Ok::<_, EngineError>(written_here(stage, &attribute.property_stack().map_err(failed)?, attribute.path(), "default"));
+        if !one.free || driven::formula(&attribute).is_some() || !(part.is_thing() || is_written()?) {
+            continue;
+        }
+        let now = if part.is_thing() { None } else { attribute.get::<Value>().map_err(failed)? };
+        let literal = now.and_then(|value| mapper::parameter_value(&value)).map_or_else(|| shown(&one.own), |value| literal(&value));
+        found.push(Parameter { literal, ..declared(named(&one.name), one, about, false) });
+    }
+    Ok(found)
+}
+
+/// What a part offers before it is placed, with the choices and values of `supply`, which all fit.
+pub(crate) fn part_controls(sheet: &Sheet, supply: &Supply) -> Vec<Parameter> {
+    let choice = part_chosen(sheet, &supply.picks);
+    let Some(says) = sheet.says(&choice) else { return Vec::new() };
+    let control = |(one, about): (&PartParameter<String>, &About)| {
+        if let Some((set, at)) = sheet.in_force(&choice).find(|(set, _)| set.name == one.name) {
+            // Where there is one there is nothing to choose.
+            return (set.labels.len() > 1).then(|| chosen(one.name.clone(), set, about, set.labels.get(at)));
+        }
+        let now = supply.values.iter().find(|(name, _)| *name == one.name).and_then(|(_, value)| datasheet::literal(value));
+        let own = one.free.then(|| declared(one.name.clone(), one, about, false))?;
+        Some(Parameter { literal: now.unwrap_or(own.literal), ..own })
+    };
+    says.declared.iter().zip(&says.about).filter_map(control).collect()
+}
+
+/// A choice as a control, with the label that is in force.
+fn chosen(name: String, set: &PartSet<String>, about: &About, now: Option<&PartValue<String>>) -> Parameter {
+    let shown = |label: &PartValue<String>| datasheet::literal(label).unwrap_or_default();
+    let (title, summary) = heading(&about.doc);
+    Parameter {
+        name,
+        title,
+        group: String::new(),
+        summary,
+        unit: None,
+        shown_in: None,
+        literal: now.map(shown).unwrap_or_default(),
+        is_variant: true,
+        control: ParameterControl::Choice {
+            options: set.labels.iter().map(|label| ParameterChoice { literal: shown(label), label: datasheet::text(label) }).collect(),
+        },
+        read_from: Vec::new(),
+    }
+}
+
+/// A parameter of a datasheet as a control. `goes_between` leaves out that only some numbers between the ends are there, for whoever
+/// asks how far a value may go.
+fn declared(name: String, one: &PartParameter<String>, about: &About, goes_between: bool) -> Parameter {
+    let unit = about.unit.as_ref().map(|(_, unit)| *unit);
+    let number = datasheet::number;
+    let is_inside = |ticks: &&i64| one.least.is_none_or(|least| least <= **ticks) && one.most.is_none_or(|most| **ticks <= most);
+    let among: Vec<i64> = one.among.iter().flatten().filter(is_inside).copied().collect();
+    let ends = one.least.zip(one.most).or_else(|| among.iter().min().copied().zip(among.iter().max().copied()));
+    let control = match (one.kind, ends) {
+        (PartKind::Flag, _) => ParameterControl::Toggle,
+        (PartKind::Text, _) => ParameterControl::Text { max_length: None },
+        (PartKind::Number, _) if !among.is_empty() && !goes_between => ParameterControl::Choice {
+            options: among
+                .iter()
+                .map(|ticks| {
+                    let number = number(*ticks).to_string();
+                    ParameterChoice { label: unit.map_or_else(|| number.clone(), |unit| unit.beside(&number)), literal: number }
+                })
+                .collect(),
+        },
+        (PartKind::Number, Some((min, max))) if min < max => {
+            ParameterControl::Slider { min: number(min), max: number(max), step: one.step.filter(|step| *step > 0).map(number) }
+        }
+        (PartKind::Number, _) => ParameterControl::Number,
+    };
+    let (title, summary) = heading(&about.doc);
+    Parameter {
+        name,
+        title,
+        group: String::new(),
+        summary,
+        unit,
+        shown_in: None,
+        literal: datasheet::literal(&one.own).unwrap_or_default(),
+        is_variant: false,
+        control,
+        read_from: Vec::new(),
+    }
+}
+
 /// Every value that the parts take, by the name of its control, with the range that the part works in.
-pub(super) fn taken(stage: &Stage, files: &Recorder, kernels: &Kernels) -> Result<HashMap<String, Parameter>, EngineError> {
+pub(super) fn taken(stage: &Stage, files: &Recorder, kernels: &Kernels, parts: &[Found]) -> Result<HashMap<String, Parameter>, EngineError> {
     let mut found = HashMap::new();
     let Some(top) = top(stage) else { return Ok(found) };
     for prim in stage.prim(top.clone()).map_err(failed)?.filtered_subtree(PrimPredicate::DEFAULT).map_err(failed)? {
         let prim = prim.map_err(failed)?;
+        if let Some(part) = parts.iter().find(|part| part.prim == *prim.path()) {
+            let (Some(sheet), Some(called)) = (part.sheet(), called(prim.path(), &top)) else { continue };
+            let choice = part_chosen(sheet, &part.supply(&prim, &|_| true)?.0.picks);
+            for (one, about) in sheet.says(&choice).iter().flat_map(|says| says.declared.iter().zip(&says.about)).filter(|(one, _)| one.free) {
+                let name = format!("{called}.{}", one.name);
+                found.insert(name.clone(), declared(name, one, about, true));
+            }
+            continue;
+        }
         let (Some(called), Some(source)) = (called(prim.path(), &top), source_of(&prim.attribute(SOURCE))) else { continue };
         let (Some(kernel), Some(text)) = (kernels.reading(&source), files.read(&source)) else { continue };
         let Ok(text) = std::str::from_utf8(&text) else { continue };
@@ -183,6 +341,15 @@ fn meant<'a>(stage: &Stage, top: &Path, name: &'a str) -> Result<Option<(Prim, &
     Ok(Some((stage.prim(path).map_err(failed)?, name)))
 }
 
+/// The variant that a value means, if it means one. A switch is a set with the variants `false` and `true`.
+fn choice_of(entry: &ParameterOverride) -> Option<String> {
+    match customizer::parse_value(&entry.literal)? {
+        ParamValue::Text(choice) => Some(choice),
+        ParamValue::Bool(flag) => Some(flag.to_string()),
+        _ => None,
+    }
+}
+
 /// Choose the variants that are chosen by hand, whatever order they come in: one can bring the set of another. Returns
 /// what the file says of each that was chosen, by its name.
 pub(super) fn choose(stage: &Stage, overrides: &[ParameterOverride]) -> Result<HashMap<String, String>, EngineError> {
@@ -191,13 +358,16 @@ pub(super) fn choose(stage: &Stage, overrides: &[ParameterOverride]) -> Result<H
     loop {
         let before = written.len();
         for entry in overrides {
-            let Some(ParamValue::Text(choice)) = customizer::parse_value(&entry.literal) else { continue };
+            let Some(choice) = choice_of(entry) else { continue };
             if written.contains_key(&entry.name) {
                 continue;
             }
             let Some((prim, name)) = meant(stage, &top, &entry.name)? else { continue };
             let set = prim.variant_set(name);
-            if set.names().map_err(failed)?.contains(&choice) {
+            let names = set.names().map_err(failed)?;
+            // A choice of a part goes by its label, `M2.5`, which is no name in OpenUSD.
+            let choice = if names.contains(&choice) { choice } else { datasheet::variant_name(&choice) };
+            if names.contains(&choice) {
                 written.insert(entry.name.clone(), quoted(&set.selection().map_err(failed)?.unwrap_or_default()));
                 set.set_selection(&choice).map_err(failed)?;
             }
@@ -217,9 +387,10 @@ pub(super) fn stale(
     let Some(top) = top(stage) else { return Ok(Vec::new()) };
     let mut stale = Vec::new();
     for entry in overrides.iter().filter(|entry| chosen.contains_key(&entry.name)) {
-        let Some(ParamValue::Text(choice)) = customizer::parse_value(&entry.literal) else { continue };
+        let Some(choice) = choice_of(entry) else { continue };
         let Some((prim, name)) = meant(stage, &top, &entry.name)? else { continue };
-        if !prim.variant_set(name).names().map_err(failed)?.contains(&choice) {
+        let names = prim.variant_set(name).names().map_err(failed)?;
+        if !names.contains(&choice) && !names.contains(&datasheet::variant_name(&choice)) {
             stale.push(entry.name.clone());
         }
     }

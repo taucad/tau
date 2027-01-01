@@ -217,6 +217,8 @@ pub(crate) struct Measured {
     pub passed_over: usize,
     /// Steps that failed and were replaced by something simpler.
     pub errors: Vec<String>,
+    /// What is wrong with parts of the warehouse, which are left out for it.
+    pub faults: Vec<String>,
     /// Some of the model has no thickness.
     pub is_flat: bool,
 }
@@ -511,6 +513,9 @@ pub(crate) fn inspect(measured: Measured, expected: Option<&Expectation>) -> Ins
             format!("{place} makes nothing: a cut or an intersection removes all of it."),
             "One of its pieces is missing.",
         );
+    }
+    for fault in measured.faults {
+        note(Verdict::Broken, format!("A part is not built. {fault}"), "A part does not fit its datasheet and is left out.");
     }
     if inspected.is_empty() {
         note(Verdict::Broken, "The model builds but contains no shape.".to_owned(), "There is nothing to show yet.");

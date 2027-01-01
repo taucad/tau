@@ -1,0 +1,250 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Sanmin, GT2 timing belts",
+      "kind": "maker's page",
+      "address": "https://www.sanmingears.com/product/gt2-timing-belts/",
+      "read": "2026-12-31",
+      "note": "GT2: pitch 2, height 1.38, tooth 0.75"
+    },
+    {
+      "name": "ThinkRobotics, GT2 belt",
+      "kind": "seller's page",
+      "address": "https://thinkrobotics.com/products/gt2-open-synchronous-timing-belt",
+      "read": "2026-12-31",
+      "note": "GT2 again: 1.38 and 0.75"
+    },
+    {
+      "name": "Pfeifer Industries, belt profiles and pitches",
+      "kind": "maker's table",
+      "address": "https://pfeiferindustries.com/documents/Timing%20Belt%20Tooth%20Profiles%20and%20Pitches.pdf",
+      "read": "2026-12-31",
+      "note": "GT2 in the original make is 1.52 high with a tooth of 0.76; the 1.38 of the belts sold for printers is followed. HTD3M 2.41 and 1.22, HTD5M 3.81 and 2.08, turned from inches"
+    },
+    {
+      "name": "PIX, HTD belts",
+      "kind": "maker's table",
+      "address": "https://www.pixtranseu.com/products/industrial-belts/range/timing/htd-timing-belts.php",
+      "read": "2026-12-31",
+      "note": "HTD3M: 2.4 and 1.17; HTD5M: 3.8 and 2.06"
+    },
+    {
+      "name": "Pioneer, HTD belts",
+      "kind": "maker's table",
+      "address": "https://m.pioneerdrivebelt.com/timing-belts/industrial-belts/htd-timing-belt",
+      "read": "2026-12-31",
+      "note": "HTD3M and HTD5M again: equal"
+    },
+    {
+      "name": "Pfeifer Industries, pitch and outside diameters of HTD5M pulleys",
+      "kind": "maker's table",
+      "address": "https://www.pfeiferindustries.com/documents/(5mm%20HTD)%20Timing%20Belt%20Pulley%20PD%20and%20OD.pdf",
+      "read": "2026-12-31",
+      "note": "The outside diameter is 1.143 less than the pitch diameter; in the same tables for 2 mm GT2 and 3 mm HTD it is 0.508 and 0.762. The half is the distance of the cords from the foot of the teeth. RS and BEP give the same diameters"
+    },
+    {
+      "name": "Texas Belting, widths by pitch",
+      "kind": "seller's table",
+      "address": "https://texasbelting.com/pages/timing-belt-pitch-chart",
+      "read": "2026-12-31",
+      "note": "GT2 6 and 9, HTD3M 6 to 15, HTD5M 9 to 25. The 10 of GT2 is the width for which shops sell pulleys and idlers for printers"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "profile": "GT2",
+        "teeth": 40,
+        "width": 6
+      },
+      "designation": "GT2 belt, 40 teeth, 6 wide",
+      "size": [26.217, 26.217, 6],
+      "solids": 1,
+      "volume": {
+        "from": 633.1429,
+        "to": 652.5249,
+        "why": "Ring of radii 13.108 and 11.728, times 6: the pitch line has 40 x 2 / 2 pi = 12.732, the tips of the teeth lie 0.254 + 0.75 inside it, the back is 1.38 further out; together 646.06 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "GT2: pitch 2, height 1.38, tooth 0.75; the belt is 80 long. The spaces between the teeth are filled, so this is more than the belt's own volume"
+    },
+    {
+      "set": {
+        "profile": "GT2",
+        "teeth": 800,
+        "width": 10
+      },
+      "designation": "GT2 belt, 800 teeth, 10 wide",
+      "size": [510.048, 510.048, 10],
+      "solids": 1,
+      "volume": {
+        "from": 21611.7182,
+        "to": 22273.3014,
+        "why": "Ring of radii 255.024 and 253.644, times 10: the pitch line has 800 x 2 / 2 pi = 254.648, the tips of the teeth lie 0.254 + 0.75 inside it, the back is 1.38 further out; together 22052.77 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "GT2: pitch 2, height 1.38, tooth 0.75; the belt is 1600 long. The spaces between the teeth are filled, so this is more than the belt's own volume"
+    },
+    {
+      "set": {
+        "profile": "GT2",
+        "teeth": 200,
+        "width": 9
+      },
+      "designation": "GT2 belt, 200 teeth, 9 wide",
+      "size": [128.076, 128.076, 9],
+      "solids": 1,
+      "volume": {
+        "from": 4844.6264,
+        "to": 4992.9313,
+        "why": "Ring of radii 64.038 and 62.658, times 9: the pitch line has 200 x 2 / 2 pi = 63.662, the tips of the teeth lie 0.254 + 0.75 inside it, the back is 1.38 further out; together 4943.50 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "GT2: pitch 2, height 1.38, tooth 0.75; the belt is 400 long. The spaces between the teeth are filled, so this is more than the belt's own volume"
+    },
+    {
+      "set": {
+        "profile": "HTD3M",
+        "teeth": 40,
+        "width": 6
+      },
+      "designation": "HTD3M belt, 40 teeth, 6 wide",
+      "size": [39.895, 39.895, 6],
+      "solids": 1,
+      "volume": {
+        "from": 1662.3174,
+        "to": 1713.2047,
+        "why": "Ring of radii 19.948 and 17.548, times 6: the pitch line has 40 x 3 / 2 pi = 19.099, the tips of the teeth lie 0.381 + 1.17 inside it, the back is 2.4 further out; together 1696.24 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "HTD3M: pitch 3, height 2.4, tooth 1.17; the belt is 120 long. The spaces between the teeth are filled, so this is more than the belt's own volume"
+    },
+    {
+      "set": {
+        "profile": "HTD3M",
+        "teeth": 800,
+        "width": 15
+      },
+      "designation": "HTD3M belt, 800 teeth, 15 wide",
+      "size": [765.642, 765.642, 15],
+      "solids": 1,
+      "volume": {
+        "from": 84594.1936,
+        "to": 87183.8117,
+        "why": "Ring of radii 382.821 and 380.421, times 15: the pitch line has 800 x 3 / 2 pi = 381.972, the tips of the teeth lie 0.381 + 1.17 inside it, the back is 2.4 further out; together 86320.61 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "HTD3M: pitch 3, height 2.4, tooth 1.17; the belt is 2400 long. The spaces between the teeth are filled, so this is more than the belt's own volume"
+    },
+    {
+      "set": {
+        "profile": "HTD3M",
+        "teeth": 200,
+        "width": 9
+      },
+      "designation": "HTD3M belt, 200 teeth, 9 wide",
+      "size": [192.684, 192.684, 9],
+      "solids": 1,
+      "volume": {
+        "from": 12654.1161,
+        "to": 13041.487,
+        "why": "Ring of radii 96.342 and 93.942, times 9: the pitch line has 200 x 3 / 2 pi = 95.493, the tips of the teeth lie 0.381 + 1.17 inside it, the back is 2.4 further out; together 12912.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "HTD3M: pitch 3, height 2.4, tooth 1.17; the belt is 600 long. The spaces between the teeth are filled, so this is more than the belt's own volume"
+    },
+    {
+      "set": {
+        "profile": "HTD5M",
+        "teeth": 40,
+        "width": 9
+      },
+      "designation": "HTD5M belt, 40 teeth, 9 wide",
+      "size": [65.999, 65.999, 9],
+      "solids": 1,
+      "volume": {
+        "from": 6549.1554,
+        "to": 6749.6398,
+        "why": "Ring of radii 32.999 and 29.199, times 9: the pitch line has 40 x 5 / 2 pi = 31.831, the tips of the teeth lie 0.5715 + 2.06 inside it, the back is 3.8 further out; together 6682.81 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "HTD5M: pitch 5, height 3.8, tooth 2.06; the belt is 200 long. The spaces between the teeth are filled, so this is more than the belt's own volume"
+    },
+    {
+      "set": {
+        "profile": "HTD5M",
+        "teeth": 800,
+        "width": 15
+      },
+      "designation": "HTD5M belt, 800 teeth, 15 wide",
+      "size": [1275.577, 1275.577, 15],
+      "solids": 1,
+      "volume": {
+        "from": 223183.2591,
+        "to": 230015.3996,
+        "why": "Ring of radii 637.788 and 633.988, times 15: the pitch line has 800 x 5 / 2 pi = 636.620, the tips of the teeth lie 0.5715 + 2.06 inside it, the back is 3.8 further out; together 227738.02 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "HTD5M: pitch 5, height 3.8, tooth 2.06; the belt is 4000 long. The spaces between the teeth are filled, so this is more than the belt's own volume"
+    },
+    {
+      "set": {
+        "profile": "GT2",
+        "width": 15
+      },
+      "refused": ["notAmong width"],
+      "from": "The datasheet: a closed GT2 belt is 6, 9 or 10 wide here"
+    },
+    {
+      "set": {
+        "profile": "HTD5M",
+        "width": 6
+      },
+      "refused": ["notAmong width"],
+      "from": "The datasheet: HTD5M starts at 9"
+    },
+    {
+      "set": {
+        "profile": "GT2",
+        "teeth": 39
+      },
+      "refused": ["below teeth"],
+      "from": "The datasheet: the least is 40"
+    },
+    {
+      "set": {
+        "profile": "GT2",
+        "teeth": 801
+      },
+      "refused": ["above teeth"],
+      "from": "The datasheet: the greatest is 800"
+    }
+  ]
+}

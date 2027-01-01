@@ -73,7 +73,7 @@ jobs:
           rustup default 1.98
       - uses: ./.github/actions/apt-install
         with:
-          packages: --no-install-recommends libjavascriptcoregtk-4.1-dev ninja-build
+          packages: --no-install-recommends libjavascriptcoregtk-4.1-dev libfreetype-dev ninja-build
       - name: Prepare OpenCascade and Replicad
         run: scripts/build-replicad.sh linux
       - name: Pack OpenCascade
@@ -94,7 +94,8 @@ jobs:
           since=()
           # The first change that brings the number has none before it.
           if git show HEAD^:./content/parts/number > "$RUNNER_TEMP/number" 2> /dev/null; then since=(--since "$RUNNER_TEMP/number"); fi
-          scripts/warehouse-check.sh "${since[@]}" --step "$RUNNER_TEMP/step" --index "$RUNNER_TEMP/index.json"
+          # GitHub's computers are slower than the one the limits were measured on, and not always by the same.
+          scripts/warehouse-check.sh "${since[@]}" --slower 3 --step "$RUNNER_TEMP/step" --index "$RUNNER_TEMP/index.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

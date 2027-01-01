@@ -1,0 +1,185 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string hole = "3_2"
+    }
+    prepend variantSets = ["hole"]
+)
+{
+    custom string tau:part:name = "Snap-in circuit board support"
+    custom string tau:part:summary = "Nylon post that snaps into a hole in the board above and one in the plate below. The plate is at Z = 0 and the board lies on the post at Z = height. The wings are drawn free, as sold: they reach under Z = 0 until the plate presses them flat."
+    custom token tau:part:category = "spacers/supports"
+    custom string[] tau:part:words = ["pcb support", "board support post", "snap-in standoff", "locking support", "nylon standoff", "LCBS"]
+    custom string tau:part:designation = "Board support, hole {hole}, height {height}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the catch of the upper snap", "ribs of the post"]
+    custom string[] tau:part:dimensions = ["Richco LCBSM and LCBS-2: the holes, height, diameter of the post, both snaps and the wings", "The shape within those measures, such as the slots of the snaps and the waist of the post, is ours"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Nylon>
+
+    custom string tau:part:params:hole (
+        doc = "Hole in the board"
+    )
+    custom double tau:part:params:height (
+        doc = "From the plate to the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+            }
+        }
+    )
+    custom double tau:part:params:bore (
+        doc = "Hole in the board, exactly"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:below (
+        doc = "Hole in the plate"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:D (
+        doc = "Diameter of the post"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:top (
+        doc = "Length of the upper snap"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:t (
+        doc = "Thickness of the snaps"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:wing (
+        doc = "Width over the wings"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:deep (
+        doc = "Depth of the wings"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:drop (
+        doc = "How far the wings hang down when free"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:snap (
+        doc = "Length of the lower snap, beyond the wings"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "hole" = {
+        "3_2" {
+            custom string tau:part:params:hole = "3.2"
+            custom double tau:part:params:height = 9.5 (
+                customData = {
+                    dictionary tau = {
+                        double least = 4.8
+                        double most = 15.9
+                        double[] choices = [4.8, 6.4, 7.9, 9.5, 11.1, 12.7, 14.3, 15.9]
+                    }
+                }
+            )
+            custom double tau:part:params:bore = 3.18
+            custom double tau:part:params:D = 4.4
+            custom double tau:part:params:top = 8.7
+            custom double tau:part:params:t = 2
+            custom double tau:part:params:wing = 9.5
+            custom double tau:part:params:deep = 4
+            custom double tau:part:params:drop = 2.5
+            custom double tau:part:params:snap = 4
+            custom double tau:part:params:below = 3.18
+        }
+        "4" {
+            custom string tau:part:params:hole = "4"
+            custom double tau:part:params:height = 9.5 (
+                customData = {
+                    dictionary tau = {
+                        double least = 4.8
+                        double most = 19.1
+                        double[] choices = [4.8, 6.4, 7.9, 9.5, 11.1, 12.7, 15.9, 19.1]
+                    }
+                }
+            )
+            custom double tau:part:params:bore = 4
+            custom double tau:part:params:D = 7.1
+            custom double tau:part:params:top = 10.2
+            custom double tau:part:params:t = 2.5
+            custom double tau:part:params:wing = 13.9
+            custom double tau:part:params:deep = 5.6
+            custom double tau:part:params:drop = 4.6
+            custom double tau:part:params:snap = 5.6
+            custom double tau:part:params:below = 4.75
+        }
+    }
+
+    def Material "Nylon"
+    {
+        custom string tau:material:id = "nylon-6"
+    }
+
+    def Xform "Plate"
+    {
+        custom token tau:mate:kind = "plug"
+        custom string tau:mate:size = "{below}"
+    }
+
+    def Xform "Under"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+}

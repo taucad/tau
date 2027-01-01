@@ -1,0 +1,125 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Bosch Rexroth, bracket 20/20, at RS",
+      "kind": "maker's data sheet",
+      "address": "https://docs.rs-online.com/0364/A700000006790845.pdf",
+      "read": "2026-12-31",
+      "note": "18 x 18 x 18, wall 3, slot 4.5 x 7 that ends at 14.7"
+    },
+    {
+      "name": "Motedis, bracket 20 type B slot 6",
+      "kind": "maker's drawing",
+      "address": "https://www.motedis.es/en/Bracket-20x20-B-type-slot-6",
+      "read": "2026-12-31",
+      "note": "18 x 18 x 18, side walls 1.6. It has a wall of 3.5 and a slot of 5.2 where the first has 3 and 4.5; the first is drawn"
+    },
+    {
+      "name": "Bosch Rexroth, bracket 30/30, at RS",
+      "kind": "maker's data sheet",
+      "address": "https://docs.rs-online.com/3404/A700000006790209.pdf",
+      "read": "2026-12-31",
+      "note": "27 x 27 x 28, wall 6, slot 6.4 x 10 that ends at 20"
+    },
+    {
+      "name": "Motedis, bracket 30 type B slot 8",
+      "kind": "maker's drawing",
+      "address": "https://www.motedis.es/en/Bracket-30-B-Type-slot-8",
+      "read": "2026-12-31",
+      "note": "27 x 27 x 28, wall 6, slot 6.4 x 9.5 that ends at 21.7, side walls 2.8. The place of the slot differs by 1.7"
+    },
+    {
+      "name": "Motedis, bracket 40 type I slot 8",
+      "kind": "maker's drawing",
+      "address": "https://www.motedis.es/en/Bracket-40-I-Type-slot-8",
+      "read": "2026-12-31",
+      "note": "36 x 36 x 38, wall 5.5, slot 9 x 20.5. This is the one source for the 40"
+    },
+    {
+      "name": "item, bracket 8 40x40, at RS",
+      "kind": "maker's data sheet",
+      "address": "https://docs.rs-online.com/8319/A700000016009932.pdf",
+      "read": "2026-12-31",
+      "note": "The grid of 40 with the screw at 20, which is inside the slot drawn"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "series": "20"
+      },
+      "designation": "Corner bracket for 20 mm profiles",
+      "size": [18, 18, 18],
+      "solids": 1,
+      "volume": {
+        "from": 1961.0521,
+        "to": 2000.6693,
+        "why": "Side view 18^2 - 15^2 / 2 = 211.5 times 18; less the room between the side walls, 112.5 x 14.8, but for its inner round; less two slots of 27.15 x 3; together it = 1980.86 mm3. The band is 1 % each way for the rounds."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Leg 18 and width 18"
+    },
+    {
+      "set": {
+        "series": "30"
+      },
+      "designation": "Corner bracket for 30 mm profiles",
+      "size": [27, 28, 27],
+      "solids": 1,
+      "volume": {
+        "from": 8555.333,
+        "to": 8728.168,
+        "why": "Side view 27^2 - 21^2 / 2 = 508.5 times 28; less the room between the side walls, 220.5 x 22.4, but for its inner round; less two slots of 55.21 x 6; together it = 8641.75 mm3. The band is 1 % each way for the rounds."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Leg 27 and width 28"
+    },
+    {
+      "set": {
+        "series": "40"
+      },
+      "designation": "Corner bracket for 40 mm profiles",
+      "size": [36, 38, 36],
+      "solids": 1,
+      "volume": {
+        "from": 15177.7432,
+        "to": 15484.3643,
+        "why": "Side view 36^2 - 30.5^2 / 2 = 830.875 times 38; less the room between the side walls, 465.125 x 31, but for its inner round; less two slots of 167.1 x 5.5; together it = 15331.1 mm3. The band is 1 % each way for the rounds."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Leg 36 and width 38, which one maker alone prints"
+    },
+    {
+      "set": {
+        "series": "45"
+      },
+      "refused": ["notAmong series"],
+      "from": "The datasheet: there is no 45 here"
+    },
+    {
+      "set": {
+        "series": "20",
+        "wall": 4
+      },
+      "refused": ["notFree wall"],
+      "from": "The datasheet: the wall is fixed by the series"
+    }
+  ]
+}

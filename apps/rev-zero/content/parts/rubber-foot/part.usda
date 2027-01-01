@@ -1,0 +1,149 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string style = "dome"
+    }
+    prepend variantSets = ["style"]
+)
+{
+    custom string tau:part:name = "Rubber foot, self-adhesive"
+    custom string tau:part:summary = "Stick-on bumper foot: a dome, a flat cylinder or a square. It stands on Z = 0 and its sticky face looks up at the top, centred on Z."
+    custom token tau:part:category = "hardware/feet"
+    custom string[] tau:part:words = ["bumper", "Bumpon", "rubber bumper", "stick-on foot", "anti-slip foot", "furniture pad"]
+    custom string tau:part:designation = "Foot, {style}, {size}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["adhesive film"]
+    custom string[] tau:part:dimensions = ["3M Bumpon, data sheet and brochure: width and height", "The lean of the sides, the broken edge at the floor and the straight rim of a dome are ours"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Rubber>
+
+    custom string tau:part:params:style (
+        doc = "Shape"
+    )
+    custom string tau:part:params:size (
+        doc = "Width by height"
+    )
+    custom double tau:part:params:w (
+        doc = "Width of the sticky face"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:h (
+        doc = "Height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "style" = {
+        "dome" (
+            variants = {
+                string size = "9_5x3_8"
+            }
+            prepend variantSets = ["size"]
+        ) {
+            custom string tau:part:params:style = "dome"
+            variantSet "size" = {
+                "7_9x2_2" {
+                    custom string tau:part:params:size = "7.9x2.2"
+                    custom double tau:part:params:w = 7.9
+                    custom double tau:part:params:h = 2.2
+                }
+                "9_5x3_8" {
+                    custom string tau:part:params:size = "9.5x3.8"
+                    custom double tau:part:params:w = 9.5
+                    custom double tau:part:params:h = 3.8
+                }
+                "11_1x5" {
+                    custom string tau:part:params:size = "11.1x5"
+                    custom double tau:part:params:w = 11.1
+                    custom double tau:part:params:h = 5
+                }
+                "16x7_9" {
+                    custom string tau:part:params:size = "16x7.9"
+                    custom double tau:part:params:w = 16
+                    custom double tau:part:params:h = 7.9
+                }
+                "19x9_6" {
+                    custom string tau:part:params:size = "19x9.6"
+                    custom double tau:part:params:w = 19
+                    custom double tau:part:params:h = 9.6
+                }
+            }
+        }
+        "cylinder" (
+            variants = {
+                string size = "19_1x4_1"
+            }
+            prepend variantSets = ["size"]
+        ) {
+            custom string tau:part:params:style = "cylinder"
+            variantSet "size" = {
+                "12_7x3_5" {
+                    custom string tau:part:params:size = "12.7x3.5"
+                    custom double tau:part:params:w = 12.7
+                    custom double tau:part:params:h = 3.5
+                }
+                "19_1x4_1" {
+                    custom string tau:part:params:size = "19.1x4.1"
+                    custom double tau:part:params:w = 19.1
+                    custom double tau:part:params:h = 4.1
+                }
+            }
+        }
+        "square" (
+            variants = {
+                string size = "12_7x5_8"
+            }
+            prepend variantSets = ["size"]
+        ) {
+            custom string tau:part:params:style = "square"
+            variantSet "size" = {
+                "12_7x3_1" {
+                    custom string tau:part:params:size = "12.7x3.1"
+                    custom double tau:part:params:w = 12.7
+                    custom double tau:part:params:h = 3.1
+                }
+                "12_7x5_8" {
+                    custom string tau:part:params:size = "12.7x5.8"
+                    custom double tau:part:params:w = 12.7
+                    custom double tau:part:params:h = 5.8
+                }
+                "20_5x7_6" {
+                    custom string tau:part:params:size = "20.5x7.6"
+                    custom double tau:part:params:w = 20.5
+                    custom double tau:part:params:h = 7.6
+                }
+            }
+        }
+    }
+
+    def Material "Rubber"
+    {
+        custom string tau:material:id = "rubber"
+    }
+
+    def Xform "Floor"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

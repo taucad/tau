@@ -17,15 +17,22 @@ Sheet: Waiting
 Sheet: Installed
 Linked: Linked, needs Confirmed, on false, stop false, slider at 90; the board: pin 15 Level(false), moving false
 Tapped too soon: Linked, needs Confirmed, on false, stop false, slider at 90; the board: pin 15 Level(false), moving false
+The assistant sets 45 before anybody let it move, which is refused: Linked, needs Confirmed, on false, stop false, slider at 90; the board: pin 15 Level(false), moving false
+The same once the list is confirmed, which is refused: Linked, needs nothing, on false, stop false, slider at 90; the board: pin 15 Level(false), moving false
 The bench is like this: Linked, needs nothing, on false, stop false, slider at 90; the board: pin 15 Level(false), moving false
 Let it move: Moves, needs nothing, on true, stop true, slider at 90; the board: pin 15 Wave { period: 20000, high: 1450 }, moving true
 The slider at 120, two seconds later: Moves, needs nothing, on true, stop true, slider at 120; the board: pin 15 Wave { period: 20000, high: 1766 }, moving true
 The slider past its end: Moves, needs nothing, on true, stop true, slider at 180; the board: pin 15 Wave { period: 20000, high: 2400 }, moving true
-Stop, at once: Stopping, needs nothing, on false, stop true, slider at 180; the board: pin 15 Level(false), moving false
-And after that: Linked, needs nothing, on false, stop false, slider at 180; the board: pin 15 Level(false), moving false
-Let it move again: Moves, needs nothing, on true, stop true, slider at 180; the board: pin 15 Wave { period: 20000, high: 2400 }, moving true
-An edit, at once: Stopping, needs Circuit, on false, stop true, slider at 180; the board: pin 15 Level(false), moving false
-The same circuit after the edit: Linked, needs nothing, on false, stop false, slider at 180; the board: pin 15 Level(false), moving false
+The assistant sets 30, which is done: Moves, needs nothing, on true, stop true, slider at 30; the board: pin 15 Wave { period: 20000, high: 816 }, moving true
+The assistant stops it, at once: Stopping, needs nothing, on false, stop true, slider at 30; the board: pin 15 Level(false), moving false
+It sets 60 after that, which is refused: Linked, needs nothing, on false, stop false, slider at 30; the board: pin 15 Level(false), moving false
+It stops what stands still: Linked, needs nothing, on false, stop false, slider at 30; the board: pin 15 Level(false), moving false
+The person lets it move once more: Moves, needs nothing, on true, stop true, slider at 30; the board: pin 15 Wave { period: 20000, high: 816 }, moving true
+Stop, at once: Stopping, needs nothing, on false, stop true, slider at 30; the board: pin 15 Level(false), moving false
+And after that: Linked, needs nothing, on false, stop false, slider at 30; the board: pin 15 Level(false), moving false
+Let it move again: Moves, needs nothing, on true, stop true, slider at 30; the board: pin 15 Wave { period: 20000, high: 816 }, moving true
+An edit, at once: Stopping, needs Circuit, on false, stop true, slider at 30; the board: pin 15 Level(false), moving false
+The same circuit after the edit: Linked, needs nothing, on false, stop false, slider at 30; the board: pin 15 Level(false), moving false
 Another start of the angle: Sending, needs Program, on false, stop false, slider at 80; the board: pin 15 Level(false), moving false
 Once the board has it: Linked, needs nothing, on false, stop false, slider at 80; the board: pin 15 Level(false), moving false
 Let it move: Moves, needs nothing, on true, stop true, slider at 80; the board: pin 15 Wave { period: 20000, high: 1344 }, moving true
@@ -58,4 +65,4 @@ The same where nothing says what is meant: NotKnown, as meant: None
   Rev0 cannot say how high Host VBUS can be.
 The same where nothing says what is meant, and a tap: Linked, needs SafetyKnown, on false, stop false, slider at 90; the board: pin 15 Level(false), moving false
 A file from what is not the firmware: false
-Writes: 106
+Writes: 130

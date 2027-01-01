@@ -22,7 +22,7 @@ The circuit of servo-on-a-pico in the project's checklist
   Passed: It is wired as meant [the whole]
     What is built is what is meant.
   Passed: It keeps the rules of wiring [the whole]
-    All 12 rules pass.
+    All 13 rules pass.
     42 of the numbers that its parts state are assumed: nobody measured them and no maker prints them.
   Failed: The supply carries the servo [the whole]
     Current, most at Host 1.00 A, Voltage, least at Servo 4.13 V, Voltage, least at Pico VSYS 3.81 V
@@ -112,7 +112,7 @@ The orange wire is on the servo's red pin: 7 run
   - orange of Servo can read GP15 of Pico
   Now failed: orange of Servo can read GP15 of Pico. Pico GP15 high at Servo orange is not worked out. Nothing holds Servo orange. In no state, on 9 assumed numbers. Pico GP15 low at Servo orange is not worked out. Nothing holds Servo orange. In no state, on 9 assumed numbers.
   Now failed: It is wired as meant. Pico GP15 and Servo orange should be joined and are not. Pico GP15 and Pico VBUS are joined and should not be.
-  Now failed: It keeps the rules of wiring. one-driver: Two pins drive the same wire: Pico GP15 and Host VBUS. driven: Nothing drives Servo orange. survives: Pico GP15 could get 5.25 V and survives 3.8 V. Pico P3V3 could get 5.25 V and survives 3.63 V.
+  Now failed: It keeps the rules of wiring. one-driver: Two pins drive the same wire: Pico GP15 and Host VBUS. driven: Nothing drives Servo orange. pin-current: Pico GP15 could carry 130.01 mA and may carry 12 mA. survives: Pico GP15 could get 5.25 V and survives 3.8 V. Pico P3V3 could get 5.25 V and survives 3.63 V.
 
 A pin of the file has a name that nobody knows: 1 run
   - Its circuit can be tested

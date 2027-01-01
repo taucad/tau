@@ -2,7 +2,8 @@
 //!
 //! `cargo run --release --example circuits` works out a divider, a bridge and a diode with a resistor and fails unless each end
 //! of each range is its formula to the last place, over fractions. It works out circuits that must pass, fail or stay "not
-//! clear", and the worked example of the library: a servo on a Pico that a USB port feeds. Each part that is given to the solver
+//! clear", and what a circuit does in the moment that it gets its power or that a load begins, which has to hold what the same circuit does
+//! when it is followed over time. Last comes the worked example of the library: a servo on a Pico that a USB port feeds. Each part that is given to the solver
 //! is held against the list of `laws`, and the volts of each metal against `bounds`. It fails when a line differs from
 //! `circuits.txt`; `-- --write` writes that anew.
 
@@ -13,10 +14,11 @@ use std::process::ExitCode;
 
 use dashu_ratio::RBig;
 use rev_zero_core::electronics::circuit::*;
-use rev_zero_core::electronics::study::{Asked, Check, End, Handed, Judged, Of, Study, Why, assumed, said};
+use rev_zero_core::electric;
+use rev_zero_core::electronics::study::{Asked, Check, End, Handed, Judged, Of, Study, Why, assumed, found as told, said};
 use rev_zero_core::electronics::wiring::held_metals;
 use rev_zero_core::electronics::wiring_rules::{Names, bounds};
-use rev_zero_core::electronics::{Found, Written, find, part_name, pin_name};
+use rev_zero_core::electronics::{Found, Written, find, inrush, part_name, pin_name};
 use rev_zero_core::laws::{Curve, Prim, Shape, Signal};
 
 #[path = "electronics_library/read.rs"]
@@ -393,6 +395,22 @@ fn formulas(out: &mut String) -> Done<()> {
 
 // ---- Circuits that pass, fail or stay open
 
+/// A resistor of 100 ohms on 5 V takes 0.25 W. At 200 K/W it is 50 degrees warmer than the air.
+fn warm(out: &mut String) -> Done<()> {
+    for (most, stands) in [(155.0, Stands::Passed), (80.0, Stands::NotKnown), (60.0, Stands::Failed)] {
+        let mut made = Made::fed(number(5.0), number(0.0), None);
+        let mut resistor = Part { thermal_resistance: Some(200.0), ..ohms(100.0, 100.0) };
+        resistor.rating[5] = Some(most + 273.15);
+        made.two("R1", resistor, 0, Some(1));
+        known(out, &format!("0.25 W in a resistor that gets 200 degrees warmer for each watt, and may get {most} °C"), &made, &[(Check::Warmth(1), stands)], |_, _, checks| {
+            let got = checks.iter().find(|one| one.check == Check::Warmth(1)).and_then(|one| one.got);
+            let formula = |air: f64| air + 5.0 * 5.0 / 100.0 * 200.0;
+            if got == Some([formula(20.0), formula(40.0)]) { Ok(()) } else { Err(format!("the resistor is {got:?} °C and not its formula").into()) }
+        })?;
+    }
+    Ok(())
+}
+
 /// 5 V behind 10 ohms into 5 to 20 ohms.
 fn into(watts: f64) -> Made {
     let mut made = Made::fed(number(5.0), number(10.0), None);
@@ -521,6 +539,102 @@ fn verdicts(out: &mut String) -> Done<()> {
     known(out, "A transistor", &follows, &[(Check::Power(1), Stands::NotKnown)], |_, _, checks| has(checks, Check::Power(1), Why::Transistor(2)))
 }
 
+// ---- Moments
+
+fn farads(farads: f64, series: Option<f64>) -> Part {
+    Part { kind: Kind::Capacitor, capacitance: Some(number(farads)), series_resistance: series.map(number), ..PART }
+}
+
+/// 5 V behind 2 ohms, a chip that takes up to so much, and these capacitors beside it.
+fn filled(amperes: f64, all: &[(f64, Option<f64>)]) -> (Made, u32) {
+    let mut made = Made::fed(number(5.0), number(2.0), None);
+    let chip = made.chip("the chip", [0.0, amperes], 0, &[]);
+    for (at, (size, series)) in all.iter().enumerate() {
+        made.two(&format!("C{}", at + 1), farads(*size, *series), 0, Some(1));
+    }
+    (made, chip)
+}
+
+/// What one limit that is about a moment gets, and its line.
+fn moment(out: &mut String, made: &Made, check: Check, seconds: Option<f64>) -> Done<Judged> {
+    let names = Names { pin: &|pin| made.pins[pin as usize].clone(), part: &|part| made.parts[part as usize].clone() };
+    let found = find(&made.circuit).map_err(|circle| format!("{circle:?}"))?;
+    let one = inrush::measure(&made.circuit, &found, Asked::default(), check, seconds).ok_or("nothing is joined to it")?;
+    writeln!(out, "  {}", told(&one, &names))?;
+    Ok(one)
+}
+
+/// The same circuit followed over time: the most that its source gives, and the fewest volts beside it.
+fn followed(amperes: f64, all: &[(f64, Option<f64>)], full: f64, seconds: f64) -> Done<[f64; 2]> {
+    use electric::{Circuit, Element, Is, Wave};
+    // The ground is the point 0, the source is behind its ohms at 2, and each capacitor is behind its own.
+    let mut elements = vec![
+        Element { is: Is::Volts(Wave::Steady(5.0)), ends: [2, 0] },
+        Element { is: Is::Resistor(2.0), ends: [2, 1] },
+        Element { is: Is::Amps(Wave::Steady(amperes)), ends: [1, 0] },
+    ];
+    for (at, (size, series)) in all.iter().enumerate() {
+        elements.push(Element { is: Is::Resistor(series.unwrap_or(1e-3)), ends: [1, at + 3] });
+        elements.push(Element { is: Is::Capacitor(*size, full), ends: [at + 3, 0] });
+    }
+    let trace = Circuit { points: all.len() + 3, elements }.run(seconds, 1e-5).map_err(|why| format!("{why:?}"))?;
+    let most = trace.amps.iter().map(|amps| amps[1]).fold(0.0, f64::max);
+    Ok([most, trace.volts.iter().map(|volts| volts[1]).fold(f64::INFINITY, f64::min)])
+}
+
+/// A bound holds what the circuit does when it is followed over time, and is no more than `near` from it.
+fn holds(what: &str, surely: [f64; 2], got: f64, near: f64) -> Done<()> {
+    let slack = 1e-3 * got.abs();
+    if surely[0] - slack <= got && got <= surely[1] + slack && surely[1] - surely[0] <= near { Ok(()) } else { Err(format!("{what}: {got} over time, and {surely:?} without").into()) }
+}
+
+fn moments(out: &mut String) -> Done<()> {
+    let one: &[(f64, Option<f64>)] = &[(1e-4, Some(0.5))];
+    let two: &[(f64, Option<f64>)] = &[(1e-3, Some(0.05)), (2e-3, Some(0.2))];
+
+    writeln!(out, "\n5 V behind 2 ohms into an empty capacitor of 0.5 ohms, and nothing else")?;
+    let (made, _) = filled(0.0, one);
+    let got = moment(out, &made, Check::Inrush(0), None)?;
+    if got.got != Some([2.0, 2.0]) {
+        return Err(format!("5 V over 2.5 ohms are 2 A, and not {:?}", got.got).into());
+    }
+
+    // Two with other ohms may also fill each other, as fast as the widest gap between their volts lets them: that bound is wide.
+    for (what, all, wide) in [("one capacitor of 1 mF", &two[..1], 1.01), ("two of 1 and 2 mF", two, 2.0)] {
+        writeln!(out, "\n5 V behind 2 ohms, a chip that takes up to 1 A, and {what}")?;
+        let (made, chip) = filled(1.0, all);
+        let most = moment(out, &made, Check::Inrush(0), None)?.sure.ok_or("the inrush is not known")?[1];
+        let first = followed(0.0, all, 0.0, 0.01)?[0];
+        holds("the inrush without the chip", most, first, 1.01)?;
+        holds("the inrush with it", most, followed(1.0, all, 0.0, 0.01)?[0], 1.01)?;
+        // Without an end, and for a thousandth of a second.
+        let rests = moment(out, &made, Check::SagsAt(chip), None)?.sure.ok_or("the volts are not known")?[0];
+        holds("the volts in the end", rests, followed(1.0, all, 5.0, 0.1)?[1], 1e-9)?;
+        let soon = moment(out, &made, Check::SagsAt(chip), Some(1e-3))?.sure.ok_or("the volts are not known")?[0];
+        holds("the volts after a thousandth of a second", soon, followed(1.0, all, 5.0, 1e-3)?[1], wide)?;
+    }
+
+    writeln!(out, "\nWhat is not clear")?;
+    let says = |one: &Judged, why: Why| if one.why.contains(&why) { Ok(()) } else { Err(format!("it should say {why:?} and says {:?}", one.why)) };
+    let (made, chip) = filled(1.0, &[(1e-3, None)]);
+    let got = moment(out, &made, Check::SagsAt(chip), Some(1e-3))?;
+    says(&got, Why::Series(2))?;
+    holds("the volts beside a capacitor that does not say its ohms", got.sure.ok_or("the volts are not known")?[0], 3.0, 2.0)?;
+    let (mut made, _) = filled(1.0, one);
+    if let Some(source) = &mut made.circuit.parts[0].source {
+        source.resistance = number(0.0);
+    }
+    says(&moment(out, &made, Check::Inrush(0), None)?, Why::Inside(0))?;
+    let (mut made, _) = filled(1.0, one);
+    let resistor = made.two("R1", ohms(10.0, 10.0), 0, None);
+    made.two("C2", farads(1e-4, Some(0.5)), resistor + 1, Some(1));
+    says(&moment(out, &made, Check::Inrush(0), None)?, Why::Apart(2, 4))?;
+    let (mut made, chip) = filled(1.0, one);
+    made.two("L1", Part { kind: Kind::Inductor, inductance: Some(number(1e-3)), series_resistance: Some(number(0.5)), ..PART }, 0, Some(1));
+    says(&moment(out, &made, Check::SagsAt(chip), None)?, Why::Coil(3))?;
+    Ok(())
+}
+
 // ---- The worked example
 
 fn places(number: &RBig) -> String {
@@ -572,6 +686,15 @@ fn worked_example(out: &mut String) -> Done<()> {
         }
         table(out, &bench.model.circuit, &on, found, study)
     })?;
+
+    writeln!(out, "\nThe same when it is plugged in, and while everything takes its most for a tenth of a second and for good")?;
+    let (model, root) = (&bench.model, bench.path.as_str());
+    let names = Names { pin: &|pin| pin_name(model, root, pin), part: &|part| part_name(model, root, part).to_owned() };
+    let (is_assumed, found) = (assumed(&bench), find(&model.circuit).map_err(|circle| format!("{circle:?}"))?);
+    for (check, seconds) in [(Check::Inrush(on.host), None), (Check::Sags(on.servo), Some(0.1)), (Check::Sags(on.servo), None), (Check::SagsAt(on.vsys), None)] {
+        let one = inrush::measure(&model.circuit, &found, Asked { is_assumed: &is_assumed, ..Asked::default() }, check, seconds).ok_or("nothing is joined to it")?;
+        writeln!(out, "  {}", told(&one, &names))?;
+    }
 
     writeln!(out, "\nThe same while the board has no program")?;
     on_the_bench(out, &bench, false, |_, _, _, checks| {
@@ -685,7 +808,7 @@ fn table(out: &mut String, circuit: &Circuit, on: &Places, found: &Found, study:
 
 fn run() -> Done<()> {
     let mut out = String::from("Circuits at rest, over fractions\n");
-    let done = formulas(&mut out).and_then(|()| verdicts(&mut out)).and_then(|()| worked_example(&mut out));
+    let done = formulas(&mut out).and_then(|()| warm(&mut out)).and_then(|()| verdicts(&mut out)).and_then(|()| moments(&mut out)).and_then(|()| worked_example(&mut out));
     print!("{out}");
     done?;
     if std::env::args().any(|word| word == "--write") {

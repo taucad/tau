@@ -73,7 +73,7 @@ fn a_wider_range_holds_both() {
 
 // ---- Small circuits
 
-const PIN: Pin = Pin {
+pub(crate) const PIN: Pin = Pin {
     part: 0,
     number: None,
     gpio: None,
@@ -95,7 +95,7 @@ const PIN: Pin = Pin {
     pull_resistance: None,
 };
 
-const PART: Part = Part {
+pub(crate) const PART: Part = Part {
     kind: Kind::Breadboard,
     inside: None,
     first_pin: 0,
@@ -123,7 +123,7 @@ const PART: Part = Part {
     rating: [None; 6],
 };
 
-const ONE: Number = Number { least: 1.0, value: 1.0, most: 1.0, is_assumed: false };
+pub(crate) const ONE: Number = Number { least: 1.0, value: 1.0, most: 1.0, is_assumed: false };
 
 fn any_kind() -> Kind {
     use Kind::*;
@@ -184,7 +184,7 @@ fn an_actuator(signal: u32, supply: u32, back: u32) -> Actuator {
     }
 }
 
-fn a_circuit(parts: Vec<Part>, pins: Vec<Pin>, joins: Vec<Join>, channels: Vec<Channel>, ground: Option<u32>) -> Circuit {
+pub(crate) fn a_circuit(parts: Vec<Part>, pins: Vec<Pin>, joins: Vec<Join>, channels: Vec<Channel>, ground: Option<u32>) -> Circuit {
     Circuit { schema: 1, parts, pins, joins, nets: Vec::new(), channels, ground }
 }
 

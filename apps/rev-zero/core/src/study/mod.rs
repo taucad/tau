@@ -107,11 +107,15 @@ pub struct Study {
 #[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StudyStates {
     All,
+    /// The same with one thing wrong at a time: a wire or a pin out, or two holes joined that are next to each other.
+    SingleFaults,
 }
 
-pub(crate) const STATES: &[(StudyStates, &str)] = &[(StudyStates::All, "all")];
+pub(crate) const STATES: &[(StudyStates, &str)] = &[(StudyStates::All, "all"), (StudyStates::SingleFaults, "single-faults")];
 /// What a study of a circuit at rest can put a limit on.
-const AT_REST: [&str; 2] = ["current", "voltage"];
+const AT_REST: [&str; 5] = ["current", "voltage", "warmth", "inrush", "sags_to"];
+/// Those of them that are held at one side only, and that no other study measures.
+const ONE_SIDED: [(&str, StudyBound); 3] = [("warmth", StudyBound::Below), ("inrush", StudyBound::Below), ("sags_to", StudyBound::Above)];
 
 /// Where something holds or pulls.
 #[derive(uniffi::Enum, Clone, Debug, PartialEq)]
@@ -228,6 +232,10 @@ impl StudyFault {
     }
 }
 
+fn side_word(side: StudyBound) -> &'static str {
+    if side == StudyBound::Above { "above" } else { "below" }
+}
+
 /// What is wrong with a study. Nothing is, if it can be worked out by the engine for its kind, as far as that can be
 /// said without the model.
 #[uniffi::export]
@@ -262,15 +270,23 @@ pub fn study_problems(study: &Study) -> Vec<String> {
     }
     if study.states.is_some() {
         check(study.kind == StudyKind::Circuit, &|| "“states” are those of a circuit.".into());
-        let is_bare = study.held.is_empty() && study.loads.is_empty() && study.mixes.is_empty() && study.own.is_empty() && study.seconds.is_none() && study.material.is_none();
+        let is_bare = study.held.is_empty() && study.loads.is_empty() && study.mixes.is_empty() && study.own.is_empty() && study.material.is_none();
         check(is_bare && study.pictures.is_empty(), &|| {
-            "With “states” a circuit is at rest and has its own sources, so leave out “held”, “loads”, “mixes”, “own”, “seconds”, “material” and “pictures”.".into()
+            "With “states” a circuit is at rest and has its own sources, so leave out “held”, “loads”, “mixes”, “own”, “material” and “pictures”.".into()
+        });
+        check(study.seconds.is_none() || study.expect.iter().any(|limit| limit.what == "sags_to"), &|| {
+            "With “states” a circuit is at rest. “seconds” says only how long its parts take their most at once, for a limit of “sags_to”.".into()
         });
         check(!study.expect.is_empty(), &|| "With “states” the study needs “expect”: what has to be so in each of them.".into());
         for limit in &study.expect {
             check(AT_REST.contains(&limit.what.as_str()), &|| format!("“{}” is not known of a circuit at rest. These are: {}.", limit.what, AT_REST.join(", ")));
+            let side = ONE_SIDED.iter().find(|(word, _)| *word == limit.what).map_or(limit.bound, |(_, side)| *side);
+            check(side == limit.bound, &|| format!("“{}” is held {} a limit and not {} it.", limit.what, side_word(side), side_word(limit.bound)));
             check(limit.on.as_deref().or(study.of.as_deref()).is_some_and(is_name), &|| format!("The limit of “{}” needs “on”: a part or a pin of the circuit.", limit.what));
         }
+    }
+    for limit in study.expect.iter().filter(|limit| study.states.is_none() && ONE_SIDED.iter().any(|(word, _)| *word == limit.what)) {
+        check(false, &|| format!("“{}” is only known of a circuit with “states”.", limit.what));
     }
     for limit in study.expect.iter().filter(|limit| limit.on.is_some()) {
         check(study.states.is_some(), &|| format!("The limit of “{}” has “on”, which only a study of a circuit with “states” takes.", limit.what));

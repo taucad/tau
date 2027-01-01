@@ -1,0 +1,94 @@
+What a study asks of a servo on a Pico
+
+The resistor stays cool enough
+  R1 gets as warm as 74.5 to 94.5 °C in air of 20 to 40 °C. In all 32 states, on 7 assumed numbers.
+  7 numbers that this stands on are assumed: nobody measured them and no maker prints them.
+  warmth most at R1: 94.537 Celsius, surely 74.537 to 94.537, against 155: Yes
+
+And below 70 degrees
+  R1 gets as warm as 74.5 to 94.5 °C in air of 20 to 40 °C. In all 32 states, on 7 assumed numbers.
+  7 numbers that this stands on are assumed: nobody measured them and no maker prints them.
+  warmth most at R1: 94.537 Celsius, surely 74.537 to 94.537, against 70: No
+
+The port stands being plugged in
+  Host gives up to 11.7 A, or more but surely no more than 13.4 A, in the moment that it is plugged in. In all 4 states, on 8 assumed numbers.
+  8 numbers that this stands on are assumed: nobody measured them and no maker prints them.
+  inrush most at Host: 13.365 Ampere, surely 11.677 to 13.365, against 30: Yes
+
+The servo starts
+  Servo sinks to 4.25 V, or lower but surely not below 4.12 V, when everything begins to take its most at once. In all 128 states, on 8 assumed numbers.
+  Pico VSYS sinks to 3.93 V, or lower but surely not below 3.8 V, when everything begins to take its most at once. In all 64 states, on 8 assumed numbers.
+  8 numbers that this stands on are assumed: nobody measured them and no maker prints them.
+  sags_to least at Servo: 4.248 Volt, surely 4.118 to 4.248, against 4: Yes
+  sags_to least at Pico VSYS: 3.930 Volt, surely 3.800 to 3.930, against 1.8: Yes
+
+The servo turns for long
+  Servo sinks to 4.12 V when everything begins to take its most at once. In all 128 states, on 8 assumed numbers.
+  8 numbers that this stands on are assumed: nobody measured them and no maker prints them.
+  sags_to least at Servo: 4.118 Volt, surely 4.118 to 4.118, against 4.5: No
+
+One thing wrong
+  “voltage” of Servo above 4 V breaks in 6 of 52 single faults and is not clear in 3. Without WireGround: Nothing holds Servo brown. With Pico VBUS out of its hole: it is no more than 0 V. With Pico USB_VBUS out of its hole: it is no more than 0 V.
+  “voltage” of Servo below 6 V breaks in 0 of 52 single faults and is not clear in 9. Without WirePower: Nothing holds Servo red. Without WireGround: Nothing holds Servo brown. With Pico GND38 out of its hole: Servo would pull its supply below its return.
+  “voltage” of Pico/Pins/GP15 below 3.8 V breaks in 0 of 52 single faults and is not clear in 6. With Pico GND38 out of its hole: Servo would pull its supply below its return. With Pico USB_VBUS out of its hole: Pico would pull its supply below its return. With Pico USB_GND out of its hole: Pico would pull its supply below its return.
+  “current” of Host below 1.2 A breaks in 0 of 52 single faults and is not clear in 4. With Pico GND38 out of its hole: Servo would pull its supply below its return. With Pico USB_GND out of its hole: Pico would pull its supply below its return. With Host GND out of its hole: Pico would pull its supply below its return.
+  52 single faults were tried: each wire or pin out, and each two neighbouring holes joined, where that changes what touches. Only what a fault touches was solved again: 830 solves beside the 90 of the circuit as it is, and not 4555.
+  8 numbers that this stands on are assumed: nobody measured them and no maker prints them.
+  voltage least at Servo: 0.000 Volt, surely 0.000 to 0.000, against 4: No
+  voltage most at Servo: 0.000 Volt, against 6: TooClose
+  voltage most at Pico GP15: 0.000 Volt, against 3.8: TooClose
+  current most at Host: 0.000 Ampere, against 1.2: TooClose
+
+The example as it comes has 50 single faults: 3 wires, 9 pins and 38 pairs of holes.
+Five questions took 264 solves of the circuit as it is, and 455 more for all versions. Without what they share it is 19641.
+Each version by itself has the same answers, in 19417 solves.
+  WireSignal out: the servo gets 4.128 to 5.235 V
+  WirePower out: the servo gets no more than 3.300 V
+  WireGround out: the servo gets no more than 5.250 V
+  Pico GP15 out of its hole: the servo gets 4.128 to 5.235 V
+  Pico GND38 out of its hole: nothing says what the servo gets
+  Pico VBUS out of its hole: the servo gets no more than 3.300 V
+  Pico USB_VBUS out of its hole: nothing says what the servo gets
+  Pico USB_GND out of its hole: nothing says what the servo gets
+  Host VBUS out of its hole: nothing says what the servo gets
+  Host GND out of its hole: nothing says what the servo gets
+  C1 P out of its hole: the servo gets 4.128 to 5.235 V
+  C1 N out of its hole: the servo gets 4.128 to 5.235 V
+  Board a1 and Board a2 joined: the servo gets 4.128 to 5.235 V
+  Board f1 and Board f2 joined: the servo gets 4.128 to 5.235 V
+  Board a2 and Board a3 joined: the servo gets 4.128 to 5.235 V
+  Board f2 and Board f3 joined: the servo gets no more than 5.250 V
+  Board a3 and Board a4 joined: the servo gets 4.128 to 5.235 V
+  Board f3 and Board f4 joined: the servo gets 4.128 to 5.235 V
+  Board a4 and Board a5 joined: the servo gets 4.128 to 5.235 V
+  Board f4 and Board f5 joined: the servo gets 4.128 to 5.235 V
+  Board a5 and Board a6 joined: the servo gets 4.128 to 5.235 V
+  Board f5 and Board f6 joined: the servo gets 4.128 to 5.235 V
+  Board a6 and Board a7 joined: the servo gets 4.128 to 5.235 V
+  Board f6 and Board f7 joined: the servo gets 4.128 to 5.235 V
+  Board a7 and Board a8 joined: the servo gets 4.128 to 5.235 V
+  Board f7 and Board f8 joined: the servo gets 4.128 to 5.235 V
+  Board a8 and Board a9 joined: the servo gets 4.128 to 5.235 V
+  Board f8 and Board f9 joined: the servo gets 4.128 to 5.235 V
+  Board a9 and Board a10 joined: the servo gets 4.128 to 5.235 V
+  Board f9 and Board f10 joined: the servo gets 4.128 to 5.235 V
+  Board a10 and Board a11 joined: the servo gets 4.128 to 5.235 V
+  Board f10 and Board f11 joined: the servo gets 4.128 to 5.235 V
+  Board a11 and Board a12 joined: the servo gets 4.128 to 5.235 V
+  Board f11 and Board f12 joined: the servo gets 4.128 to 5.235 V
+  Board a12 and Board a13 joined: the servo gets 4.128 to 5.235 V
+  Board f12 and Board f13 joined: the servo gets 4.128 to 5.235 V
+  Board a13 and Board a14 joined: the servo gets 4.128 to 5.235 V
+  Board f13 and Board f14 joined: the servo gets 4.128 to 5.235 V
+  Board a14 and Board a15 joined: the servo gets 4.128 to 5.235 V
+  Board f14 and Board f15 joined: the servo gets 4.128 to 5.235 V
+  Board a15 and Board a16 joined: the servo gets 4.128 to 5.235 V
+  Board f15 and Board f16 joined: the servo gets 4.128 to 5.235 V
+  Board a16 and Board a17 joined: the servo gets 4.128 to 5.235 V
+  Board f16 and Board f17 joined: the servo gets 4.128 to 5.235 V
+  Board a17 and Board a18 joined: the servo gets 4.128 to 5.235 V
+  Board f17 and Board f18 joined: the servo gets 4.128 to 5.235 V
+  Board a18 and Board a19 joined: the servo gets 4.128 to 5.235 V
+  Board f18 and Board f19 joined: the servo gets 4.128 to 5.235 V
+  Board a19 and Board a20 joined: the servo gets 4.128 to 5.235 V
+  Board f19 and Board f20 joined: the servo gets 4.128 to 5.235 V

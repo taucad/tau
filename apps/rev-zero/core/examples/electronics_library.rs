@@ -14,8 +14,8 @@ use std::process::ExitCode;
 
 use rev_zero_core::electronics::circuit::{Bench, Circuit, Kind, Stands, may_move};
 use rev_zero_core::electronics::wiring::meant;
-use rev_zero_core::electronics::wiring_rules::{Names, RULES, rule, safety, sentence};
-use rev_zero_core::electronics::{Basis, Found, find, part_name, pin_name, sentences, wired_as_meant};
+use rev_zero_core::electronics::wiring_rules::{Names, RULES, safety, sentence};
+use rev_zero_core::electronics::{Basis, Found, find, part_name, pin_name, rule_stands, sentences, wired_as_meant};
 use rev_zero_core::{Engine, PartMesh, ProjectFile, library_file};
 use rev_zero_link::board::{PICO_W, kind_of};
 use rev_zero_link::hmac::sum;
@@ -81,7 +81,7 @@ fn check_rules(out: &mut String) -> Done<()> {
     writeln!(out, "\nWired as meant: {}", if wrong.is_empty() { "yes" } else { "NO" })?;
     let mut has_failed = !wrong.is_empty();
     for one in RULES {
-        let stands = rule(one, circuit, &found.sets, &found.laws).0;
+        let stands = rule_stands(one, circuit, &found).0;
         writeln!(out, "  {}: {stands:?}{}", one.id(), if one.is_safety() { ", of safety" } else { "" })?;
         has_failed |= stands != Stands::Passed;
     }
@@ -100,7 +100,7 @@ fn check_rules(out: &mut String) -> Done<()> {
     let sent = [table.value[1].least, table.value[1].most];
     writeln!(out, "The program sends {} to {} millionths of a second at most", sent[0], sent[1])?;
     if has_failed || !may {
-        return Err("the design says: wired as meant, twelve rules passed, and the board may move".into());
+        return Err("the design says: wired as meant, thirteen rules passed, and the board may move".into());
     }
     if sum != SUM {
         return Err(format!("the sum of the program should be {SUM}").into());
@@ -188,8 +188,8 @@ fn check_drawn(out: &mut String) -> Done<()> {
     if !open.problems.is_empty() || !one.says_both || !one.not_as_meant.is_empty() || one.unsaid > 0 {
         return Err(format!("the app should have nothing against the example: {open:?}").into());
     }
-    if one.rules.len() != 12 || one.rules.iter().any(|rule| rule.stands != Stands::Passed) {
-        return Err("the app should say that twelve rules passed".into());
+    if one.rules.len() != 13 || one.rules.iter().any(|rule| rule.stands != Stands::Passed) {
+        return Err("the app should say that thirteen rules passed".into());
     }
     Ok(())
 }
@@ -217,7 +217,7 @@ fn check_mistakes(out: &mut String) -> Done<()> {
         }
         let names = Names { pin: &|pin| pin_name(model, root, pin), part: &|part| part_name(model, root, part).to_owned() };
         for one in RULES {
-            let (stands, findings) = rule(one, &model.circuit, &found.sets, &found.laws);
+            let (stands, findings) = rule_stands(one, &model.circuit, &found);
             for finding in &findings {
                 writeln!(out, "  {} {stands:?}: {}", one.id(), sentence(&model.circuit, finding, &names))?;
             }

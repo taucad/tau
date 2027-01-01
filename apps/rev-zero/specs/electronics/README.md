@@ -1,6 +1,6 @@
-# What is proved about islands and corners
+# What is proved about islands, corners and ways
 
-`islands` in `core/src/protocol/wiring.rs` divides a circuit into parts that are worked out alone, so that an edit runs again only what it reaches. `Islands.lean` proves that this may be done. `core/src/electronics/study.rs` then works an island out at the ends of its ranges only, and `Corners.lean` proves that this is enough. Why it is done this way: [the decisions](../../docs/decisions/electronics.md), D901 and D922.
+`islands` in `core/src/protocol/wiring.rs` divides a circuit into parts that are worked out alone, so that an edit runs again only what it reaches. `Islands.lean` proves that this may be done. `core/src/electronics/study.rs` then works an island out at the ends of its ranges only, and `Corners.lean` proves that this is enough. `Moments.lean` is about what is said without working a circuit out. Why it is done this way: [the decisions](../../docs/decisions/electronics.md), D901 and D922.
 
 ## Run it
 
@@ -36,6 +36,22 @@ For an island at rest of any size, made of ohms, given differences of volts and 
 | `draws_in_full`   | A part takes its stated current as long as nothing could pull its supply below its return, whatever parts take from nought up    |
 | `divider_holds`   | There is such an island                                                                                                          |
 
+For any number of capacitors side by side between the same two metals, each with ohms of its own, and for as many steps of time as one likes:
+
+| Theorem             | In plain words                                                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `mean_within`       | What several pull at together has volts between the least and the most of theirs                                                        |
+| `stays_within`      | The volts of each capacitor, and those of the metals, never leave what the capacitors had at first and what the rest alone brings there |
+| `falls_no_further`  | A capacitor that loses no more than so many volts in a second has lost no more than that times the seconds                              |
+| `greatest_at_first` | A source gives the most while all capacitors are empty, and the loads add no more than what they take                                   |
+
+For a way of any length from a pin to a metal that has its volts:
+
+| Theorem            | In plain words                                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `carries_no_more`  | What flows along it times all its ohms is no more than the volts between its ends, whatever diodes on it keep                          |
+| `carries_at_least` | Where the diodes keep no more than is stated up to their current, either that current flows or the ohms use up all volts that are left |
+
 ## Where it touches the code
 
 The theorems of islands begin from two statements. Kani proves both about the code (`core/proofs/src/wiring.rs`):
@@ -45,6 +61,7 @@ The theorems of islands begin from two statements. Kani proves both about the co
 
 ## What is assumed or not proved
 
+- **Time goes in steps.** In one a capacitor goes some share of the way to the volts at its metals. That a real one does so, however small the steps, is the ordinary equation of a capacitor behind ohms and not in Lean.
 - **A load is given.** What it takes is one number in both islands that it reaches. What a part takes is nought while nothing holds one of its ends. So an island's name says of each load whether the island at its other end is held.
 - **A held metal has its volts.** That a regulator still holds its output is a check of its input, and a result that stands on it waits for that check.
 - **That a name holds these things** was checked by reading `core/src/electronics/keys.rs` and by the example `electronics_bench`. A name holds which ends lie on one metal and not the metals' numbers. That the numbers mean nothing is not in the theorem.

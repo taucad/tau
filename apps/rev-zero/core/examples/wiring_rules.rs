@@ -14,6 +14,7 @@ use std::process::ExitCode;
 use dashu_ratio::RBig;
 use rev_zero_core::electronics::circuit::*;
 use rev_zero_core::electronics::wiring_rules::{Names, RULES, bounds, rule, safety, sentence, takes_at_rail};
+use rev_zero_core::electronics::{find, rule_stands};
 
 const KEPT: &str = include_str!("wiring_rules.txt");
 const KEPT_AT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/examples/wiring_rules.txt");
@@ -314,6 +315,7 @@ fn pico(made: &mut Made) -> u32 {
                 gives_low: Some(0.5),
                 out_resistance: Some(number(40.0)),
                 capacitance: Some(number(5e-12)),
+                current_most: Some(0.012),
                 ..*pin
             };
         }
@@ -329,7 +331,7 @@ fn pico(made: &mut Made) -> u32 {
     pins.push(("socket's 5 V", Pin { role: Role::PowerIn, survives: [None, Some(5.5)], ..PIN }));
     pins.push(("socket's ground", Pin { role: Role::Ground, ..PIN }));
     let at = made.circuit.parts.len() as u32;
-    made.add("the Pico", &pins, |first| Part { kind: Kind::Module, supply: Some(first + 38), back: Some(first + 37), draw: Some([0.05, 0.35]), seated_in: Some(0), ..PART });
+    made.add("the Pico", &pins, |first| Part { kind: Kind::Module, supply: Some(first + 38), back: Some(first + 37), draw: Some([0.05, 0.35]), pins_current_most: Some(0.05), seated_in: Some(0), ..PART });
     let diode = Part { kind: Kind::Diode, inside: Some(at), forward: Some((between(0.0, 0.35, 0.35), 1.0)), ..PART };
     let diode = made.add("the Pico's diode", &[("plus", PIN), ("minus", PIN)], |_| diode);
     let regulator = regulator(made, "the Pico's regulator", Some(at), number(3.3));
@@ -406,7 +408,7 @@ fn cases() -> Vec<Case> {
     let (from, to) = (one.pin(19), one.pin(20));
     one.made.wire(from, to);
     one.made.circuit.channels.push(Channel { controller: 1, pin: from, kind: ChannelKind::Level, period: None, unarmed: Unarmed::Low });
-    case("Two pins that a program drives, on one wire", &one.made, &[OneDriver], &[]);
+    case("Two pins that a program drives, on one wire", &one.made, &[OneDriver, PinCurrent], &[]);
 
     let sensor = |bench: &mut Bench, pins: &[(&str, Pin)], supply: Option<u32>, back: u32| {
         let first = bench.made.add("the sensor", pins, |first| Part { kind: Kind::Sensor, supply: Some(first), back: Some(first + 1), draw: Some([0.0, 0.01]), ..PART });
@@ -478,6 +480,25 @@ fn cases() -> Vec<Case> {
     one.made.source("a big supply", number(30.0), number(0.5), hole('a', 60), hole('g', 3));
     case("A supply of 30 V", &one.made, &[LowVoltage], &[]);
 
+    // What the pins of a chip carry: each alone, and all of them together.
+    case("Eight lamps on eight pins, each behind 100 ohms", &lamps(8, 100.0, false).made, &[PinCurrent], &[]);
+    // What a lamp gives back into the regulator is not worked out, so nobody knows that the 3.3 V stand.
+    case("The same, with the lamps between the pins and 3.3 V", &lamps(8, 100.0, true).made, &[], &[PinCurrent]);
+    // What a lamp keeps is stated at one current only, so without it 8.9 mA each are 71 together.
+    case("The same behind 330 ohms", &lamps(8, 330.0, false).made, &[], &[PinCurrent]);
+    case("The same behind 560 ohms", &lamps(8, 560.0, false).made, &[], &[]);
+    case("One lamp with nothing before it", &lamps(1, 0.0, false).made, &[PinCurrent], &[]);
+    let mut one = lamps(1, 330.0, false);
+    one.made.circuit.pins[one.pico as usize].current_most = None;
+    case("A lamp on a pin that does not say what it may carry", &one.made, &[], &[PinCurrent]);
+    let mut one = bench();
+    for pin in &mut one.made.circuit.pins {
+        pin.current_most = None;
+    }
+    one.made.unplug(one.wires[0]);
+    one.made.unplug(one.wires[0] + 1);
+    case("No pin says what it may carry, and none has anything on it", &one.made, &[Driven], &[]);
+
     // More of the rules of safety.
     let mut one = bench();
     one.made.source("a battery", number(12.5), number(0.5), hole('a', 60), hole('g', 3));
@@ -515,7 +536,7 @@ fn cases() -> Vec<Case> {
     one.made.unplug(one.wires[1]);
     one.made.seat(one.wires[1], two);
     one.made.circuit.channels.push(Channel { controller: 1, pin: two, kind: ChannelKind::Level, period: None, unarmed: Unarmed::High });
-    case("The red wire on a pin that gives a signal", &one.made, &[Fed, LogicSupply], &[]);
+    case("The red wire on a pin that gives a signal", &one.made, &[Fed, LogicSupply], &[PinCurrent]);
 
     // An indicator lamp on each supply joins neither to the other.
     let mut one = bench();
@@ -541,7 +562,7 @@ fn cases() -> Vec<Case> {
     let mut one = bench();
     let signal = one.pin(20);
     one.made.wire(hole('g', 1), signal);
-    case("A jumper from 5 V to GP15", &one.made, &[OneDriver, Survives], &[]);
+    case("A jumper from 5 V to GP15", &one.made, &[OneDriver, PinCurrent, Survives], &[]);
 
     let mut one = bench();
     let coil = Part { kind: Kind::Inductor, inductance: Some(number(1e-3)), series_resistance: Some(number(0.5)), ..PART };
@@ -604,6 +625,22 @@ fn cases() -> Vec<Case> {
         }
     }
     all
+}
+
+/// The worked example with lamps on the Pico's first pins, which a program drives: each behind a resistor, to the ground or to
+/// 3.3 V.
+fn lamps(count: usize, ohms: f64, to_three: bool) -> Bench {
+    let mut one = Bench::new();
+    let lamp = Part { kind: Kind::Led, forward: Some((between(1.8, 2.0, 2.2), 0.02)), ..PART };
+    let end = one.pin(if to_three { 36 } else { 38 });
+    for (number, row) in [1, 2, 4, 5, 6, 7, 9, 10].into_iter().zip(30..).take(count) {
+        let pin = one.pin(number);
+        one.made.two("a resistor", resistor(ohms), pin, hole('a', row));
+        let (plus, minus) = if to_three { (end, hole('b', row)) } else { (hole('b', row), end) };
+        one.made.two("a lamp", lamp, plus, minus);
+        one.made.circuit.channels.push(Channel { controller: 1, pin, kind: ChannelKind::Level, period: None, unarmed: Unarmed::Low });
+    }
+    one
 }
 
 /// The same circuit without the pins of parts that were taken out: every list is made anew.
@@ -742,6 +779,8 @@ fn known() -> (String, usize) {
     for case in cases() {
         let circuit = &case.made.circuit;
         let (sets, laws) = (case.made.sets(), case.made.laws());
+        // One that feeds itself in a circle has no answer of amperes: only the rules that need none are asked.
+        let worked = find(circuit).ok();
         let _ = writeln!(text, "{}", case.name);
         if case.name == "The worked example" {
             let metals = sets.metal.iter().max().map_or(0, |most| most + 1);
@@ -755,7 +794,11 @@ fn known() -> (String, usize) {
         }
         let names = Names { pin: &|pin| case.made.pins[pin as usize].clone(), part: &|part| case.made.parts[part as usize].clone() };
         for one in RULES {
-            let (stands, found) = rule(one, circuit, &sets, &laws);
+            let (stands, found) = match &worked {
+                Some(worked) => rule_stands(one, circuit, worked),
+                None if one == Rule::PinCurrent => continue,
+                None => rule(one, circuit, &sets, &laws),
+            };
             let must = if case.fails.contains(&one) {
                 Stands::Failed
             } else if case.unknown.contains(&one) {
@@ -779,7 +822,8 @@ fn known() -> (String, usize) {
                 println!("WRONG: {}: {} is {stands:?} with {} places", case.name, one.id(), found.len());
             }
         }
-        if let ([one], []) | ([one @ (Rule::UnarmedHeld | Rule::OneGround)], _) = (case.fails, case.unknown) {
+        // Two pins that drive one wire drive a current through each other.
+        if let ([one], []) | ([one, Rule::PinCurrent], []) | ([one @ (Rule::UnarmedHeld | Rule::OneGround)], _) = (case.fails, case.unknown) {
             alone.insert(one.id());
         }
         let may_move = safety(circuit, &sets, &laws) == [Stands::Passed; 4];

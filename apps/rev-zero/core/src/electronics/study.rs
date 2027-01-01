@@ -8,12 +8,13 @@
 //! One piece is solved at a time: an island with what holds its edge, or a law whose ends are all held. What a load takes is
 //! a given at each of its ends, so a question over two pieces matches their states by the ranges that both have.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use dashu_ratio::RBig;
 
-use super::circuit::{Circuit, Form, Kind, Law, Sort, Stands, Unarmed, Way, When, back_of, is_driven, is_reading, supply_of};
+use super::circuit::{Circuit, Form, Island, Kind, Law, Sort, Stands, Unarmed, Way, back_of, is_driven, is_reading, supply_of};
 use super::islands::Found;
 use super::names;
 use super::parts::{GROUND, Stance, Stood, ground, numbers, stood};
@@ -22,8 +23,9 @@ use super::usd::Written;
 use super::wiring::{Leads, held_metals, is_held_in, leads_ever, settles, takes_from};
 use super::wiring_rules::{Names, Through, reach};
 use crate::laws::Part;
+use crate::protocol::pin_current::Most;
 use crate::protocol::circuit_study::{
-    Beside, MOST_METALS, MOST_STATES, Speaks, Went, beside, conducts_so, draws_so, sides, is_at_most, is_tried_whole, judge, judge_power, product, stands, states, way,
+    AIR, Beside, KELVIN, MOST_METALS, MOST_STATES, Speaks, Went, beside, conducts_so, draws_so, sides, is_at_most, is_tried_whole, judge, judge_power, product, stands, states, warmed, way,
 };
 
 /// What is asked of a circuit.
@@ -36,11 +38,21 @@ pub struct Asked<'a> {
     pub is_assumed: &'a dyn Fn(Read) -> bool,
     /// Is shown each model before it is solved.
     pub watch: &'a dyn Fn(&Handed),
+    /// What other versions of the same circuit share with this one.
+    pub shared: Option<&'a RefCell<Shared>>,
+}
+
+/// What was solved of some versions of a circuit, by everything that an answer depends on.
+#[derive(Default)]
+pub struct Shared {
+    solved: HashMap<Vec<u64>, (Rc<Solved>, BTreeMap<u32, u64>)>,
+    /// How many solves were not needed for it.
+    pub(super) spared: u64,
 }
 
 impl Default for Asked<'_> {
     fn default() -> Self {
-        Self { runs: true, most: MOST_STATES, is_assumed: &|_| false, watch: &|_| {} }
+        Self { runs: true, most: MOST_STATES, is_assumed: &|_| false, watch: &|_| {}, shared: None }
     }
 }
 
@@ -85,11 +97,25 @@ pub enum Check {
     Rated(u32),
     /// A part turns no more power into heat, or into work, than it may.
     Power(u32),
+    /// A part gets no warmer than it may, in the air of a room ([`AIR`]).
+    Warmth(u32),
+    /// What a source gives in the moment that it is plugged in. This and the next two are answered by `inrush.rs`.
+    Inrush(u32),
+    /// How far the volts of a part sink, and those of a pin, when parts begin to take their most.
+    Sags(u32),
+    SagsAt(u32),
     Survives(u32),
     Works(u32),
     /// While the first pin is driven high the second reads it as high.
     High(u32, u32),
     Low(u32, u32),
+}
+
+impl Check {
+    /// Whether it is about a moment, which `inrush.rs` answers.
+    pub fn is_moment(&self) -> bool {
+        matches!(self, Self::Inrush(_) | Self::Sags(_) | Self::SagsAt(_))
+    }
 }
 
 /// Why something is not clear, or fails without a number.
@@ -116,6 +142,14 @@ pub enum Why {
     Circle(u32),
     /// The library does not say a number that this needs.
     Unstated(u32),
+    /// A coil takes part in it.
+    Coil(u32),
+    /// Two capacitors that do not stand side by side.
+    Apart(u32, u32),
+    /// Nobody says what ohms this source has inside.
+    Inside(u32),
+    /// Nobody says what ohms this capacitor has in series.
+    Series(u32),
     /// The limit is between what the corners reach and what no state is beyond.
     Between,
 }
@@ -197,7 +231,7 @@ struct Piece {
     /// Its laws, and then those that hold its edge.
     laws: Vec<u32>,
     chain: Vec<u32>,
-    island: Option<usize>,
+    island: Option<Island>,
     /// Something holds it in each state, and in some.
     is_sure: bool,
     is_ever: bool,
@@ -230,6 +264,23 @@ struct Solved {
     why: Vec<Why>,
 }
 
+impl Solved {
+    /// The same with other numbers for its metals.
+    fn with_metals(&self, other: impl Fn(&u32) -> Option<u32>) -> Solved {
+        let moved = |values: &Values| Values { volts: values.volts.iter().filter_map(|(metal, volts)| Some((other(metal)?, volts.clone()))).collect(), amps: values.amps.clone() };
+        let states = self.states.iter().map(|tried| Tried { choices: tried.choices.clone(), values: tried.values.as_ref().map(moved) }).collect();
+        Solved { states, ways: self.ways.clone(), ranges: self.ranges.clone(), is_whole: self.is_whole, why: self.why.clone() }
+    }
+}
+
+impl Shared {
+    fn take(&mut self, key: &[u64]) -> Option<(Rc<Solved>, BTreeMap<u32, u64>)> {
+        let (solved, names) = self.solved.get(key)?.clone();
+        self.spared += solved.states.iter().filter(|tried| tried.values.is_some()).count() as u64;
+        Some((solved, names))
+    }
+}
+
 struct Reckoned {
     /// Holds all that can occur.
     range: Option<[RBig; 2]>,
@@ -240,6 +291,13 @@ struct Reckoned {
     why: Vec<Why>,
     tried: u64,
     of: u64,
+}
+
+/// What was worked out with nothing missing: all that can occur, and the same over the states that surely do.
+pub(super) struct Surely {
+    pub range: [RBig; 2],
+    pub met: [RBig; 2],
+    pub went: Went,
 }
 
 /// A circuit while it is worked out.
@@ -299,9 +357,12 @@ impl<'a> Study<'a> {
         let is_held = held_metals(circuit, &found.sets, &found.laws);
         let mut study =
             Self { circuit, found, asked, is_held, pieces: Vec::new(), of_metal: HashMap::new(), solved: HashMap::new(), under_way: Vec::new() };
-        for (at, island) in found.islands.iter().enumerate().filter(|(_, island)| settles(&found.laws, island)) {
-            let laws = island.laws.iter().copied().filter(|law| study.is_steady(*law)).collect();
-            study.add_piece(island.metals.clone(), laws, Some(at));
+        for island in found.islands.iter().filter(|island| settles(&found.laws, island)) {
+            let laws: Vec<u32> = island.laws.iter().copied().filter(|law| study.is_steady(*law)).collect();
+            // At rest a leg that only a capacitor leads to hangs in the air, and the rest has its volts without it.
+            let has_law = |metal: &u32| laws.iter().any(|law| study.ends(*law).iter().any(|(_, end)| end == metal));
+            let metals: Vec<u32> = island.metals.iter().copied().filter(has_law).collect();
+            study.add_piece(metals.clone(), laws, Some(Island { metals, ..island.clone() }));
         }
         for (at, law) in (0..).zip(&found.laws) {
             let is_rim = study.ends(at).iter().all(|(_, metal)| study.is_held[*metal as usize]);
@@ -315,7 +376,7 @@ impl<'a> Study<'a> {
         study
     }
 
-    fn add_piece(&mut self, metals: Vec<u32>, laws: Vec<u32>, island: Option<usize>) {
+    fn add_piece(&mut self, metals: Vec<u32>, laws: Vec<u32>, island: Option<Island>) {
         // Whatever holds an edge, down to the ground.
         let mut chain: Vec<u32> = Vec::new();
         let mut edge: Vec<u32> = metals.clone();
@@ -330,7 +391,7 @@ impl<'a> Study<'a> {
             }
         }
         let is_held = |leads: &dyn Fn(&Law) -> Leads| {
-            island.is_none_or(|at| is_held_in(self.circuit, &self.found.sets, &self.found.laws, &self.found.islands[at], leads))
+            island.as_ref().is_none_or(|island| is_held_in(self.circuit, &self.found.sets, &self.found.laws, island, leads))
         };
         // The least that the laws lead, and the most.
         let is_sure = is_held(&|law| match self.stances(law)[..] {
@@ -357,7 +418,7 @@ impl<'a> Study<'a> {
     }
 
     fn is_steady(&self, law: u32) -> bool {
-        self.law(law).when != When::OverTime
+        self.law(law).is_steady()
     }
 
     /// The ends of a law, by their places, with their metals.
@@ -503,8 +564,55 @@ impl<'a> Study<'a> {
         if let Some(solved) = self.solved.get(&(at, loads)) {
             return solved.clone();
         }
-        let solved = Rc::new(self.try_states(at, loads));
+        let solved = self.shared(at, loads);
         self.solved.insert((at, loads), solved.clone());
+        solved
+    }
+
+    /// What another version solved of the same piece, or an answer of its own. In a version the laws keep their places and the metals
+    /// have other numbers, so a metal is called by the first end of a law that is at it.
+    fn shared(&mut self, at: usize, loads: Loads) -> Rc<Solved> {
+        let Some(shared) = self.asked.shared else { return Rc::new(self.try_states(at, loads)) };
+        let laws = self.laws_of(at);
+        let ground = self.circuit.ground.map(|pin| self.metal(pin));
+        let mut called: BTreeMap<u32, u64> = BTreeMap::new();
+        let mut key = vec![loads as u64, self.pieces[at].laws.len() as u64, self.asked.most, self.asked.runs.into()];
+        for law in &laws {
+            key.push(u64::from(*law));
+            for (end, metal) in self.ends(*law) {
+                let name = *called.entry(metal).or_insert(u64::from(*law) << 8 | u64::from(end));
+                let is_inside = self.pieces[at].metals.contains(&metal);
+                key.extend([name, u64::from(self.is_held[metal as usize]) | u64::from(ground == Some(metal)) << 1 | u64::from(is_inside) << 2]);
+            }
+            let of = self.law(*law);
+            // What a load takes may hang on other pieces. Where that is not known there is nothing to share.
+            let takes = if of.sort == Sort::Load { self.takes(*law, loads) } else { Ok([0.0; 3]) };
+            let Ok(takes) = takes else { return Rc::new(self.try_states(at, loads)) };
+            let which = match of.form {
+                Form::Resists(_) => 0,
+                Form::Passes { .. } => 1,
+                Form::Switches { is_closed } => 2 + u64::from(is_closed),
+                Form::Feeds { .. } => 4,
+                Form::Holds(_) => 5,
+                Form::Converts { .. } => 6,
+                Form::Takes(_) => 7,
+                Form::Drives { .. } => 8,
+                Form::Follows => 9,
+                Form::Stores(_) => 10,
+                Form::Coils(_) => 11,
+            };
+            key.extend([which, u64::from(of.part), u64::from(of.a), u64::from(of.b)]);
+            let stances = self.stances(of);
+            key.push(stances.iter().fold(1, |all, one| all * 8 + *one as u64));
+            key.extend(numbers(of, takes).into_iter().flatten().map(f64::to_bits));
+        }
+        if let Some((solved, names)) = shared.borrow_mut().take(&key) {
+            let metal: BTreeMap<u64, u32> = called.iter().map(|(metal, name)| (*name, *metal)).collect();
+            let other = |one: &u32| names.get(one).and_then(|name| metal.get(name)).copied();
+            return Rc::new(solved.with_metals(other));
+        }
+        let solved = Rc::new(self.try_states(at, loads));
+        shared.borrow_mut().solved.insert(key, (solved.clone(), called));
         solved
     }
 
@@ -589,10 +697,10 @@ impl<'a> Study<'a> {
             (Some(choice), all) => all.into_iter().find(|one| *one as u8 == choice).unwrap_or(Stance::Off),
             (None, _) => Stance::Off,
         };
-        if let Some(island) = piece.island {
+        if let Some(island) = &piece.island {
             let place = |law: &Law| piece.laws.iter().copied().find(|at| std::ptr::eq(self.law(*at), law));
             let leads = |law: &Law| place(law).map_or(leads_ever(law), |at| self.leads(law, stance(at)));
-            if !is_held_in(self.circuit, &self.found.sets, &self.found.laws, &self.found.islands[island], leads) {
+            if !is_held_in(self.circuit, &self.found.sets, &self.found.laws, island, leads) {
                 return Ok(None);
             }
         }
@@ -914,6 +1022,81 @@ impl<'a> Study<'a> {
         Some((seen, most.into_iter().map(|(law, _)| law).collect()))
     }
 
+    /// What a driven pin gives and takes at the most, by its law. Nothing where that is not surely worked out.
+    pub(super) fn carried(&mut self, law: u32) -> Option<[Most; 2]> {
+        self.carried_by(&[(Of::Out(law, 0), 1)])
+    }
+
+    fn carried_by(&mut self, sum: &[(Of, i32)]) -> Option<[Most; 2]> {
+        let got = self.reckon(sum, Loads::Stated, None);
+        let (went, _) = self.went(&got, None, &mut Vec::new());
+        let range = got.range.filter(|_| stands(Stands::Passed, went) == Stands::Passed)?;
+        // What leaves the metal into the pin is what the pin takes.
+        let [gives, takes] = outward(&range);
+        let met = got.met.map_or([0.0; 2], |[least, most]| [near(&least), near(&most)]);
+        let most = |met: f64, above: f64| Most { met: met.max(0.0), above: Some(above.max(0.0)) };
+        Some([most(-met[0], -gives), most(met[1], takes)])
+    }
+
+    /// The same of the driven pins of these laws together.
+    pub(super) fn carried_together(&mut self, laws: &[u32]) -> Option<[Most; 2]> {
+        let sum: Sum = laws.iter().map(|law| (Of::Out(*law, 0), 1)).collect();
+        self.carried_by(&sum)
+    }
+
+    /// The fewest volts of one metal above another, where that is surely worked out.
+    pub(super) fn stands_above(&mut self, upper: u32, lower: u32) -> Option<f64> {
+        self.sure_of(&[(Of::Volts(upper), 1), (Of::Volts(lower), -1)], None).ok().map(|got| outward(&got.range)[0])
+    }
+
+    // ---- What a circuit that `inrush.rs` makes is asked
+
+    fn sure_of(&mut self, sum: &[(Of, i32)], but: Option<u32>) -> Result<Surely, Vec<Why>> {
+        let got = self.reckon(sum, Loads::Stated, None);
+        let mut why = got.why.clone();
+        let (went, _) = self.went(&got, but, &mut why);
+        match (got.range, got.met) {
+            (Some(range), Some(met)) if stands(Stands::Passed, went) == Stands::Passed => Ok(Surely { range, met, went }),
+            _ => Err(why),
+        }
+    }
+
+    /// What is got for a limit, where nothing is missing.
+    pub(super) fn surely(&mut self, check: Check) -> Result<Surely, Vec<Why>> {
+        let Put { sum, but, .. } = self.asks(check).ok_or_else(Vec::new)?;
+        self.sure_of(&sum, but)
+    }
+
+    pub(super) fn surely_over(&mut self, upper: u32, lower: u32) -> Result<Surely, Vec<Why>> {
+        self.sure_of(&self.over(upper, Some(lower)), None)
+    }
+
+    /// The numbers of the file behind it.
+    pub(super) fn reads_for(&mut self, check: Check) -> BTreeSet<Read> {
+        let Some(Put { sum, but, .. }) = self.asks(check) else { return BTreeSet::new() };
+        let got = self.reckon(&sum, Loads::Stated, None);
+        self.went(&got, but, &mut Vec::new()).1
+    }
+
+    /// What a load takes at the most, whatever the others do.
+    pub(super) fn takes_most(&mut self, law: u32) -> Result<f64, Vec<Why>> {
+        self.takes(law, Loads::Any).map(|[_, _, most]| most)
+    }
+
+    /// The metal whose volts a limit is about, and the one that they are counted from.
+    pub(super) fn pair_of(&self, check: Check) -> Option<[u32; 2]> {
+        match self.asks(check)?.sum[..] {
+            [(Of::Volts(upper), 1), (Of::Volts(lower), -1)] => Some([upper, lower]),
+            _ => None,
+        }
+    }
+
+    /// The metals whose volts a limit is about.
+    pub(super) fn metals_of(&self, check: Check) -> Vec<u32> {
+        let sum = self.asks(check).map(|put| put.sum).unwrap_or_default();
+        sum.into_iter().filter_map(|(of, _)| if let Of::Volts(metal) = of { Some(metal) } else { None }).collect()
+    }
+
     /// Whether something holds the volts of a pin in every state.
     pub fn is_held_always(&mut self, pin: u32) -> bool {
         self.reckon(&[(Of::Volts(self.metal(pin)), 1)], Loads::Stated, None).is_held
@@ -1158,6 +1341,8 @@ impl<'a> Study<'a> {
             (Form::Resists(_), Kind::Wire) => &[names::WIRE_AREA, names::WIRE_LENGTH],
             (Form::Resists(_), _) if is_pull(of.a) => return vec![Read::Pin(of.a, names::PULL_RESISTANCE)],
             (Form::Passes { .. }, _) => &[names::FORWARD_VOLTAGE, names::FORWARD_CURRENT, names::TOLERANCE],
+            // One that stands in the place of a capacitor (`inrush.rs`).
+            (Form::Feeds { .. }, _) if part.capacitance.is_some() => &[names::CAPACITANCE, names::SERIES_RESISTANCE, names::TOLERANCE],
             (Form::Feeds { .. }, _) => &[names::SOURCE_VOLTAGE, names::SOURCE_VOLTAGE_LEAST, names::SOURCE_VOLTAGE_MOST, names::SOURCE_RESISTANCE],
             (Form::Holds(_), _) => &[names::REGULATOR_VOLTAGE, names::REGULATOR_VOLTAGE_LEAST, names::REGULATOR_VOLTAGE_MOST],
             (Form::Converts { .. }, _) => &[names::EFFICIENCY, names::INPUT_LEAST, names::REGULATOR_OWN],
@@ -1202,7 +1387,7 @@ impl<'a> Study<'a> {
         let mut all: Vec<Check> = Vec::new();
         let pins = (0..self.circuit.pins.len() as u32).collect::<Vec<_>>();
         for part in 0..self.circuit.parts.len() as u32 {
-            all.extend([Check::Input(part), Check::Dropout(part), Check::Gives(part), Check::Rated(part), Check::Power(part)]);
+            all.extend([Check::Input(part), Check::Dropout(part), Check::Gives(part), Check::Rated(part), Check::Power(part), Check::Warmth(part)]);
         }
         all.extend(pins.iter().flat_map(|pin| [Check::Survives(*pin), Check::Works(*pin)]));
         all.extend(self.levels().into_iter().flat_map(|[from, to]| [Check::High(from, to), Check::Low(from, to)]));
@@ -1211,8 +1396,8 @@ impl<'a> Study<'a> {
 
     /// One limit. Nothing where the circuit states none.
     pub fn check(&mut self, check: Check) -> Option<Judged> {
-        if let Check::Power(at) = check {
-            return self.power(at);
+        if let Check::Power(_) | Check::Warmth(_) = check {
+            return self.power(check).filter(|one| one.limits != [None; 2]);
         }
         let Put { sum, limits, only, but, reads } = self.put(check)?;
         let mut one = self.judged(check, &sum, limits, only, but, &reads);
@@ -1233,8 +1418,12 @@ impl<'a> Study<'a> {
     /// What a limit would be held against, whether the circuit states one or not. Its verdict is worth nothing then, and its
     /// numbers are what they are.
     pub fn measure(&mut self, check: Check) -> Option<Judged> {
-        let Put { sum, limits, only, but, reads } = self.asks(check)?;
-        let mut one = self.judged(check, &sum, limits, only, but, &reads);
+        let mut one = if let Check::Power(_) | Check::Warmth(_) = check {
+            self.power(check)?
+        } else {
+            let Put { sum, limits, only, but, reads } = self.asks(check)?;
+            self.judged(check, &sum, limits, only, but, &reads)
+        };
         one.why.retain(|why| *why != Why::Between);
         Some(one)
     }
@@ -1254,6 +1443,9 @@ impl<'a> Study<'a> {
         let part = |at: u32| &self.circuit.parts[at as usize];
         let plain = |sum, limits, reads| Put { sum, limits, only: None, but: None, reads };
         match check {
+            Check::Inrush(at) => self.asks(Check::Gives(at)).filter(|_| part(at).source.is_some()),
+            Check::Sags(at) => self.asks(Check::Rated(at)),
+            Check::SagsAt(at) => self.asks(Check::Works(at)),
             Check::Gives(at) if part(at).regulator.is_none() => {
                 let most = part(at).source.filter(|source| source.is_present)?.current_most;
                 // With ohms of its own its law has the current, the other way round.
@@ -1309,27 +1501,36 @@ impl<'a> Study<'a> {
                 let sum = self.over(to, back_of(part(reader.part)));
                 Some(Put { only: Some((law as u32, stance)), ..plain(sum, limits, vec![Read::Pin(to, name)]) })
             }
-            Check::Power(_) => None,
+            Check::Power(at) | Check::Warmth(at) => {
+                let (limit, names): (_, &[_]) = match check {
+                    Check::Power(_) => (part(at).rating[3], &[names::RATED_POWER_MOST]),
+                    _ => (part(at).rating[5].map(|kelvin| kelvin - KELVIN), &[names::THERMAL_RESISTANCE, names::RATED_TEMPERATURE_MOST]),
+                };
+                let is_there = part(at).source.is_none() && (matches!(check, Check::Power(_)) || part(at).thermal_resistance.is_some());
+                let sum: Sum = self.takes_up(at).into_iter().flatten().flatten().collect();
+                (is_there && !sum.is_empty()).then(|| plain(sum, [None, limit], names.iter().map(|name| Read::Part(at, name)).collect()))
+            }
         }
     }
 
-    /// What a part takes up, held against its most. A product can be greater between two corners than at each, so it is judged
-    /// from ranges.
-    fn power(&mut self, at: u32) -> Option<Judged> {
-        let part = &self.circuit.parts[at as usize];
-        let limit = part.rating[3].filter(|_| part.source.is_none())?;
-        let laws: Vec<u32> = (0..self.found.laws.len() as u32).filter(|law| self.law(*law).part == at && self.is_steady(*law) && !matches!(self.law(*law).form, Form::Drives { .. })).collect();
-        let mut terms: Vec<[Sum; 2]> = Vec::new();
-        for law in &laws {
-            let of = self.law(*law);
+    /// The volts over each law of a part with the amperes through it, whose products are what the part takes up.
+    fn takes_up(&self, at: u32) -> Vec<[Sum; 2]> {
+        let is_own = |law: &u32| self.law(*law).part == at && self.is_steady(*law) && !matches!(self.law(*law).form, Form::Drives { .. });
+        let term = |law: u32| {
+            let of = self.law(law);
             // What a regulator holds gives power away, and does not say how much by itself.
-            let amps = if of.sort == Sort::Hold { self.given(at).into_iter().map(|(of, times)| (of, -times)).collect() } else { vec![(Of::Out(*law, 0), 1)] };
-            terms.push([self.over(of.a, Some(of.b)), amps]);
-        }
-        if terms.is_empty() {
-            return None;
-        }
-        let whole: Sum = terms.iter().flatten().flatten().copied().collect();
+            let amps = if of.sort == Sort::Hold { self.given(at).into_iter().map(|(of, times)| (of, -times)).collect() } else { vec![(Of::Out(law, 0), 1)] };
+            [self.over(of.a, Some(of.b)), amps]
+        };
+        (0..self.found.laws.len() as u32).filter(is_own).map(term).collect()
+    }
+
+    /// What a part takes up, held against its most, or how warm that makes it. A product can be greater between two corners than at
+    /// each, so it is judged from ranges.
+    fn power(&mut self, check: Check) -> Option<Judged> {
+        let (Check::Power(at) | Check::Warmth(at)) = check else { return None };
+        let Put { sum: whole, limits, reads: limit_reads, .. } = self.asks(check)?;
+        let terms = self.takes_up(at);
         let mut got = self.reckon(&whole, Loads::Stated, None);
         let mut why = got.why.clone();
         let mut above = RBig::ZERO;
@@ -1340,13 +1541,21 @@ impl<'a> Study<'a> {
             }
         }
         // Whatever a load takes, it gets no more than the square of what stands open over four times the ohms behind it.
-        if let [law] = laws[..] {
+        let mut laws = (0..self.found.laws.len() as u32).filter(|law| self.law(*law).part == at && self.is_steady(*law) && !matches!(self.law(*law).form, Form::Drives { .. }));
+        if let (Some(law), None) = (laws.next(), laws.next()) {
             if let Some(most) = self.most_to(law).filter(|most| *most < above) {
                 above = most;
             }
         }
-        let met = self.most_met(&terms);
-        let own = judge_power(met.as_ref().unwrap_or(&RBig::ZERO), &above, &exact(limit));
+        let (mut met, mut least) = (self.most_met(&terms), RBig::ZERO);
+        // How much warmer than the air a part gets, by its watts.
+        if let (Check::Warmth(_), Some(per_watt)) = (check, self.circuit.parts[at as usize].thermal_resistance) {
+            let warm = |watts: &RBig, air: f64| warmed(watts, &exact(per_watt), &exact(air));
+            met = met.map(|met| warm(&met, AIR[0]));
+            above = warm(&above, AIR[1]);
+            least = exact(AIR[0]);
+        }
+        let own = limits[1].map_or(Stands::NotKnown, |limit| judge_power(met.as_ref().unwrap_or(&least), &above, &exact(limit)));
         let range = met.filter(|_| got.range.is_some()).map(|met| [met, above]);
         // No power is asked for its least.
         let sure = range.clone().map(|range| [range.clone(), range]);
@@ -1354,7 +1563,7 @@ impl<'a> Study<'a> {
         if own == Stands::NotKnown && why.is_empty() {
             add(&mut why, [Why::Between]);
         }
-        Some(self.say(Check::Power(at), own, range.as_ref(), sure, [None, Some(limit)], went, reads, &[Read::Part(at, names::RATED_POWER_MOST)], why))
+        Some(self.say(check, own, range.as_ref(), sure, limits, went, reads, &limit_reads, why))
     }
 
     /// The most power of the states that were tried, where they are few enough to match.
@@ -1467,6 +1676,9 @@ pub fn said(one: &Judged, names: &Names) -> String {
         Check::Input(_) | Check::Dropout(_) => ("needs", "V"),
         Check::Rated(_) => ("is made for", "V"),
         Check::Power(_) => ("may take", "W"),
+        Check::Warmth(_) => ("may get", "°C"),
+        Check::Inrush(_) => ("may give", "A"),
+        Check::Sags(_) | Check::SagsAt(_) => ("needs", "V"),
         Check::Survives(_) => ("survives", "V"),
         Check::Works(_) => ("works with", "V"),
         Check::High(..) => ("is read from", "V"),
@@ -1491,7 +1703,9 @@ pub fn said(one: &Judged, names: &Names) -> String {
 
 /// The same without its limit and without how it stands, for a result that is kept while its limit may change.
 pub fn found(one: &Judged, names: &Names) -> String {
-    format!("{}.{}{}", got_of(one, names), if one.sure.is_none() { whys(one, names) } else { String::new() }, stood_on(one))
+    // That nobody says what ohms a capacitor has belongs to the numbers, too: they are wider for it.
+    let wider: Vec<String> = one.why.iter().filter(|why| one.sure.is_none() || matches!(why, Why::Series(_))).map(|why| format!(" {}", reason(*why, names))).collect();
+    format!("{}.{}{}", got_of(one, names), wider.concat(), stood_on(one))
 }
 
 /// What a limit is on, what it gets, and how that is measured.
@@ -1503,11 +1717,28 @@ fn got_of(one: &Judged, names: &Names) -> String {
         Check::Dropout(at) => (format!("{}'s input", part(at)), "is above its output by", "V"),
         Check::Rated(at) => (part(at), "gets", "V"),
         Check::Power(at) => (part(at), "takes", "W"),
+        Check::Warmth(at) => (part(at), "gets", "°C"),
+        Check::Inrush(at) => (part(at), "gives", "A"),
+        Check::Sags(at) => (part(at), "sinks to", "V"),
+        Check::SagsAt(at) => (pin(at), "sinks to", "V"),
         Check::Survives(at) | Check::Works(at) => (pin(at), "gets", "V"),
         Check::High(from, to) => (format!("{} high at {}", pin(from), pin(to)), "is", "V"),
         Check::Low(from, to) => (format!("{} low at {}", pin(from), pin(to)), "is", "V"),
     };
     match one.got {
+        // Each between what it gets in the coolest air with what the states reach, and what it gets in the warmest with what surely holds.
+        Some([cool, warm]) if matches!(one.check, Check::Warmth(_)) => {
+            format!("{what} gets as warm as {} to {} in air of {} to {}", amount(cool, ""), amount(warm, unit), amount(AIR[0], ""), amount(AIR[1], unit))
+        }
+        Some([met, above]) if matches!(one.check, Check::Inrush(_)) => {
+            let more = if amount(met, unit) == amount(above, unit) { String::new() } else { format!(", or more but surely no more than {},", amount(above, unit)) };
+            format!("{what} gives up to {}{more} in the moment that it is plugged in", amount(met, unit))
+        }
+        Some([met, _]) if matches!(one.check, Check::Sags(_) | Check::SagsAt(_)) => {
+            let least = one.sure.map_or(met, |[[least, _], _]| least);
+            let more = if amount(met, unit) == amount(least, unit) { String::new() } else { format!(", or lower but surely not below {},", amount(least, unit)) };
+            format!("{what} {does} {}{more} when everything begins to take its most at once", amount(met, unit))
+        }
         // The greatest power lies between what the states reach and what surely holds.
         Some([met, above]) if matches!(one.check, Check::Power(_)) && amount(met, unit) != amount(above, unit) => {
             format!("{what} {does} up to {}, or more but surely no more than {},", amount(met, unit), amount(above, unit))
@@ -1539,7 +1770,7 @@ fn stood_on(one: &Judged) -> String {
     }
 }
 
-pub(super) fn reason(why: Why, names: &Names) -> String {
+pub(crate) fn reason(why: Why, names: &Names) -> String {
     // It begins a sentence, and a name may begin with a small letter.
     let begin = |name: String| {
         let mut letters = name.chars();
@@ -1558,6 +1789,10 @@ pub(super) fn reason(why: Why, names: &Names) -> String {
         Why::Regulator(at) => format!("It stands on {}, which does not surely have what it needs.", part(at)),
         Why::Circle(at) => format!("{} would feed itself.", begin(part(at))),
         Why::Unstated(at) => format!("The library does not say all that is needed of {}.", part(at)),
+        Why::Coil(at) => format!("Rev0 cannot yet say what {} does in such a moment.", part(at)),
+        Why::Apart(one, other) => format!("{} and {} are not side by side, and Rev0 cannot yet say what they do together.", begin(part(one)), part(other)),
+        Why::Inside(at) => format!("Nobody says what resistance {} has inside, so nothing says how much it can give at once.", part(at)),
+        Why::Series(at) => format!("Nobody says what resistance {} has in series, so its help is not counted, and it fills as if it had none.", part(at)),
         Why::Between => "The limit lies between what the states reach and what surely holds.".to_owned(),
     }
 }

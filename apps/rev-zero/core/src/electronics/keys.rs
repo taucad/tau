@@ -522,6 +522,10 @@ impl Naming<'_> {
             Check::Dropout(at) => ("dropout", at),
             Check::Rated(at) => ("rated", at),
             Check::Power(at) => ("power", at),
+            Check::Warmth(at) => ("warmth", at),
+            Check::Inrush(at) => ("inrush", at),
+            Check::Sags(at) => ("sags", at),
+            Check::SagsAt(at) => ("sags at", at),
             Check::Survives(at) => ("survives", at),
             Check::Works(at) => ("works", at),
             Check::High(from, _) => ("high", from),
@@ -529,8 +533,12 @@ impl Naming<'_> {
         };
         text.word(word);
         match check {
-            Check::Gives(_) | Check::Input(_) | Check::Dropout(_) | Check::Rated(_) | Check::Power(_) => text.word(part_name(self.model, self.root, at)),
-            Check::Survives(_) | Check::Works(_) => self.pin(text, at),
+            Check::Warmth(_) => {
+                text.word(part_name(self.model, self.root, at));
+                text.maybe(self.circuit.parts[at as usize].thermal_resistance, Text::real);
+            }
+            Check::Gives(_) | Check::Input(_) | Check::Dropout(_) | Check::Rated(_) | Check::Power(_) | Check::Inrush(_) | Check::Sags(_) => text.word(part_name(self.model, self.root, at)),
+            Check::Survives(_) | Check::Works(_) | Check::SagsAt(_) => self.pin(text, at),
             Check::High(_, to) | Check::Low(_, to) => {
                 self.pin(text, at);
                 self.pin(text, to);

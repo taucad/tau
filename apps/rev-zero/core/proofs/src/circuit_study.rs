@@ -293,6 +293,21 @@ fn any_went() -> Went {
     went
 }
 
+/// A part passes only where every power up to the greatest, in all air up to the warmest, keeps it within its limit, and fails only
+/// where the coolest air does not help.
+#[kani::proof]
+fn no_part_passes_that_could_get_too_warm() {
+    let (met, above, watts, per_watt) = (small(), small(), small(), small());
+    let (cool, warm, air, limit) = (small(), small(), small(), small());
+    kani::assume(0 <= met && met <= watts && watts <= above && per_watt >= 0 && cool <= air && air <= warm);
+    match judge_power(&warmed(&met, &per_watt, &cool), &warmed(&above, &per_watt, &warm), &limit) {
+        Stands::Passed => assert!(warmed(&watts, &per_watt, &air) <= limit),
+        Stands::Failed => assert!(warmed(&watts, &per_watt, &air) > limit),
+        Stands::NotKnown => {}
+    }
+    kani::cover!(judge_power(&warmed(&met, &per_watt, &cool), &warmed(&above, &per_watt, &warm), &limit) == Stands::NotKnown);
+}
+
 /// Nothing passes but on its own numbers, with something that holds it, with every state tried and answered, and with each
 /// regulator that it stands on fed (ELC-I19). What is not clear is never called failed.
 #[kani::proof]

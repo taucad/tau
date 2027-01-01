@@ -46,7 +46,7 @@ jobs:
   proofs:
     name: Proofs
     runs-on: ubuntu-latest
-    # The rules have grown to more than a thousand proofs, which take 25 to 31 minutes here.
+    # The rules have grown to more than a thousand proofs, which take 25 to 33 minutes here.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -919,13 +919,13 @@ jobs:
         run: |
           xcodegen generate
           scripts/testflight.sh archive
-      # Nothing unproved goes to a phone. The proofs take a few minutes and have nearly always ended by now.
+      # Nothing unproved goes to a phone. The proofs take about half an hour, and this waits for as long as their job may run.
       # A question that fails is asked again: only an answer other than success stops the upload.
       - name: Wait for the proofs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for _ in $(seq 120); do
+          for _ in $(seq 200); do
             ended="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
               "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
               | python3 -c 'import json, sys
@@ -935,7 +935,7 @@ jobs:
             [[ "$ended" == running ]] || { echo "::error::The proofs ended with: $ended"; exit 1; }
             sleep 15
           done
-          echo "::error::The proofs did not end in half an hour"
+          echo "::error::The proofs did not end in 50 minutes"
           exit 1
       - name: Sign and upload
         env:

@@ -95,7 +95,7 @@ struct HomeScreen: View {
         let isPanelBeside = rows.columns.isPanelBeside
         let isWide = rows.columns.list != .beneath
         // Where there is room beside the model, sessions stand there and are no screens.
-        NavigationStack(path: Binding(get: { isPanelBeside ? [] : app.sessionScreens }, set: { if !isPanelBeside { app.sessionScreens = $0 } })) {
+        return NavigationStack(path: Binding(get: { isPanelBeside ? [] : app.sessionScreens }, set: { if !isPanelBeside { app.sessionScreens = $0 } })) {
             Group {
                 if let document = app.document {
                     ProjectScreen(document: document, row: rows.model).id(document.id)

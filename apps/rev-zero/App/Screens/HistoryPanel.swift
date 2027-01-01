@@ -12,7 +12,20 @@ struct HistoryPanel: View {
     @State private var isNaming = false
     @State private var name = ""
     /// The idea that was to be used, and what it and the one it goes into have both changed.
-    @State private var clash: (view: SceneViewed, things: [SceneThing])?
+    @State private var clash: Clash?
+    /// The same for parts, which are chosen one by one.
+    @State private var parting: Parting?
+
+    private struct Clash {
+        let view: SceneViewed
+        let things: [SceneThing]
+        let parts: [PartsChoice]
+    }
+    private struct Parting: Identifiable {
+        let view: SceneViewed
+        let questions: [PartsAsked]
+        var id: String { view.view }
+    }
 
     var body: some View {
         List { // NATIVE
@@ -67,10 +80,13 @@ struct HistoryPanel: View {
             Text("You go on in a copy. What you have now stays as it is, and you can use the idea or put it away.")
         }
         .confirmationDialog("Both were changed", isPresented: Binding(get: { clash != nil }, set: { if !$0 { clash = nil } }), titleVisibility: .visible, presenting: clash) { clash in // NATIVE
-            Button("Use the idea’s") { use(clash.view, asked: clash.things) }
+            Button("Use the idea’s") { use(clash.view, asked: clash.things, parts: clash.parts) }
             Button("Cancel", role: .cancel) {}
         } message: { clash in
             Text("\(document.words(for: clash.things)) changed in the idea and in what it was started from. Undo in “\(title(ofView: target(of: clash.view)))” brings yours back.")
+        }
+        .sheet(item: $parting) { parting in
+            PartQuestions(questions: parting.questions, idea: title(of: parting.view)) { use(parting.view, parts: $0) }
         }
     }
 
@@ -165,10 +181,14 @@ struct HistoryPanel: View {
     }
 
     /// `asked` is what the person was told of and takes the idea's for. Anything else is asked about first.
-    private func use(_ view: SceneViewed, asked: [SceneThing] = []) {
+    private func use(_ view: SceneViewed, asked: [SceneThing] = [], parts: [PartsChoice] = []) {
         turn {
-            guard case .conflict(let things) = await document.use(view.view) else { return }
-            if things.allSatisfy(asked.contains) { _ = await document.use(view.view, regardless: true) } else { clash = (view, things) }
+            guard case .conflict(let things) = await document.use(view.view, parts: parts) else { return }
+            if parts.isEmpty, asked.isEmpty {
+                let questions = await document.partQuestions(in: view.view)
+                guard questions.isEmpty else { return parting = Parting(view: view, questions: questions) }
+            }
+            if things.allSatisfy(asked.contains) { _ = await document.use(view.view, regardless: true, parts: parts) } else { clash = Clash(view: view, things: things, parts: parts) }
         }
     }
 
@@ -223,6 +243,7 @@ extension ModelInWords {
         var names: [String] = []
         for thing in things {
             let name = switch thing {
+            case .file(let path) where path.hasPrefix("parts/"): "Parts"
             case .file, .start: "Shape"
             case .value(let name): parameterTitle(name: name)
             case .items: "What is there"

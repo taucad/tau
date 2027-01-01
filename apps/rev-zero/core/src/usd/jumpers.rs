@@ -90,6 +90,7 @@ pub(super) fn draw(stage: &Stage, space: &Space, input: &Input<'_>, stop: &Stop,
             // Its copper is stated for its ohms, and is not what it weighs with its cover.
             made_of: None,
             made: stuff::made(&prim).map_err(failed)?.unwrap_or_default(),
+            given: None,
             span: None,
         });
     }

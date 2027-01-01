@@ -50,6 +50,10 @@ extension AppModel {
         case .redo: Task { await document?.redo() }
         case .parameters: toggle(.parameters)
         case .parts: toggle(.parts)
+        case .catalogue:
+            // It lies over the parts, where what is added is seen.
+            if panel != .parts || isAtSessions { toggle(.parts) }
+            showsCatalogue = true
         case .conversation: toggle(.conversation)
         case .history: toggle(.history)
         case .checks: document?.checks.open()
@@ -74,7 +78,7 @@ extension AppModel {
         case .findProject: asked = act
         #endif
         // The screen that has the words, the pictures or the view takes these.
-        case .fit, .rename, .share, .resetParameters, .write, .photos, .files, .dictate, .model, .kernel, .team: asked = act
+        case .fit, .share, .resetParameters, .write, .photos, .files, .dictate, .model, .kernel, .team: asked = act
         }
     }
 

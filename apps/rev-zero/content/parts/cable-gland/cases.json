@@ -1,0 +1,146 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Hummel, HSK-K (metric), plastic cable glands",
+      "kind": "maker's data sheet",
+      "address": "https://www.telegaertner.co.uk/fileadmin/user_upload/TGU/Hummel/Hummel_HSK-K_Series.pdf",
+      "read": "2026-12-31",
+      "note": "GL, H, SW and cable range. One source for GL, H and SW, since they differ by maker; where a thread has several rows, the one with the range named here"
+    },
+    {
+      "name": "FlexKabel, nylon cable glands, metric",
+      "kind": "another maker's data sheet",
+      "address": "https://cdn.shopify.com/s/files/1/0347/8876/9932/files/FlexKabel_Metric_Type_Cable_Glands_Datasheet.pdf",
+      "read": "2026-12-31",
+      "note": "M12 3 to 6.5, M16 5 to 10, M20 6 to 12, M25 13 to 18: the same. M32 16 to 21 and not 18 to 25. Threads 8, 8, 10, 10 and 11 long"
+    },
+    {
+      "name": "Hummel, HSK-MZ, metal cable glands",
+      "kind": "maker's data sheet",
+      "address": "https://www.telegaertner.co.uk/fileadmin/user_upload/TGU/Hummel/Hummel_HSK-MZ_Series.pdf",
+      "read": "2026-12-31",
+      "note": "The same cable ranges for all five threads"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 6000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "why": "Two nuts with their corners turned off, a chamfered thread and a bore are a dozen round faces, each meshed in 60 pieces: 5,778 triangles."
+  },
+  "cases": [
+    {
+      "set": {
+        "gland": "M12x1.5"
+      },
+      "designation": "Cable gland M12x1.5, cable 3 to 6.5 mm",
+      "size": [17.3205, 15, 29],
+      "solids": 2,
+      "volume": {
+        "from": 3521.2838,
+        "to": 3629.0782,
+        "why": "Body: hexagon of 15 x 5.04, neck, thread pi x 6^2 x 8, less the bore of 6.5 = 1617.87; cap: the hexagon within its turned outline, summed over the height, less the bore = 1975.28; together 3593.15 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "SW 15, so 15 / cos 30 = 17.32 over the corners; H 21 and GL 8"
+    },
+    {
+      "set": {
+        "gland": "M16x1.5"
+      },
+      "designation": "Cable gland M16x1.5, cable 5 to 10 mm",
+      "size": [25.4034, 22, 33],
+      "solids": 2,
+      "volume": {
+        "from": 8217.7913,
+        "to": 8469.3564,
+        "why": "Body: hexagon of 22 x 6.00, neck, thread pi x 8^2 x 8, less the bore of 10 = 3437.18; cap: the hexagon within its turned outline, summed over the height, less the bore = 4948.32; together 8385.50 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "SW 22, so 22 / cos 30 = 25.40 over the corners; H 25 and GL 8"
+    },
+    {
+      "set": {
+        "gland": "M20x1.5"
+      },
+      "designation": "Cable gland M20x1.5, cable 6 to 12 mm",
+      "size": [27.7128, 24, 36],
+      "solids": 2,
+      "volume": {
+        "from": 10629.0247,
+        "to": 10954.403,
+        "why": "Body: hexagon of 24 x 6.48, neck, thread pi x 10^2 x 9, less the bore of 12 = 4797.95; cap: the hexagon within its turned outline, summed over the height, less the bore = 6047.99; together 10845.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "SW 24, so 24 / cos 30 = 27.71 over the corners; H 27 and GL 9"
+    },
+    {
+      "set": {
+        "gland": "M25x1.5"
+      },
+      "designation": "Cable gland M25x1.5, cable 13 to 18 mm",
+      "size": [38.1051, 33, 42],
+      "solids": 2,
+      "volume": {
+        "from": 20628.689,
+        "to": 21260.1795,
+        "why": "Body: hexagon of 33 x 7.44, neck, thread pi x 12.5^2 x 11, less the bore of 18 = 8685.46; cap: the hexagon within its turned outline, summed over the height, less the bore = 12364.22; together 21049.68 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "SW 33, so 33 / cos 30 = 38.11 over the corners; H 31 and GL 11"
+    },
+    {
+      "set": {
+        "gland": "M32x1.5"
+      },
+      "designation": "Cable gland M32x1.5, cable 18 to 25 mm",
+      "size": [48.4974, 42, 50],
+      "solids": 2,
+      "volume": {
+        "from": 37476.0364,
+        "to": 38623.2621,
+        "why": "Body: hexagon of 42 x 9.36, neck, thread pi x 16^2 x 11, less the bore of 25 = 14881.70; cap: the hexagon within its turned outline, summed over the height, less the bore = 23359.15; together 38240.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "SW 42, so 42 / cos 30 = 48.50 over the corners; H 39 and GL 11"
+    },
+    {
+      "set": {
+        "gland": "M40x1.5"
+      },
+      "refused": ["notAmong gland"],
+      "from": "The datasheet: M12 to M32"
+    },
+    {
+      "set": {
+        "gland": "PG 11"
+      },
+      "refused": ["notAmong gland"],
+      "from": "The datasheet: the PG threads are withdrawn"
+    },
+    {
+      "set": {
+        "gland": "M20x1.5",
+        "s": 22
+      },
+      "refused": ["notFree s"],
+      "from": "The datasheet: the hexagon is fixed by the thread"
+    }
+  ]
+}

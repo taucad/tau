@@ -8,8 +8,10 @@ use tau_git_engine::{Kind, ObjectId, Objects};
 
 use super::HistoryError;
 use super::bring::ASIDE;
-use super::merge::{Files, Leave, merge};
+use super::merge::{Files, Leave};
+use super::parts::without_copies;
 use super::record::{ANSWERS, Versions, is_own};
+use crate::warehouse::store::PartsQuestion;
 
 /// The project as it would be with the other device's changes in the places where both had changed something.
 #[derive(Clone, Debug, uniffi::Record)]
@@ -18,6 +20,9 @@ pub struct OtherVersion {
     pub version: String,
     /// The files that are not as the newest version has them.
     pub files: Vec<OtherFile>,
+    /// The parts that it is about, group by group. Taking this answer takes `mine` of each: the parts that the device had that
+    /// brought both together.
+    pub parts: Vec<PartsQuestion>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -34,12 +39,12 @@ impl Versions {
         let mut state = self.state();
         let head = self.catch_up(&mut state)?;
         for asking in self.open_questions(head)? {
-            let (shown, other) = self.sides(asking)?;
+            let (shown, other, parts) = self.sides(asking)?;
             // What was changed since stays, except where the other one is asked for.
-            let (wanted, _) = merge(&self.repository, &shown, &other, &state.files, Leave::Cloud)?;
+            let wanted = self.together(&shown, &other, &state.files, Leave::Cloud)?.files;
             let files = self.differences(&wanted, &state.files)?;
             if !files.is_empty() {
-                return Ok(Some(OtherVersion { version: asking.to_string(), files }));
+                return Ok(Some(OtherVersion { version: asking.to_string(), files, parts }));
             }
         }
         Ok(None)
@@ -86,15 +91,18 @@ impl Versions {
     }
 
     /// What a version that asks shows, and what it would show had the other device come first.
-    fn sides(&self, asking: ObjectId) -> Result<(Files, Files), HistoryError> {
+    fn sides(&self, asking: ObjectId) -> Result<(Files, Files, Vec<PartsQuestion>), HistoryError> {
         let data = self.repository.need_kind(&asking, Kind::Commit)?;
         let parents: Vec<ObjectId> = Commit::parse(&data)?.parents().collect();
         let [cloud, mine] = parents[..] else { return Err(HistoryError::Damaged("a question without two sides".into())) };
         let (shown, theirs, ours) = (self.files_of(asking)?, self.files_of(cloud)?, self.files_of(mine)?);
         let base = self.shared(self.bases(mine, cloud)?)?;
-        let together = merge(&self.repository, &base, &theirs, &ours, Leave::Cloud)?.0;
+        let together = self.together(&base, &theirs, &ours, Leave::Cloud)?;
         // Both together did not make a model that works, so the one side was taken as it is. So is the other.
-        let other = if together == shown { merge(&self.repository, &base, &ours, &theirs, Leave::Cloud)?.0 } else { ours };
-        Ok((shown, other))
+        // Which parts are kept can hang on what stands beside the model on one device, so they say nothing about that.
+        if without_copies(&together.files) != without_copies(&shown) {
+            return Ok((shown, ours, Vec::new()));
+        }
+        Ok((shown, self.together(&base, &ours, &theirs, Leave::Cloud)?.files, together.questions))
     }
 }

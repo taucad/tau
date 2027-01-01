@@ -1,0 +1,62 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    custom string tau:part:name = "Pull handle"
+    custom string tau:part:summary = "Round bar on two posts. The feet stand on Z = 0, centred, with the bar along X."
+    custom token tau:part:category = "hardware/handles"
+    custom string[] tau:part:words = ["handle", "drawer pull", "cabinet handle", "bar handle", "grab handle"]
+    custom string tau:part:designation = "Bar handle {centres} x {diameter} x {height}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["helical thread"]
+    custom string[] tau:part:dimensions = ["Hettich, bar handle Salvia: 60 mm longer than its hole centres, 35 mm high, 12 mm thick, thread 8 mm deep", "Handle Home, T-bar handles: the same lengths", "M4 screws: Häfele and Alexander & Wilks", "The posts are 2 mm thinner than the bar; no source gives them"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Stainless>
+
+    custom double tau:part:params:centres = 128 (
+        doc = "Distance between the screws"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double[] choices = [64, 96, 128, 160, 192]
+            }
+        }
+    )
+    custom double tau:part:params:diameter = 12 (
+        doc = "Diameter of the bar"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 8
+                double most = 16
+            }
+        }
+    )
+    custom double tau:part:params:height = 35 (
+        doc = "Height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 25
+                double most = 50
+            }
+        }
+    )
+
+    def Material "Stainless"
+    {
+        custom string tau:material:id = "stainless-304"
+    }
+}

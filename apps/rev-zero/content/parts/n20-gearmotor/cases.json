@@ -1,0 +1,117 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The place of the plates and the posts between them is measured in the drawing; the gears are left out.",
+  "sources": [
+    {
+      "name": "Pololu, micro metal gearmotors, dimensions",
+      "kind": "maker's drawing",
+      "address": "https://www.pololu.com/file/0J949/micro-metal-gearmotors-dimensions.pdf",
+      "read": "2026-12-31",
+      "note": "12 x 10, gearbox 9 and 12.5, motor 15, rear bearing 5 x 1.2, shaft 3 with a flat to 2.5, 10 long, two M1.6 holes 9 apart, encoder 8 long, 13.6 wide and 13 high. The gearbox of 12.5 and the encoder have this source alone"
+    },
+    {
+      "name": "Hestore, GA12-N20",
+      "kind": "maker's datasheet",
+      "address": "https://www.hestore.hu/prod_getfile.php?id=20713",
+      "read": "2026-12-31",
+      "note": "12, 10, 9, 15, 1.2, bearing 4 x 0.7, 3, 2.5, 10, two M1.6 holes 9 apart, 10 g: all equal"
+    },
+    {
+      "name": "Pololu 3048 and 5217, specifications",
+      "kind": "maker's datasheet",
+      "address": "https://www.pololu.com/product/3048/specs",
+      "read": "2026-12-31",
+      "note": "9.5 g without and 11 g with the encoder"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "gearbox": 9,
+        "encoder": false
+      },
+      "designation": "Micro gear motor, gearbox 9",
+      "size": [35.2, 12.0, 10.0],
+      "solids": 3,
+      "volume": {
+        "from": 1973.6722,
+        "to": 2044.522,
+        "why": "Three plates of 12 x 10, together 2.8 thick, less two holes; two posts of 2 between them; the motor, a round of 12 cut to 10 (104.09 mm2) x 15; the shaft; the rear bearing 5 x 1.2; together 2024.28 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "10 of shaft, the gearbox, 15 of motor and 1.2 of rear bearing"
+    },
+    {
+      "set": {
+        "gearbox": 9,
+        "encoder": true
+      },
+      "designation": "Micro gear motor, gearbox 9",
+      "size": [42.0, 13.6, 13.0],
+      "solids": 4,
+      "volume": {
+        "from": 3154.7073,
+        "to": 3267.9532,
+        "why": "Three plates of 12 x 10, together 2.8 thick, less two holes; two posts of 2 between them; the motor, a round of 12 cut to 10 (104.09 mm2) x 15; the shaft; the encoder 13.6 x 10 x 8 with a connector 9.6 x 5.1 x 3; together 3235.60 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "10 of shaft, the gearbox, 15 of motor and 8 of encoder"
+    },
+    {
+      "set": {
+        "gearbox": 12.5,
+        "encoder": false
+      },
+      "designation": "Micro gear motor, gearbox 12.5",
+      "size": [38.7, 12.0, 10.0],
+      "solids": 3,
+      "volume": {
+        "from": 1995.1136,
+        "to": 2066.733,
+        "why": "Three plates of 12 x 10, together 2.8 thick, less two holes; two posts of 2 between them; the motor, a round of 12 cut to 10 (104.09 mm2) x 15; the shaft; the rear bearing 5 x 1.2; together 2046.27 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "10 of shaft, the gearbox, 15 of motor and 1.2 of rear bearing"
+    },
+    {
+      "set": {
+        "gearbox": 12.5,
+        "encoder": true
+      },
+      "designation": "Micro gear motor, gearbox 12.5",
+      "size": [45.5, 13.6, 13.0],
+      "solids": 4,
+      "volume": {
+        "from": 3176.1487,
+        "to": 3290.1643,
+        "why": "Three plates of 12 x 10, together 2.8 thick, less two holes; two posts of 2 between them; the motor, a round of 12 cut to 10 (104.09 mm2) x 15; the shaft; the encoder 13.6 x 10 x 8 with a connector 9.6 x 5.1 x 3; together 3257.59 mm3. The band is 2.5 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "10 of shaft, the gearbox, 15 of motor and 8 of encoder"
+    },
+    {
+      "set": {
+        "gearbox": 10
+      },
+      "refused": ["notAmong gearbox"],
+      "from": "The datasheet: gearboxes are 9 or 12.5 long"
+    }
+  ]
+}

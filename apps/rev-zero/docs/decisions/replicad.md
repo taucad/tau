@@ -8,6 +8,8 @@ Replicad joins, cuts and crosses two flat drawings by walking along their outlin
 
 Merging the faces of a result wrote helper curves into the round faces of the shapes it came from. The next result made from one of those was wrong: a cylinder that was used twice had two thirds more volume. OpenCascade calls the mode safe in which it does so. Now it gets edges of its own for round faces (`core/replicad/cpp/simplify.hpp`).
 
+The same held for a compound that got more pieces, and for a face that got more holes. The engine goes on from the smaller one that it remembers, and OpenCascade writes the next piece into that very shape. A compound inside another refused it, and one that had only been moved had five pieces where it was made with two, without a word. Now a shape that something else was made from stays with it, and the larger one is built from its pieces again (`take` in `core/replicad/cpp/bind.hpp`). Wires and solids were never wrong, because asking their builder for the result already moves it on.
+
 A rounded corner may take all of an edge. That failed with a message about JavaScript.
 
 A hole that lies beside all others is put beside them. It was compared with each of them, and each of those with every other, so 200 holes cut one by one took 24 s. They take about 1 s.

@@ -1,0 +1,252 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "THK, linear bushing models LM and LM-L",
+      "kind": "maker's table",
+      "address": "https://cdn.shopify.com/s/files/1/1148/4670/files/Ball_Bushing_-_Full_Catalog.pdf",
+      "read": "2026-12-31",
+      "note": "dr, D, L, the grooves (L1, W, D0: here B, W, D1) and the weight of LM 6 to LM 16 and of LM 6L to LM 16L"
+    },
+    {
+      "name": "Wangong, LM-UU",
+      "kind": "maker's table",
+      "address": "https://phidgets.com/productfiles/LMN4213/LMN4213_0/Documentation/LMN4213_0_DataSheet.pdf",
+      "read": "2026-12-31",
+      "note": "The short form: every size equal. Weights of 7.6, 15, 29.5, 31.5 and 69 g, where THK has 8, 16, 30, 31.5 and 69, which are used. B is measured over the outer sides of the grooves"
+    },
+    {
+      "name": "Samick, catalogue 1501E, LM-L",
+      "kind": "maker's table",
+      "address": "https://aimsindustrial.com.au/cdn/shop/files/Samick-Long-Linear-Bushing-LM-L-Asian-Standard-Catalogue-Cover-and-Pages-64-65.pdf",
+      "read": "2026-12-31",
+      "note": "The long form: every size and every weight equal"
+    },
+    {
+      "name": "SLS Bearings, Samick LM8UU",
+      "kind": "distributor",
+      "address": "https://shop.slsbearings.com/sg/samick-lm8uu-linear-bushing.html",
+      "read": "2026-12-31",
+      "note": "15 x 24 and 16 g, as a search showed the page"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 5500,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "why": "Sleeve and cage have eighteen round and ring faces between them, of about a hundred sides each: the two grooves take a third of them."
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "LM6UU",
+        "long": false
+      },
+      "designation": "LM6UU",
+      "size": [12, 12, 19],
+      "solids": 2,
+      "volume": {
+        "from": 1524.8163,
+        "to": 1571.4944,
+        "why": "The sleeve is 0.15 x (12 - 6) thick, so 10.2 inside: pi/4 x (12^2 - 10.2^2) x 19 = 596.31; less two grooves pi/4 x (12^2 - 11.5^2) x 1.1 = 20.30 and two bevels of 0.3, 3.34; cage pi/4 x (10.2^2 - 6^2) x (19 - 2 x 0.3) = 983.27; together 1555.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 6, D 12, L 19, B 13.5, W 1.1, D1 11.5. How thick the sleeve is is the model's own"
+    },
+    {
+      "set": {
+        "size": "LM6UU",
+        "long": true
+      },
+      "designation": "LM6LUU",
+      "size": [12, 12, 35],
+      "solids": 2,
+      "volume": {
+        "from": 2854.841,
+        "to": 2942.2341,
+        "why": "The sleeve is 0.15 x (12 - 6) thick, so 10.2 inside: pi/4 x (12^2 - 10.2^2) x 35 = 1098.46; less two grooves pi/4 x (12^2 - 11.5^2) x 1.1 = 20.30 and two bevels of 0.3, 3.34; cage pi/4 x (10.2^2 - 6^2) x (35 - 2 x 0.3) = 1838.28; together 2913.10 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 6, D 12, L 35, B 27, W 1.1, D1 11.5. How thick the sleeve is is the model's own"
+    },
+    {
+      "set": {
+        "size": "LM8UU",
+        "long": false
+      },
+      "designation": "LM8UU",
+      "size": [15, 15, 24],
+      "solids": 2,
+      "volume": {
+        "from": 2878.607,
+        "to": 2966.7276,
+        "why": "The sleeve is 0.15 x (15 - 8) thick, so 12.9 inside: pi/4 x (15^2 - 12.9^2) x 24 = 1104.40; less two grooves pi/4 x (15^2 - 14.3^2) x 1.1 = 35.44 and two bevels of 0.35, 5.68; cage pi/4 x (12.9^2 - 8^2) x (24 - 2 x 0.35) = 1874.08; together 2937.35 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, D 15, L 24, B 17.5, W 1.1, D1 14.3. How thick the sleeve is is the model's own"
+    },
+    {
+      "set": {
+        "size": "LM8UU",
+        "long": true
+      },
+      "designation": "LM8LUU",
+      "size": [15, 15, 45],
+      "solids": 2,
+      "volume": {
+        "from": 5480.9295,
+        "to": 5648.7131,
+        "why": "The sleeve is 0.15 x (15 - 8) thick, so 12.9 inside: pi/4 x (15^2 - 12.9^2) x 45 = 2070.74; less two grooves pi/4 x (15^2 - 14.3^2) x 1.1 = 35.44 and two bevels of 0.35, 5.68; cage pi/4 x (12.9^2 - 8^2) x (45 - 2 x 0.35) = 3563.17; together 5592.79 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, D 15, L 45, B 35, W 1.1, D1 14.3. How thick the sleeve is is the model's own"
+    },
+    {
+      "set": {
+        "size": "LM10UU",
+        "long": false
+      },
+      "designation": "LM10UU",
+      "size": [19, 19, 29],
+      "solids": 2,
+      "volume": {
+        "from": 5625.3055,
+        "to": 5797.5087,
+        "why": "The sleeve is 0.15 x (19 - 10) thick, so 16.3 inside: pi/4 x (19^2 - 16.3^2) x 29 = 2170.83; less two grooves pi/4 x (19^2 - 18^2) x 1.3 = 75.56 and two bevels of 0.45, 11.90; cage pi/4 x (16.3^2 - 10^2) x (29 - 2 x 0.45) = 3656.73; together 5740.11 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, D 19, L 29, B 22, W 1.3, D1 18. How thick the sleeve is is the model's own"
+    },
+    {
+      "set": {
+        "size": "LM10UU",
+        "long": true
+      },
+      "designation": "LM10LUU",
+      "size": [19, 19, 55],
+      "solids": 2,
+      "volume": {
+        "from": 10848.4232,
+        "to": 11180.5177,
+        "why": "The sleeve is 0.15 x (19 - 10) thick, so 16.3 inside: pi/4 x (19^2 - 16.3^2) x 55 = 4117.10; less two grooves pi/4 x (19^2 - 18^2) x 1.3 = 75.56 and two bevels of 0.45, 11.90; cage pi/4 x (16.3^2 - 10^2) x (55 - 2 x 0.45) = 7040.17; together 11069.82 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, D 19, L 55, B 44, W 1.3, D1 18. How thick the sleeve is is the model's own"
+    },
+    {
+      "set": {
+        "size": "LM12UU",
+        "long": false
+      },
+      "designation": "LM12UU",
+      "size": [21, 21, 30],
+      "solids": 2,
+      "volume": {
+        "from": 6630.7518,
+        "to": 6833.734,
+        "why": "The sleeve is 0.15 x (21 - 12) thick, so 18.3 inside: pi/4 x (21^2 - 18.3^2) x 30 = 2500.16; less two grooves pi/4 x (21^2 - 20^2) x 1.3 = 83.72 and two bevels of 0.45, 13.17; cage pi/4 x (18.3^2 - 12^2) x (30 - 2 x 0.45) = 4362.81; together 6766.07 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 12, D 21, L 30, B 23, W 1.3, D1 20. How thick the sleeve is is the model's own"
+    },
+    {
+      "set": {
+        "size": "LM12UU",
+        "long": true
+      },
+      "designation": "LM12LUU",
+      "size": [21, 21, 57],
+      "solids": 2,
+      "volume": {
+        "from": 12802.8975,
+        "to": 13194.8229,
+        "why": "The sleeve is 0.15 x (21 - 12) thick, so 18.3 inside: pi/4 x (21^2 - 18.3^2) x 57 = 4750.30; less two grooves pi/4 x (21^2 - 20^2) x 1.3 = 83.72 and two bevels of 0.45, 13.17; cage pi/4 x (18.3^2 - 12^2) x (57 - 2 x 0.45) = 8410.77; together 13064.18 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 12, D 21, L 57, B 46, W 1.3, D1 20. How thick the sleeve is is the model's own"
+    },
+    {
+      "set": {
+        "size": "LM16UU",
+        "long": false
+      },
+      "designation": "LM16UU",
+      "size": [28, 28, 37],
+      "solids": 2,
+      "volume": {
+        "from": 14557.1692,
+        "to": 15002.7969,
+        "why": "The sleeve is 0.15 x (28 - 16) thick, so 24.4 inside: pi/4 x (28^2 - 24.4^2) x 37 = 5481.83; less two grooves pi/4 x (28^2 - 27^2) x 1.6 = 138.23 and two bevels of 0.6, 31.21; cage pi/4 x (24.4^2 - 16^2) x (37 - 2 x 0.6) = 9541.87; together 14854.25 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 16, D 28, L 37, B 26.5, W 1.6, D1 27. How thick the sleeve is is the model's own"
+    },
+    {
+      "set": {
+        "size": "LM16UU",
+        "long": true
+      },
+      "designation": "LM16LUU",
+      "size": [28, 28, 70],
+      "solids": 2,
+      "volume": {
+        "from": 27968.2513,
+        "to": 28824.4222,
+        "why": "The sleeve is 0.15 x (28 - 16) thick, so 24.4 inside: pi/4 x (28^2 - 24.4^2) x 70 = 10371.03; less two grooves pi/4 x (28^2 - 27^2) x 1.6 = 138.23 and two bevels of 0.6, 31.21; cage pi/4 x (24.4^2 - 16^2) x (70 - 2 x 0.6) = 18337.45; together 28539.03 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 16, D 28, L 70, B 53, W 1.6, D1 27. How thick the sleeve is is the model's own"
+    },
+    {
+      "set": {
+        "size": "LM9UU"
+      },
+      "refused": ["notAmong size"],
+      "from": "The datasheet: there is no LM9UU"
+    },
+    {
+      "set": {
+        "size": "LM8UU",
+        "L": 30
+      },
+      "refused": ["notFree L"],
+      "from": "The datasheet: the length is fixed by the size and the form"
+    },
+    {
+      "set": {
+        "size": "LM8UU",
+        "long": false
+      },
+      "typed": {
+        "long": true
+      },
+      "refused": ["notFree long"],
+      "from": "The datasheet: a switch is chosen, not typed; the selection is false and the flag written is true"
+    }
+  ]
+}

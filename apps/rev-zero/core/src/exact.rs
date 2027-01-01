@@ -13,7 +13,7 @@ use crate::replicad::Replicad;
 use crate::scripted;
 use crate::solidgrad::SolidGrad;
 use crate::source::Parameter;
-use crate::values::ModelFacts;
+use crate::values::{ModelFacts, RuleNow};
 
 #[derive(Default)]
 pub(crate) struct Exact {
@@ -48,7 +48,7 @@ impl Exact {
 
 impl Kernel for Exact {
     fn identity(&self) -> Identity {
-        Identity { id: "exact", version: "Replicad mended 1 and SolidGrad" }
+        Identity { id: "exact", version: "Replicad mended 3 and SolidGrad" }
     }
 
     fn extensions(&self) -> &'static [&'static str] {
@@ -65,6 +65,10 @@ impl Kernel for Exact {
 
     fn facts(&self, input: &Input<'_>) -> Result<ModelFacts, EngineError> {
         self.maker(input)?.facts(input)
+    }
+
+    fn rules(&self, input: &Input<'_>) -> Result<Vec<RuleNow>, EngineError> {
+        self.maker(input)?.rules(input)
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {

@@ -22,13 +22,15 @@ nonisolated enum SceneAsk: Sendable {
     case look(String?)
     /// An idea is an alternative to what it is started from. The screen stays where it is.
     case fork(name: String, at: String?, by: SceneAuthor?)
-    case show, close(by: SceneAuthor?), adopt(regardless: Bool, by: SceneAuthor?)
+    case show, close(by: SceneAuthor?)
+    /// `parts` is what the person chose where both have other states of the same parts.
+    case adopt(regardless: Bool, by: SceneAuthor?, parts: [PartsChoice] = [])
 
     /// Whether an agent asks. What the person holds then stays in their hand.
     var isAgents: Bool {
         switch self {
         case .write, .takeBack: true
-        case .propose(_, let author), .fork(_, _, let author), .close(let author), .adopt(_, let author): author != nil
+        case .propose(_, let author), .fork(_, _, let author), .close(let author), .adopt(_, let author, _): author != nil
         case .change, .hold, .drag, .lift, .undo, .redo, .restore, .look, .show: false
         }
     }
@@ -53,6 +55,9 @@ nonisolated struct ScenePlacing: Sendable {
     enum Thing: Sendable {
         /// Without files its model is in the project already. `traits` is what else is said of it.
         case new(name: String, path: String, files: [ProjectFile], traits: [SceneTrait])
+        /// A part of the catalogue with its choices. Its files come along, and the project's list of parts says so.
+        /// One of another project says where it is taken from.
+        case part(name: String, part: String, values: [ParameterOverride], theirs: PartsBringing? = nil)
         case there(item: String)
     }
 
@@ -61,6 +66,16 @@ nonisolated struct ScenePlacing: Sendable {
     var side: SceneSide
     /// Between their boxes, in millimetres.
     var gap: Double
+}
+
+/// A part of another project on its way into this one.
+nonisolated struct PartsBringing: Sendable {
+    let source: PartsSource
+    let part: String
+    /// What the person chose when the two projects had something else under one name.
+    var way: PartsRemedy?
+    /// The other project is on this device and can be opened.
+    let isNear: Bool
 }
 
 /// A change that was measured and has not landed, with what it was worked out from.
@@ -87,7 +102,23 @@ nonisolated enum SceneSearch: Sendable {
     case nowhere(SceneSpot)
     /// Another file has this path.
     case taken
+    /// The part cannot be taken, and why, for the person.
+    case refused(String)
     case impossible
+}
+
+/// What a wish for parts comes to.
+nonisolated enum PartsPlan: Sendable {
+    /// It was built where nobody sees it, and everything that had a shape has one still.
+    case ready(SceneProposal)
+    /// Why nothing changes, for the person.
+    case refused(String)
+}
+
+/// What the person sees of the project's parts: those that are not built, and those that the catalogue has newer.
+nonisolated struct PartsState: Equatable, Sendable {
+    var troubles: [PartsTrouble] = []
+    var offers: [PartsOffer] = []
 }
 
 /// A project's model in words: its files and values.
@@ -153,14 +184,14 @@ actor SceneKeeper {
     private let longJobs = DispatchQueue(label: "com.taucad.revzero.scene.long-jobs", qos: .utility)
 
     /// The viewer and the room draw what this one shows. A picture for an agent has a camera of its own.
-    private static let surface: UInt32 = 0
+    static let surface: UInt32 = 0
     /// The main one. Every other view has a name that was drawn at random.
     static let mainView = String(repeating: "0", count: 32)
 
     /// Only the newest is kept for whoever listens.
     nonisolated let news: AsyncStream<SceneNews>
     private let teller: AsyncStream<SceneNews>.Continuation
-    private let host: SceneHost
+    let host: SceneHost
     private let device: any MTLDevice
     private var asks = 0
     private var isShown = false
@@ -223,6 +254,10 @@ actor SceneKeeper {
             )
         )
         host.setTitle(title: project.name)
+        // Without it a project opens and is built all the same, and only takes no new parts.
+        if let shelf = PartsCatalogue.shelf {
+            do { try host.setLibrary(index: shelf.index, folder: shelf.folder) } catch { PartsCatalogue.log.error("Not read: \(error, privacy: .public)") }
+        }
         self.device = device
         (news, teller) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
     }
@@ -251,7 +286,8 @@ actor SceneKeeper {
         case .fork(let name, let version, let author): try host.fork(by: author.map(agent(for:)), view: view, name: name, at: version)
         case .show: try host.show(view: view)
         case .close(let author): try host.close(by: author.map(agent(for:)), view: view)
-        case .adopt(let regardless, let author): try host.adopt(by: author.map(agent(for:)), view: view, regardless: regardless)
+        case .adopt(let regardless, nil, let parts) where !parts.isEmpty: try host.adoptWith(view: view, regardless: regardless, choices: parts)
+        case .adopt(let regardless, let author, _): try host.adopt(by: author.map(agent(for:)), view: view, regardless: regardless)
         }
     }
 
@@ -457,6 +493,56 @@ actor SceneKeeper {
         return await seen(version, with: SceneChange(files: [], start: nil, values: [], items: []))
     }
 
+    // MARK: - Parts of the catalogue
+
+    /// As it is on the screen, or as it opened.
+    func parts() -> PartsState { PartsState(troubles: host.partTroubles(name: Self.surface), offers: host.partOffers()) }
+
+    /// Work a wish out and build it, before anybody sees it. The person's own changes land without a trial, but this one was
+    /// made by somebody else. What is ready has to be asked for with `SceneAsk.propose`.
+    func plan(_ wish: PartsWish, in view: String) async -> PartsPlan {
+        await plan(in: view) { host.partsChangeAt(version: $0, wish: wish, with: $1) }
+    }
+
+    /// The same for a part of another project that is here already and is taken as it is there now.
+    func plan(_ theirs: PartsBringing, in view: String) async -> PartsPlan {
+        await plan(in: view) { host.bringChangeBy(version: $0, source: theirs.source, parts: [theirs.part], way: theirs.way, with: $1) }
+    }
+
+    private func plan(in view: String, by work: (String, SceneChange) -> PartsPlanned?) async -> PartsPlan {
+        let nothing = SceneChange(files: [], start: nil, values: [], items: [])
+        guard let page = host.pageIn(view: view), let planned = work(page.version, nothing) else {
+            return .refused("That could not be done. Try again.")
+        }
+        switch planned {
+        case .refused(let refusal): return .refused(host.partRefusalSaid(refusal: refusal))
+        case .change(let change, let read):
+            let tested = await test(change, in: view)
+            if let words = host.partChangeBreaks(view: view, change: change, tested: tested) {
+                drop(tested)
+                return .refused(words)
+            }
+            return .ready(SceneProposal(tested: tested, version: page.version, read: read, change: change, item: "", former: [], size: [], wrong: [], unseen: []))
+        }
+    }
+
+    /// What another project has for this one.
+    func goods(of source: PartsSource, in view: String) -> PartsGoods? { host.pageIn(view: view).map { host.partsGoods(version: $0.version, source: source) } }
+
+    /// What stands in the way of taking a part from there, or nothing.
+    func clash(_ theirs: PartsBringing, in view: String) -> PartsClash? {
+        host.pageIn(view: view).flatMap { host.partsClash(version: $0.version, source: theirs.source, parts: [theirs.part], way: theirs.way, isNear: theirs.isNear) }
+    }
+
+    /// What the person has to choose before an idea can be used: parts that both changed.
+    func partQuestions(in view: String) -> [PartsAsked] { said(host.partQuestions(view: view)) }
+
+    /// The same of another device's version, in words.
+    func said(_ questions: [PartsQuestion]) -> [PartsAsked] { questions.isEmpty ? [] : host.partQuestionsAsked(questions: questions) }
+
+    /// What there is to buy and to make for all that is on the screen.
+    func needed(_ parts: [ListedPart], for ways: Ways) -> NeededParts { host.neededParts(name: Self.surface, parts: parts, ways: ways) }
+
     // MARK: - Placing
 
     /// Build a thing where nobody sees it, and find where it can stand. What is found has to be asked
@@ -465,17 +551,35 @@ actor SceneKeeper {
         guard let page = host.pageIn(view: view) else { return .impossible }
         var change = SceneChange(files: [], start: nil, values: [], items: [])
         let item: String, former: [SceneTrait]
+        // What a part was taken from.
+        var held: [SceneThing] = []
         switch placing.thing {
         case .there(let there):
             item = there
             former = [.place(rows: page.items.first { $0.item == there }?.place)]
+        case .part(let name, let part, let values, let theirs):
+            item = host.newItem()
+            former = [.there(is: false)]
+            let traits: [SceneTrait] = [.there(is: true), .model(path: partsPlace(part: part)), .name(name: name)]
+            change.items = (traits + values.map { .value(value: SceneValue(name: $0.name, literal: $0.literal)) }).map { SceneItemChange(item: item, change: $0) }
+            let planned = if let theirs {
+                host.bringChangeBy(version: page.version, source: theirs.source, parts: [part], way: theirs.way, with: change)
+            } else {
+                host.partsChangeAt(version: page.version, wish: .take(parts: [part]), with: change)
+            }
+            switch planned {
+            case .change(let whole, let read): (change, held) = (whole, read)
+            case .refused(let refusal): return .refused(host.partRefusalSaid(refusal: refusal))
+            case nil: return .impossible
+            }
         case .new(let name, let path, let files, let traits):
             item = host.newItem()
             former = [.there(is: false)]
             let (texts, others) = (plain(page).files, Set(page.files.map(\.path)))
             for file in files {
                 if let there = texts[file.path], let bytes = file.bytes, there == String(data: bytes, encoding: .utf8) { continue }
-                guard !others.contains(file.path) else { return .taken }
+                // Only the core writes in the copies of parts, and it has worked out what they come to.
+                guard !others.contains(file.path) || isPartsCopy(path: file.path) else { return .taken }
                 change.files.append(file)
             }
             change.items = [
@@ -494,7 +598,7 @@ actor SceneKeeper {
         let size = landmark?.solid.map { zip($0.min, $0.max).map { $1 - $0 } } ?? []
         let tested = SceneTest(after: camera, before: await seenBefore(camera, page.version))
         return .found(
-            SceneProposal(tested: tested, version: page.version, read: read, change: change, item: item, former: former, size: size, wrong: landmark?.wrong ?? [], unseen: unseen)
+            SceneProposal(tested: tested, version: page.version, read: read + held, change: change, item: item, former: former, size: size, wrong: landmark?.wrong ?? [], unseen: unseen)
         )
     }
 
@@ -771,7 +875,7 @@ final class ModelPage {
     }
 
     let view: String
-    private let stage: SceneKeeper
+    let stage: SceneKeeper
     private weak var document: ModelDocument?
     /// As it was called last, for whoever still reads when the project was closed.
     private var project: Project

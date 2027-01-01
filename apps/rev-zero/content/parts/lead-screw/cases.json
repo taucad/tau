@@ -1,0 +1,211 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Handson Technology, T8 nut for Tr8x8 (P2), four starts",
+      "kind": "seller's data sheet",
+      "address": "https://www.handsontec.com/dataspecs/linear%20motion/T8-Copper-Nut.pdf",
+      "read": "2026-12-31",
+      "note": "Tr8x8: diameter 8, pitch 2, four starts"
+    },
+    {
+      "name": "Pololu, traveling nut for Tr8x8 (P2) rods",
+      "kind": "seller's page",
+      "address": "https://www.pololu.com/product/2688",
+      "read": "2026-12-31",
+      "note": "Tr8x8 again: 8 mm, four threads 2 apart, 8 mm of travel for a turn"
+    },
+    {
+      "name": "HTA3D, T8x2 nut",
+      "kind": "seller's page",
+      "address": "https://www.hta3d.com/en/t8-2-pom-flange-nut-for-8-mm-trapezoidal-lead-screw",
+      "read": "2026-12-31",
+      "note": "Tr8x2: diameter 8, pitch 2, lead 2, one start"
+    },
+    {
+      "name": "ArduShop, T8x2 nut",
+      "kind": "seller's page",
+      "address": "https://ardushop.ro/en/profiles-transmission-and-cnc-control/2680-piulita-t8-cu-1-inceput-6427854040459.html",
+      "read": "2026-12-31",
+      "note": "Tr8x2 again: one start, 2 mm for a turn"
+    },
+    {
+      "name": "VXB, 370 mm Tr8x4 screw",
+      "kind": "seller's page",
+      "address": "https://vxb.com/products/2pcs-370mm-tr8x4-lead-screw-brass-nut-acme",
+      "read": "2026-12-31",
+      "note": "Tr8x4: pitch 2, two starts, lead 4, stainless steel 304. The one source for this lead; diameter and pitch are those of the other two"
+    },
+    {
+      "name": "Accu, Tr10x2 lead screws",
+      "kind": "seller's page",
+      "address": "https://accu-components.com/us/trapezoidal-lead-screws/1011148-PTGSG-10x2-01-R-260",
+      "read": "2026-12-31",
+      "note": "Tr10x2: 10 mm, lead 2, one start. Read in the extract that a search returned"
+    },
+    {
+      "name": "Thomson, SRT10X2M",
+      "kind": "maker's page",
+      "address": "https://thomsonlinear.com/en/product/SRT10X2M",
+      "read": "2026-12-31",
+      "note": "Tr10x2 again: 10 mm, 2 mm for a turn, stainless. Read in the extract that a search returned"
+    },
+    {
+      "name": "Handson Technology, T12x3 lead screw",
+      "kind": "seller's data sheet",
+      "address": "https://www.handsontec.com/dataspecs/linear%20motion/T12%20lead-screw.pdf",
+      "read": "2026-12-31",
+      "note": "Tr12x3: diameter 12, pitch 3, one start, stainless steel"
+    },
+    {
+      "name": "AMES, trapezoidal threads of DIN 103",
+      "kind": "public table",
+      "address": "https://amesweb.info/Screws/trapezoidal-thread-chart.aspx",
+      "read": "2026-12-31",
+      "note": "Tr10x2 and Tr12x3 are in the standard. Tr8 is there with a pitch of 1.5 only, so the 2 mm on 8 mm is a size of the trade and the part claims no standard"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "Tr8x2",
+        "length": 50
+      },
+      "designation": "Tr8x2 x 50",
+      "size": [8, 8, 50],
+      "solids": 1,
+      "volume": {
+        "from": 2457.1077,
+        "to": 2532.3253,
+        "why": "pi x 4^2 x 50, less two chamfers of 0.5 = 6.02; together 2507.25 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, pitch 2, 1 start, lead 2. The thread is drawn as a cylinder of its outside diameter, so the volume is that of the blank"
+    },
+    {
+      "set": {
+        "thread": "Tr8x2",
+        "length": 1000
+      },
+      "designation": "Tr8x2 x 1000",
+      "size": [8, 8, 1000],
+      "solids": 1,
+      "volume": {
+        "from": 49254.2719,
+        "to": 50762.0557,
+        "why": "pi x 4^2 x 1000, less two chamfers of 0.5 = 6.02; together 50259.46 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, pitch 2, 1 start, lead 2. The thread is drawn as a cylinder of its outside diameter, so the volume is that of the blank"
+    },
+    {
+      "set": {
+        "thread": "Tr8x4",
+        "length": 50
+      },
+      "designation": "Tr8x4 x 50",
+      "size": [8, 8, 50],
+      "solids": 1,
+      "volume": {
+        "from": 2457.1077,
+        "to": 2532.3253,
+        "why": "pi x 4^2 x 50, less two chamfers of 0.5 = 6.02; together 2507.25 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, pitch 2, 2 starts, lead 4. The thread is drawn as a cylinder of its outside diameter, so the volume is that of the blank"
+    },
+    {
+      "set": {
+        "thread": "Tr8x8",
+        "length": 1000
+      },
+      "designation": "Tr8x8 x 1000",
+      "size": [8, 8, 1000],
+      "solids": 1,
+      "volume": {
+        "from": 49254.2719,
+        "to": 50762.0557,
+        "why": "pi x 4^2 x 1000, less two chamfers of 0.5 = 6.02; together 50259.46 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 8, pitch 2, 4 starts, lead 8. The thread is drawn as a cylinder of its outside diameter, so the volume is that of the blank"
+    },
+    {
+      "set": {
+        "thread": "Tr10x2",
+        "length": 50
+      },
+      "designation": "Tr10x2 x 50",
+      "size": [10, 10, 50],
+      "solids": 1,
+      "volume": {
+        "from": 3841.0107,
+        "to": 3958.5926,
+        "why": "pi x 5^2 x 50, less two chamfers of 0.5 = 7.59; together 3919.40 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 10, pitch 2, 1 start, lead 2. The thread is drawn as a cylinder of its outside diameter, so the volume is that of the blank"
+    },
+    {
+      "set": {
+        "thread": "Tr12x3",
+        "length": 1000
+      },
+      "designation": "Tr12x3 x 1000",
+      "size": [12, 12, 1000],
+      "solids": 1,
+      "volume": {
+        "from": 110826.4091,
+        "to": 114219.0543,
+        "why": "pi x 6^2 x 1000, less two chamfers of 0.5 = 9.16; together 113088.17 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d 12, pitch 3, 1 start, lead 3. The thread is drawn as a cylinder of its outside diameter, so the volume is that of the blank"
+    },
+    {
+      "set": {
+        "thread": "Tr8x3"
+      },
+      "refused": ["notAmong thread"],
+      "from": "The datasheet: no Tr8x3 here"
+    },
+    {
+      "set": {
+        "thread": "Tr8x8",
+        "length": 1200
+      },
+      "refused": ["above length"],
+      "from": "The datasheet: the greatest length is 1000"
+    },
+    {
+      "set": {
+        "thread": "Tr8x8",
+        "lead": 2
+      },
+      "refused": ["notFree lead"],
+      "from": "The datasheet: the lead is fixed by the thread"
+    }
+  ]
+}

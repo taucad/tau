@@ -1,0 +1,119 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "GCT, USB4105",
+      "kind": "maker's drawing",
+      "address": "https://www.farnell.com/cad/3307614.pdf",
+      "read": "2026-12-31",
+      "note": "16 pin: 7.35 x 8.94 x 3.31; opening 8.34 x 2.56; axis 1.73 over the board; feet 0.8 and 1.1 wide at 2.60 and 6.78, 8.64 apart, 0.95 long; pegs of 0.5, 5.78 apart at 6.28 and 0.6 long; contacts 0.2 wide and 0.38 beyond the shell"
+    },
+    {
+      "name": "GCT, USB4125",
+      "kind": "maker's drawing",
+      "address": "https://gct.co/Files/Drawings/USB4125.pdf",
+      "read": "2026-12-31",
+      "note": "6 pin: 6.80 x 8.94 x 3.16; opening 8.34 x 2.56; feet 0.8 wide at 2.60 and 6.40, 1.00 long; contacts 0.50, 0.56 and 0.60 wide, 1.00, 3.04 and 5.50 apart"
+    },
+    {
+      "name": "GCT, USB4520",
+      "kind": "maker's drawing",
+      "address": "https://www.farnell.com/cad/3945819.pdf",
+      "read": "2026-12-31",
+      "note": "Mid-mount: 6.5 x 8.94 x 3.16, 2.10 under the contacts' plane; steel of 0.30, contacts of 0.12; feet 1.2 and 0.8 wide at 2.10 and 6.10, 11.24 apart, 0.85 down; contacts 0.7 beyond the shell; tongue 6.69 x 0.70, its root 1.20, 4.45 long, the wall behind it at 4.60"
+    },
+    {
+      "name": "Access Communications, USB connector dimensions",
+      "kind": "distributor",
+      "address": "https://www.accesscomms.com.au/usb-connector-dimensions/",
+      "read": "2026-12-31",
+      "note": "The opening 8.34 x 2.56, as a search showed the page. The specification itself was not read"
+    },
+    {
+      "name": "Mouser, GCT USB4105",
+      "kind": "distributor",
+      "address": "https://www.mouser.co.il/new/gct/gct-usb4105-usb2-connector",
+      "read": "2026-12-31",
+      "note": "3.31 high, as a search showed the page. Feet, pegs, contacts and lengths are given by GCT alone; the 8.94 is the same in its three drawings"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 6000,
+    "kept_bytes": 4000000,
+    "package_bytes": 65536,
+    "why": "What is kept goes up and down by about a megabyte from run to run."
+  },
+  "cases": [
+    {
+      "set": {
+        "mount": "16 pin, on the board"
+      },
+      "designation": "USB-C socket, 16 pin, on the board",
+      "size": [7.73, 8.94, 4.26],
+      "solids": 22,
+      "volume": {
+        "from": 124.5908,
+        "to": 128.4048,
+        "why": "Shell: the ring between 8.94 x 3.16 and 8.34 x 2.56, both with round ends, 6.163 mm2 x 7.35 = 45.30; feet = 2.36; insulator with its tongue of 6.69 x 0.7 = 78.65; pegs = 0.29; contacts 0.12 thick = 0.53; together 127.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "USB4105: shell 7.35 x 8.94, its top 3.31 over the board, feet 0.95 under it, contacts 0.38 beyond it"
+    },
+    {
+      "set": {
+        "mount": "6 pin, power only"
+      },
+      "designation": "USB-C socket, 6 pin, power only",
+      "size": [6.8, 8.94, 4.16],
+      "solids": 11,
+      "volume": {
+        "from": 108.9147,
+        "to": 112.2489,
+        "why": "Shell: the ring between 8.94 x 3.16 and 8.34 x 2.56, both with round ends, 6.163 mm2 x 6.8 = 41.91, less what is cut away over the contacts, about 1.2 x 5.9 x 0.3 = 2.12; feet = 1.88; insulator with its tongue of 6.69 x 0.7 = 69.06; pegs = 0.00; contacts 0.12 thick = 0.40; together 111.14 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "USB4125: 6.8 x 8.94 x 3.16, feet 1.0 under the board; its shell ends 5.60 from the front over the contacts"
+    },
+    {
+      "set": {
+        "mount": "mid-mount"
+      },
+      "designation": "USB-C socket, mid-mount",
+      "size": [7.2, 11.54, 3.16],
+      "solids": 20,
+      "volume": {
+        "from": 102.5484,
+        "to": 105.6877,
+        "why": "Shell: the ring between 8.94 x 3.16 and 8.34 x 2.56, both with round ends, 6.163 mm2 x 6.5 = 40.06; feet = 2.62; insulator with its tongue of 6.69 x 0.7 = 61.69; pegs = 0.00; contacts 0.12 thick = 0.27; together 104.64 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "USB4520: shell 6.5 x 8.94 x 3.16, 2.1 of it under the board's top; contacts 0.7 beyond it; the feet 11.24 apart from middle to middle, and 0.3 thick, so 11.54 over all"
+    },
+    {
+      "set": {
+        "mount": "vertical"
+      },
+      "refused": ["notAmong mount"],
+      "from": "The datasheet: an upright socket is none of its forms"
+    },
+    {
+      "set": {
+        "mount": "mid-mount",
+        "length": 8
+      },
+      "refused": ["notFree length"],
+      "from": "The datasheet: the length is fixed by the form"
+    }
+  ]
+}

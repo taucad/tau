@@ -1,0 +1,536 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI", "PhysicsMassAPI"]
+    variants = {
+        string size = "MGN12"
+    }
+    prepend variantSets = ["size"]
+)
+{
+    custom string tau:part:name = "Carriage for a miniature rail"
+    custom string tau:part:summary = "Sits on a rail that runs along X with its top at Z = 0, and is centred over it."
+    custom token tau:part:category = "motion/rails"
+    custom string[] tau:part:words = ["MGN block", "rail block", "slider", "linear guide carriage"]
+    custom string tau:part:designation = "{size}{length}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["balls", "ball ways", "end seals in detail", "grease holes", "helical thread"]
+    custom string[] tau:part:dimensions = ["HIWIN, MG series, catalogue GW-11-5-EN-2207-K, table 3.79: H, H1, W, B, C, L1, L, M x l", "HIWIN, MG Series 2025: the same, and the weight", "The gap round the rail, 0.2, and how far the end caps stand back, 0.3: the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:size (
+        doc = "Designation"
+    )
+    custom string tau:part:params:length (
+        doc = "Block: C is the usual one, H the long one for heavy loads"
+    )
+    custom double tau:part:params:WR (
+        doc = "Width of its rail"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:HR (
+        doc = "Height of its rail"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:H (
+        doc = "Height of the top above the foot of the rail"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:H1 (
+        doc = "Height of the underside above the foot of the rail"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:W (
+        doc = "Width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:B (
+        doc = "Distance of the threads across"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:M (
+        doc = "Thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:deep (
+        doc = "Depth of the thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:L (
+        doc = "Length over the end caps"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:L1 (
+        doc = "Length of the steel block"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:C (
+        doc = "Distance of the threads along the rail"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "MGN7" (
+            variants = {
+                string length = "C"
+            }
+            prepend variantSets = "length"
+        ) {
+            custom string tau:part:params:size = "MGN7"
+            custom double tau:part:params:WR = 7
+            custom double tau:part:params:HR = 4.8
+            custom double tau:part:params:H = 8
+            custom double tau:part:params:H1 = 1.5
+            custom double tau:part:params:W = 17
+            custom double tau:part:params:B = 12
+            custom double tau:part:params:M = 2
+            custom double tau:part:params:deep = 2.5
+            variantSet "length" = {
+                "C" {
+                    custom string tau:part:params:length = "C"
+                    custom double tau:part:params:L = 22.5
+                    custom double tau:part:params:L1 = 13.5
+                    custom double tau:part:params:C = 8
+                    float physics:mass = 0.01
+
+                    def Xform "Thread_1"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-4, -6, 3.2)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_2"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (4, -6, 3.2)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_3"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-4, 6, 3.2)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_4"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (4, 6, 3.2)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+                "H" {
+                    custom string tau:part:params:length = "H"
+                    custom double tau:part:params:L = 30.8
+                    custom double tau:part:params:L1 = 21.8
+                    custom double tau:part:params:C = 13
+                    float physics:mass = 0.015
+
+                    def Xform "Thread_1"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-6.5, -6, 3.2)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_2"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (6.5, -6, 3.2)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_3"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-6.5, 6, 3.2)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_4"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (6.5, 6, 3.2)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+        }
+        "MGN9" (
+            variants = {
+                string length = "C"
+            }
+            prepend variantSets = "length"
+        ) {
+            custom string tau:part:params:size = "MGN9"
+            custom double tau:part:params:WR = 9
+            custom double tau:part:params:HR = 6.5
+            custom double tau:part:params:H = 10
+            custom double tau:part:params:H1 = 2
+            custom double tau:part:params:W = 20
+            custom double tau:part:params:B = 15
+            custom double tau:part:params:M = 3
+            custom double tau:part:params:deep = 3
+            variantSet "length" = {
+                "C" {
+                    custom string tau:part:params:length = "C"
+                    custom double tau:part:params:L = 28.9
+                    custom double tau:part:params:L1 = 18.9
+                    custom double tau:part:params:C = 10
+                    float physics:mass = 0.016
+
+                    def Xform "Thread_1"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-5, -7.5, 3.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_2"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (5, -7.5, 3.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_3"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-5, 7.5, 3.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_4"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (5, 7.5, 3.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+                "H" {
+                    custom string tau:part:params:length = "H"
+                    custom double tau:part:params:L = 39.9
+                    custom double tau:part:params:L1 = 29.9
+                    custom double tau:part:params:C = 16
+                    float physics:mass = 0.026
+
+                    def Xform "Thread_1"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-8, -7.5, 3.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_2"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (8, -7.5, 3.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_3"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-8, 7.5, 3.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_4"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (8, 7.5, 3.5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+        }
+        "MGN12" (
+            variants = {
+                string length = "C"
+            }
+            prepend variantSets = "length"
+        ) {
+            custom string tau:part:params:size = "MGN12"
+            custom double tau:part:params:WR = 12
+            custom double tau:part:params:HR = 8
+            custom double tau:part:params:H = 13
+            custom double tau:part:params:H1 = 3
+            custom double tau:part:params:W = 27
+            custom double tau:part:params:B = 20
+            custom double tau:part:params:M = 3
+            custom double tau:part:params:deep = 3.5
+            variantSet "length" = {
+                "C" {
+                    custom string tau:part:params:length = "C"
+                    custom double tau:part:params:L = 34.7
+                    custom double tau:part:params:L1 = 21.7
+                    custom double tau:part:params:C = 15
+                    float physics:mass = 0.034
+
+                    def Xform "Thread_1"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-7.5, -10, 5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_2"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (7.5, -10, 5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_3"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-7.5, 10, 5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_4"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (7.5, 10, 5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+                "H" {
+                    custom string tau:part:params:length = "H"
+                    custom double tau:part:params:L = 45.4
+                    custom double tau:part:params:L1 = 32.4
+                    custom double tau:part:params:C = 20
+                    float physics:mass = 0.054
+
+                    def Xform "Thread_1"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-10, -10, 5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_2"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (10, -10, 5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_3"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-10, 10, 5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_4"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (10, 10, 5)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+        }
+        "MGN15" (
+            variants = {
+                string length = "C"
+            }
+            prepend variantSets = "length"
+        ) {
+            custom string tau:part:params:size = "MGN15"
+            custom double tau:part:params:WR = 15
+            custom double tau:part:params:HR = 10
+            custom double tau:part:params:H = 16
+            custom double tau:part:params:H1 = 4
+            custom double tau:part:params:W = 32
+            custom double tau:part:params:B = 25
+            custom double tau:part:params:M = 3
+            custom double tau:part:params:deep = 4
+            variantSet "length" = {
+                "C" {
+                    custom string tau:part:params:length = "C"
+                    custom double tau:part:params:L = 42.1
+                    custom double tau:part:params:L1 = 26.7
+                    custom double tau:part:params:C = 20
+                    float physics:mass = 0.059
+
+                    def Xform "Thread_1"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-10, -12.5, 6)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_2"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (10, -12.5, 6)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_3"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-10, 12.5, 6)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_4"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (10, 12.5, 6)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+                "H" {
+                    custom string tau:part:params:length = "H"
+                    custom double tau:part:params:L = 58.8
+                    custom double tau:part:params:L1 = 43.4
+                    custom double tau:part:params:C = 25
+                    float physics:mass = 0.092
+
+                    def Xform "Thread_1"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-12.5, -12.5, 6)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_2"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (12.5, -12.5, 6)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_3"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (-12.5, 12.5, 6)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+
+                    def Xform "Thread_4"
+                    {
+                        custom token tau:mate:kind = "thread-internal"
+                        custom string tau:mate:size = "M{M}"
+                        double3 xformOp:translate = (12.5, 12.5, 6)
+                        uniform token[] xformOpOrder = ["xformOp:translate"]
+                    }
+                }
+            }
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Way"
+    {
+        custom token tau:mate:kind = "axis"
+        float xformOp:rotateY = 90
+        uniform token[] xformOpOrder = ["xformOp:rotateY"]
+    }
+}

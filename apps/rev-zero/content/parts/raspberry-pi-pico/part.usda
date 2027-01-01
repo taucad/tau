@@ -21,8 +21,8 @@ def Xform "Part" (
     custom string tau:part:designation = "{mpn}"
     custom token tau:part:made = "bought"
     custom token tau:part:fidelity = "detailed"
-    custom string[] tau:part:omits = ["small components", "castellations", "silkscreen", "the shield over the radio chip", "pin headers"]
-    custom string[] tau:part:dimensions = ["Raspberry Pi Pico datasheet, mechanical drawing: outline, holes, USB socket", "Raspberry Pi Pico W datasheet, mechanical drawing: outline, holes, USB socket and the place of the radio chip", "The height and the weights: as distributors measure them"]
+    custom string[] tau:part:omits = ["small components", "castellations", "silkscreen", "the shield over the radio chip", "the holes of the pins", "the debug connector of the versions with headers"]
+    custom string[] tau:part:dimensions = ["Raspberry Pi Pico datasheet, mechanical drawing: outline, holes, USB socket and the two rows of pins", "Raspberry Pi Pico W datasheet, mechanical drawing: outline, holes, USB socket and the place of the radio chip", "The height and the weights: as distributors measure them"]
     custom string tau:part:licence = "Apache-2.0"
     custom string tau:part:author = "Rev0"
     custom string tau:part:version = "1"
@@ -56,6 +56,26 @@ def Xform "Part" (
                     custom string tau:part:name = "Raspberry Pi Pico H"
                     custom string tau:part:mpn = "SC0917"
                     float physics:mass = 0.006
+
+                    def Xform "Header_1" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 20
+                        double3 xformOp:translate = (-24.13, -8.89, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+
+                    def Xform "Header_2" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 20
+                        double3 xformOp:translate = (-24.13, 8.89, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
                 }
             }
         }
@@ -78,6 +98,26 @@ def Xform "Part" (
                     custom string tau:part:name = "Raspberry Pi Pico WH"
                     custom string tau:part:mpn = "SC0919"
                     float physics:mass = 0.006
+
+                    def Xform "Header_1" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 20
+                        double3 xformOp:translate = (-24.13, -8.89, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
+
+                    def Xform "Header_2" (
+                        references = @../pin-header/part.usda@
+                    )
+                    {
+                        custom int tau:part:params:pins = 20
+                        double3 xformOp:translate = (-24.13, 8.89, 0)
+                        float xformOp:rotateX = 180
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                    }
                 }
             }
 

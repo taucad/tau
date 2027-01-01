@@ -1,0 +1,325 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The limit of what is kept is above that of the class, for a reason: the number that is measured adds up over the cases of one run, and each of the largest here keeps 7 to 8 MB alone.",
+  "sources": [
+    {
+      "name": "ISO 53:1974 and ISO 53:1998 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "ISO 53:1974, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/3690/215220a7b6fe436c803d65d8ae04eb41/ISO-53-1974.pdf",
+      "read": "2026-12-31",
+      "note": "20 degrees, tips at one module from the reference line, whole depth 2.25 m, root radius 0.38 m, tooth and space equal on the line"
+    },
+    {
+      "name": "KHK, Gear Guide",
+      "kind": "maker's guide",
+      "address": "https://khkgears.us/media/izojpong/gear_guide1.pdf",
+      "read": "2026-12-31",
+      "note": "Table 3.1: addendum 1.00 m, dedendum 1.25 m, depth 2.25 m, clearance 0.25 m, root radius 0.38 m, 20 degrees: all equal"
+    },
+    {
+      "name": "ISO 54:1996 as IS 2535-2:2004 reproduces it",
+      "kind": "standard",
+      "note": "Series I begins 1, 1.25, 1.5, 2, 2.5, 3. The modules 0.5 and 0.8 are not in it: they are sizes of the trade. Read by the reviewer of the plan, not again here"
+    }
+  ],
+  "limits": {
+    "class": "toothed",
+    "first_build_ms": 500,
+    "build_again_ms": 150,
+    "mesh_ms": 300,
+    "triangles": 16000,
+    "kept_bytes": 32000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "m": 1,
+        "teeth": 20,
+        "width": 10,
+        "bore": 5
+      },
+      "designation": "Spur gear m1 x 20 x 10, bore 5",
+      "size": [22.0, 22.0, 10.0],
+      "solids": 1,
+      "volume": {
+        "from": 2821.9204,
+        "to": 2908.3057,
+        "why": "Root circle pi x 8.75^2 = 240.53 mm2, 20 teeth of 3.2999 mm2 each (twice the half angle pi/2z + inv 20 - inv a, added up from the root to the tip) with 0.0581 mm2 of root radius; times 10, less the bore pi x 2.5^2 x 10 and its two chamfers of 0.25; together 2879.51 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The tip circle is m (z + 2) = 22; along X and Y as far as the nearest tooth reaches it"
+    },
+    {
+      "set": {
+        "m": 0.5,
+        "teeth": 12,
+        "width": 2,
+        "bore": 2
+      },
+      "designation": "Spur gear m0.5 x 12 x 2, bore 2",
+      "size": [7.0, 7.0, 2.0],
+      "solids": 1,
+      "volume": {
+        "from": 47.0551,
+        "to": 48.4955,
+        "why": "Root circle pi x 2.375^2 = 17.72 mm2, 12 teeth of 0.7762 mm2 each (twice the half angle pi/2z + inv 20 - inv a, added up from the root to the tip) with 0.0138 mm2 of root radius; times 2, less the bore pi x 1^2 x 2 and its two chamfers of 0.125; together 48.02 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The tip circle is m (z + 2) = 7; along X and Y as far as the nearest tooth reaches it"
+    },
+    {
+      "set": {
+        "m": 1,
+        "teeth": 8,
+        "width": 60,
+        "bore": 2
+      },
+      "designation": "Spur gear m1 x 8 x 60, bore 2",
+      "size": [10.0, 10.0, 60.0],
+      "solids": 1,
+      "volume": {
+        "from": 2616.1682,
+        "to": 2696.255,
+        "why": "Root circle pi x 2.75^2 = 23.76 mm2, 8 teeth of 2.9344 mm2 each (twice the half angle pi/2z + inv 20 - inv a, added up from the root to the tip) with 0.0510 mm2 of root radius; times 60, less the bore pi x 1^2 x 60 and its two chamfers of 0.25; together 2669.56 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The tip circle is m (z + 2) = 10; along X and Y as far as the nearest tooth reaches it"
+    },
+    {
+      "set": {
+        "m": 0.5,
+        "teeth": 120,
+        "width": 60,
+        "bore": 2
+      },
+      "designation": "Spur gear m0.5 x 120 x 60, bore 2",
+      "size": [61.0, 61.0, 60.0],
+      "solids": 1,
+      "volume": {
+        "from": 165825.0586,
+        "to": 170901.3359,
+        "why": "Root circle pi x 29.375^2 = 2710.85 mm2, 120 teeth of 0.9184 mm2 each (twice the half angle pi/2z + inv 20 - inv a, added up from the root to the tip) with 0.0186 mm2 of root radius; times 60, less the bore pi x 1^2 x 60 and its two chamfers of 0.125; together 169209.24 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The tip circle is m (z + 2) = 61; along X and Y as far as the nearest tooth reaches it"
+    },
+    {
+      "set": {
+        "m": 3,
+        "teeth": 120,
+        "width": 30,
+        "bore": 40
+      },
+      "designation": "Spur gear m3 x 120 x 30, bore 40",
+      "size": [366.0, 366.0, 30.0],
+      "solids": 1,
+      "volume": {
+        "from": 2951201.7474,
+        "to": 3041544.6581,
+        "why": "Root circle pi x 176.25^2 = 97590.63 mm2, 120 teeth of 33.0638 mm2 each (twice the half angle pi/2z + inv 20 - inv a, added up from the root to the tip) with 0.6702 mm2 of root radius; times 30, less the bore pi x 20^2 x 30 and its two chamfers of 0.5; together 3011430.35 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The tip circle is m (z + 2) = 366; along X and Y as far as the nearest tooth reaches it"
+    },
+    {
+      "set": {
+        "m": 0.8,
+        "teeth": 17,
+        "width": 8,
+        "bore": 5
+      },
+      "designation": "Spur gear m0.8 x 17 x 8, bore 5",
+      "size": [15.1154, 15.1754, 8.0],
+      "solids": 1,
+      "volume": {
+        "from": 955.1699,
+        "to": 984.4097,
+        "why": "Root circle pi x 5.8^2 = 105.68 mm2, 17 teeth of 2.0731 mm2 each (twice the half angle pi/2z + inv 20 - inv a, added up from the root to the tip) with 0.0367 mm2 of root radius; times 8, less the bore pi x 2.5^2 x 8 and its two chamfers of 0.2; together 974.66 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The tip circle is m (z + 2) = 15.2; along X and Y as far as the nearest tooth reaches it"
+    },
+    {
+      "set": {
+        "m": 1.25,
+        "teeth": 41,
+        "width": 12,
+        "bore": 10
+      },
+      "designation": "Spur gear m1.25 x 41 x 12, bore 10",
+      "size": [53.7034, 53.7386, 12.0],
+      "solids": 1,
+      "volume": {
+        "from": 23161.6393,
+        "to": 23870.6691,
+        "why": "Root circle pi x 24.0625^2 = 1818.99 mm2, 41 teeth of 5.5262 mm2 each (twice the half angle pi/2z + inv 20 - inv a, added up from the root to the tip) with 0.0673 mm2 of root radius; times 12, less the bore pi x 5^2 x 12 and its two chamfers of 0.3125; together 23634.33 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The tip circle is m (z + 2) = 53.75; along X and Y as far as the nearest tooth reaches it"
+    },
+    {
+      "set": {
+        "m": 1.5,
+        "teeth": 30,
+        "width": 15,
+        "bore": 8
+      },
+      "designation": "Spur gear m1.5 x 30 x 15, bore 8",
+      "size": [48.0, 47.84, 15.0],
+      "solids": 1,
+      "volume": {
+        "from": 22379.1512,
+        "to": 23064.2272,
+        "why": "Root circle pi x 20.625^2 = 1336.40 mm2, 30 teeth of 7.7507 mm2 each (twice the half angle pi/2z + inv 20 - inv a, added up from the root to the tip) with 0.1325 mm2 of root radius; times 15, less the bore pi x 4^2 x 15 and its two chamfers of 0.375; together 22835.87 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The tip circle is m (z + 2) = 48; along X and Y as far as the nearest tooth reaches it"
+    },
+    {
+      "set": {
+        "m": 2,
+        "teeth": 24,
+        "width": 20,
+        "bore": 12
+      },
+      "designation": "Spur gear m2 x 24 x 20, bore 12",
+      "size": [52.0, 52.0, 20.0],
+      "solids": 1,
+      "volume": {
+        "from": 32682.239,
+        "to": 33682.7157,
+        "why": "Root circle pi x 21.5^2 = 1452.20 mm2, 24 teeth of 13.4668 mm2 each (twice the half angle pi/2z + inv 20 - inv a, added up from the root to the tip) with 0.2350 mm2 of root radius; times 20, less the bore pi x 6^2 x 20 and its two chamfers of 0.5; together 33349.22 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The tip circle is m (z + 2) = 52; along X and Y as far as the nearest tooth reaches it"
+    },
+    {
+      "set": {
+        "m": 2.5,
+        "teeth": 18,
+        "width": 25,
+        "bore": 15
+      },
+      "designation": "Spur gear m2.5 x 18 x 25, bore 15",
+      "size": [50.0, 49.5077, 25.0],
+      "solids": 1,
+      "volume": {
+        "from": 33697.9582,
+        "to": 34729.5283,
+        "why": "Root circle pi x 19.375^2 = 1179.32 mm2, 18 teeth of 20.3789 mm2 each (twice the half angle pi/2z + inv 20 - inv a, added up from the root to the tip) with 0.3599 mm2 of root radius; times 25, less the bore pi x 7.5^2 x 25 and its two chamfers of 0.5; together 34385.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The tip circle is m (z + 2) = 50; along X and Y as far as the nearest tooth reaches it"
+    },
+    {
+      "set": {
+        "m": 3,
+        "teeth": 8,
+        "width": 60,
+        "bore": 10
+      },
+      "designation": "Spur gear m3 x 8 x 60, bore 10",
+      "size": [30.0, 30.0, 60.0],
+      "solids": 1,
+      "volume": {
+        "from": 20585.7026,
+        "to": 21215.8772,
+        "why": "Root circle pi x 8.25^2 = 213.82 mm2, 8 teeth of 26.4099 mm2 each (twice the half angle pi/2z + inv 20 - inv a, added up from the root to the tip) with 0.4586 mm2 of root radius; times 60, less the bore pi x 5^2 x 60 and its two chamfers of 0.5; together 21005.82 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The tip circle is m (z + 2) = 30; along X and Y as far as the nearest tooth reaches it"
+    },
+    {
+      "set": {
+        "teeth": 7
+      },
+      "refused": ["below teeth"],
+      "from": "The datasheet: from 8 teeth"
+    },
+    {
+      "set": {
+        "teeth": 121
+      },
+      "refused": ["above teeth"],
+      "from": "The datasheet: up to 120 teeth"
+    },
+    {
+      "set": {
+        "teeth": 20.5
+      },
+      "refused": ["offStep teeth"],
+      "from": "The datasheet: teeth are counted"
+    },
+    {
+      "set": {
+        "m": 1.75
+      },
+      "refused": ["notAmong m"],
+      "from": "The datasheet: 1.75 is of the second series, which the part does not have"
+    },
+    {
+      "set": {
+        "width": 1
+      },
+      "refused": ["below width"],
+      "from": "The datasheet: from 2 mm"
+    },
+    {
+      "set": {
+        "width": 61
+      },
+      "refused": ["above width"],
+      "from": "The datasheet: up to 60 mm"
+    },
+    {
+      "set": {
+        "bore": 1
+      },
+      "refused": ["below bore"],
+      "from": "The datasheet: from 2 mm"
+    },
+    {
+      "set": {
+        "teeth": 60,
+        "bore": 41
+      },
+      "refused": ["above bore"],
+      "from": "The datasheet: up to 40 mm"
+    },
+    {
+      "set": {
+        "teeth": 20,
+        "bore": 16
+      },
+      "refused": ["unfit A module of metal is left between the bore and the root of the teeth"],
+      "from": "The root circle is 20 - 2.5 = 17.5, and the bore with a module on both sides is 18"
+    }
+  ]
+}

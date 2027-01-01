@@ -1,0 +1,188 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string pitch = "2_54"
+    }
+    prepend variantSets = "pitch"
+)
+{
+    custom string tau:part:name = "Pin socket"
+    custom string tau:part:summary = "Takes the pins of a header from above. The body lies on the board at Z = 0. Pin 1 is at the origin, the row runs along +X and a second row lies at +Y."
+    custom token tau:part:category = "electronics/connectors"
+    custom string[] tau:part:words = ["female header", "header socket", "receptacle strip"]
+    custom string tau:part:designation = "Pin socket {pitch} mm, {rows} x {pins}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the springs in the holes", "the channel under the body"]
+    custom string[] tau:part:dimensions = ["2.54 mm: Wurth WR-PHD 61300411821 and 61300821821, and econ connect BLG1X and BLG2X", "2.00 mm: Wurth 62000411821 and 62000821821, econ connect FHS43D and W+P series 316", "The side of the holes, their slopes and the points of the tails are the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Plastic>
+
+    custom string tau:part:params:pitch (
+        doc = "Pitch, in millimetres"
+    )
+    custom int tau:part:params:pins = 4 (
+        doc = "Pins in a row"
+        customData = {
+            dictionary tau = {
+                double least = 1
+                double most = 40
+            }
+        }
+    )
+    custom int tau:part:params:rows = 1 (
+        doc = "Rows"
+        customData = {
+            dictionary tau = {
+                double least = 1
+                double most = 2
+            }
+        }
+    )
+    custom double tau:part:params:grid (
+        doc = "Pitch"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:one (
+        doc = "Width of a body with one row"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:two (
+        doc = "Width of a body with two rows"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:height (
+        doc = "Height of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:spare (
+        doc = "What the body is longer than its places"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:depth (
+        doc = "Depth of the holes"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hole (
+        doc = "Side of the square holes"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:blade (
+        doc = "Width of the tails"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:thick (
+        doc = "Thickness of the tails"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:below (
+        doc = "Length of the tails under the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "pitch" = {
+        "2_54" {
+            custom string tau:part:params:pitch = "2.54"
+            custom double tau:part:params:grid = 2.54
+            custom double tau:part:params:one = 2.5
+            custom double tau:part:params:two = 5.08
+            custom double tau:part:params:height = 8.5
+            custom double tau:part:params:spare = 0.5
+            custom double tau:part:params:depth = 6.1
+            custom double tau:part:params:hole = 0.8
+            custom double tau:part:params:blade = 0.64
+            custom double tau:part:params:thick = 0.4
+            custom double tau:part:params:below = 3.1
+        }
+        "2_00" {
+            custom string tau:part:params:pitch = "2.00"
+            custom double tau:part:params:grid = 2
+            custom double tau:part:params:one = 2.5
+            custom double tau:part:params:two = 4
+            custom double tau:part:params:height = 4.3
+            custom double tau:part:params:spare = 0.4
+            custom double tau:part:params:depth = 4
+            custom double tau:part:params:hole = 0.65
+            custom double tau:part:params:blade = 0.5
+            custom double tau:part:params:thick = 0.2
+            custom double tau:part:params:below = 2.7
+        }
+    }
+
+    def Material "Plastic"
+    {
+        custom string tau:material:id = "nylon-6"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Pin_1"
+    {
+        custom token tau:mate:kind = "socket"
+        custom string tau:mate:size = "{pitch}"
+    }
+}

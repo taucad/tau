@@ -1,0 +1,173 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Sorotec, ball spindles with nuts and machined ends",
+      "kind": "seller's data sheet",
+      "address": "https://www.upload.sorotec.de/doku/manuals/Datasheet_Ball_Spindles_en_Soro.pdf",
+      "read": "2026-12-31",
+      "note": "Every size of the nuts and of both ends for 1204, 1605, 1610 and 2005. Where the others differ, this one is followed"
+    },
+    {
+      "name": "Anaheim Automation, SFU ball screws of TBI Motion",
+      "kind": "maker's table",
+      "address": "https://anaheimautomation.com/media/anaheim/literature/manuals/linearcomponents/L010974%20-%20SFU%20Ball%20Screw%20Spec%20Sheet.pdf",
+      "read": "2026-12-31",
+      "note": "Nuts 1605, 1610 and 2005: all equal. For 1204 the body, the circle, the flats and the hole are equal, but its flange is 40 by 10 and it is 40 long, another make"
+    },
+    {
+      "name": "Handson Technology, ball nut 1204",
+      "kind": "seller's drawing",
+      "address": "https://www.handsontec.com/dataspecs/linear%20motion/Ball%20Screw-Nut-1204.pdf",
+      "read": "2026-12-31",
+      "note": "Flange 42, 30 over the flats, 8 thick, 35 long, circle 32: all equal. Its hole is 4.8 where the two others have 4.5"
+    },
+    {
+      "name": "Handson Technology, ball screw kit 1204",
+      "kind": "seller's drawing",
+      "address": "https://www.handsontec.com/dataspecs/linear%20motion/SFU1204-Ball%20Screw-Kit.pdf",
+      "read": "2026-12-31",
+      "note": "Both ends of 1204: 15, 39 and 16, then 10 with the groove at 7, 0.9 wide: all equal"
+    },
+    {
+      "name": "Handson Technology, ball screw kit 1605",
+      "kind": "seller's drawing",
+      "address": "https://www.handsontec.com/dataspecs/linear%20motion/Ball%20Screw-Kit-1605.pdf",
+      "read": "2026-12-31",
+      "note": "Both ends of 1605: 15 and 39, then 11 with the groove at 8, 1.15 wide: all equal. The fine thread is 14 long where Sorotec has 15. Its nut is 42 long, with three turns of balls where the others have four"
+    },
+    {
+      "name": "Anaheim Automation, support units BK and BF of TBI Motion",
+      "kind": "maker's table",
+      "address": "https://anaheimautomation.com/media/anaheim/files/manuals/linearcomponents/L011175_-_TBI_Support_Unit_BK_Series.pdf",
+      "read": "2026-12-31",
+      "note": "The seats that these units take: 10, 12 and 15 at the fixed end, 8, 10 and 15 at the free one. The ends of 2005 have their lengths and the journal of 10 from Sorotec alone"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 150,
+    "triangles": 8000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "why": "Two pieces with some twenty turned faces and six holes, each circle in 60 pieces."
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "1204",
+        "length": 150
+      },
+      "designation": "SFU1204 x 150",
+      "size": [42, 30, 150],
+      "solids": 2,
+      "volume": {
+        "from": 30034.1715,
+        "to": 30953.5849,
+        "why": "Screw: 8 x 15, 10 x 39, 12 x 86 and 8 x 10 (diameter x length), less the groove and five chamfers of 0.5 = 14022.67; nut: flange of 1142.63 mm2 x 8 and body 24 x 27, less the bore of 12 and six holes of 4.5 = 16624.44; together 30647.11 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.09
+      },
+      "from": "Nut 42 over the round and 30 over the flats, 8 thick, 35 long; ends 8 x 15, 10 x 39 and 8 x 10. The grooves of the thread are left out, so the screw is drawn as its nominal diameter. The round of the flange has no corner on X, and as a mesh it is up to 0.08 short, which is why the tolerance is 0.09"
+    },
+    {
+      "set": {
+        "size": "1605",
+        "length": 150
+      },
+      "designation": "SFU1605 x 150",
+      "size": [48, 40, 150],
+      "solids": 2,
+      "volume": {
+        "from": 52241.0946,
+        "to": 53840.3118,
+        "why": "Screw: 10 x 15, 12 x 39, 16 x 85 and 10 x 11 (diameter x length), less the groove and five chamfers of 0.5 = 23511.54; nut: flange of 1665.51 mm2 x 10 and body 28 x 40, less the bore of 16 and six holes of 5.5 = 29795.70; together 53307.24 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.09
+      },
+      "from": "Nut 48 over the round and 40 over the flats, 10 thick, 50 long; ends 10 x 15, 12 x 39 and 10 x 11. The grooves of the thread are left out, so the screw is drawn as its nominal diameter. The round of the flange has no corner on X, and as a mesh it is up to 0.08 short, which is why the tolerance is 0.09"
+    },
+    {
+      "set": {
+        "size": "1605",
+        "length": 1500
+      },
+      "designation": "SFU1605 x 1500",
+      "size": [48, 40, 1500],
+      "solids": 2,
+      "volume": {
+        "from": 318246.0278,
+        "to": 327988.2531,
+        "why": "Screw: 10 x 15, 12 x 39, 16 x 1435 and 10 x 11 (diameter x length), less the groove and five chamfers of 0.5 = 294945.14; nut: flange of 1665.51 mm2 x 10 and body 28 x 40, less the bore of 16 and six holes of 5.5 = 29795.70; together 324740.84 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.09
+      },
+      "from": "Nut 48 over the round and 40 over the flats, 10 thick, 50 long; ends 10 x 15, 12 x 39 and 10 x 11. The grooves of the thread are left out, so the screw is drawn as its nominal diameter. The round of the flange has no corner on X, and as a mesh it is up to 0.08 short, which is why the tolerance is 0.09"
+    },
+    {
+      "set": {
+        "size": "1610",
+        "length": 150
+      },
+      "designation": "SFU1610 x 150",
+      "size": [48, 40, 150],
+      "solids": 2,
+      "volume": {
+        "from": 55085.8696,
+        "to": 56772.1717,
+        "why": "Screw: 10 x 15, 12 x 39, 16 x 85 and 10 x 11 (diameter x length), less the groove and five chamfers of 0.5 = 23511.54; nut: flange of 1665.51 mm2 x 10 and body 28 x 47, less the bore of 16 and six holes of 5.5 = 32698.54; together 56210.07 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.09
+      },
+      "from": "Nut 48 over the round and 40 over the flats, 10 thick, 57 long; ends 10 x 15, 12 x 39 and 10 x 11. The grooves of the thread are left out, so the screw is drawn as its nominal diameter. The round of the flange has no corner on X, and as a mesh it is up to 0.08 short, which is why the tolerance is 0.09"
+    },
+    {
+      "set": {
+        "size": "2005",
+        "length": 1500
+      },
+      "designation": "SFU2005 x 1500",
+      "size": [58, 44, 1500],
+      "solids": 2,
+      "volume": {
+        "from": 495522.8445,
+        "to": 510691.9112,
+        "why": "Screw: 10 x 20, 15 x 40, 20 x 1427 and 15 x 13 (diameter x length), less the groove and five chamfers of 0.5 = 459192.65; nut: flange of 2279.88 mm2 x 10 and body 36 x 41, less the bore of 20 and six holes of 6.6 = 46442.90; together 505635.56 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.09
+      },
+      "from": "Nut 58 over the round and 44 over the flats, 10 thick, 51 long; ends 10 x 20, 15 x 40 and 15 x 13. The grooves of the thread are left out, so the screw is drawn as its nominal diameter. The round of the flange has no corner on X, and as a mesh it is up to 0.08 short, which is why the tolerance is 0.09"
+    },
+    {
+      "set": {
+        "size": "1605",
+        "length": 100
+      },
+      "refused": ["below length"],
+      "from": "The two ends and the nut of 1605 need 115, and those of 2005 124"
+    },
+    {
+      "set": {
+        "size": "1604"
+      },
+      "refused": ["notAmong size"],
+      "from": "The datasheet: no 1604 here"
+    },
+    {
+      "set": {
+        "size": "1605",
+        "lead": 10
+      },
+      "refused": ["notFree lead"],
+      "from": "The datasheet: a lead of 10 is the size 1610"
+    }
+  ]
+}

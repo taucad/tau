@@ -31,6 +31,8 @@ pub struct ParameterChoice {
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct Parameter {
     pub name: String,
+    /// What it is called, where the author has words for that. Without them it goes by its name.
+    pub title: Option<String>,
     pub group: String,
     pub summary: Option<String>,
     /// What its numbers count, when the model says so. It is never guessed from the name.
@@ -89,6 +91,7 @@ pub(crate) fn parameters(source: &str) -> Vec<Parameter> {
                 Control::Vector { length } => ParameterControl::Vector { length: length as u32 },
             },
             name: p.name,
+            title: None,
             group: p.group,
             summary: p.description,
             unit: None,
@@ -130,7 +133,7 @@ pub(crate) fn plain(name: String, text: &str) -> Option<Parameter> {
         ParamValue::Text(_) => ParameterControl::Text { max_length: None },
         ParamValue::Vector(items) => ParameterControl::Vector { length: items.len() as u32 },
     };
-    Some(Parameter { name, group: String::new(), summary: None, unit: None, shown_in: None, literal: literal(&value), is_variant: false, control, read_from: Vec::new() })
+    Some(Parameter { name, title: None, group: String::new(), summary: None, unit: None, shown_in: None, literal: literal(&value), is_variant: false, control, read_from: Vec::new() })
 }
 
 /// Whether two literals are one value. A file of values keeps the value and not how it was written.

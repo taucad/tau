@@ -100,7 +100,7 @@ struct ThingRows: View {
         } else {
             ForEach(controls, id: \.name) { parameter in
                 ValueControl(
-                    title: parameterTitle(name: parameter.name), detail: parameter.summary, control: parameter.control,
+                    title: parameter.title ?? parameterTitle(name: parameter.name), detail: parameter.summary, control: parameter.control,
                     literal: document.literal(of: parameter, in: item), original: parameter.literal,
                     set: { document.set(parameter, to: $0, of: item, gesture: "thing \(item.item) \(parameter.name)") }, end: document.endGesture
                 )
@@ -125,7 +125,7 @@ struct AddThingRow: View {
     }
 }
 
-/// Puts another thing into the scene: one more of what is there, a real thing at its own size, a file of the project, or the
+/// Puts another thing into the scene: one more of what is there, a part of the catalogue, a real thing at its own size, a file of the project, or the
 /// model of another project.
 struct AddThing: View {
     let document: ModelDocument
@@ -138,6 +138,7 @@ struct AddThing: View {
             Section("Another one") {
                 ForEach(others, id: \.item) { item in Button(document.title(of: item)) { add { await document.add(another: item) } } }
             }
+            Button(Act.catalogue.title, systemImage: "shippingbox") { app.showsCatalogue = true }
             Button("Real thing", systemImage: "iphone.gen3") { app.showsThings = true }
             if !files.isEmpty {
                 Menu("From this project", systemImage: "doc") {

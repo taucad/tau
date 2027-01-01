@@ -2,7 +2,8 @@
 //!
 //! An assembly makes no geometry of its own. It places models, each planned by the kernel that
 //! reads it, so one assembly can hold a printed core from one kernel and a machined housing from
-//! another. [`mapper`] is what lets a USD reference name a model file directly.
+//! another. [`mapper`] is what lets a USD reference name a model file directly, and [`used`] finds the parts of the
+//! warehouse among the prims.
 
 mod coil;
 mod controls;
@@ -17,6 +18,8 @@ mod scene;
 mod skin;
 mod stuff;
 mod tendons;
+pub(crate) mod text;
+mod used;
 
 #[cfg(feature = "physics")]
 pub(crate) use tendons::Drawn as DrawnTendon;
@@ -47,14 +50,18 @@ use crate::parts::DisplayMode;
 use crate::reads::{Files, Kernels, Planner, Recorder};
 use crate::values::ModelFacts;
 use crate::source::{Parameter, ParameterOverride};
+use crate::warehouse::datasheet::{DATASHEET, Trouble, Used, is_at, used_at};
 use crate::world::{self, TrialPart, World};
 
-pub(crate) use export::{Placed, Stood, fused, measured, package, simulated};
+pub(crate) use controls::part_controls;
+pub(crate) use export::{Placed, Stood, fused, measured, package, simulated, uses};
 pub(crate) use look::COVERS as PICTURE_COVERS;
 pub(crate) use scene::{Exported, ItemPrims, Material, Pictured, live, package as package_scene, prims};
+pub(crate) use mapper::is_layer;
 use mapper::{Mapper, PARAMETERS, SOURCE};
+use used::Found;
 
-const IDENTITY: Identity = Identity { id: "usd", version: "3" };
+const IDENTITY: Identity = Identity { id: "usd", version: "4" };
 
 pub(crate) struct Usd;
 
@@ -79,6 +86,8 @@ struct Chosen {
     given: Vec<ParameterOverride>,
     /// What could not be chosen.
     problems: Vec<String>,
+    /// The part of the warehouse that the whole stage is, for a thing of the scene.
+    thing: Option<Found>,
 }
 
 /// A choice can take away the variant that another one means. A stage that has a choice of something that is not there shows
@@ -92,10 +101,13 @@ fn open_chosen(
     let (mut given, mut problems) = (overrides.to_vec(), Vec::new());
     loop {
         let stage = open(path, files, kernels)?;
-        let written = controls::choose(&stage, &given)?;
-        let stale = controls::stale(&stage, &written, &given)?;
-        if stale.is_empty() {
-            return Ok(Chosen { stage, written, given, problems });
+        // What a thing cannot be given is a fault of the thing, and not told here.
+        let (thing, taken) = used::thing(&stage, files, &given)?.unzip();
+        let taken = taken.unwrap_or_else(|| given.clone());
+        let written = controls::choose(&stage, &taken)?;
+        let stale = controls::stale(&stage, &written, &taken)?;
+        if stale.is_empty() || thing.is_some() {
+            return Ok(Chosen { stage, written, given: taken, problems, thing });
         }
         let (gone, left): (Vec<_>, Vec<_>) = given.into_iter().partition(|entry| stale.contains(&entry.name));
         problems.extend(gone.iter().map(controls::unsettable));
@@ -110,10 +122,27 @@ fn open_set(
     kernels: &Kernels,
     overrides: &[ParameterOverride],
 ) -> Result<(Stage, Vec<String>), EngineError> {
-    let Chosen { stage, given, mut problems, .. } = open_chosen(path, files, kernels, overrides)?;
-    problems.extend(controls::apply(&stage, &given)?);
-    problems.extend(driven::work_out(&stage)?);
+    let Checked { stage, problems, .. } = open_checked(path, files, kernels, overrides)?;
     Ok((stage, problems))
+}
+
+/// A stage with every value set and every use of a part checked.
+struct Checked {
+    stage: Stage,
+    problems: Vec<String>,
+    /// What the parts' models say is not among what was checked: [`used::models`] asks them.
+    used: Vec<Arc<Used>>,
+}
+
+fn open_checked(path: &str, files: &Recorder, kernels: &Kernels, overrides: &[ParameterOverride]) -> Result<Checked, EngineError> {
+    let Chosen { stage, given, mut problems, thing, .. } = open_chosen(path, files, kernels, overrides)?;
+    problems.extend(controls::apply(&stage, &given)?);
+    let mut found = used::find(&stage, files, thing, true)?;
+    used::look(&stage, &mut found)?;
+    let came = driven::work_out(&stage, &found)?;
+    problems.extend(came.problems(&|prim| found.iter().any(|part| part.prim.as_str() == prim)));
+    let used = used::check(&stage, found, &came)?;
+    Ok(Checked { stage, problems, used })
 }
 
 /// How the stage measures: the way from its space to ours, millimetres with Z up.
@@ -175,6 +204,7 @@ impl Usd {
         source: &str,
         at: &Matrix,
         (made_of, made): (Option<MadeOf>, Option<PartWay>),
+        used: Option<&Used>,
         input: &Input<'_>,
         stop: &Stop,
         plan: &mut Plan,
@@ -194,15 +224,20 @@ impl Usd {
             plan.errors.push(place(&format!("“{source}” is not there yet")));
             return Ok(());
         };
-        let mut values = Vec::new();
-        for attribute in prim.authored_attributes().map_err(failed)? {
-            if let Some(name) = attribute.name().strip_prefix(PARAMETERS)
-                && let Some(value) = attribute.get::<Value>().map_err(failed)?
-            {
-                values.push((name.to_owned(), value));
+        let (overrides, problems) = match used {
+            Some(used) => mapper::given(&kernel.parameters(text), used, &used::own_values(prim, used)?),
+            None => {
+                let mut values = Vec::new();
+                for attribute in prim.authored_attributes().map_err(failed)? {
+                    if let Some(name) = attribute.name().strip_prefix(PARAMETERS)
+                        && let Some(value) = attribute.get::<Value>().map_err(failed)?
+                    {
+                        values.push((name.to_owned(), value));
+                    }
+                }
+                mapper::overrides(&kernel.parameters(text), values)
             }
-        }
-        let (overrides, problems) = mapper::overrides(&kernel.parameters(text), values);
+        };
         plan.warnings.extend(problems.iter().map(|problem| place(&format!("“{source}” {problem}"))));
 
         let child = match input.planner.plan_within(source, &overrides, input.files, stop) {
@@ -283,6 +318,11 @@ pub(crate) fn world(
     let (stage, _) = open_set(entry, &files, &planner.kernels, overrides)?;
     joints::pose(&stage)?;
     world::read(&stage, &Space::of(&stage)?.to_ours, &parts)
+}
+
+/// The stage of an assembly with the values that its files have, for whoever reads its circuits.
+pub(crate) fn opened(planner: &Planner, files: &Arc<dyn Files>, entry: &str) -> Result<Stage, EngineError> {
+    Ok(open_set(entry, &Recorder::new(files), &planner.kernels, &[])?.0)
 }
 
 /// What a person is told of the circuits of a model. A model that is no assembly has none.
@@ -375,9 +415,10 @@ impl Kernel for Usd {
 
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
         // What a variant offers is offered while it is chosen.
-        let Chosen { stage, written, .. } =
+        let Chosen { stage, written, thing, .. } =
             open_chosen(input.path, input.files, &input.planner.kernels, input.overrides)?;
-        controls::list(&stage, input.files, &input.planner.kernels, &written)
+        let parts = used::find(&stage, input.files, thing, false)?;
+        controls::list(&stage, input.files, &input.planner.kernels, &written, &parts)
     }
 
     fn facts(&self, input: &Input<'_>) -> Result<ModelFacts, EngineError> {
@@ -385,18 +426,23 @@ impl Kernel for Usd {
         if !driven::is_said(&input.text()?) {
             return Ok(ModelFacts::default());
         }
-        let Chosen { stage, written, given, .. } = open_chosen(input.path, input.files, &input.planner.kernels, input.overrides)?;
-        let offered = controls::list(&stage, input.files, &input.planner.kernels, &written)?;
-        let taken = controls::taken(&stage, input.files, &input.planner.kernels)?;
-        driven::facts(&stage, &offered, &taken, &given)
+        let Chosen { stage, written, given, thing, .. } = open_chosen(input.path, input.files, &input.planner.kernels, input.overrides)?;
+        let parts = used::find(&stage, input.files, thing, false)?;
+        let offered = controls::list(&stage, input.files, &input.planner.kernels, &written, &parts)?;
+        let taken = controls::taken(&stage, input.files, &input.planner.kernels, &parts)?;
+        driven::facts(&stage, &offered, &taken, &parts, &given)
     }
 
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError> {
         if input.files.digest(input.path).is_none() {
             return Err(EngineError::Geometry { reason: format!("There is no file “{}”", input.path) });
         }
-        let (stage, warnings) = open_set(input.path, input.files, &input.planner.kernels, input.overrides)?;
-        let mut plan = Plan { warnings, ..Plan::default() };
+        let Checked { stage, problems, mut used } = open_checked(input.path, input.files, &input.planner.kernels, input.overrides)?;
+        used::models(&stage, &mut used, input, stop)?;
+        let mut plan = Plan { warnings: problems, ..Plan::default() };
+        plan.errors.extend(used.iter().flat_map(|one| one.told()));
+        // A part with a fault is not there, with all that is in it. The others are (D714).
+        let is_missing = |prim: &Prim| used.iter().any(|one| !one.faults.is_empty() && is_at(&one.name, prim.path().as_str()));
         let (grips, problems) = joints::pose(&stage)?;
         plan.warnings.extend(problems);
         let space = Space::of(&stage)?;
@@ -416,6 +462,9 @@ impl Kernel for Usd {
         {
             stop.check()?;
             let prim = prim.map_err(failed)?;
+            if is_missing(&prim) {
+                continue;
+            }
             if tendons::is_one(&prim)? {
                 if shown(&prim)? {
                     match tendons::recipe(&stage, &prim, &space.to_ours, millimetres, &mut places)? {
@@ -431,6 +480,7 @@ impl Kernel for Usd {
                                 mode: DisplayMode::Solid,
                                 made_of: stuff::of(&prim, density_unit).map_err(failed)?,
                                 made: stuff::made(&prim).map_err(failed)?.unwrap_or_default(),
+                                given: None,
                                 span: None,
                             });
                         }
@@ -453,7 +503,13 @@ impl Kernel for Usd {
             });
             match source {
                 Some(source) => {
-                    Self::part(&prim, &source, &placed.then_inside(&space.from_ours), (made_of, made), input, stop, &mut plan)?;
+                    let used = used_at(&used, prim.path().as_str()).map(|used| &**used);
+                    let source = match used {
+                        // That there is none has been told.
+                        Some(used) => used::model(&prim, source, used, &input.planner.kernels)?.unwrap_or_default(),
+                        None => source,
+                    };
+                    Self::part(&prim, &source, &placed.then_inside(&space.from_ours), (made_of, made), used, input, stop, &mut plan)?;
                 }
                 None => match polygons::recipe(&prim).map_err(failed)? {
                     Some(recipe) => {
@@ -477,6 +533,7 @@ impl Kernel for Usd {
                             mode: DisplayMode::Solid,
                             made_of,
                             made,
+                            given: None,
                             span: None,
                         });
                     }
@@ -485,8 +542,13 @@ impl Kernel for Usd {
             }
         }
         jumpers::draw(&stage, &space, input, stop, &mut plan)?;
+        stuff::give(&stage, &mut plan.parts).map_err(failed)?;
         plan.handles = handles(&stage, grips, &space, &plan.parts);
-        plan.errors.extend(stage.composition_errors().iter().map(ToString::to_string));
+        // That a part is not there has been told.
+        let missing: Vec<_> = used.iter().filter(|one| one.faults.iter().any(|fault| fault.kind == Trouble::Missing)).map(|one| format!("/{}/{DATASHEET}", one.part)).collect();
+        let errors = stage.composition_errors().iter().map(ToString::to_string).collect::<Vec<_>>();
+        plan.errors.extend(errors.into_iter().filter(|error| !missing.iter().any(|part| error.contains(part))));
+        plan.used = used;
         plan.warnings.extend(mixed_units(&stage));
         Ok(plan)
     }

@@ -4,7 +4,8 @@
 //! `cargo run --release --features physics --example electronics_trial` first finds how small the solver's step has to be for
 //! the servo's stiff drive, and then tries: a pointer sent to 180 degrees, each of the three wires out, a program that lets its
 //! value jump, the same with a supply of the servo's own, and a port that gives 4.4 V. The bands follow from the numbers of the
-//! files, by the formula that is written beside each, and not from what comes out. It fails when a case is outside its band, or
+//! files, by the formula that is written beside each, and not from what comes out. Then the same is asked as the assistant asks
+//! it, with `drive`, and what it is told has to agree. The circuit in the assistant's guide is wired and tried too. It fails when a case is outside its band, or
 //! when a line differs from `electronics_trial.txt`; `-- --write` writes that anew.
 
 use std::error::Error;
@@ -13,7 +14,11 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-use rev_zero_core::{Engine, ProjectFile, TrialRun, TrialServo, TrialThing};
+use rev_zero_core::electronics::circuit::Stands;
+use rev_zero_core::electronics::connect_pins;
+use rev_zero_core::{
+    Attempt, AttemptAsk, AttemptEnd, AttemptKind, AttemptSide, Engine, Instance, ProjectFile, TrialRun, TrialServo, TrialThing,
+};
 
 type Done<T> = Result<T, Box<dyn Error>>;
 type Changes<'a> = &'a [(&'a str, &'a str)];
@@ -98,6 +103,21 @@ fn files(changes: Changes) -> Done<Vec<ProjectFile>> {
     Ok(files)
 }
 
+/// The example as it is drawn, for a trial.
+fn drawn(changes: Changes) -> Done<(Vec<ProjectFile>, Vec<TrialThing>, Vec<Instance>)> {
+    built(files(changes)?)
+}
+
+fn built(files: Vec<ProjectFile>) -> Done<(Vec<ProjectFile>, Vec<TrialThing>, Vec<Instance>)> {
+    let source = files.iter().find(|file| file.path == ENTRY).and_then(|file| file.bytes.clone()).unwrap_or_default();
+    let engine = Engine::new(1 << 28, None);
+    engine.set_entry(ENTRY.to_owned());
+    engine.set_files(files.clone());
+    let build = engine.build(String::from_utf8(source)?, Vec::new(), Vec::new())?;
+    let thing = TrialThing { item: "1".into(), name: "It".into(), model: ENTRY.into(), values: Vec::new(), place: None };
+    Ok((files, vec![thing], build.instances))
+}
+
 /// A trial of the example, and where its pointer stands.
 struct Tried {
     trial: TrialRun,
@@ -110,16 +130,10 @@ struct Tried {
 
 impl Tried {
     fn new(changes: Changes) -> Done<Self> {
-        let files = files(changes)?;
-        let source = files.iter().find(|file| file.path == ENTRY).and_then(|file| file.bytes.clone()).unwrap_or_default();
-        let engine = Engine::new(1 << 28, None);
-        engine.set_entry(ENTRY.to_owned());
-        engine.set_files(files.clone());
-        let build = engine.build(String::from_utf8(source)?, Vec::new(), Vec::new())?;
-        let pointer = build.instances.iter().position(|one| one.name.as_deref().is_some_and(|name| name.contains("Pointer")));
-        let pointer = pointer.ok_or_else(|| format!("no pointer among {:?}", build.instances.iter().map(|one| one.name.clone()).collect::<Vec<_>>()))?;
-        let thing = TrialThing { item: "1".into(), name: "It".into(), model: ENTRY.into(), values: Vec::new(), place: None };
-        let trial = TrialRun::new(files, vec![thing], build.instances)?;
+        let (files, things, instances) = drawn(changes)?;
+        let pointer = instances.iter().position(|one| one.name.as_deref().is_some_and(|name| name.contains("Pointer")));
+        let pointer = pointer.ok_or_else(|| format!("no pointer among {:?}", instances.iter().map(|one| one.name.clone()).collect::<Vec<_>>()))?;
+        let trial = TrialRun::new(files, things, instances)?;
         Ok(Self { trial, pointer, says: None, turned: 0.0, farthest: 0.0 })
     }
 
@@ -229,9 +243,89 @@ fn cases(out: &mut String) -> Done<()> {
     Ok(())
 }
 
+/// What the assistant is told when it asks for a value to be moved.
+fn asked(files: Vec<ProjectFile>, value: &str, most: f64, seconds: f64) -> Done<(AttemptEnd, String)> {
+    let (files, things, instances) = built(files)?;
+    let ask = AttemptAsk { kind: AttemptKind::Drive, part: Some(value.to_owned()), towards: AttemptSide::Up, most, seconds };
+    let attempt = Attempt::new(files, things, instances, ask)?;
+    while !attempt.go_on() {}
+    let answer = attempt.answer();
+    Ok((answer.end, answer.report))
+}
+
+/// The same questions as the assistant asks them. When it arrives follows from the slower of the program, at 240 degrees a second,
+/// and the servo, and one that has nothing to pull with does not.
+fn drives(out: &mut String) -> Done<()> {
+    let mut wrong = 0;
+    writeln!(out, "Asked by the assistant, from 90 degrees, where the example's program begins:")?;
+    let whole = [90.0 / speed(5.0), 90.0 / 240.0, 90.0 / 600.0];
+    for (name, changes, to, seconds, there, has) in [
+        ("to 180 in 1 s", vec![], 180.0, 1.0, Some(1.0), "did not hold it back"),
+        ("to 180 at once", vec![], 180.0, 0.0, Some(whole[0].max(whole[1])), "SUPPLY: Servo has 4.91 V"),
+        ("at once, by a program that jumps", vec![FAST], 180.0, 0.0, Some(whole[0]), "The supply held it back"),
+        ("the same with a supply of its own", with(&[&[FAST], &OWN]), 180.0, 0.0, Some(whole[2]), "5 V behind"),
+        ("the orange wire out", vec![ORANGE], 180.0, 1.0, None, "No program drives what is joined to Servo orange"),
+        ("the red wire out", vec![RED], 180.0, 1.0, None, "Nothing feeds Servo red"),
+        ("the brown wire out", vec![BROWN], 180.0, 1.0, None, "Nothing joins Servo brown"),
+        ("the port at 4.4 V", vec![WEAK], 180.0, 1.0, None, "The supply held it back: it gets 4.31 V"),
+    ] {
+        let (end, report) = asked(files(&changes)?, "angle", to, seconds)?;
+        // The step before the end, a program's tick and the way of the last two degrees.
+        let is_end = match (end, there) {
+            (AttemptEnd::Arrives { after }, Some(there)) => (there - 0.05..=there + 0.1).contains(&(f64::from(after) / 60.0)),
+            (AttemptEnd::Short, None) => report.starts_with("NOTHING TURNS"),
+            _ => false,
+        };
+        let is_good = is_end && report.contains(has);
+        wrong += usize::from(!is_good);
+        writeln!(out, "  {} {name}", if is_good { "ok" } else { "WRONG" })?;
+        for line in report.lines().filter(|line| ["IT ", "NOTHING", "NOT KNOWN", "Servo", "SUPPLY"].iter().any(|word| line.starts_with(word)) && !line.starts_with("IT IS")) {
+            writeln!(out, "     {line}")?;
+        }
+    }
+    for (value, to) in [("angle", 200.0), ("speed", 1.0)] {
+        match asked(files(&[])?, value, to, 1.0) {
+            Ok((end, _)) => return Err(format!("{value} to {to} should be refused and ends with {end:?}").into()),
+            Err(why) => writeln!(out, "  ok “{value}” to {to} is refused: {why}")?,
+        }
+    }
+    if wrong > 0 { Err(format!("{wrong} answers are not what they have to be").into()) } else { Ok(()) }
+}
+
+/// What the assistant is shown of circuits, because a guide with a mistake in it makes the same mistake in many models. Its
+/// circuit gets the four wires that the guide names, as `connect_pins` writes them. Then it is wired as meant, no rule is open,
+/// and its program brings the servo to where it is sent.
+fn guide(out: &mut String) -> Done<()> {
+    let pack: serde_json::Value = serde_json::from_str(include_str!("../../content/pack.json"))?;
+    let guide = pack["guides"]["electronics"].as_str().ok_or("the assistant is told nothing of circuits")?;
+    let shown = guide.split("```usda\n").nth(1).and_then(|rest| rest.split("```").next()).ok_or("the guide shows nothing")?;
+    let mut files = files(&[])?;
+    let start = files.iter().position(|file| file.path == ENTRY).ok_or("the example is not there")?;
+    let mut text = shown.to_owned();
+    for (from, to) in [("Pico GP15", "Servo SIG"), ("Supply PLUS", "Servo VCC"), ("Supply MINUS", "Pico GND"), ("Servo GND", "Pico GND")] {
+        if !guide.contains(&format!("{from} to {to}")) {
+            return Err(format!("the guide does not name the wire from {from} to {to}").into());
+        }
+        files[start].bytes = Some(text.into_bytes());
+        let wire = connect_pins(files.clone(), ENTRY.to_owned(), from.to_owned(), to.to_owned(), false);
+        text = wire.text.ok_or(wire.said)?;
+    }
+    files[start].bytes = Some(text.clone().into_bytes());
+    let engine = Engine::new(1 << 28, None);
+    engine.set_entry(ENTRY.to_owned());
+    engine.set_files(files.clone());
+    let page = engine.bench(text, Vec::new())?.ok_or("the guide shows no circuit")?.page();
+    writeln!(out, "The circuit that the assistant is shown, with the wires that it is told to make:")?;
+    writeln!(out, "  as meant: {:?}, all rules: {:?}, open: {:?}", page.as_meant, page.stands, page.rules)?;
+    let (end, report) = asked(files, "angle", 180.0, 1.0)?;
+    writeln!(out, "  {}", report.lines().next().unwrap_or_default())?;
+    let is_good = page.stands == Stands::Passed && page.no_program.is_none() && matches!(end, AttemptEnd::Arrives { .. });
+    if is_good { Ok(()) } else { Err("the guide shows a circuit that does not work".into()) }
+}
+
 fn run() -> Done<()> {
     let mut out = String::from("What moves in a trial because a program says so\n");
-    let done = steps(&mut out).and_then(|()| cases(&mut out));
+    let done = steps(&mut out).and_then(|()| cases(&mut out)).and_then(|()| drives(&mut out)).and_then(|()| guide(&mut out));
     print!("{out}");
     done?;
     if std::env::args().any(|word| word == "--write") {

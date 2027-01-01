@@ -278,8 +278,8 @@ pub struct Circuit {
     pub nets: Vec<Net>,
     pub channels: Vec<Channel>,
     /// `tau:elec:circuit:ground` names a net. This is the minus pin of a source among that net's pins, and volts are counted
-    /// from its metal. The reader refuses a ground net that has no such pin, or whose such pins lie on two metals: a net
-    /// that a wire runs through lies on several metals, and only a source's minus says which one is nought.
+    /// from its metal. A net that a wire runs through lies on several metals, and only a source's minus says which one is
+    /// nought. The reader takes one that is on a board's ground where the net has several, and refuses a net that has none.
     pub ground: Option<u32>,
 }
 

@@ -1,0 +1,323 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string size = "1605"
+    }
+    prepend variantSets = ["size"]
+)
+{
+    custom string tau:part:name = "Ball screw with nut"
+    custom string tau:part:summary = "Runs along +Z from the coupling end at Z = 0. The nut stands in the middle of the threaded part."
+    custom token tau:part:category = "motion/leadscrews"
+    custom string[] tau:part:words = ["SFU1204", "SFU1605", "SFU1610", "SFU2005", "ballscrew", "ball screw nut"]
+    custom string tau:part:designation = "SFU{size} x {length}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["helical groove", "balls", "return tubes", "wipers", "helical thread", "oil hole"]
+    custom string[] tau:part:dimensions = ["Sorotec, ball spindles: nut and both ends", "Anaheim Automation, SFU ball screws: the nuts", "Handson Technology, 1204 and 1605 screws: nut of 1204 and the ends", "Chamfers of 0.5: the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:size (
+        doc = "Screw: diameter and lead in one number"
+    )
+    custom double tau:part:params:length = 300 (
+        doc = "Length over all, with both machined ends"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 150
+                double most = 1500
+            }
+        }
+    )
+    custom double tau:part:params:d (
+        doc = "Nominal diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:lead (
+        doc = "Travel for one turn"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:flange (
+        doc = "Flange of the nut"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:flats (
+        doc = "Width of that flange over its two flats"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:thick (
+        doc = "Thickness of that flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:long (
+        doc = "Length of the nut"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:body (
+        doc = "Body of the nut"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:circle (
+        doc = "Circle of the six holes"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hole (
+        doc = "Hole in the flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:end (
+        doc = "Journal at the fixed end, for the coupling"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:seat (
+        doc = "Seat of the fixed bearing, with a fine thread at its outer end"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:endLength (
+        doc = "Length of the journal"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:seatLength (
+        doc = "Length of the seat"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:threadLength (
+        doc = "Length of the fine thread on the seat"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:far (
+        doc = "Seat of the free bearing"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:farLength (
+        doc = "Length of that seat"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:groove (
+        doc = "Groove for the retaining ring"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:grooveAt (
+        doc = "Distance of the groove from the shoulder"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:grooveWidth (
+        doc = "Width of the groove"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "1204" {
+            custom string tau:part:params:size = "1204"
+            custom double tau:part:params:d = 12
+            custom double tau:part:params:lead = 4
+            custom double tau:part:params:flange = 42
+            custom double tau:part:params:flats = 30
+            custom double tau:part:params:thick = 8
+            custom double tau:part:params:long = 35
+            custom double tau:part:params:body = 24
+            custom double tau:part:params:circle = 32
+            custom double tau:part:params:hole = 4.5
+            custom double tau:part:params:end = 8
+            custom double tau:part:params:seat = 10
+            custom double tau:part:params:endLength = 15
+            custom double tau:part:params:seatLength = 39
+            custom double tau:part:params:threadLength = 16
+            custom double tau:part:params:far = 8
+            custom double tau:part:params:farLength = 10
+            custom double tau:part:params:groove = 7.6
+            custom double tau:part:params:grooveAt = 7
+            custom double tau:part:params:grooveWidth = 0.9
+        }
+        "1605" {
+            custom string tau:part:params:size = "1605"
+            custom double tau:part:params:d = 16
+            custom double tau:part:params:lead = 5
+            custom double tau:part:params:flange = 48
+            custom double tau:part:params:flats = 40
+            custom double tau:part:params:thick = 10
+            custom double tau:part:params:long = 50
+            custom double tau:part:params:body = 28
+            custom double tau:part:params:circle = 38
+            custom double tau:part:params:hole = 5.5
+            custom double tau:part:params:end = 10
+            custom double tau:part:params:seat = 12
+            custom double tau:part:params:endLength = 15
+            custom double tau:part:params:seatLength = 39
+            custom double tau:part:params:threadLength = 15
+            custom double tau:part:params:far = 10
+            custom double tau:part:params:farLength = 11
+            custom double tau:part:params:groove = 9.6
+            custom double tau:part:params:grooveAt = 8
+            custom double tau:part:params:grooveWidth = 1.15
+        }
+        "1610" {
+            custom string tau:part:params:size = "1610"
+            custom double tau:part:params:d = 16
+            custom double tau:part:params:lead = 10
+            custom double tau:part:params:flange = 48
+            custom double tau:part:params:flats = 40
+            custom double tau:part:params:thick = 10
+            custom double tau:part:params:long = 57
+            custom double tau:part:params:body = 28
+            custom double tau:part:params:circle = 38
+            custom double tau:part:params:hole = 5.5
+            custom double tau:part:params:end = 10
+            custom double tau:part:params:seat = 12
+            custom double tau:part:params:endLength = 15
+            custom double tau:part:params:seatLength = 39
+            custom double tau:part:params:threadLength = 15
+            custom double tau:part:params:far = 10
+            custom double tau:part:params:farLength = 11
+            custom double tau:part:params:groove = 9.6
+            custom double tau:part:params:grooveAt = 8
+            custom double tau:part:params:grooveWidth = 1.15
+        }
+        "2005" {
+            custom string tau:part:params:size = "2005"
+            custom double tau:part:params:d = 20
+            custom double tau:part:params:lead = 5
+            custom double tau:part:params:flange = 58
+            custom double tau:part:params:flats = 44
+            custom double tau:part:params:thick = 10
+            custom double tau:part:params:long = 51
+            custom double tau:part:params:body = 36
+            custom double tau:part:params:circle = 47
+            custom double tau:part:params:hole = 6.6
+            custom double tau:part:params:end = 10
+            custom double tau:part:params:seat = 15
+            custom double tau:part:params:endLength = 20
+            custom double tau:part:params:seatLength = 40
+            custom double tau:part:params:threadLength = 12
+            custom double tau:part:params:far = 15
+            custom double tau:part:params:farLength = 13
+            custom double tau:part:params:groove = 14.3
+            custom double tau:part:params:grooveAt = 9
+            custom double tau:part:params:grooveWidth = 1.15
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Axis"
+    {
+        custom token tau:mate:kind = "axis"
+    }
+
+    def Xform "Coupling"
+    {
+        custom token tau:mate:kind = "shaft"
+        custom string tau:mate:size = "{end}"
+    }
+}

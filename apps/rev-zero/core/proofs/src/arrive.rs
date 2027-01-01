@@ -142,6 +142,7 @@ fn any_kind() -> StartKind {
 /// Whatever file the assistant may write a model in, a project can start in it on every device. Only the ending and the byte
 /// before it count for either rule's answer about the kind, so names of up to 16 bytes stand for all.
 #[kani::proof]
+#[kani::stub(crate::protocol::part_may_write, crate::turns::any_may_write)]
 #[kani::unwind(18)]
 fn what_rev0_writes_it_opens() {
     let bytes: [u8; 16] = kani::any();

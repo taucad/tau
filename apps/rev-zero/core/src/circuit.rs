@@ -320,6 +320,7 @@ impl<'a> Board<'a> {
             made_of: materials::material(material).map(MadeOf::from),
             // A board and what is on it are ordered.
             made: Some(PartWay::Bought),
+            given: None,
             span: None,
         });
     }

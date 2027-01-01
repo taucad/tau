@@ -146,8 +146,19 @@ impl Past<K, V> for Beside {
     }
 }
 
+/// Values that both sides came to together, for up to two registers.
+fn any_met() -> List<Entry<K, V>> {
+    let mut met = List::new();
+    for register in 0..REGISTERS {
+        if kani::any() {
+            met.push((register as K, kani::any()));
+        }
+    }
+    met
+}
+
 /// Taking an alternative in writes exactly what it changed and the view does not hold already, keeps what its values were
-/// worked out from (H26, H31, H44).
+/// worked out from (H26, H31, H44). What was settled from both sides gets that value, whatever either has.
 #[kani::proof]
 #[kani::unwind(5)]
 fn taking_in_writes_what_was_changed() {
@@ -164,24 +175,29 @@ fn taking_in_writes_what_was_changed() {
         }
     }
     let reads = any_registers();
-    let taken = adoption(&beside, &touched, reads.clone(), version(start), &line.winners(line.count), &beside.winners());
+    let met = any_met();
+    let taken = adoption(&beside, &touched, &met, reads.clone(), version(start), &line.winners(line.count), &beside.winners());
 
     let changed = |register: usize| line.read(line.count, register) != line.read(start, register);
     let behind = |register: usize| {
         has(&reads, register)
             || (0..REGISTERS).any(|other| {
-                changed(other) && line.winner(line.count, other).is_some_and(|change| line.reads[change][register])
+                changed(other) && given(&met, other).is_none() && line.winner(line.count, other).is_some_and(|change| line.reads[change][register])
             })
     };
     let register = crate::any_below(REGISTERS);
     let (theirs, now) = (line.read(line.count, register), beside.ours[register]);
-    assert!(given(&taken.plan.writes, register) == if changed(register) && now != theirs { Some(theirs) } else { None });
+    let (changes, wanted) = match given(&met, register) {
+        Some(settled) => (settled != now, settled),
+        None => (changed(register), theirs),
+    };
+    assert!(given(&taken.plan.writes, register) == if changes && now != wanted { Some(wanted) } else { None });
     assert!(has(&taken.plan.reads, register) == behind(register));
-    assert!(has(&taken.depends, register) == (changed(register) || behind(register)));
+    assert!(has(&taken.depends, register) == (changes || behind(register)));
 }
 
 /// Care finds a conflict exactly where the view has neither the value the alternative started from nor the alternative's
-/// own (H27).
+/// own (H27), and never over what was settled from both sides.
 #[kani::proof]
 #[kani::unwind(5)]
 fn care_finds_every_conflict_and_no_other() {
@@ -194,7 +210,8 @@ fn care_finds_every_conflict_and_no_other() {
     if read_list {
         depends.push(LIST);
     }
-    let found = conflicts(&beside, &depends, version(start), &line.winners(line.count), &beside.winners());
+    let met = any_met();
+    let found = conflicts(&beside, &depends, &met, version(start), &line.winners(line.count), &beside.winners());
     let register = crate::any_below(REGISTERS);
     let now = beside.ours[register];
     let conflict = now != line.read(start, register) && now != line.read(line.count, register);
@@ -202,7 +219,7 @@ fn care_finds_every_conflict_and_no_other() {
     let (then, own, there) = (line.read(start, 1), line.read(line.count, 1), beside.ours[1]);
     let other_list = there.is_some() != then.is_some() && there.is_some() != own.is_some();
     let listed = read_list && register == 1 && other_list;
-    assert!(has(&found, register) == ((has(&depends, register) && conflict) || listed));
+    assert!(has(&found, register) == ((has(&depends, register) && given(&met, register).is_none() && conflict) || listed));
 }
 
 /// What an alternative's own events were worked out from is all of it told.

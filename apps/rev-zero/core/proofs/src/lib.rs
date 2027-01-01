@@ -108,6 +108,7 @@ mod arranging;
 mod arrive;
 mod analysis_proofs;
 mod flow_proofs;
+mod finishing;
 mod flowing;
 mod artifacts;
 mod away;
@@ -124,6 +125,7 @@ mod bench_link;
 mod bench_rule;
 mod books;
 mod briefs;
+mod bringing;
 mod builds;
 mod check;
 mod check_look;
@@ -205,6 +207,8 @@ mod part_bom;
 #[cfg(feature = "warehouse")]
 mod part_datasheet;
 #[cfg(feature = "warehouse")]
+mod part_door;
+#[cfg(feature = "warehouse")]
 mod part_guard;
 #[cfg(feature = "warehouse")]
 mod part_json;
@@ -214,6 +218,8 @@ mod part_lock;
 mod part_meet;
 #[cfg(feature = "warehouse")]
 mod part_model;
+#[cfg(feature = "warehouse")]
+mod part_page;
 #[cfg(feature = "warehouse")]
 mod part_pin;
 #[cfg(feature = "warehouse")]
@@ -231,6 +237,7 @@ mod moves_proofs;
 mod placing;
 mod pointer;
 mod previews;
+mod reaching;
 mod recall;
 mod recounting;
 mod refusal;

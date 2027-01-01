@@ -1,0 +1,191 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "ISO 7093-1 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "fasten.it, DIN EN ISO 7093-1",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_en_iso_7093-1",
+      "read": "2026-12-31",
+      "note": "d1, d2 and h, each at its nominal"
+    },
+    {
+      "name": "ISO 7093-1:2000, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/13677/a0dc4c7265a048bcb627747f4d7cadf2/ISO-7093-1-2000.pdf",
+      "read": "2026-12-31",
+      "note": "Table 1: the same, all equal. Table 3: steel of 200 HV and 300 HV, stainless steel A2 and A4"
+    },
+    {
+      "name": "Aspen Fasteners, DIN 9021",
+      "kind": "public table",
+      "address": "https://www.aspenfasteners.com/content/pdf/Metric_DIN_9021_spec.pdf",
+      "read": "2026-12-31",
+      "note": "The withdrawn DIN 9021: the same but for M5, which is 1.2 thick there and 1 in ISO 7093-1. The number of ISO 7093-1 is used"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M3",
+        "material": "200 HV"
+      },
+      "designation": "ISO 7093-1 - M3 - 200 HV",
+      "size": [9, 9, 0.8],
+      "solids": 1,
+      "volume": {
+        "from": 43.5706,
+        "to": 44.9044,
+        "why": "pi/4 x (9^2 - 3.2^2) x 0.8; together 44.46 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 3.2, d2 9, h 0.8"
+    },
+    {
+      "set": {
+        "thread": "M4",
+        "material": "300 HV"
+      },
+      "designation": "ISO 7093-1 - M4 - 300 HV",
+      "size": [12, 12, 1],
+      "solids": 1,
+      "volume": {
+        "from": 96.6038,
+        "to": 99.5611,
+        "why": "pi/4 x (12^2 - 4.3^2) x 1; together 98.58 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 4.3, d2 12, h 1"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "material": "A2"
+      },
+      "designation": "ISO 7093-1 - M5 - A2",
+      "size": [15, 15, 1],
+      "solids": 1,
+      "volume": {
+        "from": 151.5597,
+        "to": 156.1993,
+        "why": "pi/4 x (15^2 - 5.3^2) x 1; together 154.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 5.3, d2 15, h 1"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "material": "A4"
+      },
+      "designation": "ISO 7093-1 - M6 - A4",
+      "size": [18, 18, 1.6],
+      "solids": 1,
+      "volume": {
+        "from": 348.565,
+        "to": 359.2353,
+        "why": "pi/4 x (18^2 - 6.4^2) x 1.6; together 355.68 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 6.4, d2 18, h 1.6"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "material": "200 HV"
+      },
+      "designation": "ISO 7093-1 - M8 - 200 HV",
+      "size": [24, 24, 2],
+      "solids": 1,
+      "volume": {
+        "from": 778.0644,
+        "to": 801.8827,
+        "why": "pi/4 x (24^2 - 8.4^2) x 2; together 793.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 8.4, d2 24, h 2"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "material": "300 HV"
+      },
+      "designation": "ISO 7093-1 - M10 - 300 HV",
+      "size": [30, 30, 2.5],
+      "solids": 1,
+      "volume": {
+        "from": 1519.6571,
+        "to": 1566.1772,
+        "why": "pi/4 x (30^2 - 10.5^2) x 2.5; together 1550.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 10.5, d2 30, h 2.5"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "material": "A2"
+      },
+      "designation": "ISO 7093-1 - M12 - A2",
+      "size": [37, 37, 3],
+      "solids": 1,
+      "volume": {
+        "from": 2770.8847,
+        "to": 2855.7077,
+        "why": "pi/4 x (37^2 - 13^2) x 3; together 2827.43 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d1 13, d2 37, h 3"
+    },
+    {
+      "set": {
+        "thread": "M2"
+      },
+      "refused": ["notAmong thread"],
+      "from": "The datasheet: the large series begins at M3"
+    },
+    {
+      "set": {
+        "thread": "M5",
+        "h": 1.2
+      },
+      "refused": ["notFree h"],
+      "from": "The datasheet: the thickness is fixed by the thread; 1.2 was that of DIN 9021"
+    },
+    {
+      "set": {
+        "thread": "M3",
+        "material": "brass"
+      },
+      "refused": ["notAmong material"],
+      "from": "The datasheet: brass is none of its materials"
+    }
+  ]
+}

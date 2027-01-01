@@ -556,13 +556,6 @@ pub fn seat(pins: &[(u32, [f64; 3])], holes: &[(u32, [f64; 3])], mut take: impl 
     }
 }
 
-/// A hole that a wire could take.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Hole {
-    pub pin: u32,
-    pub at: [f64; 3],
-}
-
 /// Whether a part lies over the hole: between the outermost of its own pins, so that no wire gets there.
 pub fn is_covered(hole: [f64; 3], pins: &[[f64; 3]]) -> bool {
     let is_between = |axis: usize| {
@@ -571,29 +564,100 @@ pub fn is_covered(hole: [f64; 3], pins: &[[f64; 3]]) -> bool {
     is_between(0) && is_between(1)
 }
 
-/// Of the holes that are free, the one nearest to where the wire goes, along the rows and the columns, and the first of
-/// those as near.
-pub fn nearest(free: &[Hole], towards: [f64; 3]) -> Option<u32> {
-    let far = |hole: &Hole| {
-        let [x, y, z] = shift(hole.at, towards);
-        x.abs() + y.abs() + z.abs()
-    };
-    let mut best: Option<(&Hole, f64)> = None;
-    for hole in free {
-        let far = far(hole);
-        if best.is_none_or(|(_, so_far)| far < so_far) {
-            best = Some((hole, far));
-        }
-    }
-    best.map(|(hole, _)| hole.pin)
+fn kind_at(circuit: &Circuit, pin: u32) -> Kind {
+    circuit.parts[circuit.pins[pin as usize].part as usize].kind
 }
 
-/// Whether a wire's end can go into this pin to join what `to` is on: a free hole of its metal, or the pin itself when it is
-/// no hole and nothing is in it.
-pub fn is_free(circuit: &Circuit, metal: &[u32], to: u32, pin: u32) -> bool {
-    let kind = |pin: u32| circuit.parts[circuit.pins[pin as usize].part as usize].kind;
-    let is_right = if kind(pin) == Kind::Breadboard { metal[pin as usize] == metal[to as usize] } else { pin == to };
-    is_right && !circuit.joins.iter().any(|join| join.by == By::Seat && (join.a == pin || join.b == pin))
+/// Whether something is in this pin, or it is in something.
+pub fn is_taken(circuit: &Circuit, pin: u32) -> bool {
+    circuit.joins.iter().any(|join| join.by == By::Seat && (join.a == pin || join.b == pin))
+}
+
+/// Whether a wire's end in `pin` joins what `to` is on. A hole that is named is that hole and no other. A pin of a part that
+/// touches holes is reached by any of those. One that touches none is loose, and takes the end itself.
+pub fn is_place(circuit: &Circuit, metal: &[u32], to: u32, pin: u32) -> bool {
+    let is_hole = |pin: u32| kind_at(circuit, pin) == Kind::Breadboard;
+    let is_with = |pin: u32| metal[pin as usize] == metal[to as usize];
+    if pin == to {
+        return is_hole(to) || !(0..circuit.pins.len() as u32).any(|other| is_with(other) && is_hole(other));
+    }
+    !is_hole(to) && is_hole(pin) && is_with(pin)
+}
+
+/// Why an end of a wire has no place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoEnd {
+    /// Only the pin or the hole itself could take it, and something is in it.
+    Taken,
+    /// Only the hole itself could take it, and a part lies over it.
+    Covered,
+    /// It touches holes, and each is taken or lies under a part.
+    Full,
+}
+
+/// Where a wire's end goes to join `to`: of the places that are free and that no part lies over, the one that is least `far`, and
+/// the first of those as far. `used` is where the wire's other end is.
+pub fn end_for(
+    circuit: &Circuit,
+    metal: &[u32],
+    to: u32,
+    used: Option<u32>,
+    is_covered: impl Fn(u32) -> bool,
+    far: impl Fn(u32) -> f64,
+) -> Result<u32, NoEnd> {
+    let is_full = |pin: u32| used == Some(pin) || is_taken(circuit, pin);
+    let mut best: Option<(u32, f64)> = None;
+    let mut has_others = false;
+    for pin in 0..circuit.pins.len() as u32 {
+        if !is_place(circuit, metal, to, pin) {
+            continue;
+        }
+        has_others |= pin != to;
+        if is_full(pin) || is_covered(pin) {
+            continue;
+        }
+        let far = far(pin);
+        if best.is_none_or(|(_, so_far)| far < so_far) {
+            best = Some((pin, far));
+        }
+    }
+    best.map(|(pin, _)| pin).ok_or(match (has_others, is_full(to)) {
+        (true, _) => NoEnd::Full,
+        (false, true) => NoEnd::Taken,
+        (false, false) => NoEnd::Covered,
+    })
+}
+
+/// What a wire between two metals is for, by the pins that are on either.
+pub fn role_between(circuit: &Circuit, metal: &[u32], a: u32, b: u32) -> NetRole {
+    let ends = [metal[a as usize], metal[b as usize]];
+    role_of(circuit.pins.iter().zip(metal).filter(|(_, metal)| ends.contains(metal)).map(|(pin, _)| pin.role))
+}
+
+/// Whether a part is a wire that goes from the metal of the one pin to that of the other, whichever way round.
+pub fn is_between(circuit: &Circuit, metal: &[u32], part: u32, a: u32, b: u32) -> bool {
+    let wire = &circuit.parts[part as usize];
+    if wire.kind != Kind::Wire || wire.pins < 2 {
+        return false;
+    }
+    let [one, other] = [wire.first_pin, wire.first_pin + 1].map(|pin| metal[pin as usize]);
+    let (a, b) = (metal[a as usize], metal[b as usize]);
+    (one == a && other == b) || (one == b && other == a)
+}
+
+/// Which pin a person means, of those that their words fit. Each comes with how well they fit and its metal. It is the first
+/// of the best, and none when the best are not one metal: nobody guesses between two places in a circuit.
+pub fn the_one(fits: &[(u8, u32)]) -> Option<usize> {
+    let mut best: Option<usize> = None;
+    let mut is_clear = true;
+    for (at, (well, metal)) in fits.iter().enumerate() {
+        match best.map(|best| fits[best]) {
+            Some((so_far, _)) if *well < so_far => {}
+            Some((so_far, one)) if *well == so_far => is_clear &= one == *metal,
+            _ => (best, is_clear) = (Some(at), true),
+        }
+    }
+    best.filter(|_| is_clear)
 }
 
 // ---- What is plugged where

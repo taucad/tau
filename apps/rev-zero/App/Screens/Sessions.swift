@@ -247,11 +247,11 @@ struct SessionTalk: View {
             let path = [app.document?.about.name ?? ""] + team.path(to: session).map(\.title)
             parts.append(TalkPart(id: .init(message: TalkPart.start, place: .note), content: .note(path.joined(separator: " › "))))
         }
-        parts += session.chat.flatMap { [TalkPart].message($0, in: team, place: session.id, unnamed: unnamed[$0.id], heard: heard[$0.id], tasks: $0.id == session.tasksPlace ? session.tasks : []) }
+        parts += session.chat.flatMap { [TalkPart].message($0, by: session.pen, in: team, place: session.id, unnamed: unnamed[$0.id], heard: heard[$0.id], tasks: $0.id == session.tasksPlace ? session.tasks : []) }
         if let resolver { parts.append(TalkPart(id: .init(message: TalkPart.end, place: .note), content: .note(resolver))) }
         if team.isAtWork(session.id) {
             // The list of tasks moves down here with the first change in this turn.
-            parts.add(team.traffic(session.log?.passed, of: session.id), answer: "", isWorking: true, tasks: session.tasksPlace == nil ? session.tasks : [], isMoving: team.isMoving(session))
+            parts.add(session.pen, in: team, place: session.id, passed: session.log?.passed, heard: heard[TalkPart.live], isWorking: true, tasks: session.tasksPlace == nil ? session.tasks : [], isMoving: team.isMoving(session))
         }
         return parts.rows(isLed: false)
     }

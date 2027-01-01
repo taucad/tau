@@ -32,11 +32,9 @@ struct ConversationPanel: View {
         let (chat, agent) = (document.about.chat.withoutRepeats, app.agent)
         let unnamed = team?.unnamed(in: chat, and: agent.log, of: 0) ?? [:]
         let heard = team?.heard(in: chat) ?? [:]
-        var parts = chat.flatMap { [TalkPart].message($0, in: team, place: 0, unnamed: unnamed[$0.id], heard: heard[$0.id]) }
-        let (passed, answer) = agent.isWorking ? (agent.log?.passed, agent.reply) : (nil, "")
+        var parts = chat.flatMap { [TalkPart].message($0, by: agent.pen, in: team, place: 0, unnamed: unnamed[$0.id], heard: heard[$0.id]) }
         parts.add(
-            (answer.isEmpty ? team?.traffic(passed, of: 0) : team?.traffic(passed, of: 0, saying: answer, after: heard[TalkPart.live] ?? [])) ?? Traffic(),
-            answer: answer,
+            agent.isWorking ? agent.pen : Pen.idle, in: team, place: 0, passed: agent.isWorking ? agent.log?.passed : nil, heard: heard[TalkPart.live],
             isWorking: app.activity(in: document.id) != nil
         )
         parts += agent.waiting.map { TalkPart(id: .init(message: $0.id, place: .words), content: .waiting($0), isPersons: true) }

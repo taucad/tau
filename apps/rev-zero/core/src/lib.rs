@@ -118,6 +118,7 @@ mod source;
 mod spoken;
 mod standing;
 mod store;
+mod reveal;
 mod talk_rows;
 pub mod strength;
 mod study;

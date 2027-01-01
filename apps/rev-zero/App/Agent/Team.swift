@@ -677,10 +677,14 @@ final class Team {
         var question: ChatEntry?
         if old.id != 0 {
             var work = member.log?.closed
-            if !member.said.isEmpty {
-                member.chat.append(placed(ChatEntry(role: .assistant, text: member.said, author: member.pick.model, work: work), by: member))
+            // What the person saw it say before it was stopped stays.
+            let half = outcome == .stopped ? member.pen.now.half : nil
+            let said = half ?? member.said
+            if !said.isEmpty {
+                member.chat.append(placed(ChatEntry(id: member.pen.close(as: said), role: .assistant, text: said, author: member.pick.model, work: work), by: member))
                 work = nil
             }
+            member.pen.drop()
             if let asking, let place = member.chat.lastIndex(where: { $0.question?.isOpen == true && $0.text == asking.text }) {
                 // Asked again after other words, it is still the same question, and whoever has it keeps it.
                 question = member.chat.remove(at: place)
@@ -865,12 +869,16 @@ final class Team {
             if !member.arrived.isEmpty { onRead?(member.messages.last?["role"]?.string == "assistant") }
             onText?(nil)
         }
+        if member.id != 0 { member.pen.renew() }
         // A thread lives on while the person chooses another model or goes back to Auto. It follows with its next turn.
         if member.id != 0, member.messages.isEmpty { member.pick = pick(for: member) }
         await compose(for: member)
         guard isCurrent(seat, ticket) else { return }
         let hears: @MainActor @Sendable (String) -> Void = { [weak self] text in
-            guard let self, member.id == 0, !isAside else { return }
+            guard let self else { return }
+            // The person sees a session write, whoever it works for.
+            guard member.id == 0 else { return member.pen.write(text) }
+            guard !isAside else { return }
             spoken += text
             onText?(text)
         }

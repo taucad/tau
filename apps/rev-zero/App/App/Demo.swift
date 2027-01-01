@@ -674,6 +674,7 @@ enum Demo {
                 DemoWords.report(view)
             case "scrolling": try await DemoScroll.run(in: app)
             case "talk-long": await DemoScroll.time(in: app)
+            case "streaming", "streaming-half": try await DemoStream.run(view, in: app)
             case "formatting-half":
                 // In the middle of a row.
                 half = (String(DemoWords.answer(for: view).prefix { $0 != "D" }) + "Diff_lo", {})
@@ -1897,9 +1898,11 @@ enum Demo {
 
     /// An answer that has only begun, and what the person does then. It never comes to its end by itself.
     static var half: (words: String, then: () -> Void)?
-    static func linger(_ write: (String) -> Void) async throws {
+    static func linger(from start: () -> Void = {}, _ write: (String) -> Void) async throws {
+        if try await DemoStream.linger(from: start, write) { return }
         guard let begun = half else { return }
         half = nil
+        start()
         write(begun.words)
         begun.then()
         try await Task.sleep(for: .seconds(600))

@@ -42,10 +42,3 @@ pub fn recounted_range(entries: &[SaidBefore], to_tau: bool, most: usize) -> (us
     // Without the person before the last answer there is nothing to read.
     if first < end { (first, end) } else { (0, 0) }
 }
-
-/// How many letters of an answer come on the screen at the next step, of those that have arrived. More of them wait, the
-/// faster it goes, so the screen is never far behind.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn letters_written(waiting: u32) -> u32 {
-    waiting.min((waiting / 4).max(4))
-}

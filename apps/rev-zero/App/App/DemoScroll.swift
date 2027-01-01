@@ -1,4 +1,5 @@
 #if DEBUG
+import RevZeroCore
 import SwiftUI
 
 /// Scrolls through a long conversation as a finger would, and counts how often the ways up and down come and go.
@@ -215,5 +216,161 @@ enum DemoScroll {
         let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.keyWindow
         return window.map(lists)?.filter { $0.contentSize.height > $0.bounds.height }.max { $0.contentSize.height < $1.contentSize.height }
     }
+}
+
+/// Answers that come in lumps, as the network brings them, and a look at every picture while they are written: the proofs in
+/// `core/proofs/src/pour.rs` are about the numbers, and this is about the screen.
+enum DemoStream {
+    /// What comes for each request, by the title of the session. The assistant has none.
+    private static var coming: [String: [[String]]] = [:]
+
+    /// Sends the next answer in lumps. Returns false when nobody planned one.
+    static func linger(to title: String = "", from start: () -> Void = {}, _ write: (String) -> Void) async throws -> Bool {
+        guard let lumps = coming[title]?.first else { return false }
+        coming[title]?.removeFirst()
+        // So long that the line is seen which says what goes on.
+        try await Task.sleep(for: .milliseconds(1_200))
+        start()
+        for (place, lump) in lumps.enumerated() {
+            write(lump)
+            try await Task.sleep(for: .milliseconds([20, 60, 140, 35, 400, 15, 90][place % 7]))
+        }
+        return true
+    }
+
+    private static func lumps(of words: String) -> [String] {
+        var (rest, lumps) = (words[...], [String]())
+        while !rest.isEmpty {
+            let lump = rest.prefix([3, 11, 27, 5, 46, 8, 19][lumps.count % 7])
+            lumps.append(String(lump))
+            rest = rest.dropFirst(lump.count)
+        }
+        return lumps
+    }
+
+    static func plan(_ answers: String..., to title: String = "") { coming[title] = answers.map(lumps) }
+
+    // MARK: - The look at it
+
+    private struct Seen {
+        var pictures = 0
+        /// The most that the bubbles became higher from one picture to the next, and the longest that took.
+        var higher = 0.0
+        var longest = 0.0
+        /// The longest that the app was at work for a picture.
+        var work = Duration.zero
+        /// How far the end was below what is seen, and by how much the conversation became lower again.
+        var below = 0.0
+        var lower = 0.0
+        /// For how many layouts on end it was that far below.
+        var late = 0
+        /// Each height the conversation had: when, how far below the end, how high the bubbles and the place they come into
+        /// were, and its last parts.
+        var way: [String] = []
+        var latest = 0
+        /// For how many pictures on end the line that says what goes on stood there with the answer.
+        var together = 0
+        var most = 0
+    }
+    private static var seen: Seen?
+    private static var heights: [ObjectIdentifier: Double] = [:]
+    private static var lists: [UUID: CGFloat] = [:]
+    private static var drawn = (height: 0.0, slot: 0.0)
+    private static weak var app: AppModel?
+
+    /// No more pictures: what is half written stays so, to be photographed.
+    private(set) static var isFrozen = false
+    private static var freezesAt: Double?
+
+    static func drew(_ picture: RevealPicture, of one: Uncovering, after time: Double, taking work: Duration) {
+        let height = picture.bubbles.reduce(0) { $0 + $1.size.height + $1.gap }
+        if let freezesAt, height > freezesAt, !picture.isStill { isFrozen = true }
+        defer { heights[ObjectIdentifier(one)] = height }
+        drawn = (height, picture.slot)
+        guard var now = seen else { return }
+        now.pictures += 1
+        now.higher = max(now.higher, height - (heights[ObjectIdentifier(one)] ?? 0))
+        (now.longest, now.work) = (max(now.longest, time), max(now.work, work))
+        now.together = !picture.isUncovered && height > 0 && app?.isLineInSight == true ? now.together + 1 : 0
+        now.most = max(now.most, now.together)
+        seen = now
+    }
+
+    /// What a conversation says after each of its layouts.
+    static func stood(_ below: CGFloat, height: CGFloat, isFollowed: Bool, in column: UUID, as state: String) {
+        defer { lists[column] = height }
+        guard var now = seen, isFollowed, !Ruler.covered.contains(column) else { return }
+        now.below = max(now.below, below)
+        now.late = below > 2 ? now.late + 1 : 0
+        now.latest = max(now.latest, now.late)
+        if let before = lists[column] {
+            now.lower = max(now.lower, before - height)
+        }
+        if lists[column] != height || below > 2 {
+            let parts = (Ruler.parts[column] ?? []).suffix(2).map { "\($0.id.place)" }.joined(separator: "+")
+            now.way.append("\(Int(CACurrentMediaTime() * 1_000) % 100_000):\(tenths(height))/\(tenths(below))/\(tenths(drawn.height))/\(tenths(drawn.slot))/\(state)/\(parts)")
+        }
+        seen = now
+    }
+
+    /// Looks at everything that is written during `change`.
+    private static func look(_ name: String, in app: AppModel, _ change: () async throws -> Void) async throws {
+        (seen, heights, self.app) = (Seen(), [:], app)
+        try await change()
+        try await Task.sleep(for: .seconds(4))
+        guard let its = seen else { return }
+        seen = nil
+        print("stream way: \(name): \(its.way.prefix(600).joined(separator: " "))") // lint: allow read by CI
+        let isSteady = its.pictures > 60 && its.latest <= 1 && its.lower <= 1 && its.most <= 6
+        print("stream: \(name): \(its.pictures) pictures, the longest \(Int(its.longest * 1_000)) ms, its work at most \(Int(its.work / .microseconds(1))) µs, higher by \(tenths(its.higher)), below the end \(tenths(its.below)) for \(its.latest), lower by \(tenths(its.lower)), with another line \(its.most), steady: \(isSteady)") // lint: allow read by CI
+    }
+
+    private static func tenths(_ length: Double) -> String { String(format: "%.1f", length) }
+
+    /// The assistant says what it does first, uses a tool, and answers. Everything comes in lumps.
+    static func run(_ view: String, in app: AppModel) async throws {
+        app.showReply()
+        let (first, words) = ("First I look at which sliders there are and what each of them moves.", DemoWords.answer(for: "formatting-lists"))
+        var look = Demo.call("read_model", [:])
+        (look.text, look.content) = (first, [["type": "text", "text": .string(first)]] + look.content)
+        Demo.script = [look, Reply(content: [["type": "text", "text": .string(words)]], text: words, stopReason: "end_turn")]
+        if view == "streaming-half" {
+            (Demo.script, freezesAt) = ([Demo.script[1]], 200)
+            plan(words)
+            app.agent.send("How do I print it?")
+            try await freezes()
+        } else {
+            plan(first, words)
+            try await self.look("the assistant", in: app) { try await Demo.play("How do I print it?", in: app) }
+            print("stream: it is a message: \(app.document?.project.chat.last?.text == words)") // lint: allow read by CI
+        }
+    }
+
+    /// The same in a session.
+    static func run(_ session: TeamMember, of team: Team, isHalf: Bool, in app: AppModel) async throws {
+        let words = DemoWords.answer(for: "formatting-lists")
+        plan(words, to: session.title)
+        if isHalf {
+            freezesAt = 200
+            team.say("How do I print it?", to: session.id)
+            try await freezes()
+        } else {
+            try await look("a session", in: app) {
+                team.say("How do I print it?", to: session.id)
+                for _ in 0..<600 where session.chat.last?.text != words { try await Task.sleep(for: .milliseconds(50)) }
+            }
+            print("stream: it is a message: \(session.chat.last?.text == words)") // lint: allow read by CI
+        }
+    }
+
+    private static func freezes() async throws {
+        for _ in 0..<600 where !isFrozen { try await Task.sleep(for: .milliseconds(50)) }
+        print("stream: half of it: \(isFrozen)") // lint: allow read by CI
+    }
+}
+
+private extension RevealPicture {
+    /// Nothing fades in at this moment.
+    var isStill: Bool { bubbles.allSatisfy(\.edges.isEmpty) }
 }
 #endif

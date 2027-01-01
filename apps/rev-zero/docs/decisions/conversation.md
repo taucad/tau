@@ -237,3 +237,21 @@ The owner sent the projects page of an iPad. The field had the focus, the system
 - **An answer or a problem in the row** has the menu before it where there is room. In a narrow column it has the row to itself until it is put away.
 
 Proved: a wide window with a composer always has every tool, whatever is said about the focus; whoever writes has them in any window; a list never moves the row that it was opened from; the hint keeps its room; more room never takes a tool away. A paused project and a spoken conversation have the card to themselves, as before.
+
+## D1100: The words of an answer fade in along their lines, and nothing stands under a bubble that is being written
+
+The owner asked for text that streams in smoothly, in every session alike, with a soft edge, a bubble that grows in harmony with it, no thinking line below it, and proofs of all that.
+
+**What made it jump.** The assistant's words were put on the screen a few letters at a time, thirty times a second. Each time the whole answer was read and set again, so the last word moved to the next line in the middle of itself, the bubble grew by a whole line at once, and the list was sent after it up to 50 ms later. The wheel and the card of tasks stood below and were pushed down. At the end the answer was replaced by another view, the message. A session's answer did not stream at all: it came in one piece.
+
+**What there is now.**
+
+- **One writer for all.** `Pen` belongs to a conversation, the project's own or a session's, and `Writer` to one answer. It has the number that the message gets, so the answer and the message are one view and the end moves nothing.
+- **Words are set once.** Whatever whole words have arrived are laid out where they stay, at most about twelve times a second, and lie under a mask. With every picture only the edge of the mask and the size of the bubble change, never the words.
+- **The core says how far.** `protocol/pour.rs` moves a soft edge along the lines, faster when much waits. The bubble goes ahead of it: a line has its room before its first word is seen. The next bubble of an answer opens only when every word of the one above is there in full, so not even an empty one stands below. The list goes along with its end in the same layout.
+- **Nothing stands below.** While words come (`is_written`) the line that says what goes on and what passed between sessions are gone, and the card of tasks stands above. The line is back when the assistant works without writing: before the first word, at a tool, and when no word has come for a while. What the person sent meanwhile stays below, because it is theirs.
+- **With Reduce Motion** whole pieces appear without the moving edge.
+
+**Proved** with Kani for every state (`core/proofs/src/pour.rs`, `rows.rs`): the edge never goes back and never passes what has arrived; no word is seen outside its bubble; the bubble goes towards the size it needs and never past it; what one picture can change is limited, however late the picture is; everything that came is seen in the end; nothing of the app's own is under a bubble that is being written; and the end of an answer keeps the order. In Lean (`specs/stream`): a word never gets weaker again, and the height follows the edge evenly. The views `streaming` and `threads-streaming` measure the same on the screen in CI.
+
+**What this leaves.** A table can still make its columns wider when a longer row arrives.

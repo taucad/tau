@@ -44,8 +44,9 @@ struct PartNameTag: View {
         GeometryReader { view in
             if isShown, let name = desk.name, let at = place(of: name, in: view.size) {
                 ZStack {
+                    // Seen on light and dark parts alike.
                     Circle()
-                        .fill(Theme.accent)
+                        .fill(.black)
                         .strokeBorder(.white, lineWidth: 2)
                         .frame(width: 10, height: 10)
                         .position(name.place)

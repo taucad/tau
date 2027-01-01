@@ -144,7 +144,6 @@ enum DemoTogether {
         for _ in 0..<600 where app.session(of: project)?.document != nil { try await Task.sleep(for: .milliseconds(50)) }
     }
 }
-#endif
 
 private extension AppModel {
     /// Everything that a project begins with, as it is read now.
@@ -153,3 +152,4 @@ private extension AppModel {
         return "\(models.choice(pack, in: project) ?? "Auto") \(models.effort(in: pack, for: models.inUse(pack, in: project), of: project)) \(design(of: project)) \(team(of: project)) \(makesVariants(in: project))"
     }
 }
+#endif

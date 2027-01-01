@@ -127,7 +127,7 @@ struct RemedyCard: View {
             if let first = remedy.first {
                 // The words of a button never break, so where they have no room beside each other they stand one over the other.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Theme.gap) { buttons(first, remedy.second) }
+                    HStack(spacing: Theme.gap) { buttons(first, remedy.second, isBeside: true) }
                     VStack(spacing: Theme.gap) { buttons(first, remedy.second) }
                 }
                 .buttonBorderShape(.capsule)
@@ -156,9 +156,9 @@ struct RemedyCard: View {
         }
     }
 
-    @ViewBuilder private func buttons(_ first: RemedyStep, _ second: RemedyStep?) -> some View {
-        if let second { Button { take(second) } label: { face(second) }.buttonStyle(.bordered) } // NATIVE
-        Button { take(first) } label: { face(first, isMain: true) }
+    @ViewBuilder private func buttons(_ first: RemedyStep, _ second: RemedyStep?, isBeside: Bool = false) -> some View {
+        if let second { Button { take(second) } label: { face(second, isBeside: isBeside) }.buttonStyle(.bordered) } // NATIVE
+        Button { take(first) } label: { face(first, isMain: true, isBeside: isBeside) }
             .buttonStyle(.borderedProminent) // NATIVE
             .disabled(first == .signIn && app.account.isSigningIn || first == .checkCredit && app.credit.isLooking)
     }
@@ -191,8 +191,9 @@ struct RemedyCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func face(_ step: RemedyStep, isMain: Bool = false) -> some View {
-        Text(title(of: step)).styled(.action, isMain ? .filled : .usual).lineLimit(1).frame(maxWidth: .infinity, minHeight: 32)
+    /// Beside another one the longer words take more than half of the row, and are not cut short.
+    private func face(_ step: RemedyStep, isMain: Bool = false, isBeside: Bool) -> some View {
+        Text(title(of: step)).styled(.action, isMain ? .filled : .usual).lineLimit(1).fixedSize(horizontal: isBeside, vertical: false).frame(maxWidth: .infinity, minHeight: 32)
     }
 
     private func title(of step: RemedyStep) -> String {

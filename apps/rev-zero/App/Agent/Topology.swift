@@ -140,13 +140,20 @@ extension AgentTool {
         case .writeFeatures: .writeFeatures
         case .writeReport: .writeReport
         case .shareReport: .shareReport
+        case .lookUpPart: .lookUpPart
+        case .connectPins: .connectPins
+        case .bench: .bench
         }
     }
 
+    /// Whether it is of use only where there is a circuit.
+    var isForCircuit: Bool { self == .connectPins || self == .bench }
+
     /// Those an agent of this role has. `sees` is whether its model takes pictures, and `others` whether somebody works on
-    /// the project beside it. `tests` is whether the app has tests to run.
-    static func offered(to role: AgentRole, in topology: Topology, sees: Bool = true, others: Bool = false, tests: Bool = false) -> [AgentTool] {
-        allCases.filter { (tests || $0 != .runChecks) && toolOffered(topology: topology, role: role.rawValue, sees: sees, others: others, tool: $0.kind) }
+    /// the project beside it. `tests` is whether the app has tests to run, and `circuit` whether a file of the project has a
+    /// circuit in it: without one its tools cost nothing.
+    static func offered(to role: AgentRole, in topology: Topology, sees: Bool = true, others: Bool = false, tests: Bool = false, circuit: Bool = false) -> [AgentTool] {
+        allCases.filter { (tests || $0 != .runChecks) && (circuit || !$0.isForCircuit) && toolOffered(topology: topology, role: role.rawValue, sees: sees, others: others, tool: $0.kind) }
     }
 }
 

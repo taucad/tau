@@ -1,0 +1,390 @@
+OUT WireSignal
+  WireSignal is out. It went from Board a20 to Servo SIG (orange).
+  It is NOT wired as its nets say. Pico GP15 and Servo orange should be joined and are not.
+  These rules have not passed:
+  - driven (failed): Nothing drives Servo orange.
+
+JOIN Pico GP15, Servo SIG
+  WireSignal joins Pico GP15 to Servo SIG (orange). Its ends are in Board b20 and Servo SIG (orange).
+  It is wired as its nets say.
+  Every rule of wiring passes.
+
+OUT WirePower
+  WirePower is out. It went from Board j1 to Servo VCC (red).
+  It is NOT wired as its nets say. Pico VBUS and Servo red should be joined and are not.
+  These rules have not passed:
+  - fed (failed): Nothing feeds Servo red.
+
+JOIN Pico VBUS, the Servo's red
+  WirePower joins Pico VBUS to Servo VCC (red). Its ends are in Board j1 and Servo VCC (red).
+  It is wired as its nets say.
+  Every rule of wiring passes.
+
+OUT WireGround
+  WireGround is out. It went from Board j3 to Servo GND (brown).
+  It is NOT wired as its nets say. Pico GND3 and Servo brown should be joined and are not.
+  These rules have not passed:
+  - one-ground (failed, a rule of safety): Servo brown and Pico GND3 are not joined.
+  - survives (not known, a rule of safety): Rev0 cannot say what Servo red gets. Rev0 cannot say what Servo orange gets.
+
+JOIN /Bench/Pico/Pins/GND38, Servo brown
+  WireGround joins Pico GND38 to Servo GND (brown). Its ends are in Board j18 and Servo GND (brown).
+  It is wired as its nets say.
+  Every rule of wiring passes.
+
+JOIN Board b20, Servo SIG
+  WireSignal joins Board b20 to Servo SIG (orange). Its ends are in Board b20 and Servo SIG (orange).
+  It is NOT wired as its nets say. Pico GND3 and Servo brown should be joined and are not. Pico VBUS and Servo red should be joined and are not.
+  These rules have not passed:
+  - fed (failed): Nothing feeds Servo red.
+  - one-ground (failed, a rule of safety): Servo brown and Pico GND3 are not joined.
+  - survives (not known, a rule of safety): Rev0 cannot say what Servo orange gets.
+
+NOT JOINED Board i1, Board a40
+  Something is in Board i1 already, and it takes one end. Take that out, or bring both to one strip of the breadboard.
+NOT JOINED Board f5, Board a40
+  A part lies over Board f5, so no wire gets there.
+NOT JOINED Servo SIG, Pico GP14
+  Something is in Servo SIG (orange) already, and it takes one end. Take that out, or bring both to one strip of the breadboard.
+NOT JOINED Pico GP15, Servo SIG
+  Pico GP15 and Servo SIG (orange) are joined already.
+NOT JOINED GND, Servo SIG
+  “GND” could be Host GND or Servo GND (brown). Say which.
+NOT JOINED Pico GP, Servo SIG
+  “Pico GP” could be Pico GP0, Pico GP1, Pico GP2, Pico GP3, Pico GP4, Pico GP5, Pico GP6, Pico GP7 or 18 more. Say which.
+NOT JOINED Pico GP99, Servo SIG
+  Pico has no pin “Pico GP99”. Its pins are GP0, GP1, GND3, GP2, GP3, GP4, GP5, GND8, GP6, GP7, GP8, GP9, GND13, GP10, GP11, GP12, GP13, GND18, GP14, GP15, GP16, GP17, GND23, GP18, GP19, GP20, GP21, GND28, GP22, RUN, GP26, GP27, AGND, GP28, ADC_VREF, P3V3, P3V3_EN, GND38, VSYS, VBUS, USB_VBUS, USB_GND.
+NOT JOINED Arduino D9, Servo SIG
+  There is no pin “Arduino D9”. Give a part and its pin. The parts are Board, C1, Host, Pico and Servo.
+NOT OUT WireBlue
+  No wire is called “WireBlue”. The wires are: WireSignal from Board a20 to Servo SIG (orange); WirePower from Board j1 to Servo VCC (red); WireGround from Board j3 to Servo GND (brown).
+NOT OUT Pico GP14, Servo SIG
+  No single wire goes from Pico GP14 to Servo SIG (orange). The wires are: WireSignal from Board a20 to Servo SIG (orange); WirePower from Board j1 to Servo VCC (red); WireGround from Board j3 to Servo GND (brown).
+JOIN Pico GP15, Board a50
+  WireSignal joins Pico GP15 to Board a50. Its ends are in Board a20 and Board a50.
+  It is NOT wired as its nets say. Pico GND3 and Servo brown should be joined and are not. Pico VBUS and Servo red should be joined and are not. Pico GP15 and Servo orange should be joined and are not.
+  These rules have not passed:
+  - fed (failed): Nothing feeds Servo red.
+  - driven (failed): Nothing drives Servo orange.
+  - one-ground (failed, a rule of safety): Servo brown and Host GND are not joined.
+
+JOIN Pico GP15, Board a51
+  WireSignal2 joins Pico GP15 to Board a51. Its ends are in Board b20 and Board a51.
+  It is NOT wired as its nets say. Pico GND3 and Servo brown should be joined and are not. Pico VBUS and Servo red should be joined and are not. Pico GP15 and Servo orange should be joined and are not.
+  These rules have not passed:
+  - fed (failed): Nothing feeds Servo red.
+  - driven (failed): Nothing drives Servo orange.
+  - one-ground (failed, a rule of safety): Servo brown and Host GND are not joined.
+
+NOT JOINED Pico GP15, Servo SIG
+  Every hole that Pico GP15 touches is taken or lies under a part.
+
+On the port:
+  Failed: Host gives at most 0.5 A. Host gives 0.06 to 1 A. In all 32 states, on 7 assumed numbers.
+  Passed: It is wired as meant. What is built is what is meant.
+  Passed: It keeps the rules of wiring. All 12 rules pass.
+  Passed: Reg (Pico, Inside) gets 1.8 to 5.5 V. Pico/Inside/Reg's input gets 3.81 to 5.24 V. In all 32 states, on 7 assumed numbers.
+  Failed: Servo gets 4.8 to 6 V. Servo gets 4.13 to 5.23 V. In all 64 states, on 7 assumed numbers.
+  Passed: orange of Servo can read GP15 of Pico. Pico GP15 high at Servo orange is 3.29 to 3.3 V. In all 8 states, on 9 assumed numbers. Pico GP15 low at Servo orange is -0.0109 to 0.00383 V. In all 8 states, on 9 assumed numbers.
+
+OUT Pico VBUS, Servo VCC
+  WirePower is out. It went from Board j1 to Servo VCC (red).
+  It is NOT wired as its nets say. Pico GND3 and Supply black should be joined and are not. Supply red and Servo red should be joined and are not.
+  These rules have not passed:
+  - fed (failed): Nothing feeds Servo red.
+  - low-voltage (not known, a rule of safety): Rev0 cannot say how high Supply red can be.
+
+JOIN Supply PLUS, Servo VCC
+  WirePower joins Supply PLUS (red) to Servo VCC (red). Its ends are in Supply PLUS (red) and Servo VCC (red).
+  It is NOT wired as its nets say. Pico GND3 and Supply black should be joined and are not.
+  These rules have not passed:
+  - survives (not known, a rule of safety): Rev0 cannot say what Servo red gets.
+  - low-voltage (not known, a rule of safety): Rev0 cannot say how high Supply red can be.
+
+JOIN Supply MINUS, Pico GND
+  WireGround2 joins Supply MINUS (black) to Pico GND3. Its ends are in Supply MINUS (black) and Board j8.
+  It is wired as its nets say.
+  Every rule of wiring passes.
+
+On a supply of its own:
+  Passed: Host gives at most 0.5 A. Host gives 0.05 to 0.35 A. In all 8 states, on 4 assumed numbers.
+  Passed: It is wired as meant. What is built is what is meant.
+  Passed: It keeps the rules of wiring. All 12 rules pass.
+  Passed: Reg (Pico, Inside) gets 1.8 to 5.5 V. Pico/Inside/Reg's input gets 3.97 to 5.24 V. In all 8 states, on 4 assumed numbers.
+  Passed: Servo gets 4.8 to 6 V. Servo gets 4.83 to 5.1 V. In all 16 states, on 7 assumed numbers.
+  Passed: Supply gives at most 2 A. Supply gives 0.01 to 0.65 A. In all 8 states, on 8 assumed numbers.
+  Passed: orange of Servo can read GP15 of Pico. Pico GP15 high at Servo orange is 3.29 to 3.3 V. In all 8 states, on 13 assumed numbers. Pico GP15 low at Servo orange is -0.0109 to 0.00383 V. In all 8 states, on 13 assumed numbers.
+
+IN A ROOM
+  #usda 1.0
+  (
+      metersPerUnit = 0.001
+      upAxis = "Z"
+  )
+
+  def "Desk" (prepend references = @./servo-on-a-pico.usda@) {
+      def Xform "WireSignal2" (
+          prepend references = @./electronics/jumper.usda@
+      )
+      {
+          color3f[] primvars:displayColor = [(1, 0.35, 0.02)]
+
+          over "Pins"
+          {
+              over "A"
+              {
+                  rel tau:elec:pin:seat = </Desk/Board/Pins/a50>
+              }
+
+              over "B"
+              {
+                  rel tau:elec:pin:seat = </Desk/Board/Pins/a55>
+              }
+          }
+      }
+  }
+  /Desk/WireSignal is not written in the file that the model starts in, so its wires are changed in the file that has it.
+
+LOOK UP “”
+- electronics/breadboard-830.usda: Solderless breadboard, 830 points (breadboard), 830 pins
+- electronics/pico-wh.usda: Raspberry Pi Pico WH (module), 42 pins
+- electronics/sg90.usda: SG90 (servo), pins GND, VCC, SIG
+- electronics/jumper.usda: Jumper wire, 20 cm, two pins (wire), pins A, B
+- electronics/usb-host.usda: USB port, 5 V (source), pins VBUS, GND
+- electronics/supply-5v.usda: Plug-in supply, 5 V, 2 A (source), pins PLUS, MINUS
+Ask for one by its file to get its pins and numbers.
+
+LOOK UP “servo”
+electronics/sg90.usda: SG90 (servo).
+
+To use it, from a file beside the folder electronics:
+  def Xform "Servo" (prepend references = @./electronics/sg90.usda@)
+In the example that comes with the app it has double3 xformOp:translate = (80, -20, 0), in millimetres.
+Each of its pins is loose and takes one wire.
+
+Pins, each by the name of its prim below Pins:
+- GND: “brown” on the part, ground, number 1
+- VCC: “red” on the part, power_in, number 2
+- SIG: “orange” on the part, input, number 3
+
+Numbers, each an attribute behind tau:elec: that a file may state anew:
+- the part: actuator:angle:max = 180 deg; actuator:angle:min = 0 deg; actuator:current:idle = 0.01 A (assumed); actuator:current:stall = 0.65 A (assumed); actuator:period:max = 0.03 s (assumed); actuator:period:min = 0.01 s (assumed); actuator:pulse:max = 0.0024 s; actuator:pulse:min = 0.0005 s; actuator:speed:max = 600 deg/s; actuator:torque:stall = 0.176 N m; rating:temperature:max = 328.15 K; rating:voltage:max = 6 V; rating:voltage:min = 4.8 V
+- SIG: pin:high:min = 2.4 V (assumed); pin:leak = 0.0001 A (assumed); pin:low:max = 0.8 V (assumed); pin:voltage:max = 6 V (assumed); pin:voltage:min = -0.3 V (assumed)
+- VCC: pin:voltage:max = 6 V; pin:voltage:min = -0.3 V (assumed)
+What they mean:
+- actuator:angle:max: Degrees. Without it, the joint's upper limit.
+- actuator:angle:min: Degrees. Without it, the joint's lower limit.
+- actuator:current:idle: Amperes at rest with no load.
+- actuator:current:stall: Amperes at a standstill with full torque.
+- actuator:period:max: The most.
+- actuator:period:min: The least seconds from pulse to pulse that it takes.
+- actuator:pulse:max: Seconds of the pulse that means angle:max.
+- actuator:pulse:min: Seconds of the pulse that means angle:min.
+- actuator:speed:max: Degrees a second with nothing on the horn. At this speed it gives no torque.
+- actuator:torque:stall: Newton metres at a standstill. The drive's maxForce says the same in the units of the file.
+- rating:temperature:max: The most kelvin that it works at.
+- rating:voltage:max: The most volts across the part.
+- rating:voltage:min: The least volts across the part for it to work.
+- pin:high:min: It reads as high from these volts. More than low:max.
+- pin:leak: The most amperes that leak through a pin that reads, either way.
+- pin:low:max: It reads as low up to these volts.
+- pin:voltage:max: The most volts that the pin survives. More is a fault of safety.
+- pin:voltage:min: The least volts that the pin survives, counted from its part's return.
+Assumed, so say so when an answer stands on one:
+- actuator:current:idle: No sheet prints it. An order of size, to be measured
+- actuator:current:stall: No sheet prints a stall current. One says less than 0.6 A, and lists by hobbyists have 0.65 A. To be measured
+- actuator:period:max: The sheets have 20 ms. How much longer it may be is not printed
+- actuator:period:min: The sheets have 20 ms. How much shorter it may be is not printed
+- pin:high:min: Not printed. Such servos are driven from 3.3 V in practice
+- pin:leak: Not printed. More than an input usually leaks
+- pin:low:max: Not printed. As logic of 5 V usually reads
+- pin:voltage:max: Not printed. As much as its supply bears
+- pin:voltage:min: Not printed. As a chip usually bears below its ground
+Sources of the others:
+- Sheet SG90 9 g Micro Servo, https://www.brain.rcast.u-tokyo.ac.jp/aad/wp-content/uploads/2024/12/SG90_a.pdf
+- Rapid 37-1330, Tower Pro SG90, https://static.rapidonline.com/pdf/37-1330t.pdf
+- Luxorparts SG90 data sheet, https://www.kjell.com/globalassets/mediaassets/701916_87897_datasheet_en.pdf
+
+LOOK UP “5 V”
+- electronics/usb-host.usda: USB port, 5 V (source), pins VBUS, GND
+- electronics/supply-5v.usda: Plug-in supply, 5 V, 2 A (source), pins PLUS, MINUS
+Ask for one by its file to get its pins and numbers.
+
+LOOK UP “breadboard”
+electronics/breadboard-830.usda: Solderless breadboard, 830 points (breadboard).
+
+To use it, from a file beside the folder electronics:
+  def Xform "Board" (prepend references = @./electronics/breadboard-830.usda@)
+In the example that comes with the app it has double3 xformOp:translate = (0, 0, 8.5), in millimetres.
+Other parts are plugged into it. Holes open upwards, so it lies flat.
+
+Its 830 holes are pins, as Pins/a20. What is in one strip is joined:
+- 126 strips of 5: a1 b1 c1 d1 e1; f1 g1 h1 i1 j1; and so on to f63 g63 h63 i63 j63
+- 4 rails of 50: lp1 to lp50; ln1 to ln50; rn1 to rn50; rp1 to rp50
+
+Numbers, each an attribute behind tau:elec: that a file may state anew:
+- the part: part:contactResistance = 0.02 ohm (assumed); rating:current:max = 2 A; rating:voltage:max = 36 V
+What they mean:
+- part:contactResistance: Ohms of each seat in this part.
+- rating:current:max: The most amperes through the part.
+- rating:voltage:max: The most volts across the part.
+Assumed, so say so when an answer stands on one:
+- part:contactResistance: No maker prints it. The order of size of a clean spring contact, until one is measured
+Sources of the others:
+- BusBoard BB830 data sheet, revision 7, https://www.busboard.com/documents/datasheets/BPS-DAT-(BB830)-Datasheet.pdf
+
+LOOK UP “supply-5v”
+electronics/supply-5v.usda: Plug-in supply, 5 V, 2 A (source).
+
+To use it, from a file beside the folder electronics:
+  def Xform "Supply" (prepend references = @./electronics/supply-5v.usda@)
+Each of its pins is loose and takes one wire. It lies beside the breadboard, where its xformOp:translate puts it.
+
+Pins, each by the name of its prim below Pins:
+- PLUS: “red” on the part, power_out
+- MINUS: “black” on the part, ground
+
+Numbers, each an attribute behind tau:elec: that a file may state anew:
+- the part: source:current:max = 2 A (assumed); source:resistance = 0.05 ohm (assumed); source:voltage = 5 V (assumed); source:voltage:max = 5.1 V (assumed); source:voltage:min = 4.9 V (assumed)
+- PLUS: pin:current:max = 2 A (assumed)
+What they mean:
+- source:current:max: The most amperes that it gives. Nothing is said of what it does beyond.
+- source:resistance: Ohms inside it, by which its volts sag.
+- source:voltage: Volts between them.
+- source:voltage:max: The most that they may be.
+- source:voltage:min: The least that they may be.
+- pin:current:max: The most amperes that it may give or take.
+Assumed, so say so when an answer stands on one:
+- source:current:max: What such a supply says on its label. No product is chosen yet
+- source:resistance: An order of size for a regulated supply with short, thick leads. To be measured
+- source:voltage: What such a supply says on its label. No product is chosen yet
+- source:voltage:max: One that is regulated to 2 percent. Many labels allow 5 percent. To be measured on the one that is bought
+- source:voltage:min: One that is regulated to 2 percent. Many labels allow 5 percent. To be measured on the one that is bought
+- pin:current:max: What such a supply says on its label. No product is chosen yet
+
+LOOK UP “jumper”
+electronics/jumper.usda: Jumper wire, 20 cm, two pins (wire).
+
+To use it, from a file beside the folder electronics:
+  def Xform "WireSignal" (prepend references = @./electronics/jumper.usda@)
+connect_pins writes it and chooses its holes. Its two ends are the pins A and B, each with a rel tau:elec:pin:seat to what it is in.
+
+Pins, each by the name of its prim below Pins:
+- A: passive
+- B: passive
+
+Numbers, each an attribute behind tau:elec: that a file may state anew:
+- the part: wire:area = 0.000000205 m2; wire:length = 0.2 m
+What they mean:
+- wire:area: Square metres of metal across it.
+- wire:length: Metres. Where the wire lies changes no number.
+Sources of the others:
+- 24 AWG as the sheet of DigiKey DKS-20MM-20 has it, which is 0.205 mm2 by the definition of the gauge
+- DigiKey Standard DKS-20MM-20, https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/5617/Jumper%20Wires%20-%20DIGIKEY%20STANDARD.pdf
+
+LOOK UP “resistor”
+The library has no part “resistor”. It has:
+- electronics/breadboard-830.usda: Solderless breadboard, 830 points (breadboard), 830 pins
+- electronics/pico-wh.usda: Raspberry Pi Pico WH (module), 42 pins
+- electronics/sg90.usda: SG90 (servo), pins GND, VCC, SIG
+- electronics/jumper.usda: Jumper wire, 20 cm, two pins (wire), pins A, B
+- electronics/usb-host.usda: USB port, 5 V (source), pins VBUS, GND
+- electronics/supply-5v.usda: Plug-in supply, 5 V, 2 A (source), pins PLUS, MINUS
+
+LOOK UP “Pico”
+electronics/pico-wh.usda: Raspberry Pi Pico WH (module).
+
+To use it, from a file beside the folder electronics:
+  def Xform "Pico" (prepend references = @./electronics/pico-wh.usda@)
+In the example that comes with the app it has double3 xformOp:translate = (5.08, 0, 8.5), in millimetres.
+It is seated in the breadboard by rel tau:elec:part:seatedIn = </Bench/Board>, and then each pin is in the hole that it stands over. That is (5.08, 0, 0) from where the breadboard stands. Holes from there: a1 (0, 0, 0), b1 (2.54, 0, 0), a2 (0, -2.54, 0), e1 (10.16, 0, 0), f1 (17.78, 0, 0).
+What is plugged where there: Pico: pin 1 (GP0) in Board c1 to pin 40 (VBUS) in Board h1, 40 pins.
+
+Pins, each by the name of its prim below Pins:
+- GP0: bidirectional, number 1, gpio 0, pwm
+- GP1: bidirectional, number 2, gpio 1, pwm
+- GND3: ground, number 3
+- GP2: bidirectional, number 4, gpio 2, pwm
+- GP3: bidirectional, number 5, gpio 3, pwm
+- GP4: bidirectional, number 6, gpio 4, pwm
+- GP5: bidirectional, number 7, gpio 5, pwm
+- GND8: ground, number 8
+- GP6: bidirectional, number 9, gpio 6, pwm
+- GP7: bidirectional, number 10, gpio 7, pwm
+- GP8: bidirectional, number 11, gpio 8, pwm
+- GP9: bidirectional, number 12, gpio 9, pwm
+- GND13: ground, number 13
+- GP10: bidirectional, number 14, gpio 10, pwm
+- GP11: bidirectional, number 15, gpio 11, pwm
+- GP12: bidirectional, number 16, gpio 12, pwm
+- GP13: bidirectional, number 17, gpio 13, pwm
+- GND18: ground, number 18
+- GP14: bidirectional, number 19, gpio 14, pwm
+- GP15: bidirectional, number 20, gpio 15, pwm
+- GP16: bidirectional, number 21, gpio 16, pwm
+- GP17: bidirectional, number 22, gpio 17, pwm
+- GND23: ground, number 23
+- GP18: bidirectional, number 24, gpio 18, pwm
+- GP19: bidirectional, number 25, gpio 19, pwm
+- GP20: bidirectional, number 26, gpio 20, pwm
+- GP21: bidirectional, number 27, gpio 21, pwm
+- GND28: ground, number 28
+- GP22: bidirectional, number 29, gpio 22, pwm
+- RUN: input, number 30
+- GP26: bidirectional, number 31, gpio 26, pwm and adc
+- GP27: bidirectional, number 32, gpio 27, pwm and adc
+- AGND: ground, number 33
+- GP28: bidirectional, number 34, gpio 28, pwm and adc
+- ADC_VREF: passive, number 35
+- P3V3: power, number 36, for chips alone, never for a servo or a motor
+- P3V3_EN: input, number 37
+- GND38: ground, number 38
+- VSYS: power_in, number 39
+- VBUS: power, number 40
+- USB_VBUS: power_in
+- USB_GND: ground
+Joined inside it: GND3 GND8 GND13 GND18 GND23 GND28 AGND GND38 USB_GND.
+Joined inside it: VBUS USB_VBUS.
+
+Numbers, each an attribute behind tau:elec: that a file may state anew:
+- the part: part:current:idle = 0.05 A (assumed); part:current:max = 0.35 A (assumed); part:pins:current:max = 0.05 A
+- Inside/D1: part:forward:current = 1 A; part:forward:voltage = 0.34 V
+- Inside/Reg: regulator:current:max = 0.3 A; regulator:efficiency:min = 0.8 (assumed); regulator:input:max = 5.5 V; regulator:input:min = 1.8 V; regulator:voltage = 3.3 V
+- GP0, GP1, GP10, GP11, GP12, GP13, GP14, GP15, GP16, GP17, GP18, GP19, GP2, GP20, GP21, GP22, GP26, GP27, GP28, GP3, GP4, GP5, GP6, GP7, GP8, GP9: pin:current:max = 0.012 A; pin:high:min = 2 V; pin:low:max = 0.8 V; pin:out:high:min = 2.62 V; pin:out:low:max = 0.5 V; pin:out:resistance = 40 ohm (assumed); pin:voltage:max = 3.8 V; pin:voltage:min = -0.5 V
+- P3V3: pin:current:max = 0.3 A; pin:voltage = 3.3 V; pin:voltage:max = 3.63 V
+- P3V3_EN: pin:pull:resistance = 100000 ohm
+- RUN: pin:pull:resistance = 50000 ohm
+- USB_VBUS, VBUS: pin:voltage:max = 5.5 V
+- VSYS: pin:voltage:max = 5.5 V; pin:works:max = 5.5 V; pin:works:min = 1.8 V
+What they mean:
+- part:current:idle: The least amperes of that draw. Refused without supply, return and current:max.
+- part:current:max: The most amperes of that draw.
+- part:pins:current:max: Amperes that all its driven pins may give together.
+- part:forward:current: Amperes of that point.
+- part:forward:voltage: Volts of a point on a diode's curve. The current of the point is forward:current.
+- regulator:current:max: The most amperes that its output gives.
+- regulator:efficiency:min: Required for a switching one. The least share of the power taken that comes out: above 0 and at most 1.
+- regulator:input:max: The most volts at its input.
+- regulator:input:min: The least volts at its input at which it works. Above 0.
+- regulator:voltage: Volts at its output.
+- pin:current:max: The most amperes that it may give or take.
+- pin:high:min: It reads as high from these volts. More than low:max.
+- pin:low:max: It reads as low up to these volts.
+- pin:out:high:min: The least volts that it gives when it drives high. With out:resistance x current:max more, no more than the voltage of its domain.
+- pin:out:low:max: The most volts that it gives when it drives low. No less than out:resistance x current:max.
+- pin:out:resistance: Ohms behind a pin that drives.
+- pin:voltage:max: The most volts that the pin survives. More is a fault of safety.
+- pin:voltage:min: The least volts that the pin survives, counted from its part's return.
+- pin:voltage: The volts that a supply pin gives.
+- pin:pull:resistance: Ohms of that resistor.
+- pin:works:max: The most volts that it works at.
+- pin:works:min: The least volts that it works at.
+Assumed, so say so when an answer stands on one:
+- part:current:idle: An order of size with the radio on. The sheet prints no number, and it is to be measured
+- part:current:max: An order of size with the radio on. The sheet prints no number, and it is to be measured
+- regulator:efficiency:min: The regulator's sheet prints up to 96 percent and no least. Taken well below that
+- pin:out:resistance: Not printed. With it a pad that gives 12 mA stays within both levels that are printed
+Sources of the others:
+- RP2040 data sheet, tables of absolute maximum ratings and of digital IO in chapter 5.5.3, at 3.3 V, https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf
+- onsemi MBR120VLSFT1/D, the most at 1 A and 25 degrees C; the Pico W's schematic names the diode
+- Raspberry Pi Pico W data sheet, chapters 2.1 and 2.3, https://datasheets.raspberrypi.com/picow/pico-w-datasheet.pdf

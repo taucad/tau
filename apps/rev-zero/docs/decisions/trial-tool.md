@@ -11,6 +11,7 @@ There is one tool with a `kind`, not one for each question, because every tool c
 - `stand`: everything is let go. Does it stay where it was put?
 - `tilt`: then the ground leans further and further. At what angle does something go?
 - `pull`: then a part is pulled or pushed harder and harder. At what force does it go?
+- `drive`: the program of a circuit runs, and one of its values goes to a number (D968). Does what the servos hold get there, and how fast?
 
 `tilt` and `pull` begin with `stand`, so a model that falls over by itself never gets a good number.
 
@@ -22,6 +23,7 @@ There is one tool with a `kind`, not one for each question, because every tool c
 | `part`      | The part it is about, by the name that people see. Left out when there is only one      |
 | `towards`   | A side, from `left`, `right`, `front`, `behind`, `up` and `down`, as in `place_beside`  |
 | `most`      | How far to go, in the unit that the kind names: degrees, newtons                        |
+| `to`        | For `drive`: the number that a value of the program goes to, in so many `seconds`       |
 | `with`      | Real things that are there for the question only                                        |
 | `expecting` | What comes of it if the model is right, with numbers. It is said back beside the answer |
 

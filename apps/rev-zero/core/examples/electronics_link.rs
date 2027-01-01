@@ -1,5 +1,5 @@
 //! The app's side of a board on the desk, played against the board's own source (`core/link/src/board.rs`) with the worked example
-//! of circuits: a stranger, the first link, the program, the confirmed list, the word, the slider, an edit, "Stop" and a link
+//! of circuits: a stranger, the first link, the program, the confirmed list, the word, the slider, what the assistant sets and stops, an edit, "Stop" and a link
 //! that goes. What it prints is held against `examples/electronics_link.txt`. No radio and no real board are in it.
 //!
 //! `cargo run --release --example electronics_link`, and with `-- --write` it keeps what it found.
@@ -97,6 +97,16 @@ impl Desk {
         self.say(&format!("{what}, and a tap"))
     }
 
+    /// What the assistant asks for, and where the board is two seconds later.
+    fn assistant_sets(&mut self, what: &str, to: f64) -> Done<()> {
+        let answer = self.app.assistant_sets(0, to);
+        if let Some(answer) = &answer {
+            self.sends(answer);
+        }
+        self.pass(100);
+        self.say(&format!("{what}, which is {}", if answer.is_some() { "done" } else { "refused" }))
+    }
+
     fn link(&mut self, session: u32) {
         self.app.gone();
         self.board.gone();
@@ -141,7 +151,9 @@ fn main() -> Done<()> {
     desk.sends(&answer);
     desk.pass(10);
     desk.say("Tapped too soon")?;
+    desk.assistant_sets("The assistant sets 45 before anybody let it move", 45.0)?;
     desk.app.confirm(reading.clone());
+    desk.assistant_sets("The same once the list is confirmed", 45.0)?;
     desk.say("The bench is like this")?;
     let began = std::time::Instant::now();
     let answer = desk.app.tap();
@@ -155,6 +167,19 @@ fn main() -> Done<()> {
     desk.app.slide(0, 900.0);
     desk.pass(100);
     desk.say("The slider past its end")?;
+    desk.assistant_sets("The assistant sets 30", 30.0)?;
+    let answer = desk.app.assistant_stops();
+    desk.sends(&answer);
+    desk.say("The assistant stops it, at once")?;
+    desk.pass(10);
+    desk.assistant_sets("It sets 60 after that", 60.0)?;
+    let answer = desk.app.assistant_stops();
+    desk.sends(&answer);
+    desk.say("It stops what stands still")?;
+    let answer = desk.app.tap();
+    desk.sends(&answer);
+    desk.pass(10);
+    desk.say("The person lets it move once more")?;
     let answer = desk.app.stop();
     desk.sends(&answer);
     desk.say("Stop, at once")?;

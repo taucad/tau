@@ -1450,8 +1450,10 @@ final class AppModel {
 
     /// Show a view, or say why it cannot be shown. What makes room for it is the core's to say (`screen_after`).
     func move(to destination: Destination) async -> WhyNowhere? {
+        // It may have been edited a moment ago.
+        if destination == .bench { await document?.bench.settled() }
         let ideas = destination == .compare ? await document?.past().views.count { $0.end == nil } ?? 0 : 0
-        let facts = ScreenFacts(hasProject: document != nil, hasRoom: RoomCamera.isSupported, ideas: UInt32(ideas))
+        let facts = ScreenFacts(hasProject: document != nil, hasRoom: RoomCamera.isSupported, ideas: UInt32(ideas), hasCircuit: document?.bench.isCircuit == true)
         switch screenAfter(to: destination, on: onScreen, facts: facts) {
         case .nowhere(let why): return why
         case .here(let next):

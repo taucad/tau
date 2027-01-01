@@ -18,6 +18,7 @@ mod scene;
 mod skin;
 mod stuff;
 mod tendons;
+pub(crate) mod text;
 mod used;
 
 #[cfg(feature = "physics")]
@@ -56,6 +57,7 @@ pub(crate) use controls::part_controls;
 pub(crate) use export::{Placed, Stood, fused, measured, package, simulated, uses};
 pub(crate) use look::COVERS as PICTURE_COVERS;
 pub(crate) use scene::{Exported, ItemPrims, Material, Pictured, live, package as package_scene, prims};
+pub(crate) use mapper::is_layer;
 use mapper::{Mapper, PARAMETERS, SOURCE};
 use used::Found;
 
@@ -317,6 +319,11 @@ pub(crate) fn world(
     let (stage, _) = open_set(entry, &files, &planner.kernels, overrides)?;
     joints::pose(&stage)?;
     world::read(&stage, &Space::of(&stage)?.to_ours, &parts)
+}
+
+/// The stage of an assembly with the values that its files have, for whoever reads its circuits.
+pub(crate) fn opened(planner: &Planner, files: &Arc<dyn Files>, entry: &str) -> Result<Stage, EngineError> {
+    Ok(open_set(entry, &Recorder::new(files), &planner.kernels, &[])?.0)
 }
 
 /// What a person is told of the circuits of a model. A model that is no assembly has none.

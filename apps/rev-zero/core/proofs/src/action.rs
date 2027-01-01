@@ -11,7 +11,7 @@ fn any_facts() -> ActFacts {
 
 /// The list that menus are drawn from has every entry, and each once.
 #[kani::proof]
-#[kani::unwind(37)]
+#[kani::unwind(36)]
 fn every_entry_is_in_the_menus_once() {
     let act: Act = kani::any();
     assert!(ACTS.iter().filter(|other| **other == act).count() == 1);

@@ -78,6 +78,8 @@ enum Tour {
         await show("projects")
         // Enough projects for the list to go on beneath the account at its foot.
         for example in Example.all.prefix(12) { try? await app.open(example) }
+        // One of them says something under its name.
+        if let second = app.projects.dropFirst().first { await app.pause(second.id) }
         app.perform(.projects)
         await rest(3)
         await show("projects-many")
@@ -91,6 +93,18 @@ enum Tour {
             }
             window.setFrame(usual, display: true)
         }
+        // How the list ends above the account.
+        await rest(1)
+        for view in NSApp.windows.compactMap(\.contentView) { scrollToEnd(in: view) }
+        await rest(1)
+        await show("projects-end")
+        // What a search finds.
+        app.asked = .findProject
+        await rest(1)
+        write("b")
+        await rest(1)
+        await show("projects-found")
+        write("")
         for page in [SettingsPage.account, .models, .appearance] {
             app.settingsPage = page
             if page == .account { app.perform(.settings) }
@@ -213,6 +227,21 @@ enum Tour {
             list.reflectScrolledClipView(list.contentView)
         }
         for part in view.subviews { scroll(in: part) }
+    }
+
+    private static func scrollToEnd(in view: NSView) {
+        if let list = view as? NSScrollView, let page = list.documentView {
+            let (clip, insets) = (list.contentView, list.contentView.contentInsets)
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: max(-insets.top, page.frame.height + insets.bottom - clip.bounds.height)))
+            list.reflectScrolledClipView(clip)
+        }
+        for part in view.subviews { scrollToEnd(in: part) }
+    }
+
+    /// In place of what the field with the cursor holds.
+    private static func write(_ words: String) {
+        guard let field = NSApp.keyWindow?.firstResponder as? NSTextView else { return say("tour-problem no field to write in") }
+        field.insertText(words, replacementRange: NSRange(location: 0, length: field.string.utf16.count))
     }
 
     private static func rest(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }

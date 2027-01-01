@@ -108,7 +108,7 @@ export type ReleaseCheckProperties = Readonly<{
   rules: readonly CountedRule[];
   /** `none` where nothing was compared. */
   difference: (typeof differenceNames)[number] | 'none';
-  /** `none` where no drag was drawn: a value that was typed, or one the kernel drew. */
+  /** `none` where the program drew no step since the last comparison: a typed value, or a drag the kernel drew. */
   slowest_step_ms: (typeof stepNames)[number] | 'none';
   kernel_version: string;
   lift_version: string;

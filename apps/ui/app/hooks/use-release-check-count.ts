@@ -3,12 +3,16 @@ import type { ActorRefFrom } from 'xstate';
 import type { TracedArtifact } from '@taucad/brep-table-core';
 import type { cadMachine } from '#machines/cad.machine.js';
 import type { ParameterLane, TableComparison } from '#machines/parameter-lane.js';
+import { isFeatureEnabled } from '#flags/feature-flags.js';
 import { whenPageIdle } from '#offline/page-idle.js';
 import { recordReleaseCheck } from '#telemetry/release-check-telemetry.js';
 
 type Unit = ActorRefFrom<typeof cadMachine>;
 
-/** The slowest step each counted unit has drawn since its last comparison, in milliseconds. */
+/**
+ * The slowest step each counted unit has drawn since its last comparison, in milliseconds. A step of a drag that was
+ * then cancelled counts too: it was as slow, and has no comparison of its own.
+ */
 const slowestSteps = new WeakMap<Unit, { slowest: number | undefined }>();
 /** Comparisons already counted: every pane of a unit sees each of them end. */
 const counted = new WeakSet<TableComparison>();
@@ -70,6 +74,10 @@ export const watchReleaseChecks = (unit: Unit): (() => void) => {
         steps.slowest = undefined;
       }
       whenPageIdle(() => {
+        // The flag may have been turned off since.
+        if (!isFeatureEnabled('parameterLane')) {
+          return;
+        }
         recordReleaseCheck({
           ...(check === undefined ? {} : { check }),
           ...(program === undefined ? {} : { program }),

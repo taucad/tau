@@ -11,6 +11,11 @@ import { timeProgramStep, useReleaseCheckCount } from '#hooks/use-release-check-
 
 const record = vi.hoisted(() => vi.fn<(record: unknown) => void>());
 vi.mock(import('#telemetry/release-check-telemetry.js'), () => ({ recordReleaseCheck: record }));
+const flags = vi.hoisted(() => ({ isOn: true }));
+vi.mock(import('#flags/feature-flags.js'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  isFeatureEnabled: () => flags.isOn,
+}));
 const idle = vi.hoisted((): { callbacks: Array<() => void> } => ({ callbacks: [] }));
 vi.mock(import('#offline/page-idle.js'), () => ({
   whenPageIdle(callback) {
@@ -78,6 +83,7 @@ function createUnit(initial: Partial<ParameterLane> = {}) {
 describe('useReleaseCheckCount', () => {
   beforeEach(() => {
     record.mockClear();
+    flags.isOn = true;
     idle.callbacks.length = 0;
   });
   afterEach(() => {
@@ -158,6 +164,19 @@ describe('useReleaseCheckCount', () => {
     move((lane) => answerComparison(lane, comparisons[1], checkOf('agrees')));
     runIdle();
     expect(record.mock.calls.map(([sent]) => (sent as { slowestStep?: number }).slowestStep)).toEqual([7, undefined]);
+  });
+
+  it('should send nothing of a comparison once the flag is off, also one that ended before', () => {
+    const program = programOf();
+    const comparison = comparisonOf(program);
+    const { unit, move } = createUnit({ program, comparisons: [comparison] });
+    renderHook(() => {
+      useReleaseCheckCount(unit);
+    });
+    move((lane) => answerComparison(lane, comparison, checkOf('differs')));
+    flags.isOn = false;
+    runIdle();
+    expect(record).not.toHaveBeenCalled();
   });
 
   it('should observe no unit while the flag is off, and none once the pane has closed', () => {

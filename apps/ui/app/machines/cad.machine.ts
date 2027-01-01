@@ -37,16 +37,19 @@ import type { WorkerCodeLoadError } from '@taucad/ui-core/lib/worker-factory';
 import { sha256BytesSync } from '@taucad/utils/hash';
 import type { TableCheck } from '@taucad/brep-lift-core/check';
 import { workerReplacement, workerReplacementBound } from '#lib/worker-realm-recovery.js';
+import { isSampleHeld } from '#utils/sample-wait.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { subscribeFieldViewSupport } from '#lib/field-view-support.js';
 import type { WorkbenchViewId } from '@taucad/workbench';
 import {
   answerComparison,
   answerTable,
+  awaitedByLane,
   awaitedByStep,
   currentLevels,
   emptyParameterLane,
   isBetweenAnswers,
+  isDrawExpected,
   isProgramOfBuild,
   leaveTable,
   noteSample,
@@ -457,19 +460,21 @@ const isKernelDrag = (context: CadContext): boolean =>
     context.evaluation?.transient !== true ||
     !isProgramOfBuild(context.parameterLane, currentBuild(context)));
 
-/**
- * What a sample that no program draws now waits for: nothing once the drag is the kernel's to its end, or before the
- * kernel has answered the sample it was sent.
- */
-const awaitedByScrub = (context: CadContext, sample: TableSample): LaneWait | undefined =>
+/** What the lane has to know of the unit to say what a sample waits for. */
+const waitFacts = (context: CadContext) => ({
+  viewers: Object.keys(context.edgeViewers),
+  defaults: context.parameterManifest?.defaults ?? {},
+  build: currentBuild(context),
+});
+
+/** Nothing is awaited once the drag is the kernel's to its end, or before the kernel has answered the sample it was sent. */
+const isWaitOver = (context: CadContext): boolean =>
   context.parameterRender?.kind === 'scrub' &&
-  (context.parameterLane.step?.lane === 'kernel' || context.evaluation?.transient !== true)
-    ? undefined
-    : awaitedByStep(context.parameterLane, sample, {
-        viewers: Object.keys(context.edgeViewers),
-        defaults: context.parameterManifest?.defaults ?? {},
-        build: currentBuild(context),
-      });
+  (context.parameterLane.step?.lane === 'kernel' || context.evaluation?.transient !== true);
+
+/** What a sample that no program draws now waits for. */
+const awaitedByScrub = (context: CadContext, sample: TableSample): LaneWait | undefined =>
+  isWaitOver(context) ? undefined : awaitedByStep(context.parameterLane, sample, waitFacts(context));
 
 /** The preview of a sample no kernel need answer, or why the kernel answers it. */
 const planScrub = (
@@ -2601,11 +2606,13 @@ export const isKernelFreeSample = ({ context }: CadSnapshot, sample: TableSample
  */
 export const isSampleAwaitingProgram = (snapshot: CadSnapshot, sample: TableSample): boolean => {
   const { context } = snapshot;
-  if (isKernelFreeSample(snapshot, sample)) {
-    return false;
-  }
-  const awaited = awaitedByScrub(context, sample);
-  return awaited === 'program' || (awaited === 'check' && context.parameterRender?.kind !== 'scrub');
+  const facts = waitFacts(context);
+  return isSampleHeld({
+    awaited: isWaitOver(context) ? undefined : awaitedByLane(context.parameterLane, facts),
+    isScrubbed: context.parameterRender?.kind === 'scrub',
+    isDrawn: () => isKernelFreeSample(snapshot, sample),
+    isDrawExpected: () => isDrawExpected(context.parameterLane, sample, facts),
+  });
 };
 /** Whether some drag samples of this unit may need no kernel: what it shows is a field, or a table with its program. */
 export const selectCadHasKernelFreeLane = (snapshot: CadSnapshot): boolean => {

@@ -15,6 +15,7 @@ import type {
 import { applyDemotions, checkArrivedTable } from '@taucad/brep-lift-core/check';
 import type { TableCheck } from '@taucad/brep-lift-core/check';
 import { planPreview, scalarOpArity, scalarOps } from '@taucad/scalar-core';
+import type * as ScalarCore from '@taucad/scalar-core';
 import { createRuntimeClient, defineRuntime } from '@taucad/runtime';
 import { createKernelSuccess, defineKernel } from '@taucad/runtime/kernel';
 import { sha256BytesSync } from '@taucad/utils/hash';
@@ -136,6 +137,10 @@ vi.mock(import('@taucad/viewer/graphics/three/materials/brep-table-check'), asyn
 vi.mock('@taucad/brep-table-core', async (importOriginal) => {
   const original = await importOriginal<typeof BrepTableCore>();
   return { ...original, combineAnchors: vi.fn(original.combineAnchors) };
+});
+vi.mock('@taucad/scalar-core', async (importOriginal) => {
+  const original = await importOriginal<typeof ScalarCore>();
+  return { ...original, planPreview: vi.fn(original.planPreview) };
 });
 
 // The suite's stand-in for a worker never answers; without one the comparison runs here.
@@ -1050,6 +1055,23 @@ describe('the program lane of a table view', () => {
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { w: 47 } })).toBe(false);
     expect(isKernelFreeSample(unit.actor.getSnapshot(), { parameters: { h: 33 } })).toBe(true);
     expect(lane.mismatches).toBe(1);
+    unit.actor.stop();
+  });
+
+  it('should plan each step of a drag once, with its wait asked for first', async () => {
+    const unit = await tableUnit();
+    await unit.settle();
+    const plans = vi.mocked(planPreview);
+    for (const h of [33, 34, 35]) {
+      const sample = { parameters: { h }, record: base };
+      plans.mockClear();
+      // As the pump does: it asks whether the sample is held, and sends one that is not.
+      expect(isSampleAwaitingProgram(unit.actor.getSnapshot(), sample)).toBe(false);
+      unit.actor.send({ type: 'scrubParameters', ...sample });
+      expect(plans).toHaveBeenCalledOnce();
+      expect(selectCadTablePreview(unit.actor.getSnapshot())?.plan).toBe(plans.mock.results[0]!.value);
+    }
+    expect(unit.update).not.toHaveBeenCalled();
     unit.actor.stop();
   });
 

@@ -1,11 +1,12 @@
 import TableWait
 import Estimate
 import ReleaseCheck
+import SampleWait
 
 /-!
-Oracle for `TableWait`, `Estimate` and `ReleaseCheck`: replays gestures and prints what the model decides, one line per event.
-`table-wait.differential.test.ts`, `estimate-rules.differential.test.ts` and `release-check-rules.differential.test.ts`
-write the traces and compare the TypeScript with these goldens.
+Oracle for `TableWait`, `Estimate`, `ReleaseCheck` and `SampleWait`: replays gestures and prints what the model decides, one line per event.
+`table-wait.differential.test.ts`, `estimate-rules.differential.test.ts`, `release-check-rules.differential.test.ts` and
+`sample-wait.differential.test.ts` write the traces and compare the TypeScript with these goldens.
 
 Commands:
 - `T <name>` starts a gesture and prints `T <name>`.
@@ -19,6 +20,8 @@ Commands:
 - `D <n|a|d> <0|1> <value> <least> <edges>` is what a comparison found: no claim, agrees or differs, whether the faces
   are others, the largest difference and the least line. Prints `D none`, `D faces` or `D <bucket>`.
 - `A <now> …` are the times of events that draw on one allowance. Prints `A <0|1> …` (`1` = it is sent).
+- `H <n|c|p> <0|1> <0|1> <0|1>` is what a sample may be held for (nothing, a check, a program), whether the kernel answers
+  the drag, whether the sample is drawn now and whether the program would draw it. Prints `H <held 0|1> <plans>`.
 
 A list is `1,2`, or `-` for none. A wait is `idle`, `over` or the time it began.
 -/
@@ -56,6 +59,8 @@ def showDifference : Difference → String
   | .faces => "faces"
   | .size bucket => toString bucket
 
+def awaitedOf (s : String) : Awaited := if s = "n" then .nothing else if s = "c" then .check else .program
+
 def runLine (w : Wait) (line : String) : Wait × List String :=
   match (line.splitOn " ").filter (· ≠ "") with
   | [] => (w, [])
@@ -81,6 +86,9 @@ def runLine (w : Wait) (line : String) : Wait × List String :=
     (w, [s!"D {showDifference (differenceOf (listOf edges) least.toNat! (outcomeOf outcome) (other = "1") v)}"])
   | "A" :: times =>
     (w, [String.intercalate " " ("A" :: (sends none (times.map String.toNat!)).map (fun b => if b then "1" else "0"))])
+  | ["H", awaited, scrubbed, drawn, expected] =>
+    let (isHeld, plans) := held (awaitedOf awaited) (scrubbed = "1") (drawn = "1") (expected = "1")
+    (w, [s!"H {if isHeld then 1 else 0} {plans}"])
   | _ => (w, [s!"ERROR {line}"])
 
 def main (args : List String) : IO Unit := do

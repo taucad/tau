@@ -274,4 +274,93 @@ describe('matchFaces', () => {
     }
     expect(compare(hole(0), flagged(faceFlag.approximatedTrims + faceFlag.reversed)).unattributed).toBe(true);
   });
+
+  describe('with a plane written from behind', () => {
+    type Word = readonly [number, number];
+    /** A frame that leans: the origin, `x`, `y` and `z`; and the same from behind, half a turn about its `x`. */
+    const [origin, x, y, z] = [
+      [3, -4, 5],
+      [2 / 3, 1 / 3, 2 / 3],
+      [-2 / 3, 2 / 3, 1 / 3],
+      [-1 / 3, -2 / 3, 2 / 3],
+    ] as const satisfies readonly Point[];
+    const times = (p: Point, by: number): Point => [p[0] * by, p[1] * by, p[2] * by];
+    const front = [...origin, ...x, ...y, ...z];
+    /** The frame from behind, moved along its normal. */
+    const behind = (slide = 0): number[] => [
+      ...origin.map((at, axis) => at + z[axis]! * slide),
+      ...x,
+      ...times(y, -1),
+      ...times(z, -1),
+    ];
+    const over = ([u, v]: Word): Word => [u, -v];
+    const { reversed } = faceFlag;
+    /** A face with four corners, none of them like another, and through `to` where its other writing has them. */
+    const faceOf = (
+      surface: readonly number[],
+      {
+        flags = 0,
+        to = (at) => at,
+        kind = 0,
+      }: Readonly<{ flags?: number; to?: (at: Word) => Word; kind?: number }> = {},
+    ): FaceSpec => {
+      const corners = (
+        [
+          [0.3, 0.2],
+          [1.5, 0.2],
+          [1.5, 1.1],
+          [0.7, 1.1],
+          [0.7, 0.6],
+          [0.3, 0.6],
+        ] as const
+      ).map((at) => to(at));
+      const [us, vs] = [corners.map(([u]) => u), corners.map(([, v]) => v)];
+      const box = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)] as const;
+      return { kind, surface, flags, box, loops: [polygon(corners)] };
+    };
+    const same = { differing: [], unattributed: false, relisted: true };
+
+    it('should agree where the flag is turned too', () => {
+      expect(compare([faceOf(front)], [faceOf(behind(), { flags: reversed, to: over })])).toMatchObject(same);
+      expect(compare([faceOf(front, { flags: reversed })], [faceOf(behind(), { to: over })])).toMatchObject(same);
+    });
+
+    it.each([
+      ['the normal alone is turned', faceOf(behind(), { to: over })],
+      ['the flag alone is turned', faceOf(front, { flags: reversed })],
+      ['its trims are on the other side of the axis', faceOf(behind(), { flags: reversed })],
+      ['it is another plane', faceOf(behind(0.001), { flags: reversed, to: over })],
+    ])('should differ where %s', (_, other) => {
+      expect(compare([faceOf(front)], [other]).unattributed).toBe(true);
+    });
+
+    it('should read arcs and bent trims from behind too', () => {
+      const plane = (sense: number, slip = 0): FaceSpec => {
+        const face = sense === 1 ? faceOf(front) : faceOf(behind(), { flags: reversed, to: over });
+        const [from, sweep] = [0.2, 2];
+        const end = (angle: number): Word => [1.1 + 0.15 * Math.cos(angle), sense * (0.4 + 0.15 * Math.sin(angle))];
+        const bow: CurveSpec[] = [
+          { type: 'arc', centre: [1.1, sense * 0.4], radius: 0.15, start: sense * from, sweep: sense * sweep },
+          { type: 'bezier', poles: [end(from + sweep), [1 + slip, sense * 0.3], end(from)] },
+        ];
+        return { ...face, loops: [...face.loops, bow] };
+      };
+      expect(compare([plane(1)], [plane(-1)])).toMatchObject(same);
+      expect(compare([plane(1)], [plane(-1, 0.001)]).unattributed).toBe(true);
+    });
+
+    it('should take no other surface for the same one from behind', () => {
+      const back = ([u, v]: Word): Word => [-u, -v];
+      for (const flags of [0, reversed]) {
+        const other = faceOf([...behind(), 7], { flags, to: back, kind: faceKind.cylinder });
+        expect(compare([faceOf([...front, 7], { kind: faceKind.cylinder })], [other]).unattributed).toBe(true);
+      }
+      const offset = (base: FaceSpec, by: number): FaceSpec[] => {
+        const surface = new Uint32Array(Float32Array.from([...base.surface.slice(0, 12), 0, by, 0, 0]).buffer);
+        return [base, { ...base, kind: faceKind.offsetOf, surface }];
+      };
+      const own = offset(faceOf(front), 2);
+      expect(compare(own, offset(faceOf(behind(), { flags: reversed, to: over }), -2)).unattributed).toBe(true);
+    });
+  });
 });

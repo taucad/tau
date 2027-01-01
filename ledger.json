@@ -1,44 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2027-01-01T05:20:57.712Z",
+  "updatedAt": "2027-01-01T05:27:03.311Z",
   "ingested": [
-    {
-      "run": 50218378004,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "14f437463595e1ddea0bbffc399edf1f6b1859dd",
-      "at": "2026-12-18T05:21:05Z",
-      "conclusion": "success",
-      "artifacts": 4,
-      "counted": 334,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50226916723,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "914b5e6e8d7a559e7406a75224a1dba0263c8571",
-      "at": "2026-12-18T05:21:15Z",
-      "conclusion": "success",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50229057299,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3854",
-      "sha": "ebd086b745b1c6600f7f3b0bda0c366e284381ba",
-      "at": "2026-12-18T05:21:17Z",
-      "conclusion": "success",
-      "artifacts": 37,
-      "counted": 47667,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 50229732563,
       "attempt": 1,
@@ -49,19 +12,6 @@
       "conclusion": "failure",
       "artifacts": 31,
       "counted": 9348,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50229732717,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "daf3525a14c372771d2f3bc7507d800a269f3c3c",
-      "at": "2026-12-18T05:23:01Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -16366,6 +16316,19 @@
       "counted": 18963,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 53093780150,
+      "attempt": 1,
+      "event": "push",
+      "lineage": "push:main",
+      "sha": "8dbd042f4ffca3b7d93ee3c09baab11ca065b298",
+      "at": "2027-01-01T05:26:46Z",
+      "conclusion": "success",
+      "artifacts": 1,
+      "counted": 1,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -16712,14 +16675,14 @@
       }
     },
     "apps-runtime-e2e:vitest": {
-      "executions": 953,
-      "tests": 953,
+      "executions": 954,
+      "tests": 954,
       "failures": 0,
       "otherFailures": 0,
       "firstSeen": "2026-11-25T06:40:19Z",
-      "lastSeen": "2027-01-01T02:41:42Z",
+      "lastSeen": "2027-01-01T05:26:46Z",
       "targets": {
-        "vitest linux-x64 project=suites": 920
+        "vitest linux-x64 project=suites": 921
       }
     },
     "archive-core:test": {

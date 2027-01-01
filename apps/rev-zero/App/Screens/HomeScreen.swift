@@ -78,7 +78,7 @@ struct HomeScreen: View {
         .sheet(item: $app.projectInSettings) { ProjectSettings(id: $0.id).environment(app) }
         .sheet(item: $app.reportsInSight) { ReportsSheet(place: $0).environment(app) }
         .modifier(RenamesSession())
-        .problemAlert(isOn: !app.showsSettings && app.projectInSettings == nil && app.reportsInSight == nil && app.document?.check.showsFindings != true && !app.isComparing)
+        .problemAlert(isOn: !app.showsSettings && app.projectInSettings == nil && app.reportsInSight == nil && !app.showsNeeded && app.document?.check.showsFindings != true && !app.isComparing)
     }
 
     private var screen: some View {

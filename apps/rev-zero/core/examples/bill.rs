@@ -136,6 +136,13 @@ fn run() -> Result<bool, Failure> {
     let missing = gone.entries.iter().find(|entry| entry.to.as_deref() == Some("Carpenter")).map(|entry| entry.placed);
     checks.same("what goes to one that is no more is told, and its wood is bought", (missing, stock(&gone).last().cloned()), (Some(BomPlaced::Missing), Some("1 90 x 45: 4.8 m".to_owned())));
 
+    let renamed = project.said(&given, &[("target:Carpenter", "name", Some("Bob & Co"))])?;
+    checks.same("another name takes along what goes there", lines(&project.list(&renamed)?)[1].clone(), "1 Post Make to Bob & Co".to_owned());
+    for (name, why) in [("Shed saw", "one that there is"), ("nobody", "the word for none")] {
+        let refused = project.say(&given, &[("target:Carpenter", "name", Some(name))])?;
+        checks.same(&format!("no two have one name, and {why} is refused"), matches!(refused, BomSaid::Refused { why: BomRefusal::Unclear { .. } }), true);
+    }
+
     // Later versions of the model.
     let more = Project::of(&[&prims[..3], &[("Post_4", "post.scad")]].concat()).list(&given)?;
     checks.same("a new copy is made and given like its row", lines(&more), all(&["3 Post Make to Shed saw", "1 Post Make to Carpenter"]));

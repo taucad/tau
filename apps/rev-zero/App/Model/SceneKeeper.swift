@@ -136,6 +136,8 @@ nonisolated struct ScenePlain: Sendable {
     var others: [String: String]
     /// Those whose content cannot be read. The project's folder may have it still.
     var unread: Set<String>
+    /// How the project says that its parts are made: see `bomPicks`.
+    var picked: [String: PartWay]
     var start: String
     var overrides: [String: String]
     var items: [SceneItem]
@@ -207,6 +209,8 @@ actor SceneKeeper {
     private var meshes: [UInt64: GPUMesh] = [:]
     private var pictures: [UInt64: GPUPicture] = [:]
     private var texts: [String: String] = [:]
+    /// The last of the project's facts about its parts, by the name of their content, and what they say of how parts are made.
+    private var picks: (file: String?, ways: [String: PartWay]) = (nil, [:])
     private var last: ModelScene?
     /// What the scene knows each agent by since it was opened, and the view that it may change, by its number.
     private var agents: [UInt32: (token: String, name: String, seat: String?)] = [:]
@@ -411,9 +415,20 @@ actor SceneKeeper {
         (try? await asked { host in try host.weighAt(version: version, ways: ways) }) ?? nil
     }
 
-    /// What its pieces of wood are cut from, and what to buy for them. `nil` when it has none or does not build.
-    func timber(_ version: String, for ways: Ways) async -> TimberList? {
-        (try? await asked { host in try host.timberAt(version: version, ways: ways) }) ?? nil
+    /// What there is to buy and to make for all of a version, from what and by whom. It measures every piece. `nil` when it was
+    /// stopped or the version is gone.
+    func bill(_ version: String, designedFor design: Design) async -> BomList? {
+        (try? await asked { host in try host.bomAt(version: version, design: design) }) ?? nil
+    }
+
+    /// What the project's file of facts about its parts is to hold when these are said of a version. Nothing is changed by it.
+    func say(_ edits: [BomEdit], of version: String, designedFor design: Design) async -> BomSaid? {
+        (try? await asked { host in try host.bomSay(version: version, design: design, edits: edits) }) ?? nil
+    }
+
+    /// What is still said of parts that `before` has and `after` has no more.
+    func lost(from before: String, to after: String) async -> [String] {
+        (try? await asked { host in try host.bomLost(before: before, after: after) }) ?? []
     }
 
     /// The project's own model in a version, made by a second kernel too. It throws when it does not build, or is of no kind that two
@@ -467,10 +482,12 @@ actor SceneKeeper {
             if text == nil { unread.insert(file.path) }
         }
         self.texts = texts
+        let facts = others[PartFacts.file]
+        if facts != picks.file { picks = (facts, bomPicks(file: facts.flatMap { host.content(content: $0) })) }
         let viewed = host.views().first { $0.view == page.view }
         return ScenePlain(
             view: page.view, name: viewed?.name, isFixed: page.isLook || viewed?.end != nil, isLook: page.isLook, version: page.version,
-            files: files, others: others, unread: unread, start: page.start, overrides: Dictionary(page.values.map { ($0.name, $0.literal) }) { first, _ in first },
+            files: files, others: others, unread: unread, picked: picks.ways, start: page.start, overrides: Dictionary(page.values.map { ($0.name, $0.literal) }) { first, _ in first },
             items: Self.sorted(page.items), canUndo: page.canUndo, canRedo: page.canRedo
         )
     }
@@ -560,9 +577,6 @@ actor SceneKeeper {
 
     /// The same of another device's version, in words.
     func said(_ questions: [PartsQuestion]) -> [PartsAsked] { questions.isEmpty ? [] : host.partQuestionsAsked(questions: questions) }
-
-    /// What there is to buy and to make for all that is on the screen.
-    func needed(_ parts: [ListedPart], for ways: Ways) -> NeededParts { host.neededParts(name: Self.surface, parts: parts, ways: ways) }
 
     // MARK: - Placing
 
@@ -975,8 +989,17 @@ final class ModelPage {
         try await stage.check(reading.version, claims, everywhere: everywhere)
     }
 
-    /// What the pieces of wood in a version are cut from.
-    func timber(_ reading: Reading, for ways: Ways) async -> TimberList? { reading.isEmpty ? nil : await stage.timber(reading.version, for: ways) }
+    /// What there is to buy and to make for a version.
+    func bill(_ reading: Reading, designedFor design: Design) async -> BomList? { await stage.bill(reading.version, designedFor: design) }
+
+    /// What is to be written when these are said of the parts of a version.
+    func say(_ edits: [BomEdit], of reading: Reading, designedFor design: Design) async -> BomSaid? { await stage.say(edits, of: reading.version, designedFor: design) }
+
+    /// What is still said of parts that an earlier version has and this one has no more.
+    func lost(since before: String, in reading: Reading) async -> [String] {
+        reading.plain.others[PartFacts.file] == nil ? [] : await stage.lost(from: before, to: reading.version)
+    }
+
     /// What each part of a version weighs, made as `ways` says.
     func weigh(_ reading: Reading, for ways: Ways) async -> Weighing? { reading.isEmpty ? nil : await stage.weigh(reading.version, for: ways) }
 

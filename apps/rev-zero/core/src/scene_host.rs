@@ -1661,6 +1661,17 @@ impl SceneHost {
         self.bom_of(&version, design, |project, _, _| Ok(bom::say(project, &edits)))
     }
 
+    /// What `bom.json` still says of pieces that `before` has and `after` has no more, such as `piece:/Lid (to “Shed saw”)`: they
+    /// were taken away, or are called something else. Nothing while some of `after` cannot be looked at.
+    pub fn bom_lost(&self, before: String, after: String) -> Result<Vec<String>, EngineError> {
+        // How parts are made says nothing about what they are called.
+        let design = Design::Realistic;
+        self.bom_of(&before, design, |before, _, _| Ok(before.clone())).and_then(|before| {
+            let Some(before) = before else { return Ok(Vec::new()) };
+            Ok(self.bom_of(&after, design, |after, _, _| Ok(bom::lost(&before, after)))?.unwrap_or_default())
+        })
+    }
+
     /// The first item of `version` as two kernels make it. `None` when there is no such version. It can take a minute.
     pub fn second_opinion_at(&self, version: String) -> Result<Option<SecondOpinion>, EngineError> {
         let nothing = SceneChange { files: Vec::new(), start: None, values: Vec::new(), items: Vec::new() };

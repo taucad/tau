@@ -339,7 +339,7 @@ private struct ChecksFollowed: ViewModifier {
     @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
-        content.task(id: Seen(scene: document.scene?.id, studies: document.studies, ways: app.ways(in: document.about))) { await document.checks.follow() }
+        content.task(id: Seen(scene: document.scene?.id, studies: document.studies, ways: app.ways(in: document))) { await document.checks.follow() }
     }
 }
 

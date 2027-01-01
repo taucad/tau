@@ -33,6 +33,7 @@ pub fn tool_does(tool: ToolKind) -> TurnDoes {
         | ToolKind::ConnectPins
         | ToolKind::PlaceBeside
         | ToolKind::ChangeThing
+        | ToolKind::AssignParts
         | ToolKind::History
         | ToolKind::Undo
         | ToolKind::Show

@@ -199,6 +199,27 @@ impl Facts {
         }
     }
 
+    /// Another name for a machine, a supplier or a purchase, with all that goes to it. False when there is no such one, or one of the
+    /// new name already.
+    pub fn rename(&mut self, about: BomAbout, old: &str, new: &str) -> bool {
+        let (from, to) = (selector(about, old), selector(about, new));
+        let Some(facts) = self.file.get_mut("facts").and_then(Value::as_object_mut) else { return false };
+        if from == to {
+            return facts.contains_key(&from);
+        }
+        if facts.contains_key(&to) {
+            return false;
+        }
+        let Some(said) = facts.shift_remove(&from) else { return false };
+        facts.insert(to, said);
+        if about == BomAbout::Target {
+            for given in facts.values_mut().filter_map(|said| said.get_mut("to")).filter(|given| given.as_str() == Some(old)) {
+                *given = new.into();
+            }
+        }
+        true
+    }
+
     /// The file, and `None` for one that says nothing and is not needed. `before` is what it was made from.
     pub fn write(self, before: &Self) -> Result<Option<Vec<u8>>, BomRefusal> {
         if !bom_has_room(before.count(), self.count()) {
@@ -277,6 +298,12 @@ pub fn bom_differences(here: Option<Vec<u8>>, there: Option<Vec<u8>>) -> Vec<Str
     }
     told.dedup();
     told
+}
+
+/// What a fact is about, as a person calls it: `Lid` for `piece:/Box/Lid`. Empty for a model without named parts.
+#[uniffi::export]
+pub fn bom_title(about: &str) -> String {
+    bom_about(about.as_bytes()).and_then(|(kind, at)| Some(about_words(kind, about.get(at..)?))).unwrap_or_default()
 }
 
 /// What a fact is about, as a person calls it.

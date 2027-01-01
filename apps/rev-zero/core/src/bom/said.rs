@@ -1,12 +1,12 @@
 //! Writing what a project says of its pieces, for the person's taps and for the assistant alike.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use super::file::{BomRefusal, Facts, bom_picks};
+use super::file::{BomRefusal, Facts, bom_picks, row_name, selector};
 use super::{Project, gather};
 use crate::listing;
 use crate::names::name_words;
-use crate::protocol::{BomAbout, PART_WAYS, PartWay, bom_about, bom_count};
+use crate::protocol::{BOM_NOBODY, BomAbout, PART_WAYS, PartWay, bom_about, bom_count};
 use crate::ways::Ways;
 
 /// What something is said of.
@@ -23,7 +23,8 @@ pub enum BomSubject {
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct BomEdit {
     pub of: BomSubject,
-    /// `None` takes back everything that is said of it.
+    /// `None` takes back everything that is said of it. `name` gives a machine, a supplier or a purchase another name, and whatever
+    /// goes to it goes along.
     pub word: Option<String>,
     /// `None` takes the word back.
     pub value: Option<String>,
@@ -37,6 +38,27 @@ pub enum BomSaid {
     /// What `bom.json` is to hold. `None` when it is not needed.
     File { bytes: Option<Vec<u8>> },
     Refused { why: BomRefusal },
+}
+
+/// What facts may be about in these models, as the file writes it. Told from the plan alone, without a shape.
+fn known(project: &Project) -> HashSet<String> {
+    let all = gather(&project.models);
+    let names = all.order.iter().cloned().chain(all.used.iter().map(|used| used.name.clone()));
+    names.flat_map(|name| [selector(BomAbout::Row, &row_name(&name)), selector(BomAbout::Piece, &name)]).collect()
+}
+
+/// What `before` has pieces for and `after` has none, though its file still says something of them: see
+/// [`SceneHost::bom_lost`](crate::SceneHost::bom_lost).
+pub(crate) fn lost(before: &Project, after: &Project) -> Vec<String> {
+    let is_whole = |project: &Project| project.gaps.is_empty() && project.models.iter().all(|model| model.plan.errors.is_empty());
+    let (Ok(facts), true) = (Facts::read(after.file.as_deref()), is_whole(after)) else { return Vec::new() };
+    let (had, has) = (known(before), known(after));
+    let gone = facts.abouts().filter(|(about, _)| had.contains(*about) && !has.contains(*about));
+    gone.map(|(about, _)| {
+        let said: Vec<String> = facts.said(about).map(|(word, value)| format!("{word} “{value}”")).collect();
+        format!("{about} ({})", said.join(", "))
+    })
+    .collect()
 }
 
 /// The words of a piece.
@@ -97,7 +119,11 @@ fn written(project: &Project, edits: &[BomEdit]) -> Result<Option<Option<Vec<u8>
                 match word.as_deref() {
                     // Everything that goes to one that is no more would be told as missing, and the person took it away on purpose.
                     None => facts.forget(about),
-                    Some(_) if about.len() == at => return Err(BomRefusal::Unclear { word: "about".to_owned(), value: about.to_owned() }),
+                    Some(_) if about.len() == at || (kind, &about[at..]) == (BomAbout::Target, BOM_NOBODY) => return Err(BomRefusal::Unclear { word: "about".to_owned(), value: about.to_owned() }),
+                    Some("name") if matches!(kind, BomAbout::Target | BomAbout::Extra) => {
+                        let new = value.filter(|new| (kind, *new) != (BomAbout::Target, BOM_NOBODY) && facts.rename(kind, &about[at..], new));
+                        new.ok_or_else(|| BomRefusal::Unclear { word: "name".to_owned(), value: value.unwrap_or_default().to_owned() })?;
+                    }
                     Some(word) => {
                         check(Some(kind), word, value)?;
                         facts.set(about.to_owned(), word, value.map(str::to_owned));

@@ -39,7 +39,7 @@ private struct Weighs: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let ways = app.ways(in: document.about)
+        let ways = app.ways(in: document)
         content.task(id: Asked(scene: document.scene?.id, ways: ways)) { await document.weigh(for: ways) }
     }
 }

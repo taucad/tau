@@ -22,7 +22,7 @@ final class ProjectTests: TestBench {
             let id = document.id
             return OpenChecks(room: tests.room(of: id)) { [weak document] in
                 guard let document else { return nil }
-                return tests.asked(await document.studyTexts(), of: document.about)
+                return tests.asked(await document.studyTexts(), of: document.about, picked: document.picked)
             }
         }
     }
@@ -39,9 +39,9 @@ final class ProjectTests: TestBench {
         return room
     }
 
-    private func asked(_ studies: [String: String], of project: Project) -> AskedTests {
+    private func asked(_ studies: [String: String], of project: Project, picked: [String: PartWay]) -> AskedTests {
         AskedTests(
-            ways: app?.ways(in: project) ?? Ways(design: (project.design ?? .realistic).rule, picked: project.picked), isAssembly: project.isAssembly,
+            ways: Ways(design: app?.rule(of: project) ?? (project.design ?? .realistic).rule, picked: picked), isAssembly: project.isAssembly,
             studies: studies.sorted { $0.key < $1.key }.map { AskedTests.File(path: $0.key, text: $0.value) }
         )
     }
@@ -56,7 +56,7 @@ final class ProjectTests: TestBench {
     func checklist(of now: ModelPage.Reading, on page: ModelPage) async -> Checklist? {
         guard let scene = await page.still(of: now)?.scene else { return nil }
         let room = room(of: page.id)
-        let list = await room.list(asked(await page.studies(in: now), of: now.project), scene)
+        let list = await room.list(asked(await page.studies(in: now), of: now.project, picked: now.plain.picked), scene)
         // A study may have changed while the shapes stayed, and the page looks at the same project.
         await room.tellAll()
         return list
@@ -84,7 +84,7 @@ nonisolated struct AskedTests: Sendable {
 
 private nonisolated extension TestPiece {
     init(_ one: Instance, mesh: NamedMesh) {
-        self.init(part: one.name, mesh: mesh, transform: one.transform, material: one.material, made: one.made)
+        self.init(part: one.name, within: one.within, mesh: mesh, transform: one.transform, material: one.material, made: one.made)
     }
 }
 

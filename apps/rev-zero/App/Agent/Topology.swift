@@ -117,6 +117,7 @@ extension AgentTool {
         case .setParameters: .setParameters
         case .placeBeside: .placeBeside
         case .changeThing: .changeThing
+        case .assignParts: .assignParts
         case .readModel: .readModel
         case .measureModel: .measureModel
         case .checkClaims: .checkClaims

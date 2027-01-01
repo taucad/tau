@@ -9,9 +9,9 @@ pub(crate) mod file;
 mod said;
 mod table;
 
-pub use file::{BomRefusal, BomUnread, bom_differences, bom_picks, bom_piece};
+pub use file::{BomRefusal, BomUnread, bom_differences, bom_picks, bom_piece, bom_title};
 pub use said::{BomEdit, BomSaid, BomSubject};
-pub(crate) use said::say;
+pub(crate) use said::{lost, say};
 pub use table::bom_table;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -171,6 +171,7 @@ pub struct BomList {
 }
 
 /// A model that the list is of.
+#[derive(Clone)]
 pub(crate) struct Model {
     pub item: Item,
     /// What people call it.
@@ -181,6 +182,7 @@ pub(crate) struct Model {
 }
 
 /// The project that the list is of.
+#[derive(Clone)]
 pub(crate) struct Project {
     pub models: Vec<Model>,
     /// The models that could not be looked at.

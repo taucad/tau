@@ -1,0 +1,58 @@
+[
+  {
+    "id": "pose-over-a-step",
+    "drift": "the joints write over a parameter step",
+    "file": "src/graphics/three/materials/brep-table-layers.ts",
+    "find": "? { layers: { ...layers, isPosed: true } }",
+    "replace": "? { layers: { ...layers, isPosed: true }, draw: poseLayer }",
+    "test": "src/graphics/three/materials/brep-table-layers.differential.test.ts"
+  },
+  {
+    "id": "rest-clears-the-step",
+    "drift": "the joints come back during a drag and take the step off the screen",
+    "file": "src/graphics/three/materials/brep-table-layers.ts",
+    "find": "? { layers: { ...layers, isPosed: false } }",
+    "replace": "? { layers: committedLayers, clear: shown }",
+    "test": "src/graphics/three/materials/brep-table-layers.differential.test.ts"
+  },
+  {
+    "id": "rest-leaves-the-pose",
+    "drift": "the last pose stays on screen once the joints are back",
+    "file": "src/graphics/three/materials/brep-table-layers.ts",
+    "find": "...(shown === poseLayer ? { clear: poseLayer } : {})",
+    "replace": "...(shown === poseLayer ? {} : {})",
+    "test": "src/graphics/three/materials/brep-table-layers.differential.test.ts"
+  },
+  {
+    "id": "step-over-a-pose",
+    "drift": "a step is drawn over the words of the layer before it",
+    "file": "src/graphics/three/materials/brep-table-layers.ts",
+    "find": "...(isOther && shown !== noLayer ? { clear: shown } : {})",
+    "replace": "...(isOther && shown > poseLayer ? { clear: shown } : {})",
+    "test": "src/graphics/three/materials/brep-table-layers.differential.test.ts"
+  },
+  {
+    "id": "step-forgets-the-pose",
+    "drift": "the pose does not come back after a drag",
+    "file": "src/graphics/three/materials/brep-table-layers.ts",
+    "find": "layers: { shown: event.step, isNew: isOther, isPosed },",
+    "replace": "layers: { shown: event.step, isNew: isOther, isPosed: false },",
+    "test": "src/graphics/three/materials/brep-table-layers.differential.test.ts"
+  },
+  {
+    "id": "later-refusal-clears",
+    "drift": "a refused step takes the step before it off the screen",
+    "file": "src/graphics/three/materials/brep-table-layers.ts",
+    "find": "return isStepShown && isNew ? withoutStep",
+    "replace": "return isStepShown ? withoutStep",
+    "test": "src/graphics/three/materials/brep-table-layers.differential.test.ts"
+  },
+  {
+    "id": "drag-leaves-its-step",
+    "drift": "the last step stays on screen when the drag is over",
+    "file": "src/graphics/three/materials/brep-table-layers.ts",
+    "find": "return isStepShown ? { ...withoutStep, clear: shown } : { layers };",
+    "replace": "return isStepShown ? withoutStep : { layers };",
+    "test": "src/graphics/three/materials/brep-table-layers.differential.test.ts"
+  }
+]

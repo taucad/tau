@@ -1,0 +1,7 @@
+{
+  "lean": {
+    "modules": ["BrepTableLayers"],
+    "axioms": ["propext", "Quot.sound", "Classical.choice"],
+    "oracle": "BrepTableLayersOracle.lean"
+  }
+}

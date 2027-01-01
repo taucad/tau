@@ -135,6 +135,8 @@ mod choice;
 #[cfg(feature = "circuits")]
 mod circuit;
 #[cfg(feature = "circuits")]
+mod circuit_script;
+#[cfg(feature = "circuits")]
 mod circuit_study;
 #[cfg(feature = "circuits")]
 mod circuit_tests;

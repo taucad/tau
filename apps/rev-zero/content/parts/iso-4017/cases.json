@@ -11,7 +11,7 @@
       "kind": "standard's preview",
       "address": "https://cdn.standards.iteh.ai/samples/72585/1179998ddd594550a909d6e13c416f3e/ISO-4017-2022.pdf",
       "read": "2026-12-31",
-      "note": "Tables 1 and 2: P, s, k, and the shortest and the longest length of each thread"
+      "note": "Tables 1 and 2: P, s, k, and the shortest and the longest length of each thread; c, dw and r. dw of M3, M4 and M5 is that of this edition alone: the one of 1999 allows 4.57, 5.88 and 6.88"
     },
     {
       "name": "fasten.it, DIN EN ISO 4017",
@@ -25,7 +25,7 @@
       "kind": "standard's preview",
       "address": "https://cdn.standards.iteh.ai/samples/26378/473a9e8dfdd149f6a786518275db3f6b/ISO-4017-1999.pdf",
       "read": "2026-12-31",
-      "note": "P, s, k and the lengths of the older edition: all equal. The lengths have these two editions alone"
+      "note": "P, s, k and the lengths of the older edition: all equal. The lengths have these two editions alone; c and r: all equal; dw from M6 on"
     }
   ],
   "limits": {
@@ -33,7 +33,7 @@
     "first_build_ms": 500,
     "build_again_ms": 100,
     "mesh_ms": 100,
-    "triangles": 4000,
+    "triangles": 10000,
     "kept_bytes": 2000000,
     "package_bytes": 65536
   },
@@ -48,9 +48,9 @@
       "size": [5.5, 6.3509, 8.0],
       "solids": 1,
       "volume": {
-        "from": 92.0475,
-        "to": 94.8653,
-        "why": "Head (sqrt(3)/2) x 5.5^2 x 2 = 52.39, less its turned corners 0.47. Shank d 3, 6 long, less its end chamfer of 0.6134 x 0.5: 42.00. Together 93.93 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 89.9658,
+        "to": 92.7199,
+        "why": "Head (sqrt(3)/2) x 5.5^2 x 2 = 52.39, less its turned corners 0.47. Shank d 3, 6 long, less its end chamfer of 0.6134 x 0.5: 42.00. The fillet of 0.1 under the head adds 0.021. The washer face, 4.84 wide and 0.275 high, takes 2.145 off the head. Together 91.80 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -67,9 +67,9 @@
       "size": [5.5, 6.3509, 32.0],
       "solids": 1,
       "volume": {
-        "from": 258.3006,
-        "to": 266.2077,
-        "why": "Head (sqrt(3)/2) x 5.5^2 x 2 = 52.39, less its turned corners 0.47. Shank d 3, 30 long, less its end chamfer of 0.6134 x 0.5: 211.64. Together 263.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 256.2189,
+        "to": 264.0624,
+        "why": "Head (sqrt(3)/2) x 5.5^2 x 2 = 52.39, less its turned corners 0.47. Shank d 3, 30 long, less its end chamfer of 0.6134 x 0.5: 211.64. The fillet of 0.1 under the head adds 0.021. The washer face, 4.84 wide and 0.275 high, takes 2.145 off the head. Together 261.45 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -86,9 +86,9 @@
       "size": [7.0, 8.0829, 10.8],
       "solids": 1,
       "volume": {
-        "from": 212.9652,
-        "to": 219.4846,
-        "why": "Head (sqrt(3)/2) x 7^2 x 2.8 = 118.82, less its turned corners 0.96. Shank d 4, 8 long, less its end chamfer of 0.6134 x 0.7: 99.46. Together 217.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 209.7734,
+        "to": 216.195,
+        "why": "Head (sqrt(3)/2) x 7^2 x 2.8 = 118.82, less its turned corners 0.96. Shank d 4, 8 long, less its end chamfer of 0.6134 x 0.7: 99.46. The fillet of 0.2 under the head adds 0.110. The washer face, 6.2 wide and 0.275 high, takes 3.367 off the head. Together 214.05 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -105,9 +105,9 @@
       "size": [7.0, 8.0829, 42.8],
       "solids": 1,
       "volume": {
-        "from": 607.0466,
-        "to": 625.6297,
-        "why": "Head (sqrt(3)/2) x 7^2 x 2.8 = 118.82, less its turned corners 0.96. Shank d 4, 40 long, less its end chamfer of 0.6134 x 0.7: 501.58. Together 619.44 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 603.8548,
+        "to": 622.3401,
+        "why": "Head (sqrt(3)/2) x 7^2 x 2.8 = 118.82, less its turned corners 0.96. Shank d 4, 40 long, less its end chamfer of 0.6134 x 0.7: 501.58. The fillet of 0.2 under the head adds 0.110. The washer face, 6.2 wide and 0.275 high, takes 3.367 off the head. Together 616.18 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -124,9 +124,9 @@
       "size": [8.0, 9.2376, 13.5],
       "solids": 1,
       "volume": {
-        "from": 379.392,
-        "to": 391.006,
-        "why": "Head (sqrt(3)/2) x 8^2 x 3.5 = 193.99, less its turned corners 1.44. Shank d 5, 10 long, less its end chamfer of 0.6134 x 0.8: 194.58. Together 387.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 374.8412,
+        "to": 386.3159,
+        "why": "Head (sqrt(3)/2) x 8^2 x 3.5 = 193.99, less its turned corners 1.44. Shank d 5, 10 long, less its end chamfer of 0.6134 x 0.8: 194.58. The fillet of 0.2 under the head adds 0.137. The washer face, 7.2 wide and 0.325 high, takes 4.781 off the head. Together 382.49 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -143,9 +143,9 @@
       "size": [8.0, 9.2376, 53.5],
       "solids": 1,
       "volume": {
-        "from": 1149.0822,
-        "to": 1184.2582,
-        "why": "Head (sqrt(3)/2) x 8^2 x 3.5 = 193.99, less its turned corners 1.44. Shank d 5, 50 long, less its end chamfer of 0.6134 x 0.8: 979.98. Together 1172.53 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 1144.5314,
+        "to": 1179.5681,
+        "why": "Head (sqrt(3)/2) x 8^2 x 3.5 = 193.99, less its turned corners 1.44. Shank d 5, 50 long, less its end chamfer of 0.6134 x 0.8: 979.98. The fillet of 0.2 under the head adds 0.137. The washer face, 7.2 wide and 0.325 high, takes 4.781 off the head. Together 1167.89 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -162,9 +162,9 @@
       "size": [10.0, 11.547, 16.0],
       "solids": 1,
       "volume": {
-        "from": 665.9992,
-        "to": 686.387,
-        "why": "Head (sqrt(3)/2) x 10^2 x 4 = 346.41, less its turned corners 2.81. Shank d 6, 12 long, less its end chamfer of 0.6134 x 1: 335.99. Together 679.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 658.394,
+        "to": 678.549,
+        "why": "Head (sqrt(3)/2) x 10^2 x 4 = 346.41, less its turned corners 2.81. Shank d 6, 12 long, less its end chamfer of 0.6134 x 1: 335.99. The fillet of 0.25 under the head adds 0.258. The washer face, 8.88 wide and 0.325 high, takes 8.018 off the head. Together 671.83 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -181,9 +181,9 @@
       "size": [10.0, 11.547, 64.0],
       "solids": 1,
       "volume": {
-        "from": 1996.0239,
-        "to": 2057.1267,
-        "why": "Head (sqrt(3)/2) x 10^2 x 4 = 346.41, less its turned corners 2.81. Shank d 6, 60 long, less its end chamfer of 0.6134 x 1: 1693.16. Together 2036.76 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 1988.4187,
+        "to": 2049.2887,
+        "why": "Head (sqrt(3)/2) x 10^2 x 4 = 346.41, less its turned corners 2.81. Shank d 6, 60 long, less its end chamfer of 0.6134 x 1: 1693.16. The fillet of 0.25 under the head adds 0.258. The washer face, 8.88 wide and 0.325 high, takes 8.018 off the head. Together 2029.00 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -200,9 +200,9 @@
       "size": [13.0, 15.0111, 21.3],
       "solids": 1,
       "volume": {
-        "from": 1535.5274,
-        "to": 1582.5333,
-        "why": "Head (sqrt(3)/2) x 13^2 x 5.3 = 775.70, less its turned corners 6.17. Shank d 8, 16 long, less its end chamfer of 0.6134 x 1.25: 797.33. Together 1566.86 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 1521.645,
+        "to": 1568.226,
+        "why": "Head (sqrt(3)/2) x 13^2 x 5.3 = 775.70, less its turned corners 6.17. Shank d 8, 16 long, less its end chamfer of 0.6134 x 1.25: 797.33. The fillet of 0.4 under the head adds 0.882. The washer face, 11.63 wide and 0.375 high, takes 15.048 off the head. Together 1552.70 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -219,9 +219,9 @@
       "size": [13.0, 15.0111, 85.3],
       "solids": 1,
       "volume": {
-        "from": 4688.1784,
-        "to": 4831.6941,
-        "why": "Head (sqrt(3)/2) x 13^2 x 5.3 = 775.70, less its turned corners 6.17. Shank d 8, 80 long, less its end chamfer of 0.6134 x 1.25: 4014.32. Together 4783.86 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 4674.296,
+        "to": 4817.3867,
+        "why": "Head (sqrt(3)/2) x 13^2 x 5.3 = 775.70, less its turned corners 6.17. Shank d 8, 80 long, less its end chamfer of 0.6134 x 1.25: 4014.32. The fillet of 0.4 under the head adds 0.882. The washer face, 11.63 wide and 0.375 high, takes 15.048 off the head. Together 4769.69 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -238,9 +238,9 @@
       "size": [16.0, 18.4752, 26.4],
       "solids": 1,
       "volume": {
-        "from": 2906.3996,
-        "to": 2995.371,
-        "why": "Head (sqrt(3)/2) x 16^2 x 6.4 = 1418.90, less its turned corners 11.50. Shank d 10, 20 long, less its end chamfer of 0.6134 x 1.5: 1558.31. Together 2965.71 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 2887.7782,
+        "to": 2976.1796,
+        "why": "Head (sqrt(3)/2) x 16^2 x 6.4 = 1418.90, less its turned corners 11.50. Shank d 10, 20 long, less its end chamfer of 0.6134 x 1.5: 1558.31. The fillet of 0.4 under the head adds 1.098. The washer face, 14.63 wide and 0.375 high, takes 20.099 off the head. Together 2946.71 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -257,9 +257,9 @@
       "size": [16.0, 18.4752, 106.4],
       "solids": 1,
       "volume": {
-        "from": 9063.9212,
-        "to": 9341.3882,
-        "why": "Head (sqrt(3)/2) x 16^2 x 6.4 = 1418.90, less its turned corners 11.50. Shank d 10, 100 long, less its end chamfer of 0.6134 x 1.5: 7841.50. Together 9248.90 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 9045.2998,
+        "to": 9322.1968,
+        "why": "Head (sqrt(3)/2) x 16^2 x 6.4 = 1418.90, less its turned corners 11.50. Shank d 10, 100 long, less its end chamfer of 0.6134 x 1.5: 7841.50. The fillet of 0.4 under the head adds 1.098. The washer face, 14.63 wide and 0.375 high, takes 20.099 off the head. Together 9229.90 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -276,9 +276,9 @@
       "size": [18.0, 20.7846, 32.5],
       "solids": 1,
       "volume": {
-        "from": 4797.1802,
-        "to": 4944.0326,
-        "why": "Head (sqrt(3)/2) x 18^2 x 7.5 = 2104.44, less its turned corners 16.37. Shank d 12, 25 long, less its end chamfer of 0.6134 x 1.75: 2807.01. Together 4895.08 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 4776.8042,
+        "to": 4923.0329,
+        "why": "Head (sqrt(3)/2) x 18^2 x 7.5 = 2104.44, less its turned corners 16.37. Shank d 12, 25 long, less its end chamfer of 0.6134 x 1.75: 2807.01. The fillet of 0.6 under the head adds 2.978. The washer face, 16.63 wide and 0.375 high, takes 23.769 off the head. Together 4874.29 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02
@@ -295,9 +295,9 @@
       "size": [18.0, 20.7846, 127.5],
       "solids": 1,
       "volume": {
-        "from": 15326.5421,
-        "to": 15795.722,
-        "why": "Head (sqrt(3)/2) x 18^2 x 7.5 = 2104.44, less its turned corners 16.37. Shank d 12, 120 long, less its end chamfer of 0.6134 x 1.75: 13551.26. Together 15639.33 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+        "from": 15306.1661,
+        "to": 15774.7223,
+        "why": "Head (sqrt(3)/2) x 18^2 x 7.5 = 2104.44, less its turned corners 16.37. Shank d 12, 120 long, less its end chamfer of 0.6134 x 1.75: 13551.26. The fillet of 0.6 under the head adds 2.978. The washer face, 16.63 wide and 0.375 high, takes 23.769 off the head. Together 15618.54 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
       },
       "tolerance": {
         "size": 0.02

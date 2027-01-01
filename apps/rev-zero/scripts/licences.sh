@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Lists the licence of everything compiled into the app, for the Licences screen in the settings.
 # A crate that ships no licence file needs its text in core/licences, named after the crate or the first
-# word of its name. Every other file there is listed as it is, and so is core/physics/licences. With `replicad`,
-# core/replicad/licences counts too.
+# word of its name. Every other file there is listed as it is, and so is core/physics/licences. core/replicad/licences
+# has the texts of what reads scripts, which is in every build. Its other files count only with `replicad`.
 # Fails when a crate has no text at all, so nothing is left out unnoticed.
 #
 # Usage: scripts/licences.sh [replicad]
@@ -10,12 +10,8 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../core"
-folders=(licences physics/licences)
-features=()
-if [[ "${1:-}" == replicad ]]; then
-  folders+=(replicad/licences)
-  features=(--features replicad)
-fi
+folders=(licences physics/licences replicad/licences)
+features=(--features "scripts,${1:-}")
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -30,9 +26,8 @@ entry() {
 }
 
 # Only what ends up in the app: no build tools, no macros.
-# `${a[@]+...}`: the shell on a Mac treats an empty list as unset.
 cargo tree --locked --edges normal,no-proc-macro --target aarch64-apple-ios --prefix none --format '{p}' \
-  ${features[@]+"${features[@]}"} | awk 'NF { print $1 "\t" substr($2, 2) }' | sort -u > "$work/crates"
+  "${features[@]}" | awk 'NF { print $1 "\t" substr($2, 2) }' | sort -u > "$work/crates"
 cargo metadata --locked --format-version 1 --all-features > "$work/metadata"
 jq -r '.packages[] | [.name, .version, (.license // "-"), (.repository // "-"), (.manifest_path | sub("/Cargo.toml$"; ""))] | @tsv' \
   "$work/metadata" | sort -u > "$work/packages"
@@ -70,6 +65,7 @@ done < "$work/packages"
 [[ "$missing" == 0 ]]
 
 for folder in "${folders[@]}"; do
+  [[ "$folder" != replicad/licences || "${1:-}" == replicad ]] || continue
   for file in "$folder"/*.txt; do
     grep -qxF "$file" "$work/used" || entry "$(basename "$file" .txt)" "" "" "" "$file"
   done

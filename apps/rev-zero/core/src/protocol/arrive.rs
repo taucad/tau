@@ -12,7 +12,7 @@ pub enum StartKind {
     Solids,
     /// Exact shapes, with Replicad.
     Exact,
-    /// Several models put together.
+    /// Several models put together, or a circuit as a script, which is read as such a file (D970).
     Assembly,
     Lattice,
     Board,
@@ -20,10 +20,11 @@ pub enum StartKind {
 
 /// `None` for a file that no model of Rev0's starts in.
 pub fn start_kind(path: &[u8]) -> Option<StartKind> {
-    let kinds: [(&[u8], StartKind); 5] = [
+    let kinds: [(&[u8], StartKind); 6] = [
         (b".scad", StartKind::Solids),
         (b".ts", StartKind::Exact),
         (b".usda", StartKind::Assembly),
+        (b".tsx", StartKind::Assembly),
         (b".field", StartKind::Lattice),
         (b".circuit.json", StartKind::Board),
     ];

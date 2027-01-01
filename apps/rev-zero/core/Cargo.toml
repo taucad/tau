@@ -88,12 +88,18 @@ name = "exact"
 required-features = ["replicad"]
 
 [[example]]
+name = "tscircuit"
+required-features = ["scripts"]
+
+[[example]]
 name = "warehouse"
 required-features = ["replicad"]
 
 [features]
 # Replicad in TypeScript. Off until the owner has tried it (charter D24).
-replicad = ["dep:rev-zero-replicad", "dep:rev-zero-solidgrad"]
+replicad = ["scripts", "rev-zero-replicad/occt", "dep:rev-zero-solidgrad"]
+# Circuits written as scripts. It needs JavaScriptCore and nothing that is built first, so every app has it (D970).
+scripts = ["dep:rev-zero-replicad"]
 # Physics. It needs `scripts/build-physics.sh` first.
 physics = ["dep:rev-zero-physics"]
 

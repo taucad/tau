@@ -21,6 +21,7 @@ Each package writes its own section and no other.
 | ELC-W9  | The firmware of the Pico W                                         | D950 to D954 |
 | ELC-W10 | The bench in the app: when a board may move, and its panel         | D955 to D965 |
 | ELC-W11 | The assistant's tools for circuits, and the assistant at the bench | D966 to D969 |
+| ELC-W12 | Circuits written as scripts, in tscircuit's words                  | D970 to D974 |
 | ELC-W18 | The tests of a circuit in the checklist                            | D990 to D994 |
 
 ## The ground (ELC-W17)
@@ -769,6 +770,78 @@ One mistake was put in, a value that is always let through, and Kani found it.
 
 - What Swift does: that a tool is offered where there is a circuit, and that the sheet opens over the panel. It was read and not compiled on the machine where it was written.
 - That a model does as the guide says. No real turn was run.
+
+## Circuits as scripts (ELC-W12)
+
+### D970: A circuit may be written in tscircuit's words, and the script host may run it
+
+The owner decided both on 2027-01-01: the words of tscircuit come first (ELC-Q1), and the host that runs scripts of models may run those of circuits too (ELC-Q7). So the ruling in D24 is wider, and not gone: `core/replicad` is still the only place where a script runs, in Apple's own JavaScriptCore.
+
+A `.tsx` file is a kind of model file like the others. It opens alone, or an assembly references it. `core/replicad/js/circuit` has the words, `react/jsx-dev-runtime` and the import `tscircuit`, in less than two hundred lines of our own. It runs no code of tscircuit: a word only writes down its name, its properties, what is in it and its line. The engine, the router, the pictures and the import of parts from the web are left out. A script gets no file, no clock, no chance and no network, and it has an end.
+
+A circuit needs no OpenCascade. The feature `scripts` of the core has only the host, `replicad` adds the solids. So `KERNELS= scripts/build-core.sh` gives an app that reads circuits, and the question about OpenCascade's licence does not hold them up. No new dependency came in.
+
+### D971: A script becomes the same USD that a person could have written
+
+The script's tree becomes a layer of USD (`core/src/tscircuit/write.rs`), and from there everything is as it was: one reader, one model, one set of rules, studies, tests and the bench. Nothing behind the reader knows that there was a script. A part is a prim with the name that the script gives it, a `<subcircuit>` is a prim with its parts, and a net is a prim in `Nets`. So names come from content: a comment, another order, a moved part or a larger board run no test again, and another capacitor runs one.
+
+**This is otherwise than the charter of electronics says.** There a script's parts do not stand on the stage, and a net names them by text alone (ELC-D29 and the third principle). Here they do stand there, because then an assembly can put a program on a scripted Pico, a pointer on a scripted servo and a net on a scripted pin, with the words that USD has for it, and a second reader is not needed. The text works too: a net that names “B/R1.pin2” of the script's prim gets that pin. A name that no part below the prim has is refused now. Where nothing was read below it, it is kept as what only a script knows, as before.
+
+A library part is a `<chip>` or a `<connector>` whose `manufacturerPartNumber` is the model that the library has. Its file comes with its pins, numbers and look. Where the script calls a pin by a number that is another pin in the library, it is refused.
+
+What a script has no words for stays in the assembly: a program, and what moves. `content/examples/servo-on-a-board` is the worked example in this way. It has the parts and the nets of `servo-on-a-pico`.
+
+### D972: Every word is read, told or refused, by name and with its line
+
+- **Read**: `board`, `group`, `subcircuit`, `net`, `netlabel`, `trace`, `footprint` and the parts resistor, capacitor, inductor, diode, led, transistor, mosfet, switch, pushbutton, potentiometer, crystal, fuse, battery, voltagesource, chip, connector, pinheader, jumper and testpoint.
+- **Read, and without effect**: what only draws, such as silkscreen and the places in a schematic. The model says so.
+- **Refused**: a word that Rev0 cannot model yet, a word or a property that tscircuit does not have, a property that would change the circuit and is not read, a function where a value belongs, a pin that is not there, and what nothing here can work out, such as a source of waves, a Zener diode or a button whose legs nobody tells apart.
+
+Each refusal names its file and line. A script that throws does too. Nothing is passed over. That a misspelt property is found needs the list of all that tscircuit knows, and that list (`table.rs`) is made from its types, under its MIT licence, which is in `core/licences`.
+
+A net is for what the script says with `isGroundNet` and `isPowerNet`, or what its pins say, and never for what its name looks like. Where two of them differ, it is refused.
+
+### D973: A board is built as it is meant
+
+A `<board>` says what is joined and is also the thing that is built. So it gets a pad for each pin in a net, copper joins the pads of one net and no others, and each pin sits in its pad. With that the rules and the bench work on it as on a breadboard. Nothing says where the copper runs, so its ohms are not counted and a study of a thin trace is not possible. A `<group>` says only what is meant, and the assembly says how it is built.
+
+Parts stand where `pcbX` and `pcbY` put them. Rev0 places none by itself. The pads are at about the right place for a picture, and it is not a file for making a board.
+
+What a script cannot say is assumed, marked and counted like every other assumed number: the volts of a diode and of a lamp by its colour, the ohms of a fuse and of a coil.
+
+### D974: tscircuit is the measure, and its own tests are the cases
+
+`core/examples/tscircuit.rs` takes each piece of JSX in tscircuit's tests that stands alone, 1291 of them at its core's da6ca1e, and compares parts, values, pins and nets with what tscircuit says of it. tscircuit's source is fetched for that. Here are only the place and a sum of each answer.
+
+| Pieces                                                                      | Count |
+| --------------------------------------------------------------------------- | ----- |
+| The same circuit                                                            | 825   |
+| Refused by both, or tscircuit finds something wrong in them                 | 69    |
+| Otherwise, each with its reason in the example                              | 6     |
+| Have a word or a property that is not read yet, and are refused by its name | 358   |
+| Refused for another reason, such as a footprint that is not known           | 33    |
+
+In the six, tscircuit counts one pin twice, adds pins that have no pad, loses a part over how its symbol is drawn, or takes an answer from its store. Rev0 could be made to do the same, and it would be wrong.
+
+Each piece that is read goes on through the app's own reader and comes out as the same circuit: 805. The other 26 say too little to be worked out, and each is refused with its reason. `core/examples/tscircuit/pieces.txt` has every one of these numbers with what is behind it.
+
+Proved with Kani (`core/proofs/src/circuit_script.rs`):
+
+- Every letter becomes one that USD takes in a name, and one that it takes stays as it is.
+- What a net is for, for up to five words in any order.
+- Volts are counted from a net with the minus of a source, and one that is said to be the ground goes first (five nets).
+- There is a pad for each pin in a net and for no other (four pins), and copper joins all of a net and nothing else (eight pads).
+- A button closes between its two sides, and one that has not exactly two is refused (six legs).
+
+Not proved: the reader of the words, of footprints, of units and of selectors. It is compared, as above. That no two names in a script become one in USD is checked when it is read, and refused.
+
+Not done, and refused by name or said here:
+
+- `port`, `symbol`, `bypassFor`, a group's own `connections`, the placing of parts by `flex`, `grid` and `pack`, and the words that `pieces.txt` lists.
+- Parts of the warehouse that are circuits in `.tsx`. A package takes the files that it took before.
+- `connect_pins` does not write into a script. It says so.
+
+Not run: the app. The core was built and run on Linux, where WebKitGTK's JavaScriptCore stands for Apple's. Three texts of a tool in `App/Agent/AgentTools.swift` name the new ending and were not compiled, and no turn of the assistant was run with its new guide.
 
 ## The tests of a circuit (ELC-W18)
 

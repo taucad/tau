@@ -8,6 +8,10 @@ publish = false
 description = "Replicad's TypeScript over native OpenCascade, behind a small safe interface"
 links = "rev-zero-replicad"
 
+[features]
+# Replicad over OpenCascade. Without it only circuits can be read, and nothing has to be built first.
+occt = []
+
 [dependencies]
 # Reads TypeScript, checks loops and functions, and removes the types.
 oxc = { version = "0.164.0", features = ["transformer", "codegen", "semantic", "ast_visit"] }

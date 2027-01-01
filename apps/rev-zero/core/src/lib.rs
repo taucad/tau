@@ -94,7 +94,8 @@ mod exact;
 mod laned;
 #[cfg(feature = "replicad")]
 mod replicad;
-#[cfg(feature = "replicad")]
+#[cfg(feature = "scripts")]
+#[cfg_attr(not(feature = "replicad"), allow(dead_code))]
 mod scripted;
 #[cfg(feature = "replicad")]
 mod solidgrad;
@@ -132,10 +133,14 @@ mod telling;
 mod traffic;
 #[cfg(feature = "physics")]
 mod trial_host;
-#[cfg(not(feature = "replicad"))]
+/// Circuits written as scripts, in tscircuit's words (D970).
+#[cfg(feature = "scripts")]
+pub mod tscircuit;
+#[cfg(not(feature = "scripts"))]
 #[allow(dead_code)]
 mod terms;
-#[cfg(feature = "replicad")]
+#[cfg(feature = "scripts")]
+#[cfg_attr(not(feature = "replicad"), allow(unused_imports))]
 use rev_zero_replicad::terms;
 mod usd;
 mod values;

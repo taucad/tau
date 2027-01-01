@@ -352,9 +352,9 @@ fn is_model(path: &str) -> bool {
     start_kind(path.as_bytes()).is_some()
 }
 
-/// Whether the file can only be a model. A script can be anything.
+/// Whether the file can only be a model. A script can be anything, and most that end in `.tsx` are pages of the web.
 pub(crate) fn is_plain_model(path: &str) -> bool {
-    start_kind(path.as_bytes()).is_some_and(|kind| kind != StartKind::Exact)
+    !path.ends_with(".tsx") && start_kind(path.as_bytes()).is_some_and(|kind| kind != StartKind::Exact)
 }
 
 /// Whether a path in a project's folder is the app's or Tau's own. What is hidden is never part of a model, and only the

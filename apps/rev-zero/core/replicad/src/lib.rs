@@ -1,11 +1,18 @@
-//! Runs Replicad models written in TypeScript over native OpenCascade.
+//! Runs Replicad models written in TypeScript over native OpenCascade, and circuits written in tscircuit's words. Circuits
+//! need no OpenCascade: without the feature `occt` they are all that is here ([`Program::circuit`]).
 //!
 //! Scripts run in JavaScriptCore, through its public C interface, and never see a file, a clock or
 //! the network. Every OpenCascade object is named by the call that made it and by the names of what
 //! went in, so a call that was made before gives its earlier answer (`cpp/bind.hpp`).
 
+mod circuit;
+#[cfg(feature = "occt")]
+mod engine;
+#[cfg(feature = "occt")]
 mod ffi;
+#[cfg(feature = "occt")]
 mod moves;
+#[cfg(feature = "occt")]
 mod moves_rules;
 mod params;
 mod prepare;
@@ -14,18 +21,22 @@ pub mod terms;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+pub use circuit::Recorded;
+#[cfg(feature = "occt")]
+pub use engine::{Engine, Model, Part, Piece, Scripts};
+#[cfg(feature = "occt")]
 pub use ffi::{ExactSurface, Mesh, Shape, Side, Solids};
+#[cfg(feature = "occt")]
 pub use moves::{Moves, Slider, Speeds, Surface, Why};
 pub use params::{Read, facts};
 use prepare::Script;
 pub use prepare::{Fault, Value, defaults};
 
-/// Replicad itself and the script side of this crate.
-const LIBRARY: &str = include_str!("../native/replicad.js");
-/// The same words for scripts, built by another kernel through [`Solids`].
-const OTHER: &str = include_str!("../native/solidgrad.js");
-const FONT: &str = include_str!("../native/font.txt");
 const ENDINGS: [&str; 2] = ["ts", "js"];
+/// The same for a circuit, whose own files have JSX in them.
+const CIRCUIT_ENDINGS: [&str; 3] = ["tsx", "ts", "js"];
+/// What a circuit can import by a bare name. The first is where its JSX leads, and no script names it.
+const CIRCUIT_MODULES: [&str; 2] = ["react/jsx-dev-runtime", "tscircuit"];
 /// What a script can import by a bare name besides Replicad. The second is the app's side of a study.
 const MODULES: [(&str, &str); 2] =
     [("rev0/study", include_str!("../js/study.ts")), ("rev0/ask", include_str!("../js/ask.ts"))];
@@ -47,72 +58,6 @@ pub enum Error {
 /// Asked between steps, from any thread. `true` ends the work.
 pub type Asked<'a> = &'a (dyn Fn() -> bool + Sync);
 
-pub struct Part {
-    pub shape: Shape,
-    /// The same on every launch for the same steps.
-    pub name: [u8; 16],
-    /// Red, green, blue and opacity as the screen shows them, from 0 to 1.
-    pub color: Option<[f64; 4]>,
-    /// How metallic and how rough it is, from 0 to 1.
-    pub finish: Option<[f64; 2]>,
-    /// What the model calls it. Empty when it does not.
-    pub title: String,
-    /// What it is made of, as the model names it. Empty when it does not.
-    pub material: String,
-    /// How it is made, in a word. Empty when the model does not say.
-    pub made: String,
-    /// kg/m³, if the model gives one.
-    pub density: Option<f64>,
-    /// The shape it is a copy of.
-    pub whole: Piece,
-    /// If it is a compound, each shape that the script put into it. Otherwise empty.
-    pub pieces: Vec<Piece>,
-}
-
-/// A shape where it was made, and where a part has it. Copies share the shape and its name, however they were moved,
-/// turned and mirrored.
-pub struct Piece {
-    pub shape: Shape,
-    /// The same on every launch for the same steps.
-    pub name: [u8; 16],
-    /// Three rows of a matrix. The fourth is 0, 0, 0, 1.
-    pub placed: [[f64; 4]; 3],
-}
-
-pub struct Model {
-    pub parts: Vec<Part>,
-    pub echoes: Vec<String>,
-    flat: String,
-}
-
-impl Model {
-    /// The same for somebody else, with the same shapes.
-    pub fn shared(&self) -> Result<Self, Error> {
-        let parts = self.parts.iter().map(Part::shared).collect::<Result<_, _>>()?;
-        Ok(Self { parts, echoes: self.echoes.clone(), flat: self.flat.clone() })
-    }
-}
-
-impl Part {
-    pub fn shared(&self) -> Result<Self, Error> {
-        Ok(Self {
-            shape: self.shape.shared()?,
-            title: self.title.clone(),
-            material: self.material.clone(),
-            made: self.made.clone(),
-            whole: self.whole.shared()?,
-            pieces: self.pieces.iter().map(Piece::shared).collect::<Result<_, _>>()?,
-            ..*self
-        })
-    }
-}
-
-impl Piece {
-    fn shared(&self) -> Result<Self, Error> {
-        Ok(Self { shape: self.shape.shared()?, ..*self })
-    }
-}
-
 /// A model's modules, ready to run.
 #[derive(Clone, Debug)]
 pub struct Program {
@@ -123,26 +68,11 @@ pub struct Program {
 impl Program {
     /// Reads the module at `entry` and everything it imports. `read` is the only way to a file.
     pub fn load(entry: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<Self, Error> {
-        let mut modules = BTreeMap::new();
-        let mut waiting = BTreeSet::from([entry.to_owned()]);
-        while let Some(path) = waiting.pop_first() {
-            let fail = |fault| Error::Script { path: path.clone(), fault };
-            let source = read(&path)
-                .ok_or_else(|| fail(Fault { offset: None, reason: "The file is missing".to_owned() }))?;
-            let mut wanted = Vec::new();
-            let mut find = |name: &str| {
-                if !name.starts_with('.') {
-                    let is_known = name == "replicad" || name == params::MODULE || MODULES.iter().any(|(known, _)| *known == name);
-                    return if is_known { Ok(name.to_owned()) } else { Err(format!("“{name}” is not available")) };
-                }
-                let found = locate(&path, name, read).ok_or_else(|| format!("There is no file for “{name}”"))?;
-                wanted.push(found.clone());
-                Ok(found)
-            };
-            let script = prepare::prepare(&source, &path, &mut find).map_err(fail)?;
-            modules.insert(path, script);
-            waiting.extend(wanted.into_iter().filter(|path| !modules.contains_key(path)));
-        }
+        let known = |name: &str| {
+            let is_known = name == "replicad" || name == params::MODULE || MODULES.iter().any(|(known, _)| *known == name);
+            if is_known { Ok(()) } else { Err(format!("“{name}” is not available")) }
+        };
+        let mut modules = Self::gathered(entry, read, &ENDINGS, &known)?;
         let is_study = modules.values().any(|script: &Script| script.code.contains("__import(\"rev0/"));
         for (name, source) in MODULES.into_iter().filter(|_| is_study) {
             let script = prepare::prepare(source, "study.ts", &mut |name| Ok(name.to_owned()));
@@ -156,6 +86,60 @@ impl Program {
             modules.insert(path, script);
         }
         Ok(Self { entry: entry.to_owned(), modules })
+    }
+
+    /// The circuit at `entry` and everything it imports, which is files of the project alone ([`Self::record`]).
+    pub fn circuit(entry: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<Self, Error> {
+        let known = |name: &str| match name {
+            _ if CIRCUIT_MODULES.contains(&name) => Ok(()),
+            "react" => Err("A circuit has no “react”: it is written down once and keeps no state. Leave the import out".to_owned()),
+            _ => Err(format!("“{name}” is a package, and a circuit can only import files of the project. Write the part as a <chip>")),
+        };
+        Ok(Self { entry: entry.to_owned(), modules: Self::gathered(entry, read, &CIRCUIT_ENDINGS, &known)? })
+    }
+
+    /// Runs a circuit ([`Self::circuit`]) and gives back what it says. It needs no OpenCascade.
+    pub fn record(&self, stop: Asked<'_>) -> Result<Recorded, Error> {
+        circuit::record(self, stop)
+    }
+
+    /// The file of the project that a word of [`Recorded::tree`] is in, from the place of its module.
+    pub fn file_of(&self, module: usize) -> Option<&str> {
+        self.modules.keys().nth(module).map(String::as_str).filter(|path| is_file(path))
+    }
+
+    /// The place in the project of a line that JavaScriptCore names: its file, and how far into it that line begins.
+    fn place_of(&self, module: usize, line: usize) -> Option<(&str, usize)> {
+        let (path, script) = self.modules.iter().nth(module).filter(|(path, _)| is_file(path))?;
+        Some((path, *script.lines.get(line.checked_sub(1)?)?))
+    }
+
+    fn gathered(
+        entry: &str,
+        read: &dyn Fn(&str) -> Option<String>,
+        endings: &[&str],
+        known: &dyn Fn(&str) -> Result<(), String>,
+    ) -> Result<BTreeMap<String, Script>, Error> {
+        let mut modules = BTreeMap::new();
+        let mut waiting = BTreeSet::from([entry.to_owned()]);
+        while let Some(path) = waiting.pop_first() {
+            let fail = |fault| Error::Script { path: path.clone(), fault };
+            let source = read(&path)
+                .ok_or_else(|| fail(Fault { offset: None, reason: "The file is missing".to_owned() }))?;
+            let mut wanted = Vec::new();
+            let mut find = |name: &str| {
+                if !name.starts_with('.') {
+                    return known(name).map(|()| name.to_owned());
+                }
+                let found = locate(&path, name, endings, read).ok_or_else(|| format!("There is no file for “{name}”"))?;
+                wanted.push(found.clone());
+                Ok(found)
+            };
+            let script = prepare::prepare(&source, &path, &mut find).map_err(fail)?;
+            modules.insert(path, script);
+            waiting.extend(wanted.into_iter().filter(|path| !modules.contains_key(path)));
+        }
+        Ok(modules)
     }
 
     /// The module at `entry` as a study. Its run gives text and no shapes ([`Engine::ask`]).
@@ -201,9 +185,8 @@ impl Program {
             let (name, at) = call.split_once("module:")?;
             let mut numbers = at.split(':').map(str::parse::<usize>);
             let (module, line) = (numbers.next()?.ok()?, numbers.next()?.ok()?);
-            let (path, script) = self.modules.iter().nth(module).filter(|(path, _)| is_file(path))?;
             (name.is_empty() || name.ends_with('@')).then_some(())?;
-            Some((path.clone(), *script.lines.get(line.checked_sub(1)?)?))
+            self.place_of(module, line).map(|(path, offset)| (path.to_owned(), offset))
         });
         match found {
             Some((path, offset)) => Error::Script { path, fault: Fault { offset: Some(offset), reason } },
@@ -218,7 +201,7 @@ fn is_file(path: &str) -> bool {
 }
 
 /// The file `name` means in the module at `from`: as written, with an ending, or as a folder.
-fn locate(from: &str, name: &str, read: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+fn locate(from: &str, name: &str, endings: &[&str], read: &dyn Fn(&str) -> Option<String>) -> Option<String> {
     let mut names: Vec<&str> = from.split('/').collect();
     names.pop();
     for step in name.split('/') {
@@ -232,122 +215,7 @@ fn locate(from: &str, name: &str, read: &dyn Fn(&str) -> Option<String>) -> Opti
     }
     let path = names.join("/");
     let bare = path.strip_suffix(".js").unwrap_or(&path);
-    let written = ENDINGS.iter().any(|ending| path.ends_with(&format!(".{ending}"))).then(|| path.clone());
-    let with = |middle: &'static str| ENDINGS.iter().map(move |ending| format!("{bare}{middle}.{ending}"));
+    let written = endings.iter().any(|ending| path.ends_with(&format!(".{ending}"))).then(|| path.clone());
+    let with = |middle: &'static str| endings.iter().map(move |ending| format!("{bare}{middle}.{ending}"));
     written.into_iter().chain(with("")).chain(with("/index")).find(|path| read(path).is_some())
-}
-
-/// One project's scripts and what they left behind.
-pub struct Engine(ffi::Engine);
-
-impl Default for Engine {
-    fn default() -> Self {
-        Self(ffi::Engine::new(LIBRARY, None))
-    }
-}
-
-/// Runs the same scripts and makes no shapes itself.
-pub struct Scripts(ffi::Engine);
-
-impl Scripts {
-    pub fn new(solids: Solids) -> Self {
-        Self(ffi::Engine::new(OTHER, Some(solids)))
-    }
-
-    /// The parts of the model as JSON, with the names that the other kernel gave their shapes, and what the script printed.
-    pub fn run(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<(String, Vec<String>), Error> {
-        self.0.run(program, values, "", ffi::Want::Flat, stop).map(|model| (model.flat, model.echoes))
-    }
-
-    pub fn trim(&self, bytes: usize) {
-        self.0.trim(bytes);
-    }
-}
-
-impl Engine {
-    /// `values` is a JSON object that replaces the model's own default values.
-    pub fn run(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<Model, Error> {
-        self.start(program, values, ffi::Want::Parts, stop)
-    }
-
-    /// The flat patterns of the model's sheet metal as a DXF file, in millimetres: what is cut, and each bend on a layer
-    /// of its own.
-    pub fn flat(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<String, Error> {
-        self.start(program, values, ffi::Want::Flat, stop).map(|model| model.flat)
-    }
-
-    /// For each part of the model the two sides of the sheet it is cut from and how thick that is, in mm. `None` for a
-    /// part that is no sheet metal, or that cannot be laid flat. The model runs again for it.
-    pub fn sides(&self, program: &Program, values: &str, stop: Asked<'_>) -> Result<Vec<Option<[f64; 3]>>, Error> {
-        let read = |line: &str| {
-            let mut numbers = line.split(' ').map(|number| number.parse().ok().filter(|side: &f64| side.is_finite()));
-            Some([numbers.next()??, numbers.next()??, numbers.next()??])
-        };
-        let model = self.start(program, values, ffi::Want::Sides, stop)?;
-        Ok(model.flat.split('\n').map(read).collect())
-    }
-
-    fn start(&self, program: &Program, values: &str, want: ffi::Want, stop: Asked<'_>) -> Result<Model, Error> {
-        // Every function of Replicad that writes text has the word in its name.
-        let writes = program.modules.values().any(|it| it.code.contains("text") || it.code.contains("Text"));
-        self.0.run(program, values, if writes { FONT } else { "" }, want, stop)
-    }
-
-    /// Runs a study ([`Program::study`]) or a question ([`Program::question`]). `asked` is JSON: what the study's measures
-    /// should look at, or `null` for the study itself, and for a question the values set by hand. Gives the answer as JSON, and what the script printed.
-    pub fn ask(&self, program: &Program, asked: &str, stop: Asked<'_>) -> Result<(String, Vec<String>), Error> {
-        let model = self.run(program, &format!("{{\"asked\":{asked}}}"), stop)?;
-        let (mut answer, mut printed) = (String::new(), Vec::new());
-        for line in model.echoes {
-            match line.split_at_checked(1) {
-                Some(("=", piece)) => answer.push_str(piece),
-                Some((_, line)) => printed.push(line.to_owned()),
-                None => {}
-            }
-        }
-        Ok((answer, printed))
-    }
-
-    /// The diagonal of the box around all the shapes, in mm.
-    pub fn size(&self, shapes: &[&Shape]) -> Result<f64, Error> {
-        self.0.size(shapes)
-    }
-
-    /// The outer surface of some shapes, fused when there are several. OpenCascade aims to keep
-    /// triangles within `tolerance` mm of the true surface and to turn by no more than `angle` radians from one to the next. It
-    /// does not always: some were four times as far off. `faces` in the core shows how far they are.
-    pub fn mesh(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
-        self.0.mesh(shapes, tolerance, angle, false, stop)
-    }
-
-    /// The same with the exact edges that the sides of the triangles follow.
-    pub fn mesh_with_edges(&self, shapes: &[&Shape], tolerance: f64, angle: f64, stop: Asked<'_>) -> Result<Mesh, Error> {
-        self.0.mesh(shapes, tolerance, angle, true, stop)
-    }
-
-    /// The volume of a shape in mm³ and its centre, from the exact surfaces, to a share of `accuracy`.
-    pub fn volume(&self, shape: &Shape, accuracy: f64) -> Result<(f64, [f64; 3]), Error> {
-        self.0.volume(shape, accuracy)
-    }
-
-    /// The parts as a STEP file: exact surfaces, in millimetres, each under its title.
-    pub fn step(&self, parts: &[Part], stop: Asked<'_>) -> Result<String, Error> {
-        self.0.step(parts, stop)
-    }
-
-    /// A call that never ends and never looks whether it is to stop, to check what the rest does then.
-    pub fn stall(&self) -> Result<(), Error> {
-        self.0.stall()
-    }
-
-    /// Goes on without the call that runs, which does not end. Shapes that were made before are of no more use.
-    pub fn leave(&self) {
-        self.0.leave();
-    }
-
-    /// Lets go of the work that is worth least until about `bytes` are left, at once or when the call that runs has ended.
-    /// Returns what there is now.
-    pub fn trim(&self, bytes: usize) -> usize {
-        self.0.trim(bytes)
-    }
 }

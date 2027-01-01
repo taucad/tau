@@ -35,7 +35,7 @@ Growth is a defect.
 
 ## Code
 
-- Native only: no web view, JavaScript or WebAssembly. Only `core/replicad` may run model scripts, in JavaScriptCore; no public release has it before the licence question is answered (D24). No outside Swift package but MLX (D60). New Rust dependencies need a line in the charter.
+- Native only: no web view, JavaScript or WebAssembly. Only `core/replicad` may run scripts, in JavaScriptCore: circuits (D970) and models (in no public release until its licence is settled, D24). No outside Swift package but MLX (D60). New Rust dependencies need a line in the charter.
 - **Every decision is made in `core/`, and proved** (D300). `App/` draws facts, passes on taps and carries out effects. No platform's types in `core/`, no geometry in `App/`.
 - Swift 6, complete checking, warnings as errors. Screens and state are on the main actor, engine and store are actors. No `@unchecked Sendable`.
 - Never crash on purpose. Errors become plain sentences in `message(for:)`.

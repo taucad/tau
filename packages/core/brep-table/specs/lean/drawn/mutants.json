@@ -286,5 +286,69 @@
     "find": "      work += (isTurned ? 3 : 2) * countOf(words, loop) * countOf(words, other);\n",
     "replace": "",
     "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "touching-solids-overlap",
+    "drift": "two solids that touch are told of as an overlap",
+    "file": "src/drawn-check.ts",
+    "find": "  return isOpposite && shells[a]! >= 0",
+    "replace": "  return false && isOpposite && shells[a]! >= 0",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "contact-by-solid-alone",
+    "drift": "any two solids may lie over each other, whichever way their faces look",
+    "file": "src/drawn-check.ts",
+    "find": "  return isOpposite && shells[a]! >= 0",
+    "replace": "  return shells[a]! >= 0",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "contact-by-outside-alone",
+    "drift": "a solid may lie against itself",
+    "file": "src/drawn-check.ts",
+    "find": " && shells[b]! >= 0 && shells[a] !== shells[b];",
+    "replace": " && shells[b]! >= 0;",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "contact-forgets-the-flag",
+    "drift": "a face's outside ignores that the face is reversed",
+    "file": "src/drawn-check.ts",
+    "find": "  const isOpposite = ((flags & faceFlag.reversed) !== 0) !== isTurned;",
+    "replace": "  const isOpposite = isTurned;",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "contact-forgets-the-frame",
+    "drift": "a plane's outside ignores which way its frame looks",
+    "file": "src/drawn-check.ts",
+    "find": "faceKind.plane && cosine < 0;",
+    "replace": "faceKind.plane && cosine < -2;",
+    "test": "src/drawn-check.differential.test.ts"
+  },
+  {
+    "id": "contact-turns-round-kinds",
+    "drift": "the outside of a round face follows its axis",
+    "file": "src/drawn-check.ts",
+    "find": "  const isTurned = words.faces[a * recordWords.face] === faceKind.plane && cosine < 0;",
+    "replace": "  const isTurned = cosine < 0;",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "contact-of-unnamed-faces",
+    "drift": "a face that no edge names counts as another solid's",
+    "file": "src/drawn-check.ts",
+    "find": "shells[a]! >= 0 && shells[b]! >= 0 && ",
+    "replace": "",
+    "test": "src/drawn-check.test.ts"
+  },
+  {
+    "id": "shell-of-one-edge",
+    "drift": "only faces with a common edge are one solid's",
+    "file": "src/drawn-check.ts",
+    "find": "      shells[lastOf(sides[0]!)] = lastOf(sides[1]!);",
+    "replace": "      shells[sides[0]!] = sides[1]!;",
+    "test": "src/drawn-check.test.ts"
   }
 ]

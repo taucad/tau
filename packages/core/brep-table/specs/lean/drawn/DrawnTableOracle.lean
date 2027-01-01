@@ -8,9 +8,10 @@ needs a root it gets one from below, to within 2^-40.
 Commands:
 - `T <name>` starts a case and prints `T <name>`.
 - `F <u0> <u1> <v0> <v1>` starts a face with its box; `P <origin> <x> <y>`, nine numbers, places it on a plane.
+- `R` turns the face's outside round; `J` says that edges join the faces of the case.
 - `O <0|1>` starts a loop of it, 1 for one flagged as its outer loop; `L <p> <q>` adds a line, `A <centre> <radius> <p> <q> <minor|major|whole>` an arc.
 - `FACES` prints for each face `F <outside> <crossing> <hole>`, 0 or 1 each.
-- `BOTH` prints `S <0|1>`: whether the first two faces lie over each other.
+- `BOTH` prints `S <0|1>`: whether the first two faces lie over each other, and are no contact.
 -/
 open DrawnTable
 
@@ -19,10 +20,12 @@ structure Read where
   frame : Frame Rat
   /-- Newest first, as are the trims of each; with each, whether it is flagged as the outer loop. -/
   loops : List (Bool × List (Curve Rat))
+  reversed : Bool := false
 
 structure St where
   /-- Newest first. -/
   faces : List Read := []
+  joined : Bool := false
 
 def number (s : String) : Rat :=
   match s.splitOn "/" with
@@ -70,24 +73,33 @@ def spanOf : String → Span
 
 def add (st : St) (c : Curve Rat) : St :=
   match st.faces with
-  | { box, frame, loops := (flag, loop) :: loops } :: rest => ⟨⟨box, frame, (flag, c :: loop) :: loops⟩ :: rest⟩
-  | _ => st
+  | face :: rest =>
+    match face.loops with
+    | (flag, loop) :: loops => { st with faces := { face with loops := (flag, c :: loop) :: loops } :: rest }
+    | [] => st
+  | [] => st
 
 def runLine (st : St) (line : String) : St × List String :=
   match (line.splitOn " ").filter (· ≠ "") with
   | [] => (st, [])
   | ["T", name] => ({}, [s!"T {name}"])
   | ["F", a, b, c, d] =>
-    (⟨⟨⟨number a, number b, number c, number d⟩, ⟨⟨0, 0, 0⟩, ⟨1, 0, 0⟩, ⟨0, 1, 0⟩⟩, []⟩ :: st.faces⟩, [])
+    let box := ⟨number a, number b, number c, number d⟩
+    ({ st with faces := { box, frame := ⟨⟨0, 0, 0⟩, ⟨1, 0, 0⟩, ⟨0, 1, 0⟩⟩, loops := [] } :: st.faces }, [])
+  | ["J"] => ({ st with joined := true }, [])
+  | ["R"] =>
+    match st.faces with
+    | face :: rest => ({ st with faces := { face with reversed := true } :: rest }, [])
+    | [] => (st, [s!"E {line}"])
   | ["P", a, b, c, d, e, f, g, h, i] =>
     match st.faces with
     | face :: rest =>
       let frame := ⟨⟨number a, number b, number c⟩, ⟨number d, number e, number f⟩, ⟨number g, number h, number i⟩⟩
-      (⟨{ face with frame } :: rest⟩, [])
+      ({ st with faces := { face with frame } :: rest }, [])
     | [] => (st, [s!"E {line}"])
   | ["O", flag] =>
     match st.faces with
-    | face :: rest => (⟨{ face with loops := (flag == "1", []) :: face.loops } :: rest⟩, [])
+    | face :: rest => ({ st with faces := { face with loops := (flag == "1", []) :: face.loops } :: rest }, [])
     | [] => (st, [s!"E {line}"])
   | ["L", a, b, c, d] => (add st (.line ⟨number a, number b⟩ ⟨number c, number d⟩), [])
   | ["A", a, b, r, c, d, e, f, span] =>
@@ -100,7 +112,9 @@ def runLine (st : St) (line : String) : St × List String :=
     match st.faces.reverse with
     | a :: b :: _ =>
       let samples := samplesIn limits.e (sharedBox a.frame b.frame a.box b.box)
-      (st, [s!"S {bit (overlap limits.e ((faceOf a).on limits a.frame) ((faceOf b).on limits b.frame) samples)}"])
+      let found := covers limits.e ((faceOf a).on limits a.frame) ((faceOf b).on limits b.frame)
+        (a.frame.out a.reversed) (b.frame.out b.reversed) st.joined samples
+      (st, [s!"S {bit found}"])
     | _ => (st, [s!"E {line}"])
   | _ => (st, [s!"E {line}"])
 

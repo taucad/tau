@@ -15,11 +15,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { faceKind } from '#constants.js';
+import { faceFlag, faceKind, none } from '#constants.js';
 import { createDrawnCheck } from '#drawn-check.js';
 import { curveBox } from '#records.js';
 import { encode, partOf, sectionsOf, tableInput } from '#synthetic.test-support.js';
-import type { CurveSpec, FaceSpec } from '#synthetic.test-support.js';
+import type { CurveSpec, EdgeSpec, FaceSpec } from '#synthetic.test-support.js';
 import { partWordsOf } from '#table.js';
 import type { FaceTable } from '#table.js';
 import { readFaceTable } from '#validate.js';
@@ -59,7 +59,13 @@ type Face = Readonly<{
   /** The loops flagged as the outer one. */
   outers: readonly number[];
 }>;
-type Case = readonly [Face, Face];
+type Case = Readonly<{
+  faces: readonly [Face, Face];
+  /** By face, its flag `reversed`. */
+  reversed: readonly [boolean, boolean];
+  /** Whether an edge joins the two. */
+  isJoined: boolean;
+}>;
 
 const quadrant: readonly Point[] = [
   [65, 0],
@@ -210,9 +216,11 @@ const generate = (seed: number, count: number): Case[] => {
     };
   };
 
+  // Of its own seed: the faces are the same with it and without it.
+  const sides = randomOf(seed + 1);
   return Array.from({ length: count }, (): Case => {
     const [u, v] = point(48);
-    return [
+    const faces: Case['faces'] = [
       face(),
       {
         ...face(),
@@ -221,6 +229,7 @@ const generate = (seed: number, count: number): Case[] => {
         isFlipped: random() < 0.5,
       },
     ];
+    return { faces, reversed: [sides() < 0.5, sides() < 0.5], isJoined: sides() < 0.3 };
   });
 };
 
@@ -242,11 +251,13 @@ const frameOf = ({ x: [c, s], isFlipped }: Face): readonly number[] => [
 const text = (values: readonly number[], denominator = unit): string =>
   values.map((value) => `${String(value)}/${String(denominator)}`).join(' ');
 
-const traceLines = (name: string, faces: Case): string[] => [
+const traceLines = (name: string, { faces, reversed, isJoined }: Case): string[] => [
   `T ${name}`,
-  ...faces.flatMap((face) => [
+  ...(isJoined ? ['J'] : []),
+  ...faces.flatMap((face, side) => [
     `F ${text(face.box)}`,
     `P ${text(face.origin)} ${text(frameOf(face), eighth)}`,
+    ...(reversed[side] ? ['R'] : []),
     ...face.loops.flatMap((loop, index) => [
       `O ${face.outers.includes(index) ? '1' : '0'}`,
       ...loop.map((trim) =>
@@ -275,20 +286,35 @@ const curveOf = (trim: Trim): CurveSpec => {
   };
 };
 
-const tableOf = (faces: Case): FaceTable => {
-  const specs = faces.map((face): FaceSpec => {
+const tableOf = ({ faces, reversed, isJoined }: Case): FaceTable => {
+  const specs = faces.map((face, side): FaceSpec => {
     const [box, frame] = [face.box.map((value) => value / unit), frameOf(face).map((value) => value / eighth)];
     return {
       kind: faceKind.plane,
       surface: [...face.origin.map((value) => value / unit), ...frame, 0, 0, face.isFlipped ? -1 : 1],
-      flags: 0,
+      flags: reversed[side] ? faceFlag.reversed : 0,
       box: box as [number, number, number, number],
       loops: face.loops.map((loop) => loop.map((trim) => curveOf(trim))),
       outers: face.outers,
     };
   });
+  const sides: ReadonlyArray<EdgeSpec['faces']> = isJoined
+    ? [[0, 1]]
+    : [
+        [0, none],
+        [1, none],
+      ];
+  const edges = sides.map(
+    (pair): EdgeSpec => ({
+      faces: pair,
+      points: [
+        [0, 0, 0],
+        [1, 0, 0],
+      ],
+    }),
+  );
   // Trusted: most of these faces are not ones that a table may hold.
-  const read = readFaceTable(encode(tableInput([partOf('faces', sectionsOf(specs, []))])), { trusted: true });
+  const read = readFaceTable(encode(tableInput([partOf('faces', sectionsOf(specs, edges))])), { trusted: true });
   if (!read.ok) {
     throw new Error(read.issues[0].message);
   }
@@ -316,8 +342,8 @@ const tableOfArc = (arc: ArcSpec, box: readonly [number, number, number, number]
   return read.value;
 };
 
-const typescriptLines = (name: string, faces: Case): string[] => {
-  const { base } = createDrawnCheck(tableOf(faces));
+const typescriptLines = (name: string, entry: Case): string[] => {
+  const { base } = createDrawnCheck(tableOf(entry));
   const has = (test: string, face: number): string =>
     base.some((finding) => finding.test === test && finding.face === face) ? '1' : '0';
   return [

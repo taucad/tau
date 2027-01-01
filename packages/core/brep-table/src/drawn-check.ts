@@ -11,9 +11,10 @@
  *   two holes that slide along a common line cross nowhere but at their ends. On a closed face also two loops that cross a
  *   whole turn apart;
  * - `overlap`: two faces of a part on one surface share an inside point, sampled 5 by 5 in the overlap of their boxes.
+ *   Two solids that touch there are no finding: their faces look opposite ways, and no edge joins the one to the other.
  *
  * The tests know outlines, not kernels: a sound shape that is not the kernel's passes, and so do solids that pass
- * through each other without a shared surface. Bézier and intersection curves are skipped, for no program writes them.
+ * through each other without two faces that look the same way on one surface. Bézier and intersection curves are skipped, for no program writes them.
  * Neither does it know a face written as an offset of another for the surface that is, nor a closed face whose curves are
  * more than one whole turn apart in its parameters. No producer in this repository writes an offset.
  *
@@ -66,7 +67,7 @@ export type DrawnFinding = Readonly<{
    * - `outside`: a trim leaves its face's parameter box.
    * - `crossing`: two trims of a face cross.
    * - `hole`: a hole lies outside its face's outline or in another hole, or crosses a loop a whole turn on.
-   * - `overlap`: the face and `other` lie over each other on one surface.
+   * - `overlap`: the face and `other` lie over each other on one surface, and are not where two solids touch.
    * - `limit`: the step writes too many faces and curves to test them in its time; `face` is the first of them.
    */
   test: 'outside' | 'crossing' | 'hole' | 'overlap' | 'limit';
@@ -367,6 +368,8 @@ type PartCheck = Readonly<{
   read: Uint32Array<ArrayBuffer>;
   /** By face: the pairs it is in. */
   pairs: ReadonlyArray<readonly Pair[] | undefined>;
+  /** By face: one number for all faces that edges join to it, or -1 for a face that no edge names. */
+  shells: Int32Array<ArrayBuffer>;
   /** By face: the work its tests take, counted on the base. */
   work: Float64Array<ArrayBuffer>;
   /** Pairs of the base, by {@link pairOf}: curves that cross, and a hole with the loop it is out of place in. */
@@ -1104,6 +1107,45 @@ const doBoxesMeet = ({ faceBoxes }: PartWords, a: number, b: number): boolean =>
   return true;
 };
 
+/** By face: a number that it shares with every face that edges lead to from it; -1 for one that no edge names. */
+const shellsOf = (edges: Uint32Array, faceCount: number): Int32Array<ArrayBuffer> => {
+  // Each face points to another of its shell, and the last to itself.
+  const shells = new Int32Array(faceCount).fill(-1);
+  const lastOf = (face: number): number => {
+    let last = face;
+    while (shells[last] !== last) {
+      shells[last] = shells[shells[last]!]!;
+      last = shells[last]!;
+    }
+    return last;
+  };
+  for (let edge = 0; edge < edges.length; edge += recordWords.edge) {
+    const sides = [edges[edge]!, edges[edge + 1]!].filter((face) => face < faceCount);
+    for (const face of sides) {
+      if (shells[face] === -1) {
+        shells[face] = face;
+      }
+    }
+    if (sides.length === 2) {
+      shells[lastOf(sides[0]!)] = lastOf(sides[1]!);
+    }
+  }
+  return shells.map((shell, face) => (shell === -1 ? -1 : lastOf(face)));
+};
+
+/**
+ * Whether two faces on one surface are where two solids touch. The outsides of a contact are opposite, so the solids
+ * lie on two sides of it; where they are the same the solids lie on one side, each in the other. And no edge leads from
+ * one to the other: a solid that lies against itself is a wall with no thickness, or a face drawn past another.
+ */
+const isContact = ({ part: { shells }, words }: Drawn, [a, b]: readonly [number, number], cosine: number): boolean => {
+  const flags = words.faces[a * recordWords.face + 4]! ^ words.faces[b * recordWords.face + 4]!;
+  // `dU × dV` is a plane's `z`; of the round kinds it points away from the axis or the centre, whichever way `z` does.
+  const isTurned = words.faces[a * recordWords.face] === faceKind.plane && cosine < 0;
+  const isOpposite = ((flags & faceFlag.reversed) !== 0) !== isTurned;
+  return isOpposite && shells[a]! >= 0 && shells[b]! >= 0 && shells[a] !== shells[b];
+};
+
 const doFacesOverlap = (drawn: Drawn, a: number, b: number): boolean => {
   const { words } = drawn;
   const { part, step } = drawn;
@@ -1114,7 +1156,7 @@ const doFacesOverlap = (drawn: Drawn, a: number, b: number): boolean => {
   }
   const [placeA, placeB] = [placedOf(words, a), placedOf(words, b)];
   // The parameter may have moved one surface off the other.
-  if (!isOneSurface(placeA, placeB)) {
+  if (!isOneSurface(placeA, placeB) || isContact(drawn, [a, b], dot(placeA.frame.z, placeB.frame.z))) {
     return false;
   }
   const [u0, u1, v0, v1] = sharedBox(placeA, boxOf(words, a), placeB, boxOf(words, b));
@@ -1189,6 +1231,7 @@ export function createDrawnCheck(table: FaceTable): DrawnCheck {
       loops: new Float64Array((words.loops.length / recordWords.loop) * loopStride),
       read: new Uint32Array(faceCount),
       pairs: pairs ?? [],
+      shells: shellsOf(table.words(index, 'edges'), faceCount),
       known: { crossing: new Set(), hole: new Set() },
       order: { curves: new Map(), loops: new Map() },
       sweep: { curves: new Uint8Array(faceCount), loops: new Uint8Array(faceCount) },

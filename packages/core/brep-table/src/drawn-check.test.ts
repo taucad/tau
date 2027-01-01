@@ -512,7 +512,26 @@ describe('createDrawnCheck', () => {
       expect(check.findingOf(at(20), all)).toBeUndefined();
     });
 
-    it('looks at each step which way the faces look: a contact of the base excuses nothing', () => {
+    it('finds a contact that the base does not have, and keeps one that it has', () => {
+      const at = (from: number) => tableWith(apart, plane(square), turned(plane([from, from + 10, 0, 10])));
+      // Beside each other, and with a common line: no contact yet.
+      for (const from of [20, 10]) {
+        const check = createDrawnCheck(at(from));
+        expect(check.base).toEqual([]);
+        expect(check.findingOf(at(12), [[0, 1]])).toBeUndefined();
+        const overlap = { test: 'overlap', part: 0, face: 0, other: 1 };
+        expect(check.findingOf(at(5), [[0, 1]])).toEqual(overlap);
+        // What a step had is not kept for the next.
+        expect(check.findingOf(at(5), [[0, 0]])).toEqual(overlap);
+      }
+      const check = createDrawnCheck(at(5));
+      expect(check.base).toEqual([]);
+      expect(check.findingOf(at(3), [[0, 1]])).toBeUndefined();
+      expect(check.findingOf(at(20), [[0, 1]])).toBeUndefined();
+      expect(check.findingOf(at(5), [[0, 1]])).toBeUndefined();
+    });
+
+    it('looks at each step which way the faces look: a contact of the base excuses nothing else', () => {
       const base = tableWith(apart, plane(square), under(wide));
       const check = createDrawnCheck(base);
       expect(check.base).toEqual([]);

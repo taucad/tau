@@ -65,6 +65,8 @@ type Case = Readonly<{
   reversed: readonly [boolean, boolean];
   /** Whether an edge joins the two. */
   isJoined: boolean;
+  /** Where the base has the second face, in the same plane. */
+  was: Face['origin'];
 }>;
 
 const quadrant: readonly Point[] = [
@@ -218,6 +220,7 @@ const generate = (seed: number, count: number): Case[] => {
 
   // Of its own seed: the faces are the same with it and without it.
   const sides = randomOf(seed + 1);
+  const moves = randomOf(seed + 2);
   return Array.from({ length: count }, (): Case => {
     const [u, v] = point(48);
     const faces: Case['faces'] = [
@@ -229,7 +232,16 @@ const generate = (seed: number, count: number): Case[] => {
         isFlipped: random() < 0.5,
       },
     ];
-    return { faces, reversed: [sides() < 0.5, sides() < 0.5], isJoined: sides() < 0.3 };
+    // A third stay, a third come from near the first face's place, and a third from where the two are apart.
+    const way = Math.floor(moves() * 3);
+    const before = (now: number): number =>
+      way === 0 ? now : eighth * (way === 1 ? Math.floor(moves() * 17) - 8 : 200);
+    return {
+      faces,
+      reversed: [sides() < 0.5, sides() < 0.5],
+      isJoined: sides() < 0.3,
+      was: [before(u), before(v), faces[1].origin[2]],
+    };
   });
 };
 
@@ -251,12 +263,13 @@ const frameOf = ({ x: [c, s], isFlipped }: Face): readonly number[] => [
 const text = (values: readonly number[], denominator = unit): string =>
   values.map((value) => `${String(value)}/${String(denominator)}`).join(' ');
 
-const traceLines = (name: string, { faces, reversed, isJoined }: Case): string[] => [
+const traceLines = (name: string, { faces, reversed, isJoined, was }: Case): string[] => [
   `T ${name}`,
   ...(isJoined ? ['J'] : []),
   ...faces.flatMap((face, side) => [
     `F ${text(face.box)}`,
     `P ${text(face.origin)} ${text(frameOf(face), eighth)}`,
+    ...(side === 1 ? [`W ${text(was)}`] : []),
     ...(reversed[side] ? ['R'] : []),
     ...face.loops.flatMap((loop, index) => [
       `O ${face.outers.includes(index) ? '1' : '0'}`,
@@ -343,13 +356,17 @@ const tableOfArc = (arc: ArcSpec, box: readonly [number, number, number, number]
 };
 
 const typescriptLines = (name: string, entry: Case): string[] => {
-  const { base } = createDrawnCheck(tableOf(entry));
+  const [first, second] = entry.faces;
+  const { base, findingOf } = createDrawnCheck(tableOf({ ...entry, faces: [first, { ...second, origin: entry.was }] }));
+  const drawn = tableOf(entry);
   const has = (test: string, face: number): string =>
     base.some((finding) => finding.test === test && finding.face === face) ? '1' : '0';
   return [
     `T ${name}`,
     ...[0, 1].map((face) => `F ${has('outside', face)} ${has('crossing', face)} ${has('hole', face)}`),
-    `S ${base.some(({ test }) => test === 'overlap') ? '1' : '0'}`,
+    // A step stops at its first finding, so each face is written alone. What is wrong in one face is known from the base,
+    // but for a trim outside its box.
+    `S ${base.some(({ test }) => test === 'overlap') ? '1' : '0'} ${[0, 1].every((face) => findingOf(drawn, [[0, face]])) ? '1' : '0'}`,
   ];
 };
 
@@ -379,7 +396,7 @@ describe('DrawnTable differential (Lean goldens)', () => {
       );
       expect(typescript).toHaveLength(lean.length);
       // Each answer is there in numbers, so no test passes for want of a case.
-      for (const line of ['F 0 0 0', 'F 1 0 0', 'F 0 1 0', 'F 0 0 1', 'S 0', 'S 1']) {
+      for (const line of ['F 0 0 0', 'F 1 0 0', 'F 0 1 0', 'F 0 0 1', 'S 0 0', 'S 0 1', 'S 1 0', 'S 1 1']) {
         expect(lean.filter((other) => other === line).length, line).toBeGreaterThan(9);
       }
     });

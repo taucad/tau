@@ -8,9 +8,10 @@ Proved, for a face without a finding: every point of every trim is in the face's
 them (`hole_stays`, `hole_apart`). For `overlap` the other way: a finding is a point that both faces hold
 (`overlap_true`).
 
-Two solids that touch are no finding (`covers`): their faces there look opposite ways, and then no point near is in both
-(`contact_apart`). Where the two look the same way, each solid is in the other (`covers_inside`). Faces that edges join
-are one solid's, and told of whichever way they look (`covers_joined`).
+Two solids that touch in the base and still do are no finding (`covers`): their faces there look opposite ways, and then no
+point near is in both (`contact_apart`). Of two faces that lie over each other, nothing else passes (`covers_passes`), so a
+contact that the base does not have is told of (`covers_new`). Where the two look the same way, each solid is in the other
+(`covers_inside`). Faces that edges join are one solid's, and told of whichever way they look (`covers_joined`).
 
 `hole_stays` and `hole_apart` rest on this: a trim, line or arc, is on one side of a closed run of lines and arcs that it
 shares no point with (`trim_keeps_side`). For two arcs it is proved at the line where a point is as far, by its power,
@@ -2458,9 +2459,29 @@ def Behind (o n y : Vec K) : Prop := (y.sub o).dot n < 0
 lead from the one to the other, or that it is not known. -/
 def contact (n m : Vec K) (joined : Bool) : Bool := !joined && decide (n.dot m < 0)
 
-/-- What the check says of two faces on one surface. -/
-def covers (e : K) (a b : Placed K) (n m : Vec K) (joined : Bool) (samples : List (Pt K)) : Bool :=
-  !contact n m joined && overlap e a b samples
+/-- Whether two faces of the base are a contact that a step may keep. -/
+def rested (e : K) (a b : Placed K) (n m : Vec K) (joined : Bool) (samples : List (Pt K)) : Bool :=
+  contact n m joined && overlap e a b samples
+
+/-- What the check says of two faces on one surface. `known` is what `rested` said of the two in the base. -/
+def covers (e : K) (a b : Placed K) (n m : Vec K) (joined known : Bool) (samples : List (Pt K)) : Bool :=
+  !(known && contact n m joined) && overlap e a b samples
+
+/-- What it says of the base itself: an overlap that is no contact. -/
+theorem covers_base {e : K} {a b : Placed K} {n m : Vec K} {joined : Bool} {samples : List (Pt K)} :
+    covers e a b n m joined (rested e a b n m joined samples) samples =
+      (!contact n m joined && overlap e a b samples) := by
+  unfold covers rested; cases contact n m joined <;> cases overlap e a b samples <;> rfl
+
+/-- Of two faces that lie over each other, only a contact that was one in the base passes. -/
+theorem covers_passes {e : K} {a b : Placed K} {n m : Vec K} {joined known : Bool} {samples : List (Pt K)}
+    (over : overlap e a b samples = true) (passes : covers e a b n m joined known samples = false) :
+    known = true ∧ contact n m joined = true := by
+  simpa [covers, over] using passes
+
+/-- A contact that the base does not have is told of, as any overlap. -/
+theorem covers_new {e : K} {a b : Placed K} {n m : Vec K} {joined : Bool} {samples : List (Pt K)} :
+    covers e a b n m joined false samples = overlap e a b samples := by simp [covers]
 
 theorem dot_scale (a n : Vec K) (k : K) : a.dot (n.scale k) = k * a.dot n := by grind
 
@@ -2496,10 +2517,10 @@ theorem contact_apart {n m : Vec K} {k : K} {joined : Bool} (one : m = n.scale k
   · grind
   · have := b.2.2.2.1 c h; grind
 
-/-- **S.** And where the check tells of two faces that no edges join, what is behind the one is behind the other: near the
-point that both hold, each solid is in the other. -/
+/-- **S.** And where the check tells of two faces that were a contact in the base, and that no edges join, what is behind
+the one is behind the other: near the point that both hold, each solid is in the other. -/
 theorem covers_inside {e : K} {a b : Placed K} {n m : Vec K} {k : K} {samples : List (Pt K)} (one : m = n.scale k)
-    (some : n.dot m ≠ 0) (found : covers e a b n m false samples = true) :
+    (some : n.dot m ≠ 0) (found : covers e a b n m false true samples = true) :
     (∃ x y, a.holds x = true ∧ b.holds y = true ∧ ((b.at_ y).sub (a.at_ x)).dot ((b.at_ y).sub (a.at_ x)) ≤ e * e) ∧
     ∀ o y, Behind o n y → Behind o m y := by
   simp only [covers, contact, Bool.and_eq_true, Bool.not_eq_true', Bool.not_false, Bool.true_and,
@@ -2523,8 +2544,8 @@ theorem covers_inside {e : K} {a b : Placed K} {n m : Vec K} {k : K} {samples : 
     · have := a.2.2.1 c d; grind
 
 /-- Faces that edges join are one solid's, and told of whichever way they look. -/
-theorem covers_joined {e : K} {a b : Placed K} {n m : Vec K} {samples : List (Pt K)} :
-    covers e a b n m true samples = overlap e a b samples := by simp [covers, contact]
+theorem covers_joined {e : K} {a b : Placed K} {n m : Vec K} {known : Bool} {samples : List (Pt K)} :
+    covers e a b n m true known samples = overlap e a b samples := by simp [covers, contact]
 
 /-! ### What the tests must not miss
 
@@ -2569,21 +2590,25 @@ theorem same_place_seen : answers (rectangle 0 30 0 20) [slot 3, slot 3] = (fals
 /-- A hole in its place, beside another. -/
 theorem sound_passes : answers (rectangle 0 30 0 20) [slot 3, slot 10] = (false, false, false) := by decide +kernel
 
-/-- The sides of two trays, 20 and 18 high, on one plane; `reversed` turns the outside of the second round. -/
-def sides (reversed joined : Bool) : Bool :=
+/-- The sides of two trays, 20 and 18 high, on one plane; `reversed` turns the outside of the second round, and `known` says
+that the two touch in the base. -/
+def sides (reversed joined known : Bool) : Bool :=
   let side (height : Rat) : Face Rat := ⟨⟨0, 30, 0, height⟩, ⟨0, 0⟩, rectangle 0 30 0 height, []⟩
   let frame : Frame Rat := ⟨⟨0, 0, 0⟩, ⟨0, 1, 0⟩, ⟨0, 0, 1⟩⟩
-  covers limits.e ((side 20).on limits frame) ((side 18).on limits frame) (frame.out false) (frame.out reversed) joined
+  covers limits.e ((side 20).on limits frame) ((side 18).on limits frame) (frame.out false) (frame.out reversed) joined known
     (samplesIn limits.e (sharedBox frame frame (side 20).box (side 18).box))
 
-/-- Two trays side by side touch: no finding. -/
-theorem touching_passes : sides true false = false := by decide +kernel
+/-- Two trays side by side touch, and did in the base: no finding. -/
+theorem touching_passes : sides true false true = false := by decide +kernel
+
+/-- Two that come to touch in the drag are seen: a fuse makes one solid of them. -/
+theorem come_to_touch_seen : sides true false false = true := by decide +kernel
 
 /-- Two trays on one side of the plane run into each other. -/
-theorem level_sides_seen : sides false false = true := by decide +kernel
+theorem level_sides_seen : sides false false true = true := by decide +kernel
 
 /-- A solid that lies against itself is seen too. -/
-theorem thin_wall_seen : sides true true = true := by decide +kernel
+theorem thin_wall_seen : sides true true true = true := by decide +kernel
 
 end DrawnTable
 
@@ -2720,8 +2745,12 @@ end DrawnTable
 #print axioms DrawnTable.dot_scale
 #print axioms DrawnTable.dot_self
 #print axioms DrawnTable.contact_apart
+#print axioms DrawnTable.covers_base
+#print axioms DrawnTable.covers_passes
+#print axioms DrawnTable.covers_new
 #print axioms DrawnTable.covers_inside
 #print axioms DrawnTable.covers_joined
 #print axioms DrawnTable.touching_passes
+#print axioms DrawnTable.come_to_touch_seen
 #print axioms DrawnTable.level_sides_seen
 #print axioms DrawnTable.thin_wall_seen

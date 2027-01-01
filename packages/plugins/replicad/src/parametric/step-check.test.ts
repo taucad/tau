@@ -7,7 +7,7 @@ import { createRuntimeClient } from '@taucad/runtime/client';
 import { fromMemoryFs } from '@taucad/runtime/filesystem';
 import { inProcessTransport } from '@taucad/runtime/transport/in-process';
 import { defineRuntime } from '@taucad/runtime/worker';
-import { planPreview } from '@taucad/scalar-core';
+import { evaluateScalarProgram, planPreview } from '@taucad/scalar-core';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { replicadKernel } from '#replicad.kernel.js';
@@ -64,6 +64,47 @@ const filled = `
     makeBaseBox(p.core, 10, 10).translate([40, 0, 35]),
   ]);
 `;
+const model = (names: string, x: number, body: string): string => `
+  import { ${names} } from 'replicad';
+  export const defaultParams = { x: ${String(x)} };
+  export default (p: typeof defaultParams) => ${body};
+`;
+/** Solids, or hollows, of one shape that slide over each other on one plane: the kernel makes one of them. By name: the base and the steps. */
+const joined: Readonly<Record<string, readonly [source: string, steps: readonly number[]]>> = {
+  stacked: [
+    model('makeBaseBox', 30, `makeBaseBox(20, 20, 10).fuse(makeBaseBox(20, 20, 10).translate([p.x, 0, 10]))`),
+    [19, 15, 10],
+  ],
+  'side by side': [
+    model('makeBaseBox', 30, `makeBaseBox(20, 20, 10).fuse(makeBaseBox(20, 20, 10).translate([20, p.x, 0]))`),
+    [19, 10, 5],
+  ],
+  'drawn side by side': [
+    model(
+      'drawRectangle',
+      30,
+      `drawRectangle(20, 20).fuse(drawRectangle(20, 20).translate(20, p.x)).sketchOnPlane().extrude(10)`,
+    ),
+    [19, 10, 5],
+  ],
+  'a pin over its bore': [
+    model(
+      'makeBaseBox, makeCylinder',
+      12,
+      `makeBaseBox(20, 20, 10).cut(makeCylinder(4, 10)).fuse(makeCylinder(4, 10).translate([0, 0, p.x]))`,
+    ),
+    [9, 5],
+  ],
+  'two closed hollows, stacked': [
+    model(
+      'makeBaseBox',
+      10,
+      `makeBaseBox(60, 20, 40).cut(makeBaseBox(10, 10, 10).translate([-10, 0, 5]))
+        .cut(makeBaseBox(10, 10, 10).translate([p.x, 0, 15]))`,
+    ),
+    [-0.5, -3, -10],
+  ],
+};
 const client = createRuntimeClient({
   transport: inProcessTransport({
     runtime: defineRuntime({ kernels: [replicadKernel({ wasm: 'single' })], bundlers: [esbuildBundler()] }),
@@ -77,6 +118,7 @@ const client = createRuntimeClient({
       'comb-few-over.ts': comb(5, 10),
       'comb-apart.ts': comb(20, 120),
       'comb-over.ts': comb(5, 120),
+      ...Object.fromEntries(Object.entries(joined).map(([name, [source]]) => [`${name}.ts`, source])),
     }),
     compute: { mode: 'memory' },
   }),
@@ -142,6 +184,22 @@ describe('the check of a drawn step', () => {
     expect(draw({ '/from': 10 }).faces.length).toBeGreaterThan(0);
     expect(() => draw({ '/from': 6 })).toThrow(/is not sound \(overlap\)/u);
   });
+
+  it.each(Object.keys(joined))(
+    'backs up the guards where solids of one shape slide over each other: %s',
+    async (name) => {
+      const { table, program, outputs } = await tracedOf(`${name}.ts`);
+      const check = createDrawnCheck(table);
+      expect(check.base).toEqual([]);
+      // The words alone: no guard is asked.
+      for (const x of joined[name]![1]) {
+        const registers = evaluateScalarProgram(program, [x]);
+        expect(() => applyOutputs({ table, outputs, values: registers, check }), String(x)).toThrow(
+          /is not sound \(overlap\)/u,
+        );
+      }
+    },
+  );
 
   it('draws a solid that fills a bore or a closed hollow of another', async () => {
     const artifact = await tracedOf('filled.ts');

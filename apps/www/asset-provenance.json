@@ -57,64 +57,64 @@
   },
   "droneProject": {
     "project": "libs/tau-examples/src/kernels/replicad/wren-85-micro-drone",
-    "sourceCommit": "cf2e090424cb21ab19e4042b2be027dea21cf096",
-    "sourceBranch": "claude/project-thread-j8a9it (taucad/tau pull request 3829; not yet on main)",
+    "sourceCommit": "ce81c0de68802e652ff31921338bd0c5c9b80bd7",
+    "sourceBranch": "main",
     "license": "Tau-authored, Apache-2.0",
-    "recipe": "WWW_DRONE_MASTERS=<masters directory> node apps/www/scripts/optimize-assets.ts",
+    "recipe": "apps/www/scripts/render-drone-masters.sh <masters directory>, then WWW_DRONE_MASTERS=<masters directory> node apps/www/scripts/optimize-assets.ts",
     "tool": "sharp 0.34.5 (AVIF quality 55 for renders, 62 at 4:4:4 for line art; WebP quality 80 and 86)",
     "masters": [
       {
         "file": "wren-85-open-nose-light.webp",
-        "bytes": 2091650,
-        "sha256": "dfee1121adf6d5a9c516c44356b0952955e0c56436ba656852b93f6d420354b8",
-        "from": "A render of the project's assembly made in Tau, 2400 x 1500, supplied with the project (not in this repository)"
+        "bytes": 1957170,
+        "sha256": "22b79bd754291309a49e7d81f7417a9fe9501fc62777c150c1baa7875654db4e",
+        "from": "The project's USD assembly rendered by the Tau CLI's WebP export (nanoraster), 2400 x 1500, by scripts/render-drone-masters.sh (not committed; re-render it)"
       },
       {
         "file": "wren-85-open-nose-dark.webp",
-        "bytes": 2105344,
-        "sha256": "0ffbd7713df5094a3400c1264101b31a81760d25b1929ee0023d26279a5378fa",
-        "from": "A render of the project's assembly made in Tau, 2400 x 1500, supplied with the project (not in this repository)"
+        "bytes": 2080256,
+        "sha256": "c0392c2debc61cd83a9436a381a66e3881f44ecb23a56499540aeed6634b6f4b",
+        "from": "The project's USD assembly rendered by the Tau CLI's WebP export (nanoraster), 2400 x 1500, by scripts/render-drone-masters.sh (not committed; re-render it)"
       },
       {
         "file": "wren-85-open-tail-light.webp",
-        "bytes": 2118764,
-        "sha256": "d18673dd98f8ac5e5c7776efde3eda957c889c3f8de2aa5e99eb3841e5a57a2c",
-        "from": "A render of the project's assembly made in Tau, 2400 x 1500, supplied with the project (not in this repository)"
+        "bytes": 1983884,
+        "sha256": "036d1d60cf1c097840b8075dcc2830b866838fb2f34a1c5ab0a1139c184b3bf6",
+        "from": "The project's USD assembly rendered by the Tau CLI's WebP export (nanoraster), 2400 x 1500, by scripts/render-drone-masters.sh (not committed; re-render it)"
       },
       {
         "file": "wren-85-open-tail-dark.webp",
-        "bytes": 2138272,
-        "sha256": "23c762c1d5eb7dea7e0e04d672809e40fc5a122d5dd359c0aae23e547ff42316",
-        "from": "A render of the project's assembly made in Tau, 2400 x 1500, supplied with the project (not in this repository)"
+        "bytes": 2102496,
+        "sha256": "18ee03f51bd532dff2c456b2bf2ac84cb1abacdc0d1f4c0f1a48744a4bfda488",
+        "from": "The project's USD assembly rendered by the Tau CLI's WebP export (nanoraster), 2400 x 1500, by scripts/render-drone-masters.sh (not committed; re-render it)"
       },
       {
         "file": "wren-85-closed-nose-light.webp",
-        "bytes": 2025582,
-        "sha256": "73956f5c1043eb6a6ab06e48d7834b0106185771c806fa1d1ce4affb4d51984c",
-        "from": "A render of the project's assembly made in Tau, 2400 x 1500, supplied with the project (not in this repository)"
+        "bytes": 1872526,
+        "sha256": "38262ba95625b715160863c3715ae6488c29561e15fe526c4bd2836db5dd339b",
+        "from": "The project's USD assembly rendered by the Tau CLI's WebP export (nanoraster), 2400 x 1500, by scripts/render-drone-masters.sh (not committed; re-render it)"
       },
       {
         "file": "wren-85-closed-nose-dark.webp",
-        "bytes": 2039584,
-        "sha256": "8a639405c71668fcfb975b8f6fbfdc946eccf287b9a4da61111dc1e2fe54c674",
-        "from": "A render of the project's assembly made in Tau, 2400 x 1500, supplied with the project (not in this repository)"
+        "bytes": 1992088,
+        "sha256": "54ac980003b4c81239acfa952e9b0e538423aa78168b9e19ebe340c9514920a8",
+        "from": "The project's USD assembly rendered by the Tau CLI's WebP export (nanoraster), 2400 x 1500, by scripts/render-drone-masters.sh (not committed; re-render it)"
       },
       {
         "file": "wren-85-pcb.svg",
-        "bytes": 516894,
-        "sha256": "32350be33f942cb6892963e4c965c95fb43fdd23163468c035e88bb5c50bc2ff",
+        "bytes": 799412,
+        "sha256": "a8a8b7cf8fd485c97e00b87426252fce428dd3396239767616b86c77599fed06",
         "from": "The tscircuit kernel's `pcb` view of the project's board.tsx (@taucad/tscircuit with local parts, @tscircuit/core 0.0.2509), as the kernel wrote it"
       },
       {
         "file": "wren-85-schematic-light.svg",
-        "bytes": 606926,
-        "sha256": "9a56a3f021a7b4f55a03ac651d721b8d8f81746b9c2b71c50c33cfbb947e6fdc",
+        "bytes": 635140,
+        "sha256": "405172004b918cdbbe74e5d869899e6c1855c821ded1374ba343412dcfe6e3f5",
         "from": "The tscircuit kernel's `schematic` view of board.tsx, light theme, as the kernel wrote it"
       },
       {
         "file": "wren-85-schematic-dark.svg",
-        "bytes": 608708,
-        "sha256": "cf378cec6b6746f2e5c393ca1f61dc7f1f8784a3b65d027af5ee92ce0e48e35a",
+        "bytes": 636981,
+        "sha256": "c9a30ec543bd4f131ecce3753bb1f5fafb9cfcdce346b577ed38668a4a3bc226",
         "from": "The tscircuit kernel's `schematic` view of board.tsx, dark theme, as the kernel wrote it"
       }
     ],
@@ -123,243 +123,243 @@
     "derived": [
       {
         "path": "apps/www/public/drone-assembly-dark-1440.avif",
-        "bytes": 29694,
-        "sha256": "8028f3580c1492ef2271aa0325c20ad686cdc5943b14f0fc8ae0a130f509adb0"
+        "bytes": 33727,
+        "sha256": "31e8e5bcc3f9d8fd29b0347b2db4790ee3034c12a647b7e1d8c5c54f3183043a"
       },
       {
         "path": "apps/www/public/drone-assembly-dark-1440.webp",
-        "bytes": 43222,
-        "sha256": "78100d64d32814e201dd3823d91e64e9c70ec1b606c8e89acc99a25f3af00aca"
+        "bytes": 53514,
+        "sha256": "a65b9ceca742e875995f8ba87c2922e22d66a466ef2abade3685eaac9ad8df63"
       },
       {
         "path": "apps/www/public/drone-assembly-dark-720.avif",
-        "bytes": 12963,
-        "sha256": "c434a4c61aa04b51480c92ef0863a55f73c447beb8b064bd254c5d057b94803e"
+        "bytes": 14666,
+        "sha256": "465f53bf2558e43a216c9a2375392ecda407465f8d5f6e92344e27786cb79d19"
       },
       {
         "path": "apps/www/public/drone-assembly-dark-720.webp",
-        "bytes": 19320,
-        "sha256": "97042eb8dfc082bd7c9c4ac66a094e4af6b9e66d7ba7156155139aab5ce778e4"
+        "bytes": 23342,
+        "sha256": "fcce0bb2f54e6793c5b4e45644c7b8ab7a2a0c0bd48208407a9f647e624e83fe"
       },
       {
         "path": "apps/www/public/drone-assembly-light-1440.avif",
-        "bytes": 25934,
-        "sha256": "5f8dd8b9de61a12bc0a7e5a5c63829710663128cc1e4e15037c748df62cf7793"
+        "bytes": 28899,
+        "sha256": "3e98e4d82637912bd1e0da916d848d385e0bbaf8c60cf7332d5fc20c5a938029"
       },
       {
         "path": "apps/www/public/drone-assembly-light-1440.webp",
-        "bytes": 38212,
-        "sha256": "432dd0d9e91b91e40c218db5c70557a11d74ba2d8b1fe8be9511605e20e07224"
+        "bytes": 45290,
+        "sha256": "db0545ada8b6282ab0ef161c8a4f57c73b77e05f1a1676bbac0e14ff9f2b1549"
       },
       {
         "path": "apps/www/public/drone-assembly-light-720.avif",
-        "bytes": 11171,
-        "sha256": "825bd710a6bf372d43a16f7e3798783d2541a912f619c4736e76cc84c9b1023c"
+        "bytes": 12427,
+        "sha256": "35ac77be14edf7d0eb2c97cc4914b99ae1b7cc5dfed864f5ee3f3451829d0491"
       },
       {
         "path": "apps/www/public/drone-assembly-light-720.webp",
-        "bytes": 16330,
-        "sha256": "7d99c3189f740eb9939498c4c91775e1e4597601d0e4c59080d217b7539c93e9"
+        "bytes": 19432,
+        "sha256": "dd6cfb4d842113d5761d281c447dbb2b21adb6576cd9e423c1380aea0624d4b8"
       },
       {
         "path": "apps/www/public/drone-board-480.avif",
-        "bytes": 10653,
-        "sha256": "02075d03ba23c7ee398b3340e0eec765ec2250c20cd638e4edc32c5081e888df"
+        "bytes": 10856,
+        "sha256": "365483811fb1badaeb59da024d4472ba993c52c7a6020b85a530da469a8581cb"
       },
       {
         "path": "apps/www/public/drone-board-480.webp",
-        "bytes": 17722,
-        "sha256": "04f745139c641783cfeb2c7680ae1f0889c2bbc1a7b324330b1c63a562bd5dee"
+        "bytes": 17378,
+        "sha256": "6052b8ca94c02f7b6c00e2fcbc9ad81da75e5185c9d78b54d0d01747e053a9f7"
       },
       {
         "path": "apps/www/public/drone-board-960.avif",
-        "bytes": 23791,
-        "sha256": "b645071a9420e6d0adc58116948903759783b2c815ab5d06922127d2ef0e38bf"
+        "bytes": 23280,
+        "sha256": "6b49eee864653f5199015ba03d71c5163bc01b0acdae7f60ea2ddfbed489b84b"
       },
       {
         "path": "apps/www/public/drone-board-960.webp",
-        "bytes": 41436,
-        "sha256": "8bbf74cc613cf09d647ad83a804026267dd3b5d4df831c8ac96d07c28555786a"
+        "bytes": 39710,
+        "sha256": "62b3b3840e7d8251fbb7eb8b666e5f0fbc4a5da97744b69986068c9e386e8ee2"
       },
       {
         "path": "apps/www/public/drone-closed-dark-1280.avif",
-        "bytes": 15934,
-        "sha256": "3fc91d01a6b6e1c2f1fd58f3c5279fb8973dcc1574b09b085fdf031a98e591c0"
+        "bytes": 20790,
+        "sha256": "bd3189fc8af0a5ed03ce98cf59ba4f8cc42be803b56ffa8f114133d5b898c263"
       },
       {
         "path": "apps/www/public/drone-closed-dark-1280.webp",
-        "bytes": 22242,
-        "sha256": "18024234efa984d5201dfa3a3662d7a099fd97c6812da5adba9ec013b6879cf1"
+        "bytes": 30344,
+        "sha256": "59e935eb3b7f10cf7382f5ad52588e98d83f43661b025ac7c9c01756b7aa04ef"
       },
       {
         "path": "apps/www/public/drone-closed-dark-640.avif",
-        "bytes": 7510,
-        "sha256": "b459dfbf699616f47a8a7bcfba8ea1f125ee2b915a5ec52c609ae05164145086"
+        "bytes": 9381,
+        "sha256": "83a8ac52e7a3257093b0e18a2ebc5bf27c45a0d03c2b9d6c36b8c12b0b34e9d0"
       },
       {
         "path": "apps/www/public/drone-closed-dark-640.webp",
-        "bytes": 10046,
-        "sha256": "9eb53caa88cb5871c82ac22b2138d9d9f43bf3e9cd27c5dc7acb14423681d2ff"
+        "bytes": 14186,
+        "sha256": "810815cc57e622a52cc4ef0ba5c56438141e229369d4dfda4c66f013c2134635"
       },
       {
         "path": "apps/www/public/drone-closed-light-1280.avif",
-        "bytes": 13442,
-        "sha256": "7a2d75d449c3a84cb6cc9d3fb3b44e6d8172e499b9edeb8082e412a1062f99d5"
+        "bytes": 16638,
+        "sha256": "d19eb78c10b91358680ac84f72fc2b3e6f71114658d19d710c96e691521b637f"
       },
       {
         "path": "apps/www/public/drone-closed-light-1280.webp",
-        "bytes": 18692,
-        "sha256": "01c6440eb7c43b46fc4814d823a24fe9e858495018a57d881baffa3f3981b74b"
+        "bytes": 25292,
+        "sha256": "f31089969b7d8c3f8c7231264bb3ff19946cc1f451117fac48a99f56684de491"
       },
       {
         "path": "apps/www/public/drone-closed-light-640.avif",
-        "bytes": 6261,
-        "sha256": "bda22161aeafea5a08028b0820446e259b82d2b67ecadb8fb806e488b57da8a9"
+        "bytes": 7712,
+        "sha256": "47af0b9615273b0408edc4e8cc4399ad168329b55abbfd811b0444dd48221c0c"
       },
       {
         "path": "apps/www/public/drone-closed-light-640.webp",
-        "bytes": 8148,
-        "sha256": "403ac55ded475887c9793f4ee7c04ea9b9b06dec2926c0601513726e4d344306"
+        "bytes": 11032,
+        "sha256": "e8aae0c674ccb40626f35d2d94a490425c8ce0f9c67254adce2582972c20bf47"
       },
       {
         "path": "apps/www/public/drone-hero-dark-1440.avif",
-        "bytes": 25963,
-        "sha256": "fdd4c8818df1cd11981664551d428e49ab00864f3e80d4394e09e026edbb654d"
+        "bytes": 30194,
+        "sha256": "dcb4204ad87e64880afe3c8fb71b70abe8fedba2d6eadf6acd5f2c5686f95f60"
       },
       {
         "path": "apps/www/public/drone-hero-dark-1440.webp",
-        "bytes": 37524,
-        "sha256": "8af1592ce3da7ddfdbd4022e406aeb537b8236415413fcaae059ee39ee269552"
+        "bytes": 46954,
+        "sha256": "0dc90457789d6f2626110544ab7fc8ddeb33aed9d8417ea21dd3a9e53114ce40"
       },
       {
         "path": "apps/www/public/drone-hero-dark-2400.avif",
-        "bytes": 52024,
-        "sha256": "9dbe48cf33156a376cbb7488271b19f0d9b259ecb292d76730338053a073c5b2"
+        "bytes": 62291,
+        "sha256": "297a073936a0682e4d4d8e1c04b4508e46ab87da0bf9db095572d256622d817c"
       },
       {
         "path": "apps/www/public/drone-hero-dark-2400.webp",
-        "bytes": 73050,
-        "sha256": "e52a2a1617aafe7ceab0e3e764c9666df22373ca70d7c268951f679b7361c16b"
+        "bytes": 91160,
+        "sha256": "c069e5cf6c7cb86df552dac98f05b74fc7a9bdd516981511c2b7c143a5bbd10b"
       },
       {
         "path": "apps/www/public/drone-hero-dark-960.avif",
-        "bytes": 16049,
-        "sha256": "9552c9d80e8a42a8d86592b4c098ae050b73317a0486ad39aae738b4140fa0e8"
+        "bytes": 17970,
+        "sha256": "001b50966b7d2c980bc985b2c7d5d5faf9e02b9ae7a1e54750bfd171523c2efe"
       },
       {
         "path": "apps/www/public/drone-hero-dark-960.webp",
-        "bytes": 23058,
-        "sha256": "ac787f32f49b2647b721505a432ec42cec2e06cff2b248b9739c61731f7dd6fa"
+        "bytes": 29026,
+        "sha256": "7108a330945a172395be2a7f7f9f5c2b155c694404178d3202921c1b1dc2172b"
       },
       {
         "path": "apps/www/public/drone-hero-light-1440.avif",
-        "bytes": 22182,
-        "sha256": "c4501b856e683fa6913e98feea53081c1b3c85e42f31577818013622f676c62f"
+        "bytes": 25329,
+        "sha256": "504bdbf89ba534de27c34080cdbd579ae4cba693945551f929da04fbbc6abe71"
       },
       {
         "path": "apps/www/public/drone-hero-light-1440.webp",
-        "bytes": 32028,
-        "sha256": "0da338b1311de0b69d80efa8c683cc6b08101a678bb6f408847201480471c51f"
+        "bytes": 39360,
+        "sha256": "a7653d1c16a3c8261b178aa369b0b50f34cbc7206c780700559d63363dfc26a9"
       },
       {
         "path": "apps/www/public/drone-hero-light-2400.avif",
-        "bytes": 44721,
-        "sha256": "749c36bef5bb74e841146b779501ed059c55aac4794be085cc74dcfab970a567"
+        "bytes": 52874,
+        "sha256": "f583fc9bbe2bc9935c4e7ef19e43941f432f1b3f2d66ddf799fa87098aec5fe5"
       },
       {
         "path": "apps/www/public/drone-hero-light-2400.webp",
-        "bytes": 63946,
-        "sha256": "671074ba9c0c6348d0b68596c8adf90925d26a9d451350f308efc98e9189254e"
+        "bytes": 78934,
+        "sha256": "7fdd0ce622606183793c3d908d4ea2ff2bee576c1a885abffc64dc9366ba1928"
       },
       {
         "path": "apps/www/public/drone-hero-light-960.avif",
-        "bytes": 13557,
-        "sha256": "e7ef079863ca6da27f86d84c9eca95cea49049e4dd3a94d01abaa8fd77df804d"
+        "bytes": 15286,
+        "sha256": "c60bf8eb769dd5a44b0723452c5d6e575eb80ac3d61f1965ee77d323017bfbac"
       },
       {
         "path": "apps/www/public/drone-hero-light-960.webp",
-        "bytes": 19340,
-        "sha256": "c40d7e89a676e1460a4dd6751f525a4cb71d96cc3574ca71a6ea44b9b227fe83"
+        "bytes": 23878,
+        "sha256": "bd56a371934189e177aab7c6cea7228ae78b0c832477d2ae77f26eab55400d3f"
       },
       {
         "path": "apps/www/public/drone-hero-phone-dark-480.avif",
-        "bytes": 9308,
-        "sha256": "280aa09da982f51308c8e8b0e8ac5fc971e1368c2e6bdf0ad5503f8d87842004"
+        "bytes": 10976,
+        "sha256": "759c3bd0b2029a9a227f1cde85277f2558e32dc3f294614eb8e44aa63238471d"
       },
       {
         "path": "apps/www/public/drone-hero-phone-dark-480.webp",
-        "bytes": 13144,
-        "sha256": "4ddf77c7c5a7cbf39006a7f5d0eaec7c98fff8a3d092a11046b6f3e1fae13a5b"
+        "bytes": 17164,
+        "sha256": "9efd5c6b26436a125512cc34c194498261c32aeceaeef6a9b10f64b186651125"
       },
       {
         "path": "apps/www/public/drone-hero-phone-dark-960.avif",
-        "bytes": 20637,
-        "sha256": "b7012b998eb3573905a0fa05b78722d7c02548c30c27415350e4c029da1871e6"
+        "bytes": 25083,
+        "sha256": "cb7209369ae82b2db2c52e34551a9927cce7614dc005622c7d85fac8c407814f"
       },
       {
         "path": "apps/www/public/drone-hero-phone-dark-960.webp",
-        "bytes": 30090,
-        "sha256": "ccef38a06958dee6f885c940cc96972c7d07f934d3b1c45112990ab051df287d"
+        "bytes": 39116,
+        "sha256": "8153da5305d94c408bf51a8c09cf9c32d43b0b01322d3a13e71f433ea7500dd7"
       },
       {
         "path": "apps/www/public/drone-hero-phone-light-480.avif",
-        "bytes": 8083,
-        "sha256": "1ce0c6ffd5de21f7b56d0747bf1c97ac5fb79aa252d15144876b969d7d95172e"
+        "bytes": 9625,
+        "sha256": "aa0378b143d4fa009a32ff65babda6fb4d196c348e40b3e1fe078df0d0fa957b"
       },
       {
         "path": "apps/www/public/drone-hero-phone-light-480.webp",
-        "bytes": 11312,
-        "sha256": "2ebb82d3f186b57118850976459ec72fb74aec7c267b598e666e235f7533039d"
+        "bytes": 14224,
+        "sha256": "0b49f18ba5022ca04d4733761a1989d5f2e266b7a8b72e55aa2b0625714d804c"
       },
       {
         "path": "apps/www/public/drone-hero-phone-light-960.avif",
-        "bytes": 18028,
-        "sha256": "3f7991192b53acb8b691e5eaffa83bd5fcb8610c6ce1341902ea33b4a52cb3dd"
+        "bytes": 21618,
+        "sha256": "82de5fa59ecdfa9a7210ab7da8671c3c0cfa7e2edb4ff213dba8008bdcd773fd"
       },
       {
         "path": "apps/www/public/drone-hero-phone-light-960.webp",
-        "bytes": 26124,
-        "sha256": "e2b5a2fc2ee89c3bd3dc06ee50ea03020eb427dce74e9be82d78177ab3401557"
+        "bytes": 33110,
+        "sha256": "321017995c500b81dfff7a5f5d05e8515e7994b3427520862eff09905be076c6"
       },
       {
         "path": "apps/www/public/drone-schematic-dark-480.avif",
-        "bytes": 8006,
-        "sha256": "39a54c39f7b2b89efba35f3c30049a8598b582c624b20e8d8881d7e4474eb6eb"
+        "bytes": 6781,
+        "sha256": "d58ac40bcc1364f3108f3ec526ca3a8b5481daf4e7d057ac9867d134f2ce8488"
       },
       {
         "path": "apps/www/public/drone-schematic-dark-480.webp",
-        "bytes": 12200,
-        "sha256": "a161529c41c7d1c471347b7cedbe4bd6677403200c4d2665ebfd4bf0f14897da"
+        "bytes": 9692,
+        "sha256": "9091b98298d08e65323cb96e8eb0e87708e20bc5d226713a312ffb864df4929d"
       },
       {
         "path": "apps/www/public/drone-schematic-dark-960.avif",
-        "bytes": 21311,
-        "sha256": "6fdb456db932237cd3dc777db85f5652609d0482b6439274cb41d0972de44bd8"
+        "bytes": 17868,
+        "sha256": "cabbda486752548ef8ceb069404db34c92f33e44313eab7b08252720c66bff2b"
       },
       {
         "path": "apps/www/public/drone-schematic-dark-960.webp",
-        "bytes": 32294,
-        "sha256": "a43642838f5504a56c078347c5d19062aa85515e3827b801a28652986cf40844"
+        "bytes": 27700,
+        "sha256": "3ce08ecabd24a5c2c78e90213b235c018cc90ac164c80c0f3dc58e047c8b8f71"
       },
       {
         "path": "apps/www/public/drone-schematic-light-480.avif",
-        "bytes": 9245,
-        "sha256": "6f4153728822480e08193902116a92d1035955902502c4abde17d4cdd8ac2d80"
+        "bytes": 7984,
+        "sha256": "c55c21f54e720c1c194b3837d17902362a567a4f475883a712fd3bbdfdf79d09"
       },
       {
         "path": "apps/www/public/drone-schematic-light-480.webp",
-        "bytes": 13670,
-        "sha256": "89e9af9cb217304a574db24a4b99e6d6ad48a51922fc8163ad0491e73edbb3aa"
+        "bytes": 11166,
+        "sha256": "195d675ed7d8231ab7332041ecfc51acbc87c684d225e578aef7cf04176e8304"
       },
       {
         "path": "apps/www/public/drone-schematic-light-960.avif",
-        "bytes": 22914,
-        "sha256": "c07d3ca7ce3c825a2423f2fbfe152525892e648df3329a89e423438b168644d9"
+        "bytes": 22034,
+        "sha256": "d104dd0ba3b211be79fe80808c80cbf99c8d95827d851b304ff5868991eb154e"
       },
       {
         "path": "apps/www/public/drone-schematic-light-960.webp",
-        "bytes": 37618,
-        "sha256": "f664687ec1b04340eecc0d1a40d360ea3b9b9f6a20646a6ee50babc2a75eb292"
+        "bytes": 32316,
+        "sha256": "e9cbc8ff5134417a0b9d31501e4ddaefcaa822043d0a6efcf1e6e497a5f2e826"
       }
     ]
   }

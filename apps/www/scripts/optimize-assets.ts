@@ -79,7 +79,7 @@ const droneRecipes: DroneRecipe[] = [
   {
     image: droneImages.schematic,
     master: 'schematic',
-    region: { left: 600, top: 62, width: 300, height: 168.75 },
+    region: { left: 456, top: 36, width: 300, height: 168.75 },
     svgScale: 8,
   },
 ];

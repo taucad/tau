@@ -28,7 +28,9 @@ mesh="{\"tessellation\":\"${TESSELLATION:-medium}\"}"
 cd "$project"
 
 part() {
-  local entry="$1" name="$2" params="${3:-{\}}"
+  # ponytail: not "${3:-{\}}", which macOS bash 3.2 expands to a backslashed brace.
+  local entry="$1" name="$2" params='{}'
+  [[ $# -ge 3 ]] && params="$3"
   "$tau" export "$entry" --ext=usdc --output "assembly/$name.usdc" --params="$params" --exportOptions="$mesh"
 }
 

@@ -179,6 +179,23 @@ extension Demo {
         return files.map { ProjectFile(path: "parts/rev0/\(id)/\($0.key)", bytes: $0.value) } + [ProjectFile(path: "parts/lock.json", bytes: Data(lock.utf8))]
     }
 
+    /// A model in timber: the coop by itself, and the list of what to buy and what to saw for it.
+    static func showWood(_ view: String, in app: AppModel) async throws {
+        guard let example = Example.with(id: "chicken-coop") else { return }
+        try await app.open(example)
+        guard let document = app.document else { return }
+        await document.settled()
+        let ways = app.ways(in: document.about)
+        let timber = await document.timber(for: ways), needed = await document.needed(for: ways)
+        print("wood: \(timber?.pieces.count ?? 0) kinds of piece, buy \(timber?.bought.map { "\($0.count) \($0.what) \($0.size)" }.joined(separator: ", ") ?? "nothing"), not sold: \(timber?.odd.map(\.name) ?? [])") // lint: allow read by CI
+        print("wood: fittings \(needed?.parts.filter { $0.made == .bought }.map { "\($0.count) \($0.title)" }.joined(separator: ", ") ?? "none")") // lint: allow read by CI
+        if view == "wood-needed" {
+            _ = await app.go(to: .parts)
+            app.showsNeeded = true
+        }
+        try await Task.sleep(for: .seconds(2))
+    }
+
     /// Every part by itself, for the catalogue: each is added as a person adds it, and drawn as the examples are. The pictures
     /// belong in `content/parts-pictures`.
     static func drawParts(in app: AppModel) async throws {

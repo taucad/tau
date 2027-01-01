@@ -150,6 +150,11 @@ actor EngineHost {
         try engine.weigh(source: source, overrides: overrides, ways: ways)
     }
 
+    /// What the pieces of wood in a model are cut from (`Engine::timber`).
+    func timber(source: String, overrides: [ParameterOverride], ways: Ways) throws -> TimberList? {
+        try engine.timber(source: source, overrides: overrides, ways: ways)
+    }
+
     /// End the running build and refuse later ones. It does not wait its turn behind that build.
     nonisolated func stop() { engine.stop() }
 

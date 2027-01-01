@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use openrscad_geom::{Kernel as _, Mesh};
 
-use super::list::{Around, CLEAR, CLOSED, CUT, ONE_PIECE, PRINTS, RESIN, Place, Whole, grow, named, neighbours, pairs, points, rule_name, rule_of, wholes};
+use super::list::{Around, CLEAR, CLOSED, CUT, ONE_PIECE, PRINTS, RESIN, Place, WOOD, Whole, grow, named, neighbours, pairs, points, rule_name, rule_of, wholes};
 use super::circuit::{self, is_of_circuit};
 use super::{NeededTest, TestAsks, TestNumber, TestPiece, TestRecord, TestResult};
 use crate::contact::are_apart;
@@ -21,6 +21,7 @@ use crate::mesh::PartMesh;
 use crate::printing::troubles;
 use crate::protocol::{LimitSide, StudyMet, TestAgainst, TestBox, in_steps, does_clash, in_one_piece, judged, may_clash, study_heard};
 use crate::study::{StudyOutcome, study_title};
+use crate::wood::sold;
 
 /// A piece of the drawing with its mesh.
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
@@ -61,13 +62,14 @@ impl TestRecord {
         if drawn.iter().any(|one| named(&one.mesh) != one.piece.mesh) || rule_name(rule, &parts[at], &pairs).as_ref() != Some(&read) {
             return Err(fault("the model is another one than the test was made for"));
         }
-        let solid = |part: &Whole<'_>, to: Option<&Place>| solid(part, drawn, to);
+        let solid = |part: &Whole<'_>, to: Option<&Place>| solid(&part.pieces, drawn, to);
         let Found(met, words) = match rule {
             CLOSED => closed(&solid(&parts[at], None)),
             ONE_PIECE => one_piece(&solid(&parts[at], None)),
             PRINTS => prints(&solid(&parts[at], None)),
             RESIN => sheds_resin(&solid(&parts[at], None)),
             CUT => cuts(&solid(&parts[at], None)),
+            WOOD => wood(&parts[at], drawn),
             CLEAR => {
                 let mut worst = Found(StudyMet::Yes, "It takes the space of no other part.".to_owned());
                 for pair in &pairs {
@@ -102,11 +104,11 @@ fn result(met: StudyMet, words: String, when: u64, start: Instant) -> TestResult
     TestResult { met, words, numbers: vec![], when, took_milliseconds: u32::try_from(start.elapsed().as_millis()).unwrap_or(u32::MAX), found: vec![], assumed: vec![] }
 }
 
-/// A part as one welded surface, in its own space or in the one that `to` brings it into.
-fn solid(part: &Whole<'_>, drawn: &[DrawnPiece], to: Option<&Place>) -> Mesh {
+/// The pieces of a part as one welded surface, in its own space or in the one that `to` brings it into.
+fn solid(pieces: &[(usize, Place)], drawn: &[DrawnPiece], to: Option<&Place>) -> Mesh {
     let mut all = Mesh::new();
     let to = to.map_or(Matrix::IDENTITY, Place::matrix);
-    for (index, place) in &part.pieces {
+    for (index, place) in pieces {
         let mesh = &drawn[*index].mesh;
         let at = to.then_inside(&place.matrix());
         let start = all.verts.len() as u32;
@@ -119,6 +121,24 @@ fn solid(part: &Whole<'_>, drawn: &[DrawnPiece], to: Option<&Place>) -> Mesh {
     let mut all = all.welded(CONTACT);
     all.tris.retain(|t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0]);
     all
+}
+
+/// Each of its boards by itself, since a frame can be one part. The worst of them speaks for it.
+fn wood(part: &Whole<'_>, drawn: &[DrawnPiece]) -> Found {
+    let mut worst = Found(StudyMet::Yes, "There is nothing of it.".to_owned());
+    let sawn: Vec<&(usize, Place)> = part.pieces.iter().zip(&part.sawn).filter(|(_, sawn)| **sawn).map(|(piece, _)| piece).collect();
+    for (count, piece) in sawn.iter().enumerate() {
+        let (met, words) = sold(&solid(std::slice::from_ref(*piece), drawn, None));
+        let is_worse = match met {
+            StudyMet::Yes => count == 0,
+            StudyMet::TooClose => worst.0 == StudyMet::Yes,
+            _ => worst.0 != StudyMet::No,
+        };
+        if is_worse {
+            worst = Found(met, words);
+        }
+    }
+    if sawn.len() > 1 && worst.0 == StudyMet::Yes { Found(StudyMet::Yes, format!("Each of its {} pieces is cut from timber that is sold.", sawn.len())) } else { worst }
 }
 
 fn surface(mesh: &Mesh) -> Surface {

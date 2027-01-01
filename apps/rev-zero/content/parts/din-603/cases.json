@@ -1,0 +1,271 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. k and f have limits in the table; the middle is drawn, to the half millimetre for k.",
+  "sources": [
+    {
+      "name": "fasten.it, DIN 603",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_603",
+      "read": "2026-12-31",
+      "note": "Pitch, dk, k, f, v and the lengths of each thread"
+    },
+    {
+      "name": "Westfield Fasteners, DIN 603",
+      "kind": "distributor",
+      "address": "https://www.westfieldfasteners.co.uk",
+      "read": "2026-12-31",
+      "note": "The same table; it takes the head of M8 at 20 as well"
+    },
+    {
+      "name": "DIN 603 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    }
+  ],
+  "limits": {
+    "class": "made",
+    "first_build_ms": 1000,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 24000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "M6",
+        "length": 16.0,
+        "material": "4.8"
+      },
+      "designation": "DIN 603 - M6 x 16 - 4.8",
+      "size": [16.0, 16.0, 19.5],
+      "solids": 1,
+      "volume": {
+        "from": 837.2093,
+        "to": 862.8382,
+        "why": "Head, a cap of 16 by 3.5 = 374.31; square neck 6 x 6 x 4 = 144.00; shank with its end turned off = 335.99. Together 854.30 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 16, k 3.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "length": 150.0,
+        "material": "A2"
+      },
+      "designation": "DIN 603 - M6 x 150 - A2",
+      "size": [16.0, 16.0, 153.5],
+      "solids": 1,
+      "volume": {
+        "from": 4550.1948,
+        "to": 4689.4865,
+        "why": "Head, a cap of 16 by 3.5 = 374.31; square neck 6 x 6 x 4 = 144.00; shank with its end turned off = 4124.75. Together 4643.06 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 16, k 3.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "length": 60.0,
+        "material": "4.8"
+      },
+      "designation": "DIN 603 - M6 x 60 - 4.8",
+      "size": [16.0, 16.0, 63.5],
+      "solids": 1,
+      "volume": {
+        "from": 2056.3986,
+        "to": 2119.3496,
+        "why": "Head, a cap of 16 by 3.5 = 374.31; square neck 6 x 6 x 4 = 144.00; shank with its end turned off = 1580.06. Together 2098.37 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 16, k 3.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "length": 20.0,
+        "material": "4.8"
+      },
+      "designation": "DIN 603 - M8 x 20 - 4.8",
+      "size": [20.0, 20.0, 24.5],
+      "solids": 1,
+      "volume": {
+        "from": 1785.205,
+        "to": 1839.8541,
+        "why": "Head, a cap of 20 by 4.5 = 754.57; square neck 8 x 8 x 5 = 320.00; shank with its end turned off = 747.07. Together 1821.64 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 20, k 4.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "length": 150.0,
+        "material": "A2"
+      },
+      "designation": "DIN 603 - M8 x 150 - A2",
+      "size": [20.0, 20.0, 154.5],
+      "solids": 1,
+      "volume": {
+        "from": 8189.0274,
+        "to": 8439.712,
+        "why": "Head, a cap of 20 by 4.5 = 754.57; square neck 8 x 8 x 5 = 320.00; shank with its end turned off = 7281.58. Together 8356.15 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 20, k 4.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M8",
+        "length": 100.0,
+        "material": "4.8"
+      },
+      "designation": "DIN 603 - M8 x 100 - 4.8",
+      "size": [20.0, 20.0, 104.5],
+      "solids": 1,
+      "volume": {
+        "from": 5726.0188,
+        "to": 5901.3051,
+        "why": "Head, a cap of 20 by 4.5 = 754.57; square neck 8 x 8 x 5 = 320.00; shank with its end turned off = 4768.31. Together 5842.88 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 20, k 4.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "length": 20.0,
+        "material": "4.8"
+      },
+      "designation": "DIN 603 - M10 x 20 - 4.8",
+      "size": [24.0, 24.0, 25.0],
+      "solids": 1,
+      "volume": {
+        "from": 2825.8283,
+        "to": 2912.3332,
+        "why": "Head, a cap of 24 by 5 = 1196.42; square neck 10 x 10 x 6 = 600.00; shank with its end turned off = 1087.08. Together 2883.50 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 24, k 5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "length": 200.0,
+        "material": "A2"
+      },
+      "designation": "DIN 603 - M10 x 200 - A2",
+      "size": [24.0, 24.0, 205.0],
+      "solids": 1,
+      "volume": {
+        "from": 16680.2519,
+        "to": 17190.8718,
+        "why": "Head, a cap of 24 by 5 = 1196.42; square neck 10 x 10 x 6 = 600.00; shank with its end turned off = 15224.24. Together 17020.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 24, k 5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M10",
+        "length": 120.0,
+        "material": "4.8"
+      },
+      "designation": "DIN 603 - M10 x 120 - 4.8",
+      "size": [24.0, 24.0, 125.0],
+      "solids": 1,
+      "volume": {
+        "from": 10522.7303,
+        "to": 10844.8547,
+        "why": "Head, a cap of 24 by 5 = 1196.42; square neck 10 x 10 x 6 = 600.00; shank with its end turned off = 8941.06. Together 10737.48 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 24, k 5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "length": 30.0,
+        "material": "4.8"
+      },
+      "designation": "DIN 603 - M12 x 30 - 4.8",
+      "size": [30.0, 30.0, 36.5],
+      "solids": 1,
+      "volume": {
+        "from": 5939.5834,
+        "to": 6121.4074,
+        "why": "Head, a cap of 30 by 6.5 = 2441.08; square neck 12 x 12 x 8 = 1152.00; shank with its end turned off = 2467.72. Together 6060.80 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 30, k 6.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "length": 200.0,
+        "material": "A2"
+      },
+      "designation": "DIN 603 - M12 x 200 - A2",
+      "size": [30.0, 30.0, 206.5],
+      "solids": 1,
+      "volume": {
+        "from": 24781.5995,
+        "to": 25540.2199,
+        "why": "Head, a cap of 30 by 6.5 = 2441.08; square neck 12 x 12 x 8 = 1152.00; shank with its end turned off = 21694.26. Together 25287.35 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 30, k 6.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M12",
+        "length": 140.0,
+        "material": "4.8"
+      },
+      "designation": "DIN 603 - M12 x 140 - 4.8",
+      "size": [30.0, 30.0, 146.5],
+      "solids": 1,
+      "volume": {
+        "from": 18131.4762,
+        "to": 18686.5214,
+        "why": "Head, a cap of 30 by 6.5 = 2441.08; square neck 12 x 12 x 8 = 1152.00; shank with its end turned off = 14908.42. Together 18501.51 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "dk 30, k 6.5; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "M6",
+        "length": 200
+      },
+      "refused": ["above length"],
+      "from": "The table: M6 goes up to 150"
+    }
+  ]
+}

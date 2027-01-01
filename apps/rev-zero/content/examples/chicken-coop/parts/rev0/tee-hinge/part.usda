@@ -1,0 +1,169 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string length_of_band = "250"
+    }
+    prepend variantSets = ["length_of_band"]
+)
+{
+    custom string tau:part:name = "Tee hinge"
+    custom string tau:part:summary = "Hinge with a long band for a door of boards, a gate or a lid, drawn open. The axis of the pin is Z, the leaf for the frame goes to -X and the band along the door to +X, both with their backs on the plane Y = 0 and the knuckle in front of it at +Y. It stands on Z = 0."
+    custom token tau:part:category = "hardware/hinges"
+    custom string[] tau:part:words = ["tee hinge", "T hinge", "strap hinge", "gate hinge", "shed hinge", "band hinge", "door hinge"]
+    custom string tau:part:designation = "Tee hinge {length_of_band} mm, galvanised steel"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["countersinks", "the pressed step of the band"]
+    custom string[] tau:part:dimensions = ["Maker's table: the length and thickness of the band, the size of the leaf, the number of holes of a pair and the screw they take", "Generic: how the holes are shared between leaf and band and where they are, the pin, the knuckles and the form of the band"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:length_of_band (
+        doc = "Length of the band in mm"
+    )
+    custom double tau:part:params:band (
+        doc = "Length of the band from the pin"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:sheet (
+        doc = "Thickness"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:high (
+        doc = "Height of the leaf"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:wide (
+        doc = "Width of the leaf from the pin"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom int tau:part:params:leaf_holes (
+        doc = "Holes in the leaf"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom int tau:part:params:band_holes (
+        doc = "Holes in the band"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hole (
+        doc = "Hole diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "length_of_band" = {
+        "250" {
+            custom string tau:part:params:length_of_band = "250"
+            custom double tau:part:params:band = 250
+            custom double tau:part:params:sheet = 2.3
+            custom double tau:part:params:high = 100
+            custom double tau:part:params:wide = 20
+            custom int tau:part:params:leaf_holes = 3
+            custom int tau:part:params:band_holes = 4
+            custom double tau:part:params:hole = 4.5
+        }
+        "300" {
+            custom string tau:part:params:length_of_band = "300"
+            custom double tau:part:params:band = 300
+            custom double tau:part:params:sheet = 2.3
+            custom double tau:part:params:high = 115
+            custom double tau:part:params:wide = 30
+            custom int tau:part:params:leaf_holes = 4
+            custom int tau:part:params:band_holes = 5
+            custom double tau:part:params:hole = 4.5
+        }
+        "350" {
+            custom string tau:part:params:length_of_band = "350"
+            custom double tau:part:params:band = 350
+            custom double tau:part:params:sheet = 2.3
+            custom double tau:part:params:high = 127
+            custom double tau:part:params:wide = 30
+            custom int tau:part:params:leaf_holes = 4
+            custom int tau:part:params:band_holes = 5
+            custom double tau:part:params:hole = 4.5
+        }
+        "400" {
+            custom string tau:part:params:length_of_band = "400"
+            custom double tau:part:params:band = 400
+            custom double tau:part:params:sheet = 2.8
+            custom double tau:part:params:high = 140
+            custom double tau:part:params:wide = 30
+            custom int tau:part:params:leaf_holes = 4
+            custom int tau:part:params:band_holes = 5
+            custom double tau:part:params:hole = 4.5
+        }
+        "450" {
+            custom string tau:part:params:length_of_band = "450"
+            custom double tau:part:params:band = 450
+            custom double tau:part:params:sheet = 2.8
+            custom double tau:part:params:high = 150
+            custom double tau:part:params:wide = 30
+            custom int tau:part:params:leaf_holes = 4
+            custom int tau:part:params:band_holes = 5
+            custom double tau:part:params:hole = 5.5
+        }
+        "600" {
+            custom string tau:part:params:length_of_band = "600"
+            custom double tau:part:params:band = 600
+            custom double tau:part:params:sheet = 2.8
+            custom double tau:part:params:high = 166
+            custom double tau:part:params:wide = 40
+            custom int tau:part:params:leaf_holes = 4
+            custom int tau:part:params:band_holes = 6
+            custom double tau:part:params:hole = 5.5
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Pin"
+    {
+        custom token tau:mate:kind = "axis"
+    }
+}

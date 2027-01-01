@@ -1245,6 +1245,38 @@ pub(super) const MATERIALS: &[Material] = &[
         ..UNKNOWN
     },
     Material {
+        id: "pine-radiata",
+        name: "Radiata pine",
+        family: Family::Wood,
+        density: 490.0,
+        young: Some(8.0 * GPA),
+        poisson: None,
+        yield_strength: None,
+        tensile_strength: None,
+        stretch_at_break: None,
+        friction: 0.4,
+        bounce: 0.5,
+        damping: 0.01,
+        estimated: &[Friction, Bounce, Damping],
+        look: plain([0.68, 0.5, 0.28], 0.65),
+        source: "Queensland Government, radiata pine, the density of New Zealand's at 12% moisture: business.qld.gov.au. Stiffness along the grain: the average of framing of grade SG8, NZS 3603",
+        ..UNKNOWN
+    },
+    // As sheets for building. Its stiffness changes with the number of plies, so it is left open.
+    Material {
+        id: "plywood-pine",
+        name: "Pine plywood",
+        family: Family::Wood,
+        density: 550.0,
+        friction: 0.4,
+        bounce: 0.5,
+        damping: 0.01,
+        estimated: &[Friction, Bounce, Damping],
+        look: plain([0.66, 0.47, 0.25], 0.65),
+        source: "Carter Holt Harvey, Ecoply CD, 19 kg for a sheet of 2400 x 1200 x 12 and 27 kg for one of 17: formworksolutions.com.au",
+        ..UNKNOWN
+    },
+    Material {
         id: "cedar",
         name: "Cedar",
         family: Family::Wood,

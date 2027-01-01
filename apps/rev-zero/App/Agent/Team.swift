@@ -762,8 +762,9 @@ final class Team {
         if did, !does { endAside() }
         bringToPerson()
         let hasNews = Self.unread(tree.agents[0]) > Self.unread(before.agents[0])
+        // A copy of what the person wrote in a thread is no news for them either.
         switch coordinatorWakes(
-            isAttended: isAttended, wasAsked: event == .said(to: 0), wasQuiet: !did, isQuiet: !does, isAside: origins != nil, hasNews: hasNews,
+            isAttended: isAttended, wasAsked: event == .said(to: 0) || event == .copied, wasQuiet: !did, isQuiet: !does, isAside: origins != nil, hasNews: hasNews,
             isNewsAside: isReportAside
         ) {
         case .nothing: break

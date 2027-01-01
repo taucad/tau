@@ -397,7 +397,8 @@ enum DemoTeam {
         (lid.changedAt, lid.seenAt) = (old, old)
         team.resolveUnused()
         let isUnseen = team.standing(of: lid) == .open(status: .idle)
-        for place in lid.chat.indices { lid.chat[place].at = old }
+        team.saw(lid)
+        lid.seenAt = old
         team.resolveUnused()
         let isResolved = team.standing(of: lid) == .resolved
         team.reopen(lid)

@@ -2,20 +2,64 @@ import * as Cookies from 'es-cookie';
 import type { PostHogConfig } from 'posthog-js';
 import { ENV } from '#environment.config.js';
 import { redactUrlCredentials } from '@taucad/ui-core/lib/url-credential.lib';
+import type { releaseCheckEventName } from '#telemetry/release-check-telemetry.js';
 
-/** One captured event, as much of it as this redaction reads. */
-type AnalyticsEvent = Readonly<{ properties?: Record<string, unknown> }>;
+/** One captured event, as much of it as the hooks here read. */
+type AnalyticsEvent = Readonly<{
+  event?: string;
+  properties?: Record<string, unknown>;
+  $set?: Record<string, unknown>;
+  $set_once?: Record<string, unknown>;
+}>;
+
+/** The events that promise not to say which project is open. Typed by the event's own name, whose code loads later. */
+const addressFreeEvents: ReadonlySet<string | undefined> = new Set<typeof releaseCheckEventName>([
+  'parameter_release_check',
+]);
 
 /**
- * Redact URL credentials (invitation and sign-in tokens) in event properties, including replay snapshots.
+ * The SDK's own fields that hold an address of this app, which names the workspace and the project: the page's
+ * (`$current_url`, `$pathname`), those the session and the person began at (`$session_entry_url`,
+ * `$initial_pathname`), the page before (`$prev_pageview_pathname`) and the referrers, which are this app's own for a
+ * project opened in a new tab; and a page's title, which is the project's name.
+ */
+const addressField = /(?:url|pathname|referrer|title)$/i;
+
+const withoutAddressFields = (fields: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(fields).filter(([key]) => !addressField.test(key)));
+
+/**
+ * Take the page's address out of an event that promises to name no project. Every other event passes as it is.
+ *
+ * @param event - The event PostHog is about to queue.
+ * @returns The event without its address fields.
+ */
+const withoutPageAddress = <Event extends AnalyticsEvent>(event: Event): Event => {
+  if (!addressFreeEvents.has(event.event)) {
+    return event;
+  }
+  const stripped = { ...event };
+  for (const part of ['properties', '$set', '$set_once'] as const) {
+    const fields = event[part];
+    if (fields !== undefined) {
+      Object.assign(stripped, { [part]: withoutAddressFields(fields) });
+    }
+  }
+  return stripped;
+};
+
+/**
+ * Redact URL credentials (invitation and sign-in tokens) in event properties, including replay snapshots, and take the
+ * page's address out of the events that name no project. Both hosts' `before_send` is this.
  * The SDK may transport snapshots separately, so recorder masking and decoded
  * transport checks remain necessary alongside this event hook.
  *
- * @param event - The event PostHog is about to queue.
+ * @param captured - The event PostHog is about to queue.
  * @returns The same event with its string properties redacted.
  * @public
  */
-export const redactEventProperties = <Event extends AnalyticsEvent>(event: Event): Event => {
+export const redactEventProperties = <Event extends AnalyticsEvent>(captured: Event): Event => {
+  const event = withoutPageAddress(captured);
   if (event.properties === undefined) {
     return event;
   }

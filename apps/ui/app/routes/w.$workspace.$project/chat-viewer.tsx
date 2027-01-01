@@ -91,6 +91,7 @@ import { ParameterPreviewMark } from '@taucad/viewer/parameters/parameter-previe
 import type { ParameterPreviewKind } from '@taucad/viewer/parameters/parameter-preview-mark';
 import type { TableRequest } from '#machines/parameter-lane.js';
 import { useFeature } from '#flags/use-feature.js';
+import { useReleaseCheckCount } from '#hooks/use-release-check-count.js';
 import { defaultWorkbenchView } from '#lib/workbench-view.js';
 import { useFieldViewDrawable } from '#lib/field-view-support.js';
 import type { WorkbenchViewId } from '@taucad/workbench';
@@ -1101,6 +1102,8 @@ const ViewerContent = memo(function ({
       };
     }, [entryPath, parameterService]),
   });
+  // Off, nothing observes the unit.
+  useReleaseCheckCount(useFeature('parameterLane') ? cadRef : undefined);
   const shownTable = useShownTable({
     // A closed document's picture, or the unit's own, is none this pane's view drew.
     rendering: paneRendering === undefined ? undefined : rendering,

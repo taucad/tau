@@ -70,8 +70,11 @@ numbers; it never predicts topology.
   corner turns the other way. A corner on the opened face is square by construction, or off square by more than the
   0.001 mm within which the kernel joins two ends, and no wall is thinner than that. A shell that did nothing at the
   base, whose finder opened no face or which made no offset for one of its walls, has no `exact` parameter among all
-  those of the solid it hollows. Of two shells each answers for its own offsets, and the
-  second guards the rims of the first one's hollow as it does those of the solid.
+  those of the solid it hollows. Neither has one whose walls leave its hollow no room at the base: such a hollow has a side
+  that runs backwards, or an arc or a depth under zero. A face says what a shell made for its own solid alone, and in a
+  group each member is one: the faces that hang together are of a member with a surface on every one of them. Of two
+  shells each answers for its own offsets, and the second guards the rims of the first one's hollow as it does those of
+  the solid.
 - **The hollow of a shell does not cross itself.** It is an outline too, with every wall but an opened one moved in by the
   thickness, and its sides stay apart as those of any outline do. Its arcs keep a sweep, and a side beside a corner of
   less than about 11 degrees keeps a length: the kernel joins the corners of a shorter one. An arc of the hollow that

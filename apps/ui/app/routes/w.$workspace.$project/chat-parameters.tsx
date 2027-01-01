@@ -1,6 +1,7 @@
 import { useModelAvailability } from '#hooks/use-project-availability.js';
 import { PaneWaitSkeleton, ProjectWaitSkeleton } from '#routes/w.$workspace.$project/project-wait-skeleton.js';
 import { useCallback, memo, useState, useMemo, useRef, useEffect } from 'react';
+import type { RefObject } from 'react';
 import { useSelector } from '@xstate/react';
 import type { ActorRefFrom, SnapshotFrom } from 'xstate';
 import { toast } from '@taucad/ui/components/sonner';
@@ -16,6 +17,8 @@ import { PaneHeaderSlots } from '@taucad/workbench-panes/paneview/pane-header-sl
 import { renderPaneTitleCapsule } from '#routes/w.$workspace.$project/title-capsule.js';
 import type { ParametersEntryState, ParametersSource } from '@taucad/workbench-panes/parameters/parameters-source';
 import { useProject, useParameterSetActor } from '#hooks/use-project.js';
+import type { timeProgramStep } from '#telemetry/release-check-watch.js';
+import { loadCode } from '@taucad/ui-core/lib/code-loading';
 import { nextTableWait, tableWaitAfterLoad } from '#utils/table-wait.js';
 import type { TableWait } from '#utils/table-wait.js';
 import type { ParameterCommit, ParameterLevel } from '@taucad/viewer/parameters/rjsf-context';
@@ -209,6 +212,32 @@ const selectIsPreviewUncommitted = (unit: GeometryUnit): boolean =>
 /** Whether a unit has kernel answers to estimate from. */
 const selectHasAnchors = (unit: GeometryUnit): boolean => selectCadHasAnchors(unit.getSnapshot());
 
+/** What times the steps of a drag for the count of release checks: nothing while the program lane is off or loading. */
+function useStepTimer(isProgramLane: boolean): Readonly<RefObject<typeof timeProgramStep | undefined>> {
+  const timer = useRef<typeof timeProgramStep | undefined>(undefined);
+  useEffect(() => {
+    if (!isProgramLane) {
+      return undefined;
+    }
+    let isOn = true;
+    const load = async (): Promise<void> => {
+      try {
+        const module = await loadCode(async () => import('#telemetry/release-check-watch.js'), { optional: true });
+        timer.current = isOn ? module.timeProgramStep : undefined;
+      } catch {
+        // The drag goes on untimed.
+      }
+    };
+    // async-iife: bootstrap — React effects cannot await the import; `isOn` owns its lifecycle.
+    void load();
+    return () => {
+      isOn = false;
+      timer.current = undefined;
+    };
+  }, [isProgramLane]);
+  return timer;
+}
+
 /**
  * Drag-time dispatch for one geometry unit (D2).
  *
@@ -244,6 +273,7 @@ const selectHasAnchors = (unit: GeometryUnit): boolean => selectCadHasAnchors(un
 function useScrubDispatch(
   cadRef: ActorRefFrom<typeof cadMachine> | undefined,
   readRecord: () => Readonly<Record<string, JSONValue>> | undefined,
+  isProgramLane: boolean,
 ): Pick<ParameterCommit, 'scrub' | 'endScrub' | 'followsScrub'> {
   const isCooperative = useSelector(cadRef, (state) => {
     const kernelId = state?.context.activeKernelId;
@@ -272,6 +302,8 @@ function useScrubDispatch(
   const estimated = useRef<HeldSample | undefined>(undefined);
   /** The held gesture's number, which it has from the first sample it sent on. */
   const activeGeneration = useRef<number | undefined>(undefined);
+
+  const stepTimer = useStepTimer(isProgramLane);
 
   const lane = useMemo(() => {
     const unit = cadRef;
@@ -371,7 +403,14 @@ function useScrubDispatch(
       // A step the panes refuse ends its preview within the send, which is no new table to send it for.
       stopWatching();
       activeGeneration.current ??= ++latestGeneration.current;
-      unit.send({ type: 'scrubParameters', ...sample });
+      const send = (): void => {
+        unit.send({ type: 'scrubParameters', ...sample });
+      };
+      if (stepTimer.current === undefined) {
+        send();
+      } else {
+        stepTimer.current(unit, send);
+      }
       if (selectIsTablePreviewed(unit)) {
         holdSample(next);
       }
@@ -437,7 +476,7 @@ function useScrubDispatch(
         }
       },
     };
-  }, [cadRef, readRecord]);
+  }, [cadRef, readRecord, stepTimer]);
 
   useEffect(() => {
     return () => {
@@ -544,10 +583,11 @@ function useProjectParameterScrub(
     return current === undefined ? undefined : recordValuesOf(current.entry);
   }, [entryPath, parameterService]);
   const cadRef = geometryUnits.get(entryPath);
-  const scrub = useScrubDispatch(cadRef, readRecord);
+  const isProgramLane = useFeature('parameterLane');
+  const scrub = useScrubDispatch(cadRef, readRecord, isProgramLane);
   const recordRef = useParameterSetActor(entryPath);
   // Off, no row observes the unit.
-  const levels = useParameterLevels(useFeature('parameterLane') ? cadRef : undefined, recordRef, readRecord);
+  const levels = useParameterLevels(isProgramLane ? cadRef : undefined, recordRef, readRecord);
   return useMemo(() => ({ ...scrub, levels }), [levels, scrub]);
 }
 

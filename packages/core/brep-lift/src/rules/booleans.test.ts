@@ -960,7 +960,7 @@ describe('guardBooleans', () => {
       expect(model.failed({ depth: through + 0.1 })).toContain('profile: sides stay apart');
     });
 
-    it.each(solids)('should keep the triangle of %s from turning over', (_, how) => {
+    it.each(solids)('should keep the triangle of %s from turning over', (name, how) => {
       const triangle = (p: Scalars) =>
         made(
           [
@@ -977,7 +977,14 @@ describe('guardBooleans', () => {
         const model = guard({ y }, triangle);
         expect(model.marks).toEqual([]);
         expect(model.failed({ y: 40 * sign })).toEqual([]);
-        expect(model.failed({ y: 2 * sign })).toEqual([]);
+        expect(model.failed({ y: 3 * sign })).toEqual([]);
+        // Under the walls of a shell a triangle 2 high has no room, and its hollow is upside down.
+        const low = expect(model.failed({ y: 2 * sign }));
+        if (name === 'a shell') {
+          low.toContain('shell: hollow keeps sides');
+        } else {
+          low.toEqual([]);
+        }
         expect(model.failed({ y: -5 * sign })).toContain('profile: sides stay apart');
       }
     });
@@ -1144,7 +1151,8 @@ describe('guardBooleans', () => {
     );
     expect(plate.marks).toEqual([]);
     expect(plate.failed({ t: 1.49 })).toEqual([]);
-    expect(plate.failed({ t: 1.51 })).toEqual(['profile: sides stay apart']);
+    expect(plate.failed({ t: 1.51 })).toContain('profile: sides stay apart');
+    expect(plate.failed({ t: 1.51 })).toContain('shell: hollow keeps sides');
   });
 
   describe('of a solid that is shelled again', () => {
@@ -1255,9 +1263,9 @@ describe('guardBooleans', () => {
     expect(plate([0, 0, 0], op('faces.inPlane', 'XY', 3))).toEqual([]);
     expect(plate([0, 0, 10], op('faces.inPlane', 'XY', 13))).toEqual([]);
     expect(plate([0, 0, 0], op('faces.parallelTo', 'XY'))).toEqual([]);
-    expect(plate([0, 0, 0], op('faces.inPlane', 'XZ', 0))).toEqual(['profile: sides stay apart']);
+    expect(plate([0, 0, 0], op('faces.inPlane', 'XZ', 0))).toContain('profile: sides stay apart');
     // An end of the extrusion is opened, in the plane of the whole outline.
-    expect(plate([0, 0, 0], op('faces.inPlane', 'XY', 0), 'XY')).toEqual(['profile: sides stay apart']);
+    expect(plate([0, 0, 0], op('faces.inPlane', 'XY', 0), 'XY')).toContain('profile: sides stay apart');
   });
 
   it('should keep the arc of a hollow within the tenth of its circle that the kernel adds up to the opened face', () => {

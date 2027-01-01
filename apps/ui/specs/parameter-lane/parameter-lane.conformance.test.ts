@@ -36,6 +36,7 @@ import {
   cadMachine,
   isUncommittedPreview,
   selectCadHasAnchors,
+  selectCadIsTableLate,
   selectCadPanePreview,
   selectCadTablePreview,
 } from '#machines/cad.machine.js';
@@ -56,11 +57,18 @@ type SpecState = Readonly<{
   rec: ModelValues;
   rend: Readonly<{ k: string; s: ModelSample }>;
   run: Readonly<{ on: boolean; value: ModelValues; tr: boolean }>;
-  evals: readonly unknown[];
+  evals: ReadonlyArray<Readonly<{ tr: boolean; ok: boolean }>>;
   ev: number;
   sup: number;
   st: string;
-  preview: Readonly<{ k: string; c: Content; value: ModelValues; released: boolean; free: boolean }>;
+  preview: Readonly<{
+    k: string;
+    c: Content;
+    value: ModelValues;
+    released: boolean;
+    free: boolean;
+    asked: number;
+  }>;
   shown: Readonly<Record<string, Readonly<{ b: number; c: Content }>>>;
   prog: Readonly<{ b: number; c: Content }>;
   ans: Readonly<{ b: number }>;
@@ -536,7 +544,7 @@ const none: Content = { b: 0, t: false };
 
 /** The fields of the model the machine's state stands for (the refinement mapping). */
 const view = (harness: Harness): SpecView => {
-  const { actor, contents, parameters, panes, watched, held } = harness;
+  const { actor, contents, parameters, panes, watched, held, builds } = harness;
   const snapshot = actor.getSnapshot();
   const { context } = snapshot;
   const { parameterLane: lane, parameterRender: render, evaluation } = context;
@@ -576,6 +584,14 @@ const view = (harness: Harness): SpecView => {
     drawn: panes.filter((pane) => selectCadPanePreview(snapshot, pane) !== undefined),
     refusesCapture: panes.filter((pane) => isUncommittedPreview(selectCadPanePreview(snapshot, pane))),
     shown: Object.fromEntries(panes.map((pane) => [pane, contentOf(lane.shown[pane]?.content)])),
+    // The builds whose table no pane that draws a program's step puts on screen.
+    late: panes.map((pane) =>
+      builds.flatMap((built, index) =>
+        built !== undefined && selectCadIsTableLate(pane, renderingOf(harness, index + 1, false))(snapshot)
+          ? [index + 1]
+          : [],
+      ),
+    ),
     prog: contentOf(lane.program?.content),
     ans: Math.max(0, ...Object.values(lane.answers).map(({ evaluationId }) => buildOf(evaluationId))),
     known: Object.keys(lane.levels).length > 0,
@@ -622,6 +638,13 @@ const project = (spec: SpecView): SpecView => {
     drawn: drawnIn,
     refusesCapture: preview.released && preview.k !== 'estimate' ? [] : drawnIn,
     shown: Object.fromEntries(Object.entries(shown).map(([pane, { c }]) => [pane, c])),
+    late: Object.keys(shown).map((pane) =>
+      preview.k === 'program' && drawnIn.includes(pane)
+        ? state.evals.flatMap(({ ok, tr }, index) =>
+            ok && tr && index + 1 !== state.ev && index + 1 <= preview.asked ? [index + 1] : [],
+          )
+        : [],
+    ),
     prog: state.prog.c,
     ans: state.ans.b,
     known: state.known,
@@ -708,7 +731,7 @@ const replay = async (behaviours: readonly SpecView[][]): Promise<Divergence[]> 
 };
 
 describe('the parameter lane of the CAD machine conforms to ParameterLane.tla', () => {
-  it.each(['ParameterLane', 'ParameterLaneProgramGraph', 'ParameterLaneWaitsGraph'])(
+  it.each(['ParameterLane', 'ParameterLaneProgramGraph', 'ParameterLaneWaitsGraph', 'ParameterLaneGuardGraph'])(
     'should replay %s without divergence',
     async (module) => {
       const { graph, suite } = load(module);

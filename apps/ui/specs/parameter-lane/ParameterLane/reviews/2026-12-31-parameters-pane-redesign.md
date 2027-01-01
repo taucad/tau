@@ -12,5 +12,5 @@ What `Scrub`, `EstimateAhead`, `Commit` and `ReleaseUnchanged` send is unchanged
 the pane's source, not the pump.
 
 ```sha256
-4ba6849c1687daa58e051ee538f828d2fcd2fff19ac1b2f88b7494788694f94d  apps/ui/app/routes/w.$workspace.$project/chat-parameters.tsx
+0c16fe77b5ce899999ac90cc72a4c6a76d599fb5a73e54bd173d8b1b5b5b7111  apps/ui/app/routes/w.$workspace.$project/chat-parameters.tsx
 ```

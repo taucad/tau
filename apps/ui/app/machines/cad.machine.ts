@@ -1550,12 +1550,16 @@ const refusedPreview =
         : {};
     }
     // A pane beside this one may have refused it first, or a newer sample replaced it.
-    if (context.preview !== event.preview || context.parameterLane.step?.lane === 'kernel') {
+    if (context.preview !== event.preview) {
       return {};
     }
     const step: ParameterLaneStep = { lane: 'kernel', causes: [], refused: true };
-    if (event.preview.isKernelFree) {
+    // The kernel's table is on its way, for a cancel's values as for a commit's: what is under the step is shown till then.
+    if (event.preview.isKernelFree || event.preview.isReleased === true) {
       return { context: { ...withLaneStep(context, step), preview: undefined } };
+    }
+    if (context.parameterLane.step?.lane === 'kernel') {
+      return {};
     }
     const { parameters, record } = event.preview;
     const requested = renderRequest(target, options)(
@@ -1717,6 +1721,15 @@ const resultSignals = {
               { documentId: document.id, evaluationId: event.evaluation.id },
               parameterRender,
             ),
+          }
+        : {}),
+      // No sample is sent while a build runs, so one that ends after a program's step was made was asked for after it.
+      ...(event.evaluation.transient && isTablePreview(context.preview) && !isEstimate(context.preview)
+        ? {
+            preview: {
+              ...context.preview,
+              laterBuilds: [...(context.preview.laterBuilds ?? []), event.evaluation.id],
+            },
           }
         : {}),
       ...(event.evaluation.success && event.evaluation.views.length === 0
@@ -2521,6 +2534,25 @@ export const selectIsTableOwed = ({ context }: CadSnapshot): boolean => {
     Object.values(shownTables).some((evaluationId) => evaluationId !== evaluation.id)
   );
 };
+/**
+ * Whether a rendering that has come for a pane is late: a sample's table, after the unit's next answer, in a pane that
+ * draws a program's step made after that sample was sent. It would take the step's place until a newer table comes. One
+ * that is newer than the step is not late, or a drag past a guard would stand still where tables load slower than the
+ * kernel builds. Without a step any table is the best picture there is.
+ */
+export const selectCadIsTableLate =
+  (viewer: string, { transient, evaluationId }: Pick<Rendering, 'transient' | 'evaluationId'>) =>
+  (snapshot: CadSnapshot): boolean => {
+    const { evaluation, preview } = snapshot.context;
+    return (
+      transient &&
+      evaluationId !== evaluation?.id &&
+      isTablePreview(preview) &&
+      !isEstimate(preview) &&
+      preview.laterBuilds?.includes(evaluationId) !== true &&
+      selectCadPanePreview(snapshot, viewer) !== undefined
+    );
+  };
 /** What the second request answered for a pane's table, if anything yet. */
 export const selectCadTableAnswer =
   (request: TableRequest) =>

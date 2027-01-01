@@ -95,3 +95,62 @@ fn more_room_never_takes_a_tool_away() {
         assert!(after.has_menu && after.names >= before.names && (after.has_talk || !before.has_talk));
     }
 }
+
+/// What the app does when the card is left: neither its own word nor that of the system says any longer that somebody writes.
+fn after(facts: ComposerFacts, press: ComposerPress) -> ComposerFacts {
+    if composer_left(facts, press) {
+        ComposerFacts { has_focus: false, is_written_in: false, ..facts }
+    } else {
+        facts
+    }
+}
+
+/// Anywhere on the page and not on the card, whatever the card, the window and the words are, and whichever of the two
+/// says that somebody writes.
+fn is_outside(press: ComposerPress) -> bool {
+    press.width > 0 && press.height > 0 && !press.is_above && (press.x < 0 || press.y < 0 || press.x >= press.width || press.y >= press.height)
+}
+
+/// A press outside gives back the very row that was there before somebody began to write. Only pictures, which have no
+/// place in that row, or a list that is open over the card keep it open.
+#[kani::proof]
+fn a_press_outside_puts_the_card_to_rest() {
+    let before: ComposerFacts = kani::any();
+    let (has_focus, is_written_in): (bool, bool) = (kani::any(), kani::any());
+    let press: ComposerPress = kani::any();
+    kani::assume(!before.has_focus && !before.is_written_in && is_outside(press));
+    let left = after(ComposerFacts { has_focus, is_written_in, ..before }, press);
+    assert!(!left.has_focus && !left.is_written_in);
+    assert!(composer_form(left) == composer_form(before));
+    if !before.has_pictures && !before.is_choosing {
+        assert!(!composer_form(left).is_open);
+    }
+    kani::cover!(has_focus && composer_form(ComposerFacts { has_focus, ..before }).is_open && !composer_form(left).is_open);
+}
+
+/// Whoever presses in the card, on one of its buttons or on a menu over it goes on writing.
+#[kani::proof]
+fn a_press_in_the_card_or_a_menu_changes_nothing() {
+    let facts: ComposerFacts = kani::any();
+    let press: ComposerPress = kani::any();
+    let is_inside = press.x >= 0 && press.y >= 0 && press.x < press.width && press.y < press.height;
+    if is_inside || press.is_above {
+        assert!(after(facts, press) == facts);
+    }
+    kani::cover!(is_inside && facts.has_focus);
+}
+
+/// A press never opens the card, one at rest is never touched by it, and a second press has nothing left to do.
+#[kani::proof]
+fn a_press_never_opens_the_card() {
+    let facts: ComposerFacts = kani::any();
+    let (press, next): (ComposerPress, ComposerPress) = (kani::any(), kani::any());
+    let left = after(facts, press);
+    assert!(!composer_form(left).is_open || composer_form(facts).is_open);
+    if !facts.has_focus && !facts.is_written_in {
+        assert!(left == facts);
+    }
+    if composer_left(facts, press) {
+        assert!(!composer_left(left, next));
+    }
+}

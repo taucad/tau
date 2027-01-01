@@ -4,6 +4,8 @@
 //! once stood only in the open card, and only the keyboard's focus opened it. When the focus was lost, so were they. Now
 //! two things have to fail together. Whoever has the keyboard has the tools, in a window of any size. And where the
 //! window has the room, the way to every tool is in the row at rest, whatever has the focus.
+//!
+//! A press outside the open card puts it back to rest (D583).
 
 use super::columns::{MODEL, PANEL};
 use super::spacing::{MARGIN, ROW, ROW_GAP, ROW_INSET, TARGET};
@@ -111,6 +113,28 @@ pub fn composer_form(facts: ComposerFacts) -> ComposerForm {
     let has_talk = hint_width(card, facts.buttons, 0, true) >= HINT;
     let is_hint_short = facts.row > 0 && hint_width(card, facts.buttons, names, has_talk) < HINT_SHORT;
     ComposerForm { is_open, has_menu, names, name_width: NAME, has_talk, is_hint_short }
+}
+
+/// A finger or the pointer that came down and up again in one place, in points from a corner of the card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Record))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct ComposerPress {
+    pub x: i32,
+    pub y: i32,
+    /// The card. 0 before it was laid out.
+    pub width: i32,
+    pub height: i32,
+    /// It was on something that the system has laid over the page of the card, such as an open menu.
+    pub is_above: bool,
+}
+
+/// Whether the press puts the keyboard away. Whatever was pressed gets it as well, so a button needs no second tap.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn composer_left(facts: ComposerFacts, press: ComposerPress) -> bool {
+    let is_laid_out = press.width > 0 && press.height > 0;
+    let is_inside = press.x >= 0 && press.x < press.width && press.y >= 0 && press.y < press.height;
+    (facts.has_focus || facts.is_written_in) && is_laid_out && !is_inside && !press.is_above
 }
 
 const _: () = assert!(HINT <= HINT_SHORT && HINT_SHORT <= HINT_LONG);

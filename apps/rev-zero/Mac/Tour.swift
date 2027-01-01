@@ -60,6 +60,7 @@ enum Tour {
             await rest(1)
         }
         await paste(in: app)
+        await leave(in: app)
         app.perform(.history)
         for act in [Act.model, .kernel, .team] {
             app.perform(act)
@@ -157,6 +158,36 @@ enum Tour {
         app.agent.draft.pictures = []
         window.makeFirstResponder(nil)
         await rest(1)
+    }
+
+    /// A click in the field goes on writing, and one outside the card ends it.
+    private static func leave(in app: AppModel) async {
+        guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible), let page = window.contentView else {
+            return say("tour-problem no window to click in")
+        }
+        app.perform(.write)
+        await rest(1)
+        guard window.firstResponder is NSTextView, let watch = watch(in: page) else { return say("tour-problem nobody writes, or nothing listens for a click") }
+        let card = watch.convert(watch.bounds, to: nil)
+        for (name, point, goesOn) in [
+            ("inside", NSPoint(x: card.midX, y: card.maxY - 20), true), ("outside", NSPoint(x: page.bounds.maxX - 24, y: page.bounds.midY), false),
+        ] {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0
+                ).map { NSApp.postEvent($0, atStart: false) }
+            }
+            await rest(1)
+            let isWriting = window.firstResponder is NSTextView
+            say(isWriting == goesOn ? "tour-clicked \(name)" : "tour-problem clicked \(name), writing \(isWriting)")
+        }
+        await show("left")
+    }
+
+    private static func watch(in view: NSView) -> PressWatch.Watch? {
+        if let watch = view as? PressWatch.Watch, watch.isOn { return watch }
+        return view.subviews.lazy.compactMap(watch).first
     }
 
     private static func field(in view: NSView) -> NSTextField? {

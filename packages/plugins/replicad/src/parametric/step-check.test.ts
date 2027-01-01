@@ -53,12 +53,25 @@ const comb = (from: number, teeth: number): string => `
     ]);
   };
 `;
+/** A plate with a pin that fills its hole, and a block with a core that fills its closed hollow. */
+const filled = `
+  import { drawCircle, drawRectangle, makeBaseBox, makeCompound } from 'replicad';
+  export const defaultParams = { radius: 4, core: 10 };
+  export default (p: typeof defaultParams) => makeCompound([
+    drawRectangle(20, 20).cut(drawCircle(p.radius)).sketchOnPlane('XY').extrude(10),
+    drawCircle(p.radius).sketchOnPlane('XY').extrude(10),
+    makeBaseBox(20, 20, 20).cut(makeBaseBox(p.core, 10, 10).translate([0, 0, 5])).translate([40, 0, 30]),
+    makeBaseBox(p.core, 10, 10).translate([40, 0, 35]),
+  ]);
+`;
 const client = createRuntimeClient({
   transport: inProcessTransport({
     runtime: defineRuntime({ kernels: [replicadKernel({ wasm: 'single' })], bundlers: [esbuildBundler()] }),
     fileSystem: fromMemoryFs({
       'apart.ts': blocks(20),
       'over.ts': blocks(5),
+      'touch.ts': blocks(10),
+      'filled.ts': filled,
       'ring-apart.ts': ring(30),
       'ring-over.ts': ring(15),
       'comb-few-over.ts': comb(5, 10),
@@ -107,6 +120,43 @@ describe('the check of a drawn step', () => {
     // The two undersides lie over each other, in the kernel's own table too, and no guard says so.
     expect(() => draw(6)).toThrow(/is not sound \(overlap\)/u);
     expect(draw(11).faces.length).toBeGreaterThan(0);
+  });
+
+  it('draws solids that touch, and refuses the step that runs one into the other', async () => {
+    const touching = await tracedOf('touch.ts');
+    // The lift marks the parameter that parts the two; the others keep their drags, and the two touch on.
+    expect(levelsOf(touching)).toMatchObject({ height: 'exact/lifted', far: 'exact/lifted' });
+    const drawOn = (artifact: TracedArtifact) => {
+      const check = createDrawnCheck(artifact.table);
+      expect(check.base).toEqual([]);
+      return (values: Readonly<Record<string, number>>) => {
+        const plan = planPreview(artifact, values);
+        if (plan.lane !== 'program') {
+          throw new Error(`Expected the program at ${JSON.stringify(values)}`);
+        }
+        return applyOutputs({ table: artifact.table, outputs: artifact.outputs, values: plan, check });
+      };
+    };
+    expect(drawOn(touching)({ '/height': 12 }).faces.length).toBeGreaterThan(0);
+    const draw = drawOn(await tracedOf('apart.ts'));
+    expect(draw({ '/from': 10 }).faces.length).toBeGreaterThan(0);
+    expect(() => draw({ '/from': 6 })).toThrow(/is not sound \(overlap\)/u);
+  });
+
+  it('draws a solid that fills a bore or a closed hollow of another', async () => {
+    const artifact = await tracedOf('filled.ts');
+    expect(levelsOf(artifact)).toEqual({ radius: 'exact/lifted', core: 'exact/lifted' });
+    const check = createDrawnCheck(artifact.table);
+    expect(check.base).toEqual([]);
+    for (const values of [{ '/radius': 5 }, { '/core': 12 }]) {
+      const plan = planPreview(artifact, values);
+      if (plan.lane !== 'program') {
+        throw new Error(`Expected the program at ${JSON.stringify(values)}`);
+      }
+      expect(
+        applyOutputs({ table: artifact.table, outputs: artifact.outputs, values: plan, check }).faces.length,
+      ).toBeGreaterThan(0);
+    }
   });
 
   it('offers no drag of what reaches two faces that lie over each other at the base, and keeps the rest', async () => {

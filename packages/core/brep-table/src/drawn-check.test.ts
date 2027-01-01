@@ -7,26 +7,38 @@ import { readParametricArtifact } from '#artifact-read.js';
 import type { ArtifactOutput, TracedArtifact } from '#artifact.js';
 import { tracedCubeInput } from '#artifact.test-support.js';
 import { encodeParametricArtifact } from '#artifact-write.js';
-import { faceFlag, faceKind } from '#constants.js';
+import { faceFlag, faceKind, none } from '#constants.js';
 import { createDrawnCheck, drawnCheckLimit } from '#drawn-check.js';
 import type { DrawnFinding } from '#drawn-check.js';
 import { unsoundSlots } from '#drawn-slots.js';
 import { encode, partOf, sectionsOf, tableInput } from '#synthetic.test-support.js';
-import type { CurveSpec, FaceSpec } from '#synthetic.test-support.js';
+import type { CurveSpec, EdgeSpec, FaceSpec } from '#synthetic.test-support.js';
 import type { FaceTable } from '#table.js';
 import { readFaceTable } from '#validate.js';
 
 type Box = readonly [number, number, number, number];
 type Curve = Exclude<CurveSpec, { type: 'raw' | 'bezier' }>;
 
-const tableOf = (...faces: readonly FaceSpec[]): FaceTable => {
+type Sides = EdgeSpec['faces'];
+
+/** A part with the edges between the given faces. */
+const tableWith = (edges: readonly Sides[], ...faces: readonly FaceSpec[]): FaceTable => {
+  const lines = edges.map((sides) => ({
+    faces: sides,
+    points: [
+      [0, 0, 0],
+      [1, 0, 0],
+    ],
+  }));
   // Trusted: some of these faces are what a table may not hold.
-  const read = readFaceTable(encode(tableInput([partOf('faces', sectionsOf(faces, []))])), { trusted: true });
+  const read = readFaceTable(encode(tableInput([partOf('faces', sectionsOf(faces, lines))])), { trusted: true });
   if (!read.ok) {
     throw new Error(read.issues[0].message);
   }
   return read.value;
 };
+
+const tableOf = (...faces: readonly FaceSpec[]): FaceTable => tableWith([], ...faces);
 
 const rectangle = ([u0, u1, v0, v1]: Box): Curve[] => [
   { type: 'line', from: [u0, v0], to: [u1, v0] },
@@ -401,6 +413,113 @@ describe('createDrawnCheck', () => {
     // The same angles a whole turn on, and on the other side.
     expect(findingOf(base, [face(own, 0.2), face(over, 0.4 + 2 * Math.PI)])?.test).toBe('overlap');
     expect(findingOf(base, [face(own, 0.2), face(over, 3)])).toBeUndefined();
+  });
+
+  describe('where two solids touch', () => {
+    const turned = (face: FaceSpec): FaceSpec => ({ ...face, flags: face.flags | faceFlag.reversed });
+    /** The same plane with its `z` the other way: its `v` runs back. */
+    const under = ([u0, u1, v0, v1]: Box): FaceSpec => {
+      const box: Box = [u0, u1, -v1, -v0];
+      return { ...plane(box), surface: [0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, -1] };
+    };
+    const apart: readonly Sides[] = [
+      [0, none],
+      [1, none],
+    ];
+    const overlaps = (edges: readonly Sides[], ...faces: readonly FaceSpec[]) =>
+      createDrawnCheck(tableWith(edges, ...faces)).base.flatMap(({ test, face, other }) =>
+        test === 'overlap' ? [[face, other]] : [],
+      );
+    const wide: Box = [5, 15, 0, 10];
+
+    it('finds no overlap in faces that look opposite ways, and one in faces that look the same way', () => {
+      expect(overlaps(apart, plane(square), turned(plane(wide)))).toEqual([]);
+      expect(overlaps(apart, turned(plane(square)), plane(wide))).toEqual([]);
+      expect(overlaps(apart, plane(square), plane(wide))).toEqual([[0, 1]]);
+      expect(overlaps(apart, turned(plane(square)), turned(plane(wide)))).toEqual([[0, 1]]);
+      // The frame of a plane tells its outside too.
+      expect(overlaps(apart, plane(square), under(wide))).toEqual([]);
+      expect(overlaps(apart, plane(square), turned(under(wide)))).toEqual([[0, 1]]);
+    });
+
+    it.each([
+      { name: 'cylinder', kind: faceKind.cylinder, sizes: [5], v: [1, 4] },
+      { name: 'cone', kind: faceKind.cone, sizes: [5, 0.3], v: [1, 4] },
+      { name: 'sphere', kind: faceKind.sphere, sizes: [5], v: [0.2, 1] },
+      { name: 'torus', kind: faceKind.torus, sizes: [9, 2], v: [0.2, 1] },
+    ] as const)('takes the outside of a $name from its flag alone, whichever way its axis runs', (round) => {
+      const [v0, v1] = round.v;
+      const face: FaceSpec = {
+        kind: round.kind,
+        surface: [...level(0), ...round.sizes],
+        flags: 0,
+        box: [0.2, 1.2, v0, v1],
+        loops: [rectangle([0.2, 1.2, v0, v1])],
+      };
+      // The same face with `y` and `z` turned round: `u` and `v` run back, and a cone opens the other way.
+      const [size, angle] = round.sizes;
+      const sizes = angle === undefined ? [size] : [size, round.kind === faceKind.cone ? -angle : angle];
+      const back: FaceSpec = {
+        ...face,
+        surface: [0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, -1, ...sizes],
+        box: [-1.2, -0.2, -v1, -v0],
+        loops: [rectangle([-1.2, -0.2, -v1, -v0])],
+      };
+      for (const other of [face, back]) {
+        expect(overlaps(apart, face, turned(other))).toEqual([]);
+        expect(overlaps(apart, face, other)).toEqual([[0, 1]]);
+      }
+    });
+
+    it('finds the overlap of a solid with itself, whichever way its faces look', () => {
+      const faces = [plane(square), turned(plane(wide)), plane(square, undefined, 5), plane(square, undefined, 9)];
+      // By one edge, and by a way along edges, given in any order and with a loop in it.
+      expect(overlaps([[0, 1]], ...faces)).toEqual([[0, 1]]);
+      const way: readonly Sides[] = [
+        [3, 1],
+        [0, 2],
+        [2, 3],
+        [3, 0],
+      ];
+      expect(overlaps(way, ...faces)).toEqual([[0, 1]]);
+      const gap: readonly Sides[] = [
+        [3, 1],
+        [0, 2],
+        [2, 2],
+      ];
+      expect(overlaps(gap, ...faces)).toEqual([]);
+    });
+
+    it('calls nothing a contact where no edge names a face: its solid is not known', () => {
+      const faces = [plane(square), turned(plane(wide))];
+      expect(overlaps([], ...faces)).toEqual([[0, 1]]);
+      expect(overlaps([[0, none]], ...faces)).toEqual([[0, 1]]);
+      expect(overlaps([[1, none]], ...faces)).toEqual([[0, 1]]);
+    });
+
+    it('holds an overlap against a step though the faces touch others, as they did in the base', () => {
+      // Three solids: 1 stands on 0 throughout, and 2 comes to lie in 1.
+      const edges: readonly Sides[] = [...apart, [2, none]];
+      const at = (from: number) =>
+        tableWith(edges, plane([0, 40, 0, 10]), turned(plane(square)), turned(plane([from, from + 10, 0, 10])));
+      const check = createDrawnCheck(at(20));
+      expect(check.base).toEqual([]);
+      const all = [0, 1, 2].map((face) => [0, face] as const);
+      expect(check.findingOf(at(12), all)).toBeUndefined();
+      const overlap = { test: 'overlap', part: 0, face: 1, other: 2 };
+      expect(check.findingOf(at(5), all)).toEqual(overlap);
+      expect(check.findingOf(at(5), [[0, 2]])).toEqual(overlap);
+      expect(check.findingOf(at(20), all)).toBeUndefined();
+    });
+
+    it('looks at each step which way the faces look: a contact of the base excuses nothing', () => {
+      const base = tableWith(apart, plane(square), under(wide));
+      const check = createDrawnCheck(base);
+      expect(check.base).toEqual([]);
+      expect(check.findingOf(base, [[0, 1]])).toBeUndefined();
+      const drawn = tableWith(apart, plane(square), plane(wide));
+      expect(check.findingOf(drawn, [[0, 1]])?.test).toBe('overlap');
+    });
   });
 
   it('answers that a step has too much to test, by count', () => {

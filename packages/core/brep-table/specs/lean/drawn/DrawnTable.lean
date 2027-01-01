@@ -8,6 +8,10 @@ Proved, for a face without a finding: every point of every trim is in the face's
 them (`hole_stays`, `hole_apart`). For `overlap` the other way: a finding is a point that both faces hold
 (`overlap_true`).
 
+Two solids that touch are no finding (`covers`): their faces there look opposite ways, and then no point near is in both
+(`contact_apart`). Where the two look the same way, each solid is in the other (`covers_inside`). Faces that edges join
+are one solid's, and told of whichever way they look (`covers_joined`).
+
 `hole_stays` and `hole_apart` rest on this: a trim, line or arc, is on one side of a closed run of lines and arcs that it
 shares no point with (`trim_keeps_side`). For two arcs it is proved at the line where a point is as far, by its power,
 from both circles: an arc is cut where it meets that line, and between the cuts one of the chords stands in for its arc
@@ -22,7 +26,9 @@ two ends and with how much of its circle it covers: the angles that give them ar
 code holds the ends against the records. Nor are the whole turns at which the code compares the loops of a closed face,
 the pairs of the base that it does not tell of again, and the limits of its work; its unit tests have those. That two
 trims share no point does not follow from `nothing_crosses`: of a trim that touches the outline or another hole, nothing
-is said but for its own point. What a kernel would draw is not modelled at all.
+is said but for its own point. That the
+flags of a table give the outsides of its solids, and that edges join no two solids, are premises; which faces a walk
+along the edges joins is given, as `joined`. What a kernel would draw is not modelled at all.
 -/
 set_option linter.unusedSectionVars false
 namespace DrawnTable
@@ -2435,6 +2441,91 @@ theorem frame_find {f : Frame K} (xx : f.x.dot f.x = 1) (yy : f.y.dot f.y = 1) (
     f.find (f.at_ p) = p := by
   cases p; unfold Frame.find Frame.at_ Vec.sub Vec.dot at *; simp only [Pt.mk.injEq]; constructor <;> grind
 
+/-! ### Two solids that touch
+
+A face has its solid behind it: near one of its points, off its edges, the solid is what lies against its outside `n`. -/
+
+@[grind] def Vec.neg (a : Vec K) : Vec K := ⟨-a.x, -a.y, -a.z⟩
+@[grind] def Vec.cross (a b : Vec K) : Vec K := ⟨a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x⟩
+@[grind] def Vec.scale (k : K) (a : Vec K) : Vec K := ⟨k * a.x, k * a.y, k * a.z⟩
+
+/-- The outside of a plane face, by its flag `reversed`. -/
+def Frame.out (f : Frame K) (reversed : Bool) : Vec K := let z := f.x.cross f.y; if reversed then z.neg else z
+
+def Behind (o n y : Vec K) : Prop := (y.sub o).dot n < 0
+
+/-- Whether two faces on one surface, with the outsides `n` and `m`, are where two solids touch. `joined` says that edges
+lead from the one to the other, or that it is not known. -/
+def contact (n m : Vec K) (joined : Bool) : Bool := !joined && decide (n.dot m < 0)
+
+/-- What the check says of two faces on one surface. -/
+def covers (e : K) (a b : Placed K) (n m : Vec K) (joined : Bool) (samples : List (Pt K)) : Bool :=
+  !contact n m joined && overlap e a b samples
+
+theorem dot_scale (a n : Vec K) (k : K) : a.dot (n.scale k) = k * a.dot n := by grind
+
+theorem dot_self (n : Vec K) : 0 ≤ n.dot n := by
+  have square (a : K) : 0 ≤ a * a := by
+    have := signs a a
+    rcases (by grind : 0 < a ∨ a = 0 ∨ a < 0) with h | h | h
+    · have := this.1 h h; grind
+    · grind
+    · have := this.2.2.2.1 h h; grind
+  have := square n.x; have := square n.y; have := square n.z; unfold Vec.dot; grind
+
+/-- **S.** What the check lets pass as a contact is one: no point near it is in both solids. On one surface the two
+outsides are parallel. -/
+theorem contact_apart {n m : Vec K} {k : K} {joined : Bool} (one : m = n.scale k) (touch : contact n m joined = true)
+    (o y : Vec K) : ¬(Behind o n y ∧ Behind o m y) := by
+  simp only [contact, Bool.and_eq_true, decide_eq_true_eq] at touch
+  have away := touch.2
+  subst one
+  rw [dot_scale] at away
+  have square := dot_self n
+  rintro ⟨h, h'⟩
+  unfold Behind at h h'
+  rw [dot_scale] at h'
+  generalize n.dot n = s at *
+  generalize (y.sub o).dot n = t at *
+  have a := signs k s
+  have b := signs k t
+  rcases (by grind : 0 < k ∨ k = 0 ∨ k < 0) with c | c | c
+  · rcases (by grind : s = 0 ∨ 0 < s) with d | d
+    · grind
+    · have := a.1 c d; grind
+  · grind
+  · have := b.2.2.2.1 c h; grind
+
+/-- **S.** And where the check tells of two faces that no edges join, what is behind the one is behind the other: near the
+point that both hold, each solid is in the other. -/
+theorem covers_inside {e : K} {a b : Placed K} {n m : Vec K} {k : K} {samples : List (Pt K)} (one : m = n.scale k)
+    (some : n.dot m ≠ 0) (found : covers e a b n m false samples = true) :
+    (∃ x y, a.holds x = true ∧ b.holds y = true ∧ ((b.at_ y).sub (a.at_ x)).dot ((b.at_ y).sub (a.at_ x)) ≤ e * e) ∧
+    ∀ o y, Behind o n y → Behind o m y := by
+  simp only [covers, contact, Bool.and_eq_true, Bool.not_eq_true', Bool.not_false, Bool.true_and,
+    decide_eq_false_iff_not] at found
+  refine ⟨overlap_true found.2, fun o y h => ?_⟩
+  have same := found.1
+  subst one
+  rw [dot_scale] at same some
+  have square := dot_self n
+  unfold Behind at h ⊢
+  rw [dot_scale]
+  generalize n.dot n = s at *
+  generalize (y.sub o).dot n = t at *
+  have a := signs k s
+  have b := signs k t
+  rcases (by grind : 0 < k ∨ k = 0 ∨ k < 0) with c | c | c
+  · exact b.2.1 c h
+  · grind
+  · rcases (by grind : s = 0 ∨ 0 < s) with d | d
+    · grind
+    · have := a.2.2.1 c d; grind
+
+/-- Faces that edges join are one solid's, and told of whichever way they look. -/
+theorem covers_joined {e : K} {a b : Placed K} {n m : Vec K} {samples : List (Pt K)} :
+    covers e a b n m true samples = overlap e a b samples := by simp [covers, contact]
+
 /-! ### What the tests must not miss
 
 Two holes that touch cross nowhere but at their ends, so `crossing` alone does not say that they share no point. -/
@@ -2477,6 +2568,22 @@ theorem same_place_seen : answers (rectangle 0 30 0 20) [slot 3, slot 3] = (fals
 
 /-- A hole in its place, beside another. -/
 theorem sound_passes : answers (rectangle 0 30 0 20) [slot 3, slot 10] = (false, false, false) := by decide +kernel
+
+/-- The sides of two trays, 20 and 18 high, on one plane; `reversed` turns the outside of the second round. -/
+def sides (reversed joined : Bool) : Bool :=
+  let side (height : Rat) : Face Rat := ⟨⟨0, 30, 0, height⟩, ⟨0, 0⟩, rectangle 0 30 0 height, []⟩
+  let frame : Frame Rat := ⟨⟨0, 0, 0⟩, ⟨0, 1, 0⟩, ⟨0, 0, 1⟩⟩
+  covers limits.e ((side 20).on limits frame) ((side 18).on limits frame) (frame.out false) (frame.out reversed) joined
+    (samplesIn limits.e (sharedBox frame frame (side 20).box (side 18).box))
+
+/-- Two trays side by side touch: no finding. -/
+theorem touching_passes : sides true false = false := by decide +kernel
+
+/-- Two trays on one side of the plane run into each other. -/
+theorem level_sides_seen : sides false false = true := by decide +kernel
+
+/-- A solid that lies against itself is seen too. -/
+theorem thin_wall_seen : sides true true = true := by decide +kernel
 
 end DrawnTable
 
@@ -2610,3 +2717,11 @@ end DrawnTable
 #print axioms DrawnTable.slots_seen
 #print axioms DrawnTable.same_place_seen
 #print axioms DrawnTable.sound_passes
+#print axioms DrawnTable.dot_scale
+#print axioms DrawnTable.dot_self
+#print axioms DrawnTable.contact_apart
+#print axioms DrawnTable.covers_inside
+#print axioms DrawnTable.covers_joined
+#print axioms DrawnTable.touching_passes
+#print axioms DrawnTable.level_sides_seen
+#print axioms DrawnTable.thin_wall_seen

@@ -9,15 +9,19 @@ the blends at its two ends stay apart and on it (`wall_room`); two hollows, or a
 apart by the room asked for (`hollows_apart`, `blend_apart`); a rim is moved by more than the shell's tolerance or by
 nothing the kernel can see (`rim_sure`); the middle of an arc keeps ten times the distance at which the library's circle
 opens the outline (`between_kept`); the ends of a face's trims, rounded to 32 bits, differ by less than the table allows
-(`box_held`); and what is said of a wall depends on the faces of its own shell alone (`credit_own`). What was wrong
-before is a `decide` theorem of each kind.
+(`box_held`); a hollow has room just where its side goes the way of the side it is moved from (`hollow_room`); the solid
+that a face is of is among those it may be of, and what the face says holds for each of them (`owner_among`,
+`said_own`); and what is said of a wall depends on the faces of its own shell alone (`credit_own`). What was wrong before
+is a `decide` theorem of each kind.
 
 The namespace is that of the package's first module, which the runner's audit asks for.
 
 Assumptions. The limits are measured on the kernel and not proved: 0.001 mm for a shell, 1e-10 of the squares for an
 arc through a point, 1e-4 of a box for the table's writer. OpenCascade is not modelled: that it draws what has room is
 what the tests against the kernel say. Numbers here are exact, those of the code are doubles, and lengths come as
-numbers, for their square roots are not modelled. The blend of a wall that is an arc is not modelled: no rule draws it.
+numbers, for their square roots are not modelled. `hollow_room` is of a wall between two square corners. That faces which
+hang together through edges of two trims are of one solid is assumed, and that a solid has a surface by rule on each of
+its faces: a build where one has none is not `exact`. The blend of a wall that is an arc is not modelled: no rule draws it.
 The TypeScript is checked against this model through the goldens `LiftOracle.lean` writes
 (`src/room.differential.test.ts`).
 -/
@@ -221,6 +225,61 @@ theorem fault_one :
     let faces := [⟨true, [⟨1, 7⟩]⟩, ⟨true, [⟨2, 8⟩]⟩]
     7 ∈ credit 1 faces ++ credit 2 faces ∧ 7 ∉ credit 2 faces := by decide +kernel
 
+/-! ## Whose face it is (fault 9)
+
+The surfaces by rule of a solid, and those that a face lies on, are lists of numbers. A piece is the faces that hang
+together through edges of two trims each: they are of one solid. -/
+
+/-- The solids with a surface on every face of a piece. -/
+def owners (piece : List (List Nat)) (solids : List (List Nat)) : List (List Nat) :=
+  solids.filter fun solid => piece.all fun face => face.any fun surface => solid.contains surface
+
+/-- The surfaces on a face that each of its possible solids has, or has the same one of. -/
+def said (same : Nat → Nat → Bool) (face : List Nat) (solids : List (List Nat)) : List Nat :=
+  face.filter fun surface =>
+    !solids.isEmpty && solids.all fun solid => face.any fun other => solid.contains other && same other surface
+
+/-- The solid that a piece is of is always among them: its own surfaces are on its faces. -/
+theorem owner_among {solid : List Nat} {piece solids : List (List Nat)} (known : solid ∈ solids)
+    (own : ∀ face ∈ piece, ∃ surface ∈ face, surface ∈ solid) : solid ∈ owners piece solids := by
+  simp only [owners, List.mem_filter, List.all_eq_true, List.any_eq_true, List.contains_iff_mem]
+  exact ⟨known, own⟩
+
+/-- So what a face says is true of its solid, whichever of them that is: it has that side, or the same one. -/
+theorem said_own {same : Nat → Nat → Bool} {face solid : List Nat} {solids : List (List Nat)} {surface : Nat}
+    (among : solid ∈ solids) (h : surface ∈ said same face solids) :
+    ∃ other ∈ face, other ∈ solid ∧ same other surface = true := by
+  simp only [said, List.mem_filter, Bool.and_eq_true, List.all_eq_true, List.any_eq_true, List.contains_iff_mem] at h
+  exact h.2.2 solid among
+
+/-- A box whose shell has no room, with the side 7 its hollow would have, and a tray with its own side 17 there. As one
+solid the group says that the side 7 is there; the tray alone does not. -/
+theorem fault_nine :
+    let box := [1, 7]; let tray := [17, 8]; let piece := [[7, 17], [8]]
+    let same := fun a b : Nat => a == b
+    7 ∈ said same [7, 17] (owners piece [box ++ tray]) ∧ said same [7, 17] (owners piece [box, tray]) = [17] := by
+  decide +kernel
+
+/-! ## A hollow with no room (fault 9) -/
+
+/-- How far a side of a hollow goes the way of the side it is moved from, times the length of that one. -/
+def ahead (side hollow : Rat × Rat) : Rat := side.1 * hollow.1 + side.2 * hollow.2
+
+/-- Between two walls of `t` on a side of `w` there is room just where the side of the hollow goes ahead. -/
+theorem hollow_room {w t : Rat} (width : 0 < w) :
+    0 < ahead (w, 0) (w - t - t, 0) ↔ ∃ x, t < x ∧ x < w - t := by
+  have product : ahead (w, 0) (w - t - t, 0) = w * (w - t - t) := by unfold ahead; grind
+  rw [product, Rat.mul_pos_iff_of_pos_left width]
+  constructor
+  · intro room
+    exact ⟨w / 2, by grind, by grind⟩
+  · rintro ⟨x, low, high⟩
+    grind
+
+/-- Walls of 12 mm on 20 mm: the side of the hollow is 4 mm long, and runs backwards. -/
+theorem fault_nine_side : ahead (20, 0) (20 - 12 - 12, 0) < 0 ∧ (20 - 12 - 12 : Rat) * (20 - 12 - 12) = 4 * 4 := by
+  decide +kernel
+
 end VertexOwner
 
 #print axioms VertexOwner.blend_touches
@@ -244,3 +303,8 @@ end VertexOwner
 #print axioms VertexOwner.credit_own
 #print axioms VertexOwner.credit_true
 #print axioms VertexOwner.fault_one
+#print axioms VertexOwner.owner_among
+#print axioms VertexOwner.said_own
+#print axioms VertexOwner.fault_nine
+#print axioms VertexOwner.hollow_room
+#print axioms VertexOwner.fault_nine_side

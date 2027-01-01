@@ -168,7 +168,7 @@ describe('ci.yml affected-only lanes', () => {
       billing: { targets: ['test:billing-foundation'], pr: 'queue' },
       'cli-e2e': { targets: ['test:scenarios'], pr: 'queue' },
       size: { targets: ['size'] },
-      formal: { targets: ['formal:tla'], pr: 'queue' },
+      formal: { targets: ['formal:tla', 'formal:lean'], pr: 'queue' },
       'formal-nightly': { targets: ['formal:nightly'], pr: 'queue', queue: 'touched' },
       'geospec-examples': { targets: ['test-geospec'], pr: 'queue' },
       browser: { tags: ['ci:browser'], targets: ['verify-browser'], pr: 'touched' },
@@ -1252,6 +1252,7 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
       tags: ['ci:browser', 'ci:desktop'],
       targets: ['verify-browser', 'size', 'test:viewer-parity', 'formal:tla'],
     },
+    'git-engine': { root: 'libs/git-engine', type: 'lib', targets: ['formal:lean'] },
     cli: {
       root: 'packages/cli',
       type: 'lib',
@@ -1441,6 +1442,19 @@ describe('plan lane selection', { timeout: 30_000 }, () => {
     });
     expect(status, stderr).toBe(0);
     expect(outputs).toMatchObject({ api: 'true', billing: 'true', formal: 'true', browser: 'true', 'cli-e2e': 'true' });
+  });
+
+  it.each([
+    ['a TLA+ model and no Lean one', 'ui', 'true'],
+    ['a Lean model and no TLA+ one', 'git-engine', 'true'],
+    ['neither', 'api', 'false'],
+  ])('should run the formal lane in the merge queue for a project with %s', (_case, project, expected) => {
+    const { status, stderr, outputs } = plan('merge_group', {
+      affected: [project],
+      files: [`${nodes[project]!.root}/src/index.ts`],
+    });
+    expect(status, stderr).toBe(0);
+    expect(outputs['formal']).toBe(expected);
   });
 
   describe('package-check shards (ST-3, ST-4)', () => {

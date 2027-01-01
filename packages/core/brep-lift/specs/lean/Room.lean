@@ -6,7 +6,9 @@ Room — the guards that keep apart what the kernel makes (`packages/core/brep-l
 Each value mirrors a function of the code; a guard passes while its value is above its margin, which is above zero.
 Proved: a blend touches both walls of its corner at the length `trim` (`blend_touches`), and while `wall` is above zero
 the blends at its two ends stay apart and on it (`wall_room`); two hollows, or a blend and what comes near it, stay
-apart by the room asked for (`hollows_apart`, `blend_apart`); a rim is moved by more than the shell's tolerance or by
+apart by the room asked for (`hollows_apart`, `blend_apart`); past a corner the edges of two blends cross, and one blend
+runs out, at the length `past` (`edges_cross`, `edge_runs_out`), and what keeps clear of that tip keeps clear of all
+that the blend has there (`tip_holds`); a rim is moved by more than the shell's tolerance or by
 nothing the kernel can see (`rim_sure`); the middle of an arc keeps ten times the distance at which the library's circle
 opens the outline (`between_kept`); the ends of a face's trims, rounded to 32 bits, differ by less than the table allows
 (`box_held`); a hollow has room just where its side goes the way of the side it is moved from (`hollow_room`); the solid
@@ -66,6 +68,79 @@ theorem wall_room_one {length a : Rat} (guard : 0 < wall length [a]) : a < lengt
 
 /-- A ring 9 mm wide with a blend of 4.6 mm at each rim: no room, though each blend alone has some. -/
 theorem fault_six : wall 9 [trim (46/10) 1 0, trim (46/10) 1 0] < 0 ∧ 0 < wall 9 [trim (46/10) 1 0] := by decide +kernel
+
+/-! ## Past a corner
+
+The edges that blends leave on the flat face are `d` from their walls. One wall comes along `(1, 0)` to the corner at the
+origin and the next leaves along `(c, s)`; for a corner that turns the other way, all is seen in a mirror. -/
+
+/-- How far past its corner a blend goes along its wall: to where it crosses the blend of the next wall, or, where that
+has none, to where it runs out on that wall. -/
+def past (d s c : Rat) (both : Bool) : Rat :=
+  if both then trim d s c else d * ((if 0 ≤ c then c else 0) / (if 0 ≤ s then s else -s))
+
+/-- On the side the corner turns away from, the point at `past` is `d` from both walls: the two edges cross there. The
+square of its distance from the corner is `2 d² / (1 + c)`. -/
+theorem edges_cross {d s c : Rat} (unit : s * s + c * c = 1) (left : 0 ≤ s) (turns : 0 < 1 + c) :
+    s * past d s c true - c * (-d) = d ∧
+      (past d s c true * past d s c true + d * d) * (1 + c) = 2 * (d * d) := by
+  have t : past d s c true * (1 + c) = d * s := by simp only [past, trim, ite_true, ite_eq_left left]; grind
+  have ne : 1 + c ≠ 0 := by grind
+  have cancel : ∀ x y : Rat, (1 + c) * x = (1 + c) * y → x = y := by
+    intro x y h
+    have : (1 + c)⁻¹ * ((1 + c) * x) = (1 + c)⁻¹ * ((1 + c) * y) := by rw [h]
+    grind
+  constructor
+  · apply cancel; grind
+  · apply cancel; grind
+
+/-- Up to a square corner that is no more than `d` along the wall, so the crossing is within `d √2` of the corner. -/
+theorem past_square {d s c : Rat} (distance : 0 ≤ d) (unit : s * s + c * c = 1) (left : 0 ≤ s) (square : 0 ≤ c) :
+    past d s c true ≤ d := by
+  have small : s ≤ 1 := by
+    apply Classical.byContradiction
+    intro h
+    have big : 1 < s := by grind
+    have := Rat.mul_le_mul_of_nonneg_left (Rat.le_of_lt big) left
+    have := Rat.mul_nonneg square square
+    grind
+  have pos : 0 < 1 + c := by grind
+  have bound : d * s ≤ d * (1 + c) := Rat.mul_le_mul_of_nonneg_left (by grind) distance
+  simp only [past, trim, ite_true, ite_eq_left left]
+  rw [Rat.div_def]
+  have := Rat.mul_le_mul_of_nonneg_right bound (Rat.le_of_lt (Rat.inv_pos.mpr pos))
+  have ne : 1 + c ≠ 0 := by grind
+  have : d * (1 + c) * (1 + c)⁻¹ = d := by rw [Rat.mul_assoc, Rat.mul_inv_cancel _ ne, Rat.mul_one]
+  grind
+
+/-- On the side the corner turns to, the point at `past` is on the next wall, `d` from the first. -/
+theorem edge_runs_out {d s c : Rat} (left : 0 < s) (ahead : 0 ≤ c) : s * past d s c false - c * d = 0 := by
+  have ne : s ≠ 0 := by grind
+  simp only [past, Bool.false_eq_true, ite_false, ite_eq_left ahead, ite_eq_left (Rat.le_of_lt left)]
+  grind
+
+/-- All that a blend has past its corner is in the triangle of the corner, the point `d` beside it and the tip: a
+direction `(p, q)` that has those three on one side of `m` has all of it there. So a guard that looks at them is
+enough. -/
+theorem tip_holds {d t p q m x z : Rat} (distance : 0 < d) (corner : 0 ≤ m) (beside : q * d ≤ m)
+    (tip : p * t + q * d ≤ m) (ahead : 0 ≤ x) (low : 0 ≤ z) (high : z ≤ d) (within : x * d ≤ t * z) :
+    p * x + q * z ≤ m := by
+  have scaled : d * (p * x + q * z) ≤ d * m := by
+    have bound : z * m ≤ d * m := Rat.mul_le_mul_of_nonneg_right high corner
+    rcases Classical.em (0 ≤ p) with up | down
+    · have := Rat.mul_le_mul_of_nonneg_left within up
+      have := Rat.mul_le_mul_of_nonneg_left tip low
+      grind
+    · have := Rat.mul_le_mul_of_nonneg_left beside low
+      have : 0 ≤ d * (-p * x) := Rat.mul_nonneg (Rat.le_of_lt distance) (Rat.mul_nonneg (by grind) ahead)
+      grind
+  exact Rat.le_of_mul_le_mul_left scaled distance
+
+/-- At a square corner the crossing is at `(1, 1)` for `d` = 1, and at one of sine 3/5 a blend runs out at `(4/3, 1)`:
+both farther from the corner than `d`, so a disc of that radius holds neither. Past a square corner there is no bound:
+at the cosine -4/5 two edges cross 3 mm on. -/
+theorem corner_fault : past 1 1 0 true = 1 ∧ past 1 (3/5) (4/5) false = 4/3 ∧ past 1 (3/5) (-4/5) true = 3 := by
+  decide +kernel
 
 /-! ## Two hollows, and a blend beside what is cut (faults 2 and 5) -/
 
@@ -287,6 +362,11 @@ end VertexOwner
 #print axioms VertexOwner.wall_room
 #print axioms VertexOwner.wall_room_one
 #print axioms VertexOwner.fault_six
+#print axioms VertexOwner.edges_cross
+#print axioms VertexOwner.past_square
+#print axioms VertexOwner.edge_runs_out
+#print axioms VertexOwner.tip_holds
+#print axioms VertexOwner.corner_fault
 #print axioms VertexOwner.least_le
 #print axioms VertexOwner.le_most
 #print axioms VertexOwner.hollows_apart

@@ -11,8 +11,8 @@ the TypeScript with these goldens. Numbers are
 Commands:
 - `V <one|several|line> <points> <planes>`, each point `<own><holds>` and each plane `<own><diameter>` in bits, prints
   `P <what places the vertex> <its points or planes> <the marked ones>`.
-- `TRIM <radius> <sine> <cosine>`, `WALL <length> <trims>`, `RIM <shift>`, `BETWEEN <distance> <squares>`,
-  `BOX <size> <farthest>`, `GAP <points> <points> <room>` and `BLEND <points> <radius> <points> <room>` print
+- `TRIM <radius> <sine> <cosine>`, `PAST <radius> <sine> <cosine> <1 where both walls have a blend, else 0>`,
+  `WALL <length> <trims>`, `RIM <shift>`, `BETWEEN <distance> <squares>`, `BOX <size> <farthest>`, `GAP <points> <points> <room>` and `BLEND <points> <radius> <points> <room>` print
   `R <the value of the guard>`.
 - `AHEAD <side> <hollow>`, each `<x>,<y>`, prints `R <the product>`.
 - `OWN <faces> <solids>`, each a list of lists separated by `;`, prints `O <solids> <what each face says>`: the solids
@@ -79,6 +79,7 @@ def runLine (faces : List VertexOwner.Face) (line : String) : List VertexOwner.F
     let planes := (items planes).map fun s => (⟨(bits s).1, (bits s).2⟩ : VertexOwner.Plane)
     (faces, [s!"P {placedText (VertexOwner.placeVertex (facesOf known) points planes)}"])
   | ["TRIM", r, s, c] => (faces, value (VertexOwner.trim (number r) (number s) (number c)))
+  | ["PAST", r, s, c, both] => (faces, value (VertexOwner.past (number r) (number s) (number c) (number both != 0)))
   | ["WALL", length, trims] => (faces, value (VertexOwner.wall (number length) (numbers trims)))
   | ["RIM", shift] => (faces, value (VertexOwner.rim (number shift)))
   | ["BETWEEN", distance, squares] => (faces, value (VertexOwner.between (number distance) (number squares)))

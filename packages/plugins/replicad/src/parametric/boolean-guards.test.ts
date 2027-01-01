@@ -345,6 +345,13 @@ const moved: Record<string, string> = {
     .fillet(1, (e) => e.inPlane('XY', 0))`,
   'fillet-shell.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(20).fillet(3, (e) => e.inDirection('Z'))
     .shell(1, (f) => f.inPlane('XY', 20))`,
+  // The edges that two fillets leave cross farther from a corner than the radius, and one runs out on a wall at an angle.
+  'fillet-corner.ts': `drawCircle(20).sketchOnPlane().extrude(10)
+    .cut(drawRectangle(8, 8).translate(p.x, p.x).sketchOnPlane('XY', -1).extrude(20))
+    .fillet(2, (e) => e.inPlane('XY', 10))`,
+  'fillet-run-out.ts': `draw([-20, -20]).hLine(30).line(38.7, 10.1).vLineTo(50).hLineTo(-20).close().sketchOnPlane()
+    .extrude(10).cut(drawCircle(0.6).translate(p.x + 18.3, p.y - 14.6).sketchOnPlane('XY', -5).extrude(40))
+    .fillet(3, (e) => e.inPlane('XY', 10).inPlane('XZ', 20))`,
   // Nothing says where the middle of a straight edge is.
   'fillet-when-box.ts': `drawRectangle(p.x + 40, 30).sketchOnPlane().extrude(20)
     .fillet(1, (e) => e.when(({ element }) => element.pointAt(0.5).z > p.y + 19))`,
@@ -1047,6 +1054,33 @@ describe('boolean guards', () => {
     expect(causes).toEqual(
       expect.arrayContaining([expect.objectContaining({ name: 'shell: a corner keeps its rim' })]),
     );
+  });
+
+  it.each<{ what: string; path: string; within: Record<string, number>; beyond: Record<string, number> }>([
+    {
+      what: 'the edges of two fillets cross on the rim',
+      path: 'fillet-corner.ts',
+      within: { x: 6.72 },
+      beyond: { x: 6.74 },
+    },
+    {
+      what: 'a fillet runs out on a hole',
+      path: 'fillet-run-out.ts',
+      within: { x: -4.6, y: -1.5 },
+      beyond: { x: -4.6, y: -2.9 },
+    },
+  ])('should have no room where $what, and the kernel fails', async ({ path, within, beyond }) => {
+    // These corners have trims with no rule, so neither is drawn: inside its guards a drag waits for other builds.
+    const artifact = await artifactOf(path);
+    expect(planPreview(artifact, changedOf(within)).lane).toBe('anchors');
+    await expect(contentOf(path, within, false)).resolves.toBeDefined();
+    expect(planPreview(artifact, changedOf(beyond))).toMatchObject({
+      lane: 'kernel',
+      causes: expect.arrayContaining([
+        expect.objectContaining({ name: expect.stringContaining('room for a fillet') as string }),
+      ]) as unknown,
+    });
+    await expect(contentOf(path, beyond, false)).rejects.toThrow();
   });
 
   it('should say that two fillets have no room at the base', async () => {

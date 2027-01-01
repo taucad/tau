@@ -14,7 +14,7 @@ import type { SlotResolver } from '#expression.js';
 import { loadModel } from '#fixtures.test-support.js';
 import { finish } from '#lift.js';
 import { committedTrace, fractionOf, goldensOf, isUpdating, randomOf } from '#oracle.test-support.js';
-import { aheadOf, betweenRoom, boxRoom, rimRoom, trimOf, wallRoom } from '#room.js';
+import { aheadOf, betweenRoom, boxRoom, pastOf, rimRoom, trimOf, wallRoom } from '#room.js';
 import { guardBooleans } from '#rules/booleans.js';
 import { interpret } from '#rules/interpret.js';
 import { liftInterpreter } from '#rules/interpreter.js';
@@ -107,7 +107,7 @@ const generate = (seed: number, count: number): Asked[] => {
     size: Math.max(...args.flat().map((item) => Math.abs(item))),
     answer,
   });
-  return Array.from({ length: count }, () => {
+  return Array.from({ length: count }, (_, index) => {
     const [radius, sine, cosine] = [between(0, 9), between(-1, 1), between(-0.9, 1)];
     const [length, trims] = [between(0, 20), [between(0, 9), between(0, 9)].slice(0, random() < 0.3 ? 1 : 2)];
     const shift = random() < 0.5 ? between(0, 2 ** -8, 2 ** -16) : between(0, 2 ** -31, 2 ** -40);
@@ -115,8 +115,15 @@ const generate = (seed: number, count: number): Asked[] => {
     const [size, farthest] = [between(0, 2, 2 ** -10), between(0, 2000)];
     const [x, r] = [between(12, 60), between(0.5, 8)];
     const a = between(0.25, 3);
+    const isBlended = index % 2 === 0;
     return [
       asked('TRIM', [radius, sine, cosine], () => trimOf(math, term(radius), [term(sine), term(cosine)]).v),
+      // A turn with no sine is smooth, and has no corner.
+      asked(
+        'PAST',
+        [radius, sine || 1, cosine, Number(isBlended)],
+        () => pastOf(math, term(radius), [sine || 1, cosine], isBlended).v,
+      ),
       asked('WALL', [length, trims], () => {
         const taken = trims.map((item) => term(item));
         return wallRoom(math, term(length), taken).v;

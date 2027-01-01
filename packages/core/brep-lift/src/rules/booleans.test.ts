@@ -1629,6 +1629,70 @@ describe('finders of edges on extrusions', () => {
     expect(found.failed({ x: 15.1 })).toContainEqual(expect.stringContaining('room for a fillet'));
   });
 
+  const roof = [
+    op('draw', [-5, -3]),
+    op('pen.hLine', 10),
+    op('pen.vLineTo', 6 - 5 / Math.sqrt(3)),
+    op('pen.lineTo', [0, 6]),
+    op('pen.lineTo', [-5, 6 - 5 / Math.sqrt(3)]),
+    op('pen.close'),
+  ];
+  it.each<[string, (x: LiftExpression) => TracedOperation[], number]>([
+    // The corner of the pocket is at `x` + 4: with `r` = 1 the edges of two blends cross at `x` + 5.
+    ['a square corner', (x) => solid(op('drawing.rectangle', 8, 8), 30, [x, x, -5]), 19 / Math.SQRT2 - 5],
+    // The ridge of a roof, 6 mm up, where the outline turns by 60 degrees: they cross 1 / cos 30 past it.
+    ['an obtuse corner', (x) => solid(roof, 30, [0, x, -5]), 19 - 6 - 2 / Math.sqrt(3)],
+  ])('should keep room for where the edges of two blends cross past %s', (_, tool, limit) => {
+    const pocket = (p: Scalars): TracedOperation[] => [
+      ...solid(op('drawing.circle', 20), p['h']!),
+      ...tool(p['x']!),
+      cut,
+    ];
+    const level = rounded({ x: 0 }, pocket, (p) => [op('edges.inPlane', 'XY', p['h'])]);
+    expect(level.finders).toEqual([]);
+    expect(level.failed({ x: limit - 0.01 })).toEqual([]);
+    expect(level.failed({ x: limit + 0.01 })).toContainEqual(expect.stringContaining('room for a fillet'));
+    // Where the upright edge has a blend too, the three meet in a round face, within the radius.
+    const every = rounded({ x: 0 }, pocket, () => []);
+    expect(every.finders).toEqual([]);
+    expect(every.failed({ x: limit + 0.01 })).toEqual([]);
+  });
+
+  it('should keep a later cut off where the edges of two blends cross', () => {
+    const beside = guard({ x: 0 }, (p) => [
+      ...solid(op('drawing.rectangle', 60, 60), 10),
+      ...solid(op('drawing.rectangle', 20, 20), 30, [0, 0, -5]),
+      cut,
+      op('solid.fillet', 3),
+      op('edges.inPlane', 'XY', 10),
+      ...solid(op('drawing.circle', 3), 30, [add(p['x']!, 18), add(p['x']!, 18), -5]),
+      cut,
+    ]);
+    const nearest = 13 + 3 / Math.SQRT2 - 18;
+    expect(beside.failed({ x: nearest + 0.9 })).toEqual([]);
+    expect(beside.failed({ x: nearest - 0.01 })).toContainEqual(expect.stringContaining('stay apart'));
+  });
+
+  it('should keep room for where a blend runs out on a wall at an angle', () => {
+    // The chosen edge ends at `x` = 10, on a wall that goes on by 30 degrees: 3 mm from the edge that is 5.2 mm on.
+    const plate = [
+      op('draw', [-20, -20]),
+      op('pen.hLine', 30),
+      op('pen.line', 30, 30 / Math.sqrt(3)),
+      op('pen.vLineTo', 50),
+      op('pen.hLineTo', -20),
+      op('pen.close'),
+    ];
+    const found = rounded(
+      { x: 20, y: -12, r: 3 },
+      (p) => [...solid(plate, p['h']!), ...solid(op('drawing.rectangle', 1, 1), 30, [p['x']!, p['y']!, -5]), cut],
+      (p) => [op('edges.inPlane', 'XY', p['h']), op('edges.inPlane', 'XZ', 20)],
+    );
+    expect(found.finders).toEqual([]);
+    expect(found.failed({ x: 15, y: -16 })).toEqual([]);
+    expect(found.failed({ x: 14, y: -17 })).toContainEqual(expect.stringContaining('room for a fillet'));
+  });
+
   it('should keep that room round a corner the kernel carries the fillet over', () => {
     const plate: Model = (p) => [
       ...solid(op('drawing.roundedRectangle', p['w'], p['l'], 4), p['h']!),

@@ -39,7 +39,7 @@ numbers; it never predicts topology.
   them places it: by a point of its outline, or else by the diameter of its circle. Whatever else goes through the vertex
   at the base is then ignored. With neither, the planes that go through it at the base place it by chance, whichever
   solid or part they are of, and each parameter that moves one is `equality`. `specs/lean/VertexOwner.lean` proves this
-  rule, and `specs/lean/Room.lean` the guards that keep room for blends and hollows.
+  rule, and `specs/lean/Room.lean` the guards that keep room for blends, their corners and hollows.
 - **An outline does not cross itself.** Every outline drawn by hand is looked at, also under a shell and in a solid of
   revolution. One that crosses or touches itself at the base has no `exact` parameters, and one side coming to another
   in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
@@ -100,7 +100,8 @@ numbers; it never predicts topology.
   by neighbours), and past a fixed count of face pairs both operands are `program-too-large`.
 - **A finder on extrusions finds the same edges.** Each clause of a finder of edges is decided for every wall and every
   end of the extrusions, along one axis, that a solid or a boolean is made of, and each keeps its side of what the
-  clause names. A fillet there also keeps room for its blends. A box that takes part of a wall, a plane across a circle,
+  clause names. A fillet there also keeps room for its blends, and past a corner for the point where the edges of two
+  blends cross, or where one blend runs out on a wall at an angle. A box that takes part of a wall, a plane across a circle,
   `ofLength`, a direction that turns, a sharp corner or extrusions along two axes leave the fillet to the kernel, and so
   does the point where the blends of two level edges meet at a sharp outer corner.
 - **A callback that picks edges by their middles is held too.** Where the script tests the middle of each edge (Replicad's

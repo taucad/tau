@@ -311,8 +311,10 @@ final class AgentSession {
     /// Whether what waits may go to the model that is at work. Not when the person has picked another one since, which
     /// can be one on this device so that nothing leaves it.
     private func canJoin(_ model: String) -> Bool {
-        !ModelCatalog.isOnDevice(model) && app.models.choice(app.content.pack, in: own) == chosen
-            && (app.models.canSee(model) || kept.allSatisfy(\.pictures.isEmpty))
+        mayJoin(
+            isOnDevice: ModelCatalog.isOnDevice(model), isSameChoice: app.models.choice(app.content.pack, in: own) == chosen,
+            canSee: app.models.canSee(model), hasPictures: !kept.allSatisfy(\.pictures.isEmpty)
+        )
     }
 
     /// The assistant is about to be asked, so this is the moment for what waits.
@@ -811,7 +813,7 @@ final class AgentSession {
             log = nil
             // Nobody who asked for something is left without a word, whatever the model does.
             var isByApp = false
-            if isAnswered, problem == nil, asking == nil, reply.allSatisfy(\.isWhitespace) {
+            if appSpeaks(isAnswered: isAnswered, hasProblem: problem != nil, hasQuestion: asking != nil, isSilent: reply.allSatisfy(\.isWhitespace)) {
                 clearReply()
                 if let last = lastWords.said(isLast: team?.isLast ?? true, of: work, in: team) { (reply, isByApp) = last }
             }
@@ -887,19 +889,12 @@ final class AgentSession {
                     [["role": "user", "content": .array(request.pictures.map(\.block) + [ask])]], to: pick,
                     as: [["type": "text", "text": .string(words.joined(separator: "\n\n"))]], with: [], atMost: 1_000
                 ) { _ in }
-                return Self.name(in: reply.text)
+                return projectNameIn(answer: reply.text)
             } catch let error where modelFailed(fault: error.answerFault) {
                 app.models.rest(pick.model)
             } catch { return nil }
         }
         return nil
-    }
-
-    /// `nil` for a hyphen, which says that nothing new is asked for, and for what cannot be a name.
-    private static func name(in answer: String) -> String? {
-        let name = answer.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "-–—.*`\"“”")))
-        guard !name.isEmpty, name.count <= 48, !name.contains(where: \.isNewline), refusalOfRequest(words: name) == nil else { return nil }
-        return name
     }
 
     /// Returns once no project is being made for the request.

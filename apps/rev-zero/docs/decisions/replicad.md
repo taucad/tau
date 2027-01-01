@@ -21,3 +21,13 @@ The mends of Replicad are a patch over the package (`core/replicad/js/replicad.p
 A script that imports what a module does not have got `undefined`, and failed later at another place with “fuseAll is not a function”. Now the use of such a name says which module lacks it and, for a method, what it is a method of. A type may be imported like a value, so the import alone is no mistake. A script that asks a whole module whether it has something still gets an answer.
 
 When the library fails over its own variables, their names tell nobody anything. The message says that the call failed and what is mostly the reason. A mistake in the script's own text keeps its words, because they name what is written there.
+
+## D1013: A cut or a join that loses faces which nothing reached has failed
+
+A cut or a join changes only what the other shapes reach. OpenCascade breaks that where faces lie almost on each other, and says that all went well. The heads of twelve screws lay across the line where the flat side of a pylon goes over into a curved one. Cutting them away took 272,455 of its 272,588 cm³ and left 1,755 walls inside that bound nothing. The next step, making triangles for a measurement, filled such a wall again for each piece of its rim. It took 1.5 s for each of 1,436 pieces, up to eleven times over, and heard no request to stop. So one measurement held up every thread of a project for good.
+
+After each cut and join, every face that lies outside the boxes of all other shapes has to be in the result, as itself or as what became of it (`lost` in `core/replicad/cpp/simplify.hpp`). If one is missing, the step fails with its line and what to do. This never refuses a right result, because no right result loses such a face. It does not find every wrong one: a cut that changes nothing passes, and so does a mistake close to the tool. For the 18 examples and parts that build without the app's libraries, all shapes and triangles are the same as before, and the time is within what it varies by.
+
+A shape can still hold walls inside, from a file or from a step that is no cut or join. They get no triangles, because they bound nothing.
+
+That a job ends is not promised by this. A limit on every job does that, and is a piece of its own.

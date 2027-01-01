@@ -6,7 +6,7 @@ import SwiftUI
 /// A part and a pin are found, and a wire is written, by the core. What a board may do is the core's too: here is no switch
 /// that lets one move, and none that this could turn on.
 extension AgentTool {
-    static let lookUpPartSummary = "Look up an electronic part that the app has, such as a board, a servo or a supply, or find those that fit a word or two: its file, what each pin is called and does, and its limits. Do so before you name a part or a pin of a circuit. It changes nothing."
+    static let lookUpPartSummary = "Look up an electronic part that the app has, such as a board, a servo or a supply, or find those that fit a word or two: its file, what each pin is called and does, and its limits. Do so before you name a part or a pin of a circuit. It is for what is wired, powered or programmed; for a body to build around, and for everything else that is bought, use find_part. It changes nothing."
 
     static let connectPinsSummary = "Join two pins of the open circuit with a wire, or take one out, and build it. Name each by its part and what the maker calls it: “Pico GP15” and “Servo SIG”. The app finds the holes of the breadboard and the row of a connector, so never work them out. What a wire is for belongs in a net, which you write with edit_model. The result says where the wire went, whether that is what is meant, and which rules do not pass."
 

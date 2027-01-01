@@ -2,8 +2,9 @@
 /**
  * The faces of a part as a set. A kernel may list the same faces in another order after an edit, and may start a loop
  * at another corner, run it the other way, turn a plane's frame, put a corner on a straight edge or cut a whole circle
- * or tube open at another angle; none of these changes what is drawn. Two parts are the same when their faces pair off,
- * one to one, on the same surface with the same trims.
+ * or tube open at another angle. Where two planes lie on each other it may write either: one is the other from behind,
+ * with its `reversed` flag turned too. None of these changes what is drawn. Two parts are the same when their faces pair
+ * off, one to one, on the same surface with the same outside and the same trims.
  */
 import type { WritableSection } from '#artifact.js';
 import { angularU, angularV, dot, frameWords, lengthV, placed, placeFrame, tau, twoSteps } from '#compare-numbers.js';
@@ -11,6 +12,7 @@ import type { Numbers } from '#compare-numbers.js';
 import { curveType, faceFlag, faceKind } from '#constants.js';
 import { surfaceRecordLength } from '#records.js';
 import type { PartWords } from '#records.js';
+import { isSameSide, senseOf } from '#writings.js';
 
 /** One part of a table, with the numbers it is drawn with. */
 export type PartSide = Readonly<{
@@ -376,8 +378,11 @@ export function matchFaces(
     return true;
   };
 
-  /** How a face's parameters read in those of another on the same surface; undefined on different surfaces. */
-  const mapBetween = (face: number, other: number): ParameterMap | undefined => {
+  /**
+   * How a face's parameters read in those of another on the same surface; undefined on different surfaces. The normal of
+   * a plane is the same while `sense` is 1, and the opposite one where it is -1.
+   */
+  const mapBetween = (face: number, other: number, sense = 1): ParameterMap | undefined => {
     const [p, q] = [a.frames, b.frames];
     const [f, g] = [face * frameWords, other * frameWords];
     const kind = a.words.faces[face * 16]!;
@@ -398,7 +403,7 @@ export function matchFaces(
     }
     const isSpun = isRound(kind);
     for (let word = kind === faceKind.plane || isSpun ? 9 : 3; word < frameWords; word++) {
-      if (!near(p[f + word]!, q[g + word]!, tolerances.angle)) {
+      if (!near(p[f + word]!, sense * q[g + word]!, tolerances.angle)) {
         return undefined;
       }
     }
@@ -638,18 +643,27 @@ export function matchFaces(
   };
   const sameFace = (face: number, other: number): boolean => {
     const [at, twin] = [face * 16, other * 16];
+    const ownKind = a.words.faces[at]!;
+    // A plane may be written from behind; its normal and its flag then both turn.
+    const sense =
+      ownKind === faceKind.plane ? senseOf(dot(a.frames, face * frameWords + 9, b.frames, other * frameWords + 9)) : 1;
     // Kind, loop count, flags and material. How well the writer came near to the trims is no part of what is drawn.
     for (const word of [0, 3, 4, 6]) {
       const changed = a.words.faces[at + word]! ^ b.words.faces[twin + word]!;
-      if ((word === 4 ? changed & ~faceFlag.approximatedTrims : changed) !== 0) {
+      if ((word === 4 ? changed & ~(faceFlag.approximatedTrims | faceFlag.reversed) : changed) !== 0) {
         return false;
       }
     }
-    const between = mapBetween(face, other);
+    const [reversed, twinReversed] = [a.words.faces[at + 4]!, b.words.faces[twin + 4]!].map(
+      (flags) => (flags & faceFlag.reversed) !== 0,
+    ) as [boolean, boolean];
+    if (!isSameSide(sense, reversed, twinReversed)) {
+      return false;
+    }
+    const between = mapBetween(face, other, sense);
     if (!between) {
       return false;
     }
-    const ownKind = a.words.faces[at]!;
     // An `offsetOf` face is trimmed in the frame and the parameters of its base.
     const kind =
       ownKind === faceKind.offsetOf

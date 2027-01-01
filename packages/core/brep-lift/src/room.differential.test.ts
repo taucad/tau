@@ -14,7 +14,18 @@ import type { SlotResolver } from '#expression.js';
 import { loadModel } from '#fixtures.test-support.js';
 import { finish } from '#lift.js';
 import { committedTrace, fractionOf, goldensOf, isUpdating, randomOf } from '#oracle.test-support.js';
-import { aheadOf, betweenRoom, boxRoom, rimRoom, trimOf, wallRoom } from '#room.js';
+import {
+  aheadOf,
+  betweenRoom,
+  boxRoom,
+  onceRoom,
+  quarterRoom,
+  rimRoom,
+  ringRoom,
+  riseRoom,
+  trimOf,
+  wallRoom,
+} from '#room.js';
 import { guardBooleans } from '#rules/booleans.js';
 import { interpret } from '#rules/interpret.js';
 import { liftInterpreter } from '#rules/interpreter.js';
@@ -193,7 +204,60 @@ const sides = sidesOf(20_261_233, 120);
 const pieces = piecesOf(20_261_234, 240);
 const listsText = (lists: ReadonlyArray<readonly number[]>): string =>
   lists.map((list) => (list.length > 0 ? list.join(',') : '-')).join(';');
-const questions = generate(20_261_231, 120);
+/** How far past its end an arc meets a face again, and what it leaves of its circle. */
+const arcsOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const between = (low: number, high: number): number => Math.round((low + random() * (high - low)) * 1024) / 1024;
+  return Array.from({ length: count }, () => {
+    const [past, rest] = [between(-1.5, 1.5), between(0, 6.25)];
+    return {
+      line: `ONCE ${fractionOf(past)} ${fractionOf(rest)}`,
+      size: 7,
+      answer: () => onceRoom(math, term(past), term(rest)).v,
+    };
+  });
+};
+/** A torus and those it is the offset of: how far the tube is from the axis, and how wide each is. */
+const ringsOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const between = (low: number, high: number): number => Math.round((low + random() * (high - low)) * 1024) / 1024;
+  return Array.from({ length: count }, (_, index) => {
+    const major = between(0.5, 20);
+    const minors = Array.from({ length: 1 + (index % 3) }, () => between(0.1, 24));
+    return {
+      line: `RING ${fractionOf(major)} ${minors.map((minor) => fractionOf(minor)).join(',')}`,
+      size: 24,
+      answer: () =>
+        ringRoom(
+          math,
+          term(major),
+          minors.map((minor) => term(minor)),
+        ).v,
+    };
+  });
+};
+/** An end past a quarter point; a line that rises about an axis. */
+const reviewedOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const between = (low: number, high: number): number => Math.round((low + random() * (high - low)) * 1024) / 1024;
+  return Array.from({ length: count }, (_, index) => {
+    const line = (name: string, ...values: readonly number[]): string =>
+      `${name} ${values.map((value) => fractionOf(value)).join(' ')}`;
+    if (index % 2 === 0) {
+      const [past, quarter, radius] = [between(-0.125, 1.75), 1.5, between(0.0625, 2)];
+      const answer = (): number => quarterRoom(math, [term(past), quarter], term(radius)).v;
+      return { line: line('QUARTER', past, quarter, radius), size: 2, answer };
+    }
+    const [rise, length] = [between(-0.5, 0.5), between(1, 4000)];
+    return { line: line('RISE', rise, length), size: 4000, answer: () => riseRoom(math, term(rise), term(length)).v };
+  });
+};
+const questions = [
+  ...generate(20_261_231, 120),
+  ...arcsOf(20_270_101, 120),
+  ...ringsOf(20_270_102, 120),
+  ...reviewedOf(20_270_103, 240),
+];
 const builds = facesOf(20_261_232, 120);
 const shells = [0, 1, 2];
 const sorted = (walls: Iterable<number>): string => [...new Set(walls)].toSorted((a, b) => a - b).join(',');

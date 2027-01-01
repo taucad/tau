@@ -13,6 +13,7 @@ use openusd::vt::Value;
 use openusd_schemas::geom::{self, XformCache};
 
 use super::rules::{self, Opens};
+use super::prim_name;
 use super::{From, Newer, Reading, Refused, Scripted, Seats, Turns, Why, Written};
 use crate::electronics::circuit::{
     Actuator, By, Channel, ChannelKind, Circuit, Functions, Join, Kind, Net, Number, Part, Pin, Pull, Regulator, Role, Source, Way,
@@ -377,6 +378,30 @@ impl<'a> Reader<'a> {
         self.pins.get(target).copied().ok_or_else(not_there)
     }
 
+    /// The pin that a script calls by this name, such as `R1.1`, `Power/U1.VIN` or the name of a pin of the part itself, below a
+    /// prim. Nothing where no part stands below it: then the prim is a circuit that is built elsewhere. The error is that there are
+    /// parts and none has one such pin.
+    fn scripted_pin(&self, at: usize, name: &'static str, target: &Path, said: &str, pin_names: &[String]) -> Read<Option<u32>> {
+        if !self.parts.keys().any(|part| part.has_prefix(target)) {
+            return Ok(None);
+        }
+        let (part, pin) = said.rsplit_once('.').unwrap_or(("", said));
+        let inside: String = part.split('/').filter(|name| !name.is_empty()).map(|name| format!("/{}", prim_name(name))).collect();
+        let number = pin.strip_prefix("pin").unwrap_or(pin).parse::<u32>().ok();
+        let found = Path::new(&format!("{target}{inside}")).ok().and_then(|path| self.parts.get(&path)).and_then(|part| {
+            let of = &self.out.parts[*part as usize];
+            let own = of.first_pin..of.first_pin + of.pins;
+            let only = |is_it: &dyn Fn(usize) -> bool| {
+                let mut all = own.clone().filter(|one| is_it(*one as usize));
+                all.next().filter(|_| all.next().is_none())
+            };
+            let by_prim = || only(&|one| self.pin_paths[one].rsplit('/').next() == Some(pin));
+            // A name that two pins have names neither.
+            by_prim().or_else(|| only(&|one| number.is_some() && self.out.pins[one].number == number)).or_else(|| only(&|one| pin_names[one] == pin))
+        });
+        found.map(Some).ok_or_else(|| self.spoken[at].refuse(Why::NotThere { name, target: format!("{said} of {target}"), what: "pin" }))
+    }
+
     /// The pin of the part itself.
     fn own_pin(&mut self, at: usize, part: u32, name: &'static str) -> Read<Option<u32>> {
         let Some(target) = self.spoken[at].target(name)? else { return Ok(None) };
@@ -465,7 +490,12 @@ impl<'a> Reader<'a> {
         for (pin, Waiting { at, seat, seat_name, .. }) in waiting.iter().enumerate() {
             let Some(seat) = seat else { continue };
             if let Some(name) = seat_name.as_ref().filter(|name| !name.is_empty() && !self.pins.contains_key(seat)) {
-                self.scripted.push(Scripted { from: From::Seat(pin as u32), path: seat.to_string(), name: name.clone() });
+                let Some(hole) = self.scripted_pin(*at, names::SEAT_NAME, seat, name, &pin_names)? else {
+                    self.scripted.push(Scripted { from: From::Seat(pin as u32), path: seat.to_string(), name: name.clone() });
+                    continue;
+                };
+                self.out.joins.push(Join { a: pin as u32, b: hole, by: By::Seat });
+                join_paths.push(self.pin_paths[pin].clone());
                 continue;
             }
             let hole = self.pin(*at, names::SEAT, seat)?;
@@ -489,7 +519,7 @@ impl<'a> Reader<'a> {
             let part = self.above(&self.spoken[at].path, names::PART);
             let circuit = self.above(&self.spoken[at].path, names::CIRCUIT);
             let is_inside = part.is_some_and(|part| circuit.is_none_or(|circuit| self.spoken[part].path.has_prefix(&self.spoken[circuit].path)));
-            let (pins, scripted) = self.net_pins(at)?;
+            let (pins, scripted) = self.net_pins(at, &pin_names)?;
             let role = self.spoken[at].word(names::NET_ROLE, &names::NET_ROLES)?;
             if let Some(part) = part.filter(|_| is_inside) {
                 if let Some((path, _)) = scripted.first() {
@@ -782,8 +812,8 @@ impl<'a> Reader<'a> {
         Ok(Waiting { at, domain, seat: spoken.target(names::SEAT)?, seat_name: spoken.text(names::SEAT_NAME)? })
     }
 
-    /// The pins of a net, and those that only a script knows: the prim and the name.
-    fn net_pins(&mut self, at: usize) -> Read<(Vec<u32>, Vec<(String, String)>)> {
+    /// The pins of a net, and those that only a script knows which is not run here: the prim and the name.
+    fn net_pins(&mut self, at: usize, pin_names: &[String]) -> Read<(Vec<u32>, Vec<(String, String)>)> {
         let targets = self.spoken[at].targets(names::NET_PINS)?;
         if targets.is_empty() {
             return Err(self.spoken[at].refuse(Why::Needs(names::NET_PINS)));
@@ -801,7 +831,10 @@ impl<'a> Reader<'a> {
             match (texts.get(place).filter(|name| !name.is_empty()), self.pins.get(target)) {
                 (_, Some(pin)) => pins.push(*pin),
                 (Some(name), None) if self.stage.prim(target.clone()).map_err(Refused::file)?.is_valid().map_err(Refused::file)? => {
-                    scripted.push((target.to_string(), name.clone()));
+                    match self.scripted_pin(at, names::NET_PINS_NAMES, target, name, pin_names)? {
+                        Some(pin) => pins.push(pin),
+                        None => scripted.push((target.to_string(), name.clone())),
+                    }
                 }
                 _ => {
                     self.pin(at, names::NET_PINS, target)?;

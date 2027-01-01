@@ -1,0 +1,104 @@
+#usda 1.0
+(
+    defaultPrim = "Bench"
+    metersPerUnit = 0.001
+    kilogramsPerUnit = 1
+    upAxis = "Z"
+    doc = "The servo on a Pico with its circuit on a board of its own. The circuit is servo-board.tsx, written in tscircuit's words. This file adds what such a script has no words for: the program that the Pico runs, and the pointer that the servo turns. Nothing has been built by hand yet."
+)
+
+def Xform "Bench" (
+    kind = "assembly"
+)
+{
+    def Xform "Circuit" (
+        prepend references = @./servo-board.tsx@
+    )
+    {
+        over "Pico"
+        {
+            def Scope "Program" (
+                prepend apiSchemas = ["TauElecBehaviourAPI"]
+            )
+            {
+                uniform int tau:elec:behaviour:schema = 1
+                custom double tau:elec:value:angle = 90 (
+                    customData = {
+                        dictionary tau = {
+                            bool live = 1
+                            double least = 0
+                            double most = 180
+                            double perSecond = 240
+                            string unit = "deg"
+                        }
+                    }
+                    doc = "Where the pointer stands"
+                )
+                # Its least and its most are the ends that the servo's sheet has, so the board can send no other.
+                custom double tau:elec:value:pulse = 0.00145 (
+                    customData = {
+                        dictionary tau = {
+                            string is = "0.0005 + angle / 180 * 0.0019"
+                            double least = 0.0005
+                            double most = 0.0024
+                            string unit = "s"
+                        }
+                    }
+                )
+
+                def Scope "ServoOut" (
+                    prepend apiSchemas = ["TauElecChannelAPI"]
+                )
+                {
+                    rel tau:elec:channel:pin = </Bench/Circuit/Pico/Pins/GP15>
+                    uniform token tau:elec:channel:kind = "pwm"
+                    double tau:elec:channel:period = 0.02 (
+                        customData = {
+                            dictionary tau = {
+                                string source = "Luxorparts SG90 data sheet, https://www.kjell.com/globalassets/mediaassets/701916_87897_datasheet_en.pdf"
+                            }
+                        }
+                    )
+                    rel tau:elec:channel:width = </Bench/Circuit/Pico/Program.tau:elec:value:pulse>
+                    # What the pin does while nobody has allowed the board to move anything.
+                    uniform token tau:elec:channel:unarmed = "low"
+                }
+            }
+        }
+    }
+
+    def Xform "Pointer" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
+    )
+    {
+        float physics:mass = 0.002
+        double3 xformOp:translate = (45.5, 0, 31.4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Xform "Needle" (
+            prepend payload = @./pointer.scad@
+        )
+        {
+        }
+    }
+
+    def PhysicsFixedJoint "PointerOnHorn"
+    {
+        rel physics:body0 = </Bench/Circuit/Servo/Horn>
+        rel physics:body1 = </Bench/Pointer>
+        point3f physics:localPos0 = (0, 0, 3.4)
+        point3f physics:localPos1 = (0, 0, 0)
+    }
+
+    def PhysicsFixedJoint "ServoOnTable"
+    {
+        rel physics:body1 = </Bench/Circuit/Servo/Body>
+        point3f physics:localPos0 = (40, 0, 0)
+    }
+}
+
+def PhysicsScene "World"
+{
+    vector3f physics:gravityDirection = (0, 0, -1)
+    float physics:gravityMagnitude = 9810
+}

@@ -22,7 +22,7 @@ use openusd::vt::{Dictionary, Value};
 use openusd_schemas::geom::XformCache;
 
 use super::mapper::{self, PARAMETERS, SOURCE};
-use super::{Checked, Space, failed, joints, jumpers, look, open_checked, shown, source_of, stuff, tendons, used};
+use super::{Checked, Scripts, Space, failed, joints, jumpers, look, open_checked, shown, source_of, stuff, tendons, used};
 use crate::engine::{EngineError, ExportFormat};
 use crate::contact::{self, Contacts, Together};
 use crate::inspect::{self, Claimed, Depth, MAXIMUM_TRIANGLES, Measured, Place, Point, Surface};
@@ -202,7 +202,9 @@ pub(crate) fn package(
     let files = Recorder::new(&files);
     let is_assembly = mapper::is_layer(entry) && entry != WRAPPER;
     let overrides = if is_assembly { overrides } else { &[] };
-    let Checked { stage, mut used, .. } = open_checked(entry, &files, &planner.kernels, overrides)?;
+    let scripts = Scripts::until(stop);
+    let Checked { stage, mut used, .. } = open_checked(entry, &files, &planner.kernels, overrides, &scripts)?;
+    scripts.all_hold()?;
     used::models(&stage, &mut used, &Input { path: entry, files: &files, overrides, planner }, stop)?;
     // Others cannot see that something is missing.
     if let Some((one, fault)) = used.iter().find_map(|one| Some((one, one.faults.first()?))) {
@@ -222,7 +224,7 @@ pub(crate) fn uses(planner: &Planner, files: &Arc<dyn Files>, entry: &str, overr
         return Ok("[]".to_owned());
     }
     let files = Recorder::new(files);
-    let Checked { stage, mut used, .. } = open_checked(entry, &files, &planner.kernels, overrides)?;
+    let Checked { stage, mut used, .. } = open_checked(entry, &files, &planner.kernels, overrides, &Scripts::default())?;
     used::models(&stage, &mut used, &Input { path: entry, files: &files, overrides, planner }, &Stop::default())?;
     let prims = used.into_iter().map(|one| Ok((stage.prim(one.name.as_str()).map_err(failed)?, one)));
     Ok(json::uses(&prims.collect::<Result<Vec<_>, EngineError>>()?).to_string())

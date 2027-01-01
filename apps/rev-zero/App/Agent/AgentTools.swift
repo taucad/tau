@@ -180,7 +180,7 @@ enum AgentTool: String, CaseIterable {
             return object(["edits": ["type": "array", "items": edit], "expect": expect], required: ["edits", "expect"])
         case .writeAssembly:
             let file = object([
-                "path": ["type": "string", "description": "Such as post.scad, core.field or shared/sizes.scad: letters, digits, - and _, ending in .scad, .field, .ts or .usda."],
+                "path": ["type": "string", "description": "Such as post.scad, core.field or shared/sizes.scad: letters, digits, - and _, ending in .scad, .field, .ts, .tsx or .usda."],
                 "text": ["type": "string", "description": "The complete text."],
             ], required: ["path", "text"])
             return object([
@@ -192,7 +192,7 @@ enum AgentTool: String, CaseIterable {
         case .placeBeside:
             return object([
                 "name": ["type": "string", "description": "What the person would call it, in sentence case. The name of a thing that is there already moves that one."],
-                "file": ["type": "string", "description": "For a new thing: the path of its model, such as candlestick.scad, ending in .scad, .field, .ts or .usda. The file of a thing that is there makes another one like it."],
+                "file": ["type": "string", "description": "For a new thing: the path of its model, such as candlestick.scad, ending in .scad, .field, .ts, .tsx or .usda. The file of a thing that is there makes another one like it."],
                 "text": ["type": "string", "description": "The complete text of a new file."],
                 "real_thing": ["type": "string", "enum": .array(RealThing.all.map { .string($0.id) }), "description": .string("A real thing the app has, instead of a file and a text. Take it rather than draw one: \(RealThing.brief).")],
                 "part": ["type": "string", "description": "A part from the library or one of the project's own, as find_part names it, such as rev0/iso-4762, instead of a file and a text."],
@@ -1501,7 +1501,7 @@ nonisolated enum AssemblyError: LocalizedError {
         switch self {
         case .noAssembly: "The project is not an assembly yet, so `assembly` is needed: the USDA text that places the parts."
         case .badPath(let path) where isPartsCopy(path: path): "\(path) belongs to a part from the library, which nobody changes in a project. To set the part, write its choices and values where it is placed: see find_part. A part of the project's own lies in parts/own/, in a folder with its name."
-        case .badPath(let path): "“\(path)” cannot be a file here. Use letters, digits, - and _, with the ending .scad, .field, .ts or .usda, and give its text."
+        case .badPath(let path): "“\(path)” cannot be a file here. Use letters, digits, - and _, with the ending .scad, .field, .ts, .tsx or .usda, and give its text."
         case .cannotRemove(let path): "“\(path)” cannot be removed: it is not there, or the model starts in it."
         }
     }

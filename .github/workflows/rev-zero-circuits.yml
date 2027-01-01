@@ -10,6 +10,17 @@ on:
     paths: &paths
       - apps/rev-zero/core/link/**
       - apps/rev-zero/core/physics/**
+      # A circuit that is written as a script: what runs it, what it becomes, and how a model reads it.
+      - apps/rev-zero/core/replicad/build.rs
+      - apps/rev-zero/core/replicad/Cargo.toml
+      - apps/rev-zero/core/replicad/js/circuit/**
+      - apps/rev-zero/core/replicad/src/circuit.rs
+      - apps/rev-zero/core/replicad/src/ffi.rs
+      - apps/rev-zero/core/replicad/src/lib.rs
+      - apps/rev-zero/core/replicad/src/prepare.rs
+      - apps/rev-zero/core/src/tscircuit/**
+      - apps/rev-zero/core/src/usd/mapper.rs
+      - apps/rev-zero/core/src/usd/scripts.rs
       - apps/rev-zero/core/src/electronics/**
       - apps/rev-zero/core/src/protocol/attempt.rs
       - apps/rev-zero/core/src/protocol/bench.rs
@@ -49,10 +60,13 @@ on:
       - apps/rev-zero/core/examples/circuits.*
       - apps/rev-zero/core/examples/electronics_*
       - apps/rev-zero/core/examples/electronics_library/**
+      - apps/rev-zero/core/examples/tscircuit.*
+      - apps/rev-zero/core/examples/tscircuit/**
       - apps/rev-zero/core/examples/wiring_rules.*
       - apps/rev-zero/content/electronics/**
       # The circuit that the assistant is shown is wired and tried.
       - apps/rev-zero/content/pack.json
+      - apps/rev-zero/content/examples/servo-on-a-board/**
       - apps/rev-zero/content/examples/servo-on-a-pico/**
       - apps/rev-zero/content/schema/tauElec/**
       - apps/rev-zero/scripts/build-physics.sh
@@ -111,8 +125,24 @@ jobs:
         with:
           path: apps/rev-zero/core/physics/native/linux
           key: rev-zero-solver-${{ runner.os }}-${{ hashFiles('apps/rev-zero/scripts/build-physics.sh', 'apps/rev-zero/core/physics/mujoco/**') }}
+      - name: Toolchain
+        run: |
+          rustup toolchain install 1.98 --profile minimal
+          rustup default 1.98
       - name: Prepare MuJoCo
         run: CC=clang CXX=clang++ scripts/build-physics.sh linux
+      # What runs a circuit's script. Apple's systems have it, and OpenCascade is not needed.
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: --no-install-recommends libjavascriptcoregtk-4.1-dev
+      # The pieces that Rev0 and tscircuit both read. They stay in tscircuit's source (MIT), at the version whose answers are kept.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: tscircuit/core
+          ref: da6ca1e91ead2e3c35b8a55fc3c505a721f5c330
+          path: tscircuit-core
+          sparse-checkout: tests
+          persist-credentials: false
       - name: Compare the breadboard and the Pico with the script that writes them
         run: python3 scripts/electronics.py --check
       # A circuit read from its file, what is joined in it, every rule of wiring broken once, and the parts that come with
@@ -120,9 +150,12 @@ jobs:
       # the checklist, with which of them run after each edit. And its servo in a trial: with its program, with each wire out,
       # and with a port that gives too little (ELC-I18). And the assistant's tools take each wire out and put it back.
       # And studies of it: a part's warmth, the moment it is plugged in, and each single fault, with how much is solved again.
+      # And circuits written as scripts: each piece of tscircuit's own tests against what tscircuit says of it, the same example
+      # as a script, what runs again after an edit, and what is refused with its line.
       - name: Compare circuits with known answers
         working-directory: apps/rev-zero/core
         run: |
           examples=(circuit_tests circuits electronics_usd electronics_bench electronics_connect electronics_faults electronics_link electronics_library electronics_trial wiring_rules)
-          cargo build --locked --release --features physics "${examples[@]/#/--example=}"
+          cargo build --locked --release --features physics,scripts "${examples[@]/#/--example=}" --example=tscircuit
           for example in "${examples[@]}"; do "target/release/examples/$example"; done
+          target/release/examples/tscircuit "$GITHUB_WORKSPACE/tscircuit-core"

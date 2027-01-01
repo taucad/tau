@@ -2,7 +2,7 @@
 # Compiles core/ for iPhone, the simulator and the Mac, and writes the Swift package the app links
 # and the list of licences it shows. The first time it also builds MuJoCo and OpenCascade, which takes a while.
 #
-# KERNELS= (empty) leaves Replicad and OpenCascade out (charter D24).
+# KERNELS= (empty) leaves Replicad and OpenCascade out (charter D24). Circuits written as scripts are in every build (D970).
 #
 # Usage: scripts/build-core.sh [device|simulator|mac|all]   (default: all)
 set -euo pipefail
@@ -44,7 +44,7 @@ for target in "${targets[@]}"; do
   scripts/build-physics.sh "$(place "$target")"
   # Optimising across all crates at once takes minutes after every change. Only a phone needs it.
   if [[ "$target" == *-sim ]]; then export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16; fi
-  cargo build --locked --release --lib --manifest-path core/Cargo.toml --target "$target" --features "physics,$kernels"
+  cargo build --locked --release --lib --manifest-path core/Cargo.toml --target "$target" --features "physics,scripts,$kernels"
 done
 
 [[ -z "$kernels" ]] || kernel_files | tr '\n' '\0' | xargs -0 shasum -a 256 > "$sums"

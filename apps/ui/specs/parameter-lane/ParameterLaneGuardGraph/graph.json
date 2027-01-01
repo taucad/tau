@@ -1,0 +1,2001 @@
+{
+  "initial": [156],
+  "fields": [
+    "act",
+    "anchors",
+    "ans",
+    "checks",
+    "drag",
+    "ev",
+    "evals",
+    "known",
+    "preview",
+    "prog",
+    "rec",
+    "rend",
+    "run",
+    "shown",
+    "st",
+    "step",
+    "sup",
+    "unchecked",
+    "used",
+    "vain"
+  ],
+  "values": [
+    [
+      ["Cancel"],
+      ["Commit"],
+      ["Compared", "yes", 2],
+      ["Compared", "yes", 3],
+      ["Compared", "yes", 4],
+      ["EstimateAhead"],
+      ["Init"],
+      ["KernelAnswers"],
+      ["Move", 1],
+      ["Move", 2],
+      ["Move", 3],
+      ["PaneShows", "p1", 2, "plain"],
+      ["PaneShows", "p1", 2, "program"],
+      ["PaneShows", "p1", 3, "plain"],
+      ["PaneShows", "p1", 3, "program"],
+      ["PaneShows", "p1", 4, "plain"],
+      ["PaneShows", "p1", 4, "program"],
+      ["ProgramAnswers", "yes"],
+      ["Refuse"],
+      ["ReleaseUnchanged"],
+      ["Scrub"],
+      ["Start", "exact", 2],
+      ["Start", "exact", 3]
+    ],
+    [
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 2 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 3 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } }],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } }],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 3 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 2 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 3 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 2 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 3 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } }],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } }],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 2, "c": { "b": 1, "t": false }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 3 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 3 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 2 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 3 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [{ "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 2 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 2, "c": { "b": 2, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 2, "c": { "b": 2, "t": true }, "value": { "exact": 2 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 2, "c": { "b": 2, "t": true }, "value": { "exact": 3 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } },
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 3, "c": { "b": 1, "t": false }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 3, "c": { "b": 2, "t": false }, "value": { "exact": 2 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 3, "c": { "b": 2, "t": false }, "value": { "exact": 3 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 3, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 2 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 3, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 3, "t": false }, "value": { "exact": 2 } },
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 2 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 3, "t": false }, "value": { "exact": 2 } },
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 3, "c": { "b": 3, "t": false }, "value": { "exact": 2 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 3, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 3 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 3, "t": false }, "value": { "exact": 3 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 3, "t": false }, "value": { "exact": 3 } },
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "exact", "rec": { "exact": 1 }, "v": 3 },
+        "wants": true
+      },
+      {
+        "builds": [
+          { "b": 3, "c": { "b": 3, "t": false }, "value": { "exact": 3 } },
+          { "b": 2, "c": { "b": 2, "t": false }, "value": { "exact": 2 } },
+          { "b": 1, "c": { "b": 1, "t": true }, "value": { "exact": 1 } }
+        ],
+        "refused": false,
+        "samples": [
+          { "b": 3, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } },
+          { "b": 2, "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } }
+        ],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": true
+      },
+      {
+        "builds": [{ "b": 3, "c": { "b": 3, "t": false }, "value": { "exact": 3 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 3, "c": { "b": 3, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 3, "c": { "b": 3, "t": true }, "value": { "exact": 2 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 3, "c": { "b": 3, "t": true }, "value": { "exact": 3 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 4, "c": { "b": 1, "t": false }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 4, "c": { "b": 3, "t": false }, "value": { "exact": 2 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 4, "c": { "b": 3, "t": false }, "value": { "exact": 3 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 4, "c": { "b": 4, "t": true }, "value": { "exact": 1 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 4, "c": { "b": 4, "t": true }, "value": { "exact": 2 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      },
+      {
+        "builds": [{ "b": 4, "c": { "b": 4, "t": true }, "value": { "exact": 3 } }],
+        "refused": false,
+        "samples": [],
+        "wanted": { "par": "none", "rec": { "exact": 1 }, "v": 1 },
+        "wants": false
+      }
+    ],
+    [
+      { "b": 1, "has": true },
+      { "b": 2, "has": true },
+      { "b": 3, "has": true },
+      { "b": 4, "has": true }
+    ],
+    [[2], [3], [4], []],
+    [
+      { "at": 1, "on": false, "par": "none", "pend": false, "sent": false },
+      { "at": 1, "on": true, "par": "exact", "pend": false, "sent": true },
+      { "at": 1, "on": true, "par": "exact", "pend": true, "sent": false },
+      { "at": 1, "on": true, "par": "exact", "pend": true, "sent": true },
+      { "at": 2, "on": true, "par": "exact", "pend": false, "sent": true },
+      { "at": 2, "on": true, "par": "exact", "pend": true, "sent": false },
+      { "at": 2, "on": true, "par": "exact", "pend": true, "sent": true },
+      { "at": 3, "on": true, "par": "exact", "pend": false, "sent": true },
+      { "at": 3, "on": true, "par": "exact", "pend": true, "sent": false },
+      { "at": 3, "on": true, "par": "exact", "pend": true, "sent": true }
+    ],
+    [1, 2, 3, 4],
+    [
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 1 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 1 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 1 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 1 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } },
+        { "c": 2, "ok": true, "rec": { "exact": 2 }, "tr": false, "value": { "exact": 2 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } },
+        { "c": 3, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } },
+        { "c": 3, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } },
+        { "c": 3, "ok": true, "rec": { "exact": 3 }, "tr": false, "value": { "exact": 3 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } },
+        { "c": 3, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } },
+        { "c": 3, "ok": true, "rec": { "exact": 3 }, "tr": false, "value": { "exact": 3 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 1 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 1 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } },
+        { "c": 2, "ok": true, "rec": { "exact": 3 }, "tr": false, "value": { "exact": 3 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } },
+        { "c": 3, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } },
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } },
+        { "c": 3, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } },
+        { "c": 3, "ok": true, "rec": { "exact": 2 }, "tr": false, "value": { "exact": 2 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } },
+        { "c": 3, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } },
+        { "c": 3, "ok": true, "rec": { "exact": 2 }, "tr": false, "value": { "exact": 2 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 2 }, "tr": false, "value": { "exact": 2 } }
+      ],
+      [
+        { "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+        { "c": 2, "ok": true, "rec": { "exact": 3 }, "tr": false, "value": { "exact": 3 } }
+      ],
+      [{ "c": 1, "ok": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } }]
+    ],
+    [true],
+    [
+      {
+        "asked": 0,
+        "c": { "b": 0, "t": false },
+        "free": false,
+        "k": "none",
+        "released": false,
+        "value": { "exact": 1 }
+      },
+      {
+        "asked": 1,
+        "c": { "b": 1, "t": true },
+        "free": false,
+        "k": "program",
+        "released": false,
+        "value": { "exact": 1 }
+      },
+      {
+        "asked": 1,
+        "c": { "b": 1, "t": true },
+        "free": false,
+        "k": "program",
+        "released": false,
+        "value": { "exact": 2 }
+      },
+      {
+        "asked": 1,
+        "c": { "b": 1, "t": true },
+        "free": false,
+        "k": "program",
+        "released": true,
+        "value": { "exact": 2 }
+      },
+      {
+        "asked": 2,
+        "c": { "b": 1, "t": true },
+        "free": true,
+        "k": "program",
+        "released": true,
+        "value": { "exact": 1 }
+      },
+      {
+        "asked": 3,
+        "c": { "b": 1, "t": true },
+        "free": true,
+        "k": "program",
+        "released": true,
+        "value": { "exact": 1 }
+      }
+    ],
+    [
+      { "b": 1, "c": { "b": 1, "t": true } },
+      { "b": 2, "c": { "b": 2, "t": true } },
+      { "b": 3, "c": { "b": 3, "t": true } },
+      { "b": 4, "c": { "b": 4, "t": true } }
+    ],
+    [{ "exact": 1 }, { "exact": 2 }, { "exact": 3 }],
+    [
+      { "k": "commit", "s": { "par": "none", "rec": { "exact": 1 }, "v": 1 } },
+      { "k": "none", "s": { "par": "none", "rec": { "exact": 1 }, "v": 1 } },
+      { "k": "scrub", "s": { "par": "exact", "rec": { "exact": 1 }, "v": 1 } },
+      { "k": "scrub", "s": { "par": "exact", "rec": { "exact": 1 }, "v": 2 } },
+      { "k": "scrub", "s": { "par": "exact", "rec": { "exact": 1 }, "v": 3 } }
+    ],
+    [
+      { "on": false, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+      { "on": true, "rec": { "exact": 1 }, "tr": false, "value": { "exact": 1 } },
+      { "on": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 1 } },
+      { "on": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 2 } },
+      { "on": true, "rec": { "exact": 1 }, "tr": true, "value": { "exact": 3 } },
+      { "on": true, "rec": { "exact": 2 }, "tr": false, "value": { "exact": 2 } },
+      { "on": true, "rec": { "exact": 3 }, "tr": false, "value": { "exact": 3 } }
+    ],
+    [
+      { "p1": { "b": 1, "c": { "b": 1, "t": true } } },
+      { "p1": { "b": 2, "c": { "b": 1, "t": false } } },
+      { "p1": { "b": 2, "c": { "b": 2, "t": false } } },
+      { "p1": { "b": 2, "c": { "b": 2, "t": true } } },
+      { "p1": { "b": 3, "c": { "b": 1, "t": false } } },
+      { "p1": { "b": 3, "c": { "b": 2, "t": false } } },
+      { "p1": { "b": 3, "c": { "b": 3, "t": false } } },
+      { "p1": { "b": 3, "c": { "b": 3, "t": true } } },
+      { "p1": { "b": 4, "c": { "b": 1, "t": false } } },
+      { "p1": { "b": 4, "c": { "b": 3, "t": false } } },
+      { "p1": { "b": 4, "c": { "b": 4, "t": true } } }
+    ],
+    ["idle", "loading"],
+    ["kernel", "none", "program"],
+    [0, 1, 2, 3],
+    [[]],
+    [
+      { "bare": 0, "drags": 0, "fails": 0, "leaves": 0, "moves": 0, "refusals": 0, "unchecked": 0 },
+      { "bare": 0, "drags": 1, "fails": 0, "leaves": 0, "moves": 0, "refusals": 0, "unchecked": 0 },
+      { "bare": 0, "drags": 1, "fails": 0, "leaves": 0, "moves": 0, "refusals": 1, "unchecked": 0 },
+      { "bare": 0, "drags": 1, "fails": 0, "leaves": 0, "moves": 1, "refusals": 0, "unchecked": 0 },
+      { "bare": 0, "drags": 1, "fails": 0, "leaves": 0, "moves": 1, "refusals": 1, "unchecked": 0 }
+    ],
+    [0]
+  ],
+  "views": [
+    [0, 3, 0, 3, 0, 0, 23, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0],
+    [0, 3, 0, 3, 0, 0, 23, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3, 0],
+    [0, 3, 0, 3, 0, 0, 23, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 1, 0],
+    [0, 3, 0, 3, 0, 0, 23, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 3, 0],
+    [0, 4, 0, 3, 0, 0, 23, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0],
+    [0, 4, 0, 3, 0, 0, 23, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 3, 0],
+    [0, 4, 0, 3, 0, 0, 23, 0, 4, 0, 0, 1, 1, 0, 1, 0, 1, 0, 2, 0],
+    [0, 4, 0, 3, 0, 0, 23, 0, 4, 0, 0, 1, 1, 0, 1, 0, 1, 0, 3, 0],
+    [0, 4, 0, 3, 0, 0, 23, 0, 4, 0, 0, 1, 1, 0, 1, 0, 1, 0, 4, 0],
+    [0, 6, 0, 3, 0, 1, 2, 0, 4, 0, 0, 1, 1, 0, 1, 0, 2, 0, 4, 0],
+    [0, 10, 0, 3, 0, 1, 11, 0, 4, 0, 0, 1, 1, 0, 1, 0, 2, 0, 2, 0],
+    [0, 10, 0, 3, 0, 1, 11, 0, 4, 0, 0, 1, 1, 0, 1, 0, 2, 0, 4, 0],
+    [0, 10, 0, 3, 0, 1, 11, 0, 5, 0, 0, 1, 1, 0, 1, 0, 2, 0, 4, 0],
+    [0, 15, 0, 3, 0, 1, 20, 0, 0, 0, 0, 1, 1, 0, 1, 0, 2, 0, 1, 0],
+    [0, 15, 0, 3, 0, 1, 20, 0, 0, 0, 0, 1, 1, 0, 1, 0, 2, 0, 3, 0],
+    [0, 15, 0, 3, 0, 1, 20, 0, 4, 0, 0, 1, 1, 0, 1, 0, 2, 0, 3, 0],
+    [0, 15, 0, 3, 0, 1, 20, 0, 4, 0, 0, 1, 1, 0, 1, 0, 2, 0, 4, 0],
+    [0, 17, 0, 3, 0, 2, 5, 0, 5, 0, 0, 1, 1, 0, 1, 0, 3, 0, 4, 0],
+    [0, 20, 0, 3, 0, 2, 14, 0, 0, 0, 0, 1, 1, 0, 1, 0, 3, 0, 3, 0],
+    [0, 22, 0, 3, 0, 2, 18, 0, 0, 0, 0, 1, 1, 0, 1, 0, 3, 0, 3, 0],
+    [0, 24, 0, 3, 0, 2, 9, 0, 5, 0, 0, 1, 1, 0, 1, 0, 3, 0, 4, 0],
+    [0, 26, 0, 3, 0, 1, 2, 0, 0, 0, 0, 1, 1, 1, 1, 0, 2, 0, 4, 0],
+    [0, 31, 0, 3, 0, 1, 11, 0, 0, 0, 0, 1, 1, 2, 1, 0, 2, 0, 2, 0],
+    [0, 31, 0, 3, 0, 1, 11, 0, 0, 0, 0, 1, 1, 2, 1, 0, 2, 0, 4, 0],
+    [0, 34, 0, 3, 0, 2, 5, 0, 0, 0, 0, 1, 1, 2, 1, 0, 3, 0, 4, 0],
+    [0, 36, 0, 3, 0, 2, 9, 0, 0, 0, 0, 1, 1, 2, 1, 0, 3, 0, 4, 0],
+    [0, 42, 0, 3, 0, 1, 20, 0, 0, 0, 0, 1, 1, 2, 1, 0, 2, 0, 1, 0],
+    [0, 42, 0, 3, 0, 1, 20, 0, 0, 0, 0, 1, 1, 2, 1, 0, 2, 0, 3, 0],
+    [0, 42, 0, 3, 0, 1, 20, 0, 0, 0, 0, 1, 1, 2, 1, 0, 2, 0, 4, 0],
+    [0, 45, 0, 3, 0, 2, 14, 0, 0, 0, 0, 1, 1, 2, 1, 0, 3, 0, 3, 0],
+    [0, 47, 0, 3, 0, 2, 18, 0, 0, 0, 0, 1, 1, 2, 1, 0, 3, 0, 3, 0],
+    [0, 54, 0, 3, 0, 2, 5, 0, 0, 0, 0, 1, 1, 4, 1, 0, 3, 0, 4, 0],
+    [0, 57, 0, 3, 0, 2, 14, 0, 0, 0, 0, 1, 1, 4, 1, 0, 3, 0, 3, 0],
+    [0, 60, 0, 3, 0, 2, 5, 0, 0, 0, 0, 1, 1, 4, 1, 0, 3, 0, 4, 0],
+    [0, 63, 0, 3, 0, 2, 14, 0, 0, 0, 0, 1, 1, 4, 1, 0, 3, 0, 3, 0],
+    [0, 68, 0, 3, 0, 2, 18, 0, 0, 0, 0, 1, 1, 6, 1, 0, 3, 0, 3, 0],
+    [0, 70, 0, 3, 0, 2, 18, 0, 0, 0, 0, 1, 1, 6, 1, 0, 3, 0, 3, 0],
+    [0, 73, 0, 3, 0, 2, 9, 0, 0, 0, 0, 1, 1, 6, 1, 0, 3, 0, 4, 0],
+    [0, 75, 0, 3, 0, 2, 9, 0, 0, 0, 0, 1, 1, 6, 1, 0, 3, 0, 4, 0],
+    [1, 1, 0, 3, 0, 0, 23, 0, 0, 0, 1, 0, 5, 0, 1, 0, 1, 0, 3, 0],
+    [1, 2, 0, 3, 0, 0, 23, 0, 0, 0, 1, 0, 5, 0, 1, 0, 1, 0, 3, 0],
+    [1, 2, 0, 3, 0, 0, 23, 0, 0, 0, 2, 0, 6, 0, 1, 0, 1, 0, 1, 0],
+    [1, 2, 0, 3, 0, 0, 23, 0, 0, 0, 2, 0, 6, 0, 1, 0, 1, 0, 3, 0],
+    [1, 2, 0, 3, 0, 0, 23, 0, 3, 0, 2, 0, 6, 0, 1, 0, 1, 0, 3, 0],
+    [1, 2, 0, 3, 0, 0, 23, 0, 3, 0, 2, 0, 6, 0, 1, 0, 1, 0, 4, 0],
+    [1, 3, 0, 3, 0, 0, 23, 0, 0, 0, 1, 0, 5, 0, 1, 1, 1, 0, 1, 0],
+    [1, 3, 0, 3, 0, 0, 23, 0, 0, 0, 1, 0, 5, 0, 1, 1, 1, 0, 3, 0],
+    [1, 3, 0, 3, 0, 0, 23, 0, 0, 0, 2, 0, 6, 0, 1, 1, 1, 0, 1, 0],
+    [1, 3, 0, 3, 0, 0, 23, 0, 0, 0, 2, 0, 6, 0, 1, 1, 1, 0, 3, 0],
+    [1, 3, 0, 3, 0, 0, 23, 0, 3, 0, 1, 0, 5, 0, 1, 0, 1, 0, 2, 0],
+    [1, 3, 0, 3, 0, 0, 23, 0, 3, 0, 1, 0, 5, 0, 1, 0, 1, 0, 4, 0],
+    [1, 3, 0, 3, 0, 0, 23, 0, 3, 0, 1, 0, 5, 0, 1, 2, 1, 0, 1, 0],
+    [1, 3, 0, 3, 0, 0, 23, 0, 3, 0, 1, 0, 5, 0, 1, 2, 1, 0, 3, 0],
+    [1, 3, 0, 3, 0, 0, 23, 0, 3, 0, 2, 0, 6, 0, 1, 0, 1, 0, 4, 0],
+    [1, 3, 0, 3, 0, 0, 23, 0, 3, 0, 2, 0, 6, 0, 1, 2, 1, 0, 3, 0],
+    [1, 8, 0, 3, 0, 1, 11, 0, 3, 0, 2, 0, 6, 0, 1, 0, 2, 0, 4, 0],
+    [1, 9, 0, 3, 0, 1, 11, 0, 3, 0, 1, 0, 5, 0, 1, 0, 2, 0, 2, 0],
+    [1, 9, 0, 3, 0, 1, 11, 0, 3, 0, 1, 0, 5, 0, 1, 0, 2, 0, 4, 0],
+    [1, 9, 0, 3, 0, 1, 11, 0, 3, 0, 2, 0, 6, 0, 1, 0, 2, 0, 4, 0],
+    [1, 12, 0, 3, 0, 1, 20, 0, 0, 0, 1, 0, 5, 0, 1, 0, 2, 0, 3, 0],
+    [1, 13, 0, 3, 0, 1, 20, 0, 0, 0, 1, 0, 5, 0, 1, 0, 2, 0, 3, 0],
+    [1, 13, 0, 3, 0, 1, 20, 0, 0, 0, 2, 0, 6, 0, 1, 0, 2, 0, 1, 0],
+    [1, 13, 0, 3, 0, 1, 20, 0, 0, 0, 2, 0, 6, 0, 1, 0, 2, 0, 3, 0],
+    [1, 13, 0, 3, 0, 1, 20, 0, 3, 0, 2, 0, 6, 0, 1, 0, 2, 0, 3, 0],
+    [1, 13, 0, 3, 0, 1, 20, 0, 3, 0, 2, 0, 6, 0, 1, 0, 2, 0, 4, 0],
+    [1, 21, 0, 3, 0, 2, 18, 0, 0, 0, 1, 0, 5, 0, 1, 0, 3, 0, 3, 0],
+    [1, 23, 0, 3, 0, 2, 9, 0, 3, 0, 2, 0, 6, 0, 1, 0, 3, 0, 4, 0],
+    [1, 29, 0, 3, 0, 1, 11, 0, 0, 0, 2, 0, 6, 2, 1, 0, 2, 0, 4, 0],
+    [1, 30, 0, 3, 0, 1, 11, 0, 0, 0, 1, 0, 5, 2, 1, 0, 2, 0, 2, 0],
+    [1, 30, 0, 3, 0, 1, 11, 0, 0, 0, 1, 0, 5, 2, 1, 0, 2, 0, 4, 0],
+    [1, 30, 0, 3, 0, 1, 11, 0, 0, 0, 2, 0, 6, 2, 1, 0, 2, 0, 4, 0],
+    [1, 35, 0, 3, 0, 2, 9, 0, 0, 0, 2, 0, 6, 2, 1, 0, 3, 0, 4, 0],
+    [1, 39, 0, 3, 0, 1, 20, 0, 0, 0, 1, 0, 5, 2, 1, 0, 2, 0, 3, 0],
+    [1, 40, 0, 3, 0, 1, 20, 0, 0, 0, 1, 0, 5, 2, 1, 0, 2, 0, 3, 0],
+    [1, 40, 0, 3, 0, 1, 20, 0, 0, 0, 2, 0, 6, 2, 1, 0, 2, 0, 1, 0],
+    [1, 40, 0, 3, 0, 1, 20, 0, 0, 0, 2, 0, 6, 2, 1, 0, 2, 0, 3, 0],
+    [1, 40, 0, 3, 0, 1, 20, 0, 0, 0, 2, 0, 6, 2, 1, 0, 2, 0, 4, 0],
+    [1, 46, 0, 3, 0, 2, 18, 0, 0, 0, 1, 0, 5, 2, 1, 0, 3, 0, 3, 0],
+    [1, 67, 0, 3, 0, 2, 18, 0, 0, 0, 1, 0, 5, 6, 1, 0, 3, 0, 3, 0],
+    [1, 69, 0, 3, 0, 2, 18, 0, 0, 0, 1, 0, 5, 6, 1, 0, 3, 0, 3, 0],
+    [1, 72, 0, 3, 0, 2, 9, 0, 0, 0, 2, 0, 6, 6, 1, 0, 3, 0, 4, 0],
+    [1, 74, 0, 3, 0, 2, 9, 0, 0, 0, 2, 0, 6, 6, 1, 0, 3, 0, 4, 0],
+    [2, 37, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 2, 0],
+    [2, 37, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [2, 37, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [2, 37, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 1, 0],
+    [2, 37, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 3, 0],
+    [2, 37, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 1, 0],
+    [2, 37, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 3, 0],
+    [2, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 2, 0],
+    [2, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [2, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [2, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 1, 0],
+    [2, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 3, 0],
+    [2, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 1, 0],
+    [2, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 3, 0],
+    [2, 48, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 1, 0],
+    [2, 48, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [2, 48, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [2, 48, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 1, 0],
+    [2, 48, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 3, 0],
+    [2, 48, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 2, 0, 0, 3, 0],
+    [2, 48, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 1, 0],
+    [2, 48, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [2, 48, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [2, 48, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 1, 0],
+    [2, 48, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 3, 0],
+    [2, 48, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 2, 0, 0, 3, 0],
+    [2, 50, 1, 3, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 0, 0, 0, 2, 0],
+    [2, 50, 1, 3, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 0, 0, 0, 3, 0],
+    [2, 50, 1, 3, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 0, 0, 0, 4, 0],
+    [2, 50, 1, 3, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 1, 0, 0, 1, 0],
+    [2, 50, 1, 3, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 1, 0, 0, 3, 0],
+    [2, 50, 1, 3, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 2, 0, 0, 1, 0],
+    [2, 50, 1, 3, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 2, 0, 0, 3, 0],
+    [2, 51, 1, 3, 0, 1, 22, 0, 0, 1, 2, 0, 0, 3, 0, 0, 0, 0, 1, 0],
+    [2, 51, 1, 3, 0, 1, 22, 0, 0, 1, 2, 0, 0, 3, 0, 0, 0, 0, 3, 0],
+    [2, 51, 1, 3, 0, 1, 22, 0, 0, 1, 2, 0, 0, 3, 0, 0, 0, 0, 4, 0],
+    [2, 51, 1, 3, 0, 1, 22, 0, 0, 1, 2, 0, 0, 3, 0, 1, 0, 0, 1, 0],
+    [2, 51, 1, 3, 0, 1, 22, 0, 0, 1, 2, 0, 0, 3, 0, 1, 0, 0, 3, 0],
+    [2, 51, 1, 3, 0, 1, 22, 0, 0, 1, 2, 0, 0, 3, 0, 2, 0, 0, 3, 0],
+    [3, 65, 0, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 5, 0, 0, 0, 0, 2, 0],
+    [3, 65, 0, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 5, 0, 0, 0, 0, 4, 0],
+    [3, 65, 2, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 5, 0, 0, 0, 0, 2, 0],
+    [3, 65, 2, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 5, 0, 0, 0, 0, 4, 0],
+    [3, 66, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 1, 0],
+    [3, 66, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 3, 0],
+    [3, 66, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 4, 0],
+    [3, 66, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 1, 0],
+    [3, 66, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 3, 0],
+    [3, 66, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 4, 0],
+    [3, 71, 0, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [3, 71, 2, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [3, 76, 0, 3, 0, 2, 10, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [3, 76, 2, 3, 0, 2, 10, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [3, 78, 2, 3, 0, 2, 6, 0, 0, 2, 1, 0, 0, 7, 0, 0, 0, 0, 2, 0],
+    [3, 78, 2, 3, 0, 2, 6, 0, 0, 2, 1, 0, 0, 7, 0, 0, 0, 0, 4, 0],
+    [3, 78, 2, 3, 0, 2, 19, 0, 0, 2, 1, 0, 0, 7, 0, 0, 0, 0, 3, 0],
+    [3, 79, 2, 3, 0, 2, 10, 0, 0, 2, 2, 0, 0, 7, 0, 0, 0, 0, 4, 0],
+    [3, 79, 2, 3, 0, 2, 15, 0, 0, 2, 2, 0, 0, 7, 0, 0, 0, 0, 1, 0],
+    [3, 79, 2, 3, 0, 2, 15, 0, 0, 2, 2, 0, 0, 7, 0, 0, 0, 0, 3, 0],
+    [3, 79, 2, 3, 0, 2, 15, 0, 0, 2, 2, 0, 0, 7, 0, 0, 0, 0, 4, 0],
+    [4, 81, 0, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 9, 0, 0, 0, 0, 3, 0],
+    [4, 81, 3, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 9, 0, 0, 0, 0, 3, 0],
+    [4, 82, 0, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 9, 0, 0, 0, 0, 4, 0],
+    [4, 82, 3, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 9, 0, 0, 0, 0, 4, 0],
+    [4, 84, 3, 3, 0, 3, 17, 0, 0, 3, 1, 0, 0, 10, 0, 0, 0, 0, 3, 0],
+    [4, 85, 3, 3, 0, 3, 8, 0, 0, 3, 2, 0, 0, 10, 0, 0, 0, 0, 4, 0],
+    [5, 0, 0, 3, 3, 0, 23, 0, 0, 0, 0, 4, 4, 0, 1, 0, 0, 0, 3, 0],
+    [5, 0, 0, 3, 3, 0, 23, 0, 2, 0, 0, 3, 3, 0, 1, 0, 0, 0, 4, 0],
+    [5, 1, 0, 3, 6, 0, 23, 0, 0, 0, 0, 4, 4, 0, 1, 0, 0, 0, 3, 0],
+    [5, 2, 0, 3, 9, 0, 23, 0, 2, 0, 0, 3, 3, 0, 1, 0, 0, 0, 4, 0],
+    [5, 7, 0, 3, 3, 1, 11, 0, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 4, 0],
+    [5, 8, 0, 3, 9, 1, 11, 0, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 4, 0],
+    [5, 11, 0, 3, 3, 1, 20, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 3, 0],
+    [5, 12, 0, 3, 6, 1, 20, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 3, 0],
+    [6, 3, 0, 3, 0, 0, 23, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0],
+    [7, 1, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 2, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 2, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+    [7, 2, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 2, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 2, 0, 3, 0, 1, 22, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 2, 0, 3, 0, 1, 22, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 3, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0],
+    [7, 3, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 3, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0],
+    [7, 3, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 3, 0],
+    [7, 3, 0, 3, 0, 1, 21, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0],
+    [7, 3, 0, 3, 0, 1, 21, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 3, 0, 3, 0, 1, 21, 0, 3, 0, 1, 0, 0, 0, 0, 2, 0, 0, 1, 0],
+    [7, 3, 0, 3, 0, 1, 21, 0, 3, 0, 1, 0, 0, 0, 0, 2, 0, 0, 3, 0],
+    [7, 3, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 3, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 0],
+    [7, 3, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 3, 0],
+    [7, 3, 0, 3, 0, 1, 22, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 3, 0, 3, 0, 1, 22, 0, 3, 0, 2, 0, 0, 0, 0, 2, 0, 0, 3, 0],
+    [7, 4, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0],
+    [7, 4, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 4, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 4, 0, 3, 0, 1, 0, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 0],
+    [7, 4, 0, 3, 0, 1, 0, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 4, 0, 3, 0, 1, 0, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 5, 0, 3, 1, 1, 2, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 6, 0, 3, 0, 2, 1, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 7, 0, 3, 3, 1, 11, 0, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 8, 0, 3, 0, 2, 10, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 8, 0, 3, 9, 1, 11, 0, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 9, 0, 3, 0, 2, 6, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0],
+    [7, 9, 0, 3, 0, 2, 6, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 9, 0, 3, 0, 2, 10, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 9, 0, 3, 3, 1, 11, 0, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 9, 0, 3, 4, 1, 11, 0, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 2, 0],
+    [7, 9, 0, 3, 4, 1, 11, 0, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 9, 0, 3, 9, 1, 11, 0, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 10, 0, 3, 0, 2, 3, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 0],
+    [7, 10, 0, 3, 0, 2, 3, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 10, 0, 3, 0, 2, 3, 0, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 11, 0, 3, 3, 1, 20, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 12, 0, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 12, 0, 3, 6, 1, 20, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 13, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+    [7, 13, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 13, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 13, 0, 3, 0, 2, 15, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 13, 0, 3, 0, 2, 15, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 13, 0, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 13, 0, 3, 3, 1, 20, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 13, 0, 3, 6, 1, 20, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 13, 0, 3, 7, 1, 20, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 1, 0],
+    [7, 13, 0, 3, 7, 1, 20, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 13, 0, 3, 7, 1, 20, 0, 2, 0, 0, 4, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 13, 0, 3, 7, 1, 20, 0, 2, 0, 0, 4, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 14, 0, 3, 0, 1, 20, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 15, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0],
+    [7, 15, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 15, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 15, 0, 3, 0, 2, 12, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 15, 0, 3, 0, 2, 12, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 16, 0, 3, 1, 2, 5, 0, 2, 0, 0, 2, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 17, 0, 3, 0, 3, 4, 0, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 18, 0, 3, 1, 2, 14, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 19, 0, 3, 0, 2, 14, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 20, 0, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 21, 0, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 21, 0, 3, 4, 2, 18, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 22, 0, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0],
+    [7, 23, 0, 3, 0, 3, 8, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 23, 0, 3, 7, 2, 9, 0, 2, 0, 0, 4, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 24, 0, 3, 0, 3, 7, 0, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [7, 26, 0, 3, 0, 2, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 4, 0],
+    [7, 29, 0, 3, 0, 2, 10, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [7, 30, 0, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 2, 0],
+    [7, 30, 0, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [7, 30, 0, 3, 0, 2, 10, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [7, 31, 0, 3, 0, 2, 3, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 2, 0],
+    [7, 31, 0, 3, 0, 2, 3, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 4, 0],
+    [7, 32, 0, 3, 1, 2, 5, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 4, 0],
+    [7, 33, 0, 3, 0, 2, 5, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 4, 0],
+    [7, 34, 0, 3, 0, 3, 4, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 4, 0],
+    [7, 35, 0, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [7, 35, 0, 3, 7, 2, 9, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 4, 0],
+    [7, 36, 0, 3, 0, 3, 7, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 4, 0],
+    [7, 39, 0, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [7, 40, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 1, 0],
+    [7, 40, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [7, 40, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [7, 40, 0, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [7, 42, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 1, 0],
+    [7, 42, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 3, 0],
+    [7, 42, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 4, 0],
+    [7, 43, 0, 3, 1, 2, 14, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 3, 0],
+    [7, 44, 0, 3, 0, 2, 14, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 3, 0],
+    [7, 45, 0, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 3, 0],
+    [7, 46, 0, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [7, 46, 0, 3, 4, 2, 18, 0, 0, 0, 0, 3, 0, 2, 0, 0, 0, 0, 3, 0],
+    [7, 47, 0, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 3, 0],
+    [7, 54, 0, 3, 0, 3, 4, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [7, 57, 0, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 3, 0],
+    [7, 60, 0, 3, 0, 3, 4, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [7, 63, 0, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 3, 0],
+    [7, 67, 0, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [7, 68, 0, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 3, 0],
+    [7, 69, 0, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [7, 70, 0, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 3, 0],
+    [7, 72, 0, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [7, 73, 0, 3, 0, 3, 7, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 4, 0],
+    [7, 74, 0, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [7, 75, 0, 3, 0, 3, 7, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 4, 0],
+    [8, 2, 0, 3, 3, 0, 23, 0, 0, 0, 0, 4, 4, 0, 1, 0, 0, 0, 3, 0],
+    [8, 3, 0, 3, 2, 0, 23, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3, 0],
+    [8, 3, 0, 3, 3, 0, 23, 0, 2, 0, 0, 1, 0, 0, 0, 2, 0, 0, 3, 0],
+    [8, 3, 0, 3, 3, 0, 23, 0, 2, 0, 0, 3, 3, 0, 1, 0, 0, 0, 4, 0],
+    [8, 9, 0, 3, 3, 1, 11, 0, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 4, 0],
+    [8, 13, 0, 3, 3, 1, 20, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 3, 0],
+    [8, 30, 0, 3, 3, 1, 11, 0, 0, 0, 0, 3, 0, 2, 0, 0, 0, 0, 4, 0],
+    [8, 40, 0, 3, 3, 1, 20, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 3, 0],
+    [9, 2, 0, 3, 6, 0, 23, 0, 0, 0, 0, 4, 4, 0, 1, 0, 0, 0, 3, 0],
+    [9, 3, 0, 3, 5, 0, 23, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3, 0],
+    [9, 13, 0, 3, 6, 1, 20, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 3, 0],
+    [9, 40, 0, 3, 6, 1, 20, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 3, 0],
+    [10, 3, 0, 3, 8, 0, 23, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3, 0],
+    [10, 3, 0, 3, 9, 0, 23, 0, 2, 0, 0, 1, 0, 0, 0, 2, 0, 0, 3, 0],
+    [10, 3, 0, 3, 9, 0, 23, 0, 2, 0, 0, 3, 3, 0, 1, 0, 0, 0, 4, 0],
+    [10, 9, 0, 3, 9, 1, 11, 0, 2, 0, 0, 3, 0, 0, 0, 0, 0, 0, 4, 0],
+    [10, 30, 0, 3, 9, 1, 11, 0, 0, 0, 0, 3, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 25, 0, 3, 1, 1, 2, 0, 0, 0, 0, 2, 0, 1, 0, 0, 0, 0, 4, 0],
+    [11, 26, 0, 3, 0, 1, 2, 0, 0, 0, 0, 1, 1, 1, 1, 0, 2, 0, 4, 0],
+    [11, 27, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0],
+    [11, 27, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 2, 0],
+    [11, 27, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 3, 0],
+    [11, 27, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 4, 0],
+    [11, 27, 1, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0],
+    [11, 27, 1, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 2, 0],
+    [11, 27, 1, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 3, 0],
+    [11, 27, 1, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 4, 0],
+    [11, 28, 0, 3, 1, 1, 11, 0, 0, 0, 0, 2, 2, 2, 1, 0, 0, 0, 4, 0],
+    [11, 28, 0, 3, 3, 1, 11, 0, 0, 0, 0, 3, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 29, 0, 3, 0, 1, 11, 0, 0, 0, 2, 0, 6, 2, 1, 0, 2, 0, 4, 0],
+    [11, 29, 0, 3, 0, 2, 10, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 29, 0, 3, 7, 1, 11, 0, 0, 0, 0, 4, 4, 2, 1, 0, 0, 0, 4, 0],
+    [11, 29, 0, 3, 9, 1, 11, 0, 0, 0, 0, 3, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 29, 2, 3, 0, 2, 10, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 30, 0, 3, 0, 1, 11, 0, 0, 0, 1, 0, 5, 2, 1, 0, 2, 0, 2, 0],
+    [11, 30, 0, 3, 0, 1, 11, 0, 0, 0, 1, 0, 5, 2, 1, 0, 2, 0, 4, 0],
+    [11, 30, 0, 3, 0, 1, 11, 0, 0, 0, 2, 0, 6, 2, 1, 0, 2, 0, 4, 0],
+    [11, 30, 0, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 2, 0],
+    [11, 30, 0, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 30, 0, 3, 0, 2, 10, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 30, 0, 3, 3, 1, 11, 0, 0, 0, 0, 3, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 30, 0, 3, 4, 1, 11, 0, 0, 0, 0, 3, 0, 2, 0, 0, 0, 0, 2, 0],
+    [11, 30, 0, 3, 4, 1, 11, 0, 0, 0, 0, 3, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 30, 0, 3, 9, 1, 11, 0, 0, 0, 0, 3, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 30, 2, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 2, 0],
+    [11, 30, 2, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 30, 2, 3, 0, 2, 10, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 31, 0, 3, 0, 1, 11, 0, 0, 0, 0, 1, 1, 2, 1, 0, 2, 0, 2, 0],
+    [11, 31, 0, 3, 0, 1, 11, 0, 0, 0, 0, 1, 1, 2, 1, 0, 2, 0, 4, 0],
+    [11, 32, 0, 3, 1, 2, 5, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 35, 0, 3, 0, 2, 9, 0, 0, 0, 2, 0, 6, 2, 1, 0, 3, 0, 4, 0],
+    [11, 35, 0, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 35, 0, 3, 7, 2, 9, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 35, 3, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 37, 0, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 2, 0],
+    [11, 37, 0, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 37, 0, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 37, 0, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 1, 0],
+    [11, 37, 0, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 3, 0],
+    [11, 37, 0, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 1, 0],
+    [11, 37, 0, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 3, 0],
+    [11, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 2, 0],
+    [11, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 1, 0],
+    [11, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 3, 0],
+    [11, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 1, 0],
+    [11, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 3, 0],
+    [11, 38, 0, 3, 1, 1, 20, 0, 0, 0, 0, 2, 2, 2, 1, 0, 0, 0, 3, 0],
+    [11, 38, 0, 3, 3, 1, 20, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 39, 0, 3, 0, 1, 20, 0, 0, 0, 1, 0, 5, 2, 1, 0, 2, 0, 3, 0],
+    [11, 39, 0, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 39, 0, 3, 4, 1, 20, 0, 0, 0, 0, 3, 3, 2, 1, 0, 0, 0, 3, 0],
+    [11, 39, 0, 3, 6, 1, 20, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 39, 2, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 40, 0, 3, 0, 1, 20, 0, 0, 0, 1, 0, 5, 2, 1, 0, 2, 0, 3, 0],
+    [11, 40, 0, 3, 0, 1, 20, 0, 0, 0, 2, 0, 6, 2, 1, 0, 2, 0, 1, 0],
+    [11, 40, 0, 3, 0, 1, 20, 0, 0, 0, 2, 0, 6, 2, 1, 0, 2, 0, 3, 0],
+    [11, 40, 0, 3, 0, 1, 20, 0, 0, 0, 2, 0, 6, 2, 1, 0, 2, 0, 4, 0],
+    [11, 40, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 1, 0],
+    [11, 40, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 40, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 40, 0, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 40, 0, 3, 3, 1, 20, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 40, 0, 3, 6, 1, 20, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 40, 0, 3, 7, 1, 20, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 1, 0],
+    [11, 40, 0, 3, 7, 1, 20, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 40, 0, 3, 7, 1, 20, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 40, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 1, 0],
+    [11, 40, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 40, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 40, 2, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 41, 0, 3, 0, 1, 20, 0, 0, 0, 0, 2, 2, 2, 1, 0, 0, 0, 3, 0],
+    [11, 41, 0, 3, 0, 1, 20, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 42, 0, 3, 0, 1, 20, 0, 0, 0, 0, 1, 1, 2, 1, 0, 2, 0, 1, 0],
+    [11, 42, 0, 3, 0, 1, 20, 0, 0, 0, 0, 1, 1, 2, 1, 0, 2, 0, 3, 0],
+    [11, 42, 0, 3, 0, 1, 20, 0, 0, 0, 0, 1, 1, 2, 1, 0, 2, 0, 4, 0],
+    [11, 42, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 1, 0],
+    [11, 42, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 42, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 42, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 1, 0],
+    [11, 42, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 42, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 43, 0, 3, 1, 2, 14, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 44, 0, 3, 0, 2, 14, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 45, 0, 3, 0, 2, 14, 0, 0, 0, 0, 1, 1, 2, 1, 0, 3, 0, 3, 0],
+    [11, 45, 0, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 45, 3, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 46, 0, 3, 0, 2, 18, 0, 0, 0, 1, 0, 5, 2, 1, 0, 3, 0, 3, 0],
+    [11, 46, 0, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 46, 0, 3, 4, 2, 18, 0, 0, 0, 0, 3, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 46, 3, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 47, 0, 3, 0, 2, 18, 0, 0, 0, 0, 1, 1, 2, 1, 0, 3, 0, 3, 0],
+    [11, 47, 0, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 47, 3, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 48, 0, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 1, 0],
+    [11, 48, 0, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 48, 0, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 48, 0, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 1, 0],
+    [11, 48, 0, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 3, 0],
+    [11, 48, 0, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 2, 0, 0, 3, 0],
+    [11, 48, 1, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 1, 0],
+    [11, 48, 1, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [11, 48, 1, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [11, 48, 1, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 1, 0],
+    [11, 48, 1, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 3, 0],
+    [11, 48, 1, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 2, 0, 0, 3, 0],
+    [12, 49, 1, 3, 0, 1, 0, 0, 0, 1, 0, 1, 0, 3, 0, 0, 0, 0, 1, 0],
+    [12, 49, 1, 3, 0, 1, 0, 0, 0, 1, 0, 1, 0, 3, 0, 0, 0, 0, 2, 0],
+    [12, 49, 1, 3, 0, 1, 0, 0, 0, 1, 0, 1, 0, 3, 0, 0, 0, 0, 3, 0],
+    [12, 49, 1, 3, 0, 1, 0, 0, 0, 1, 0, 1, 0, 3, 0, 0, 0, 0, 4, 0],
+    [12, 50, 1, 0, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 0, 0, 0, 2, 0],
+    [12, 50, 1, 0, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 0, 0, 0, 3, 0],
+    [12, 50, 1, 0, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 0, 0, 0, 4, 0],
+    [12, 50, 1, 0, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 1, 0, 0, 1, 0],
+    [12, 50, 1, 0, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 1, 0, 0, 3, 0],
+    [12, 50, 1, 0, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 2, 0, 0, 1, 0],
+    [12, 50, 1, 0, 0, 1, 21, 0, 0, 1, 1, 0, 0, 3, 0, 2, 0, 0, 3, 0],
+    [12, 51, 1, 0, 0, 1, 22, 0, 0, 1, 2, 0, 0, 3, 0, 0, 0, 0, 1, 0],
+    [12, 51, 1, 0, 0, 1, 22, 0, 0, 1, 2, 0, 0, 3, 0, 0, 0, 0, 3, 0],
+    [12, 51, 1, 0, 0, 1, 22, 0, 0, 1, 2, 0, 0, 3, 0, 0, 0, 0, 4, 0],
+    [12, 51, 1, 0, 0, 1, 22, 0, 0, 1, 2, 0, 0, 3, 0, 1, 0, 0, 1, 0],
+    [12, 51, 1, 0, 0, 1, 22, 0, 0, 1, 2, 0, 0, 3, 0, 1, 0, 0, 3, 0],
+    [12, 51, 1, 0, 0, 1, 22, 0, 0, 1, 2, 0, 0, 3, 0, 2, 0, 0, 3, 0],
+    [13, 52, 0, 3, 1, 2, 5, 0, 0, 0, 0, 2, 0, 4, 0, 0, 0, 0, 4, 0],
+    [13, 54, 0, 3, 0, 2, 5, 0, 0, 0, 0, 1, 1, 4, 1, 0, 3, 0, 4, 0],
+    [13, 55, 0, 3, 1, 2, 14, 0, 0, 0, 0, 2, 0, 4, 0, 0, 0, 0, 3, 0],
+    [13, 56, 0, 3, 0, 2, 14, 0, 0, 0, 0, 2, 0, 4, 0, 0, 0, 0, 3, 0],
+    [13, 57, 0, 3, 0, 2, 14, 0, 0, 0, 0, 1, 1, 4, 1, 0, 3, 0, 3, 0],
+    [13, 57, 0, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 3, 0],
+    [13, 57, 3, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 3, 0],
+    [13, 58, 0, 3, 1, 2, 5, 0, 0, 0, 0, 2, 0, 4, 0, 0, 0, 0, 4, 0],
+    [13, 59, 0, 3, 0, 2, 5, 0, 0, 0, 0, 2, 0, 4, 0, 0, 0, 0, 4, 0],
+    [13, 60, 0, 3, 0, 2, 5, 0, 0, 0, 0, 1, 1, 4, 1, 0, 3, 0, 4, 0],
+    [13, 60, 0, 3, 0, 3, 4, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [13, 60, 3, 3, 0, 3, 4, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [13, 61, 0, 3, 1, 2, 14, 0, 0, 0, 0, 2, 0, 4, 0, 0, 0, 0, 3, 0],
+    [13, 62, 0, 3, 0, 2, 14, 0, 0, 0, 0, 2, 0, 4, 0, 0, 0, 0, 3, 0],
+    [13, 63, 0, 3, 0, 2, 14, 0, 0, 0, 0, 1, 1, 4, 1, 0, 3, 0, 3, 0],
+    [13, 63, 0, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 3, 0],
+    [13, 63, 3, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 3, 0],
+    [13, 64, 0, 3, 0, 2, 1, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [13, 64, 0, 3, 0, 2, 3, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 2, 0],
+    [13, 64, 0, 3, 0, 2, 3, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [13, 64, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 1, 0],
+    [13, 64, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 3, 0],
+    [13, 64, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [13, 64, 2, 3, 0, 2, 1, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [13, 64, 2, 3, 0, 2, 3, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 2, 0],
+    [13, 64, 2, 3, 0, 2, 3, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [13, 64, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 1, 0],
+    [13, 64, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 3, 0],
+    [13, 64, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [13, 65, 0, 1, 0, 2, 6, 0, 0, 0, 1, 0, 0, 5, 0, 0, 0, 0, 2, 0],
+    [13, 65, 0, 1, 0, 2, 6, 0, 0, 0, 1, 0, 0, 5, 0, 0, 0, 0, 4, 0],
+    [13, 65, 2, 1, 0, 2, 6, 0, 0, 0, 1, 0, 0, 5, 0, 0, 0, 0, 2, 0],
+    [13, 65, 2, 1, 0, 2, 6, 0, 0, 0, 1, 0, 0, 5, 0, 0, 0, 0, 4, 0],
+    [13, 66, 0, 1, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 1, 0],
+    [13, 66, 0, 1, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 3, 0],
+    [13, 66, 0, 1, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 4, 0],
+    [13, 66, 2, 1, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 1, 0],
+    [13, 66, 2, 1, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 3, 0],
+    [13, 66, 2, 1, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 4, 0],
+    [13, 67, 0, 3, 0, 2, 18, 0, 0, 0, 1, 0, 5, 6, 1, 0, 3, 0, 3, 0],
+    [13, 67, 0, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [13, 67, 0, 3, 4, 2, 18, 0, 0, 0, 0, 3, 0, 6, 0, 0, 0, 0, 3, 0],
+    [13, 67, 3, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [13, 68, 0, 3, 0, 2, 18, 0, 0, 0, 0, 1, 1, 6, 1, 0, 3, 0, 3, 0],
+    [13, 68, 0, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 3, 0],
+    [13, 68, 3, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 3, 0],
+    [13, 69, 0, 3, 0, 2, 18, 0, 0, 0, 1, 0, 5, 6, 1, 0, 3, 0, 3, 0],
+    [13, 69, 0, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [13, 69, 0, 3, 4, 2, 18, 0, 0, 0, 0, 3, 0, 6, 0, 0, 0, 0, 3, 0],
+    [13, 69, 3, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [13, 70, 0, 3, 0, 2, 18, 0, 0, 0, 0, 1, 1, 6, 1, 0, 3, 0, 3, 0],
+    [13, 70, 0, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 3, 0],
+    [13, 70, 3, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 3, 0],
+    [13, 71, 0, 1, 0, 2, 19, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [13, 71, 2, 1, 0, 2, 19, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [13, 72, 0, 3, 0, 2, 9, 0, 0, 0, 2, 0, 6, 6, 1, 0, 3, 0, 4, 0],
+    [13, 72, 0, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [13, 72, 0, 3, 7, 2, 9, 0, 0, 0, 0, 4, 0, 6, 0, 0, 0, 0, 4, 0],
+    [13, 72, 3, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [13, 73, 0, 3, 0, 2, 9, 0, 0, 0, 0, 1, 1, 6, 1, 0, 3, 0, 4, 0],
+    [13, 74, 0, 3, 0, 2, 9, 0, 0, 0, 2, 0, 6, 6, 1, 0, 3, 0, 4, 0],
+    [13, 74, 0, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [13, 74, 0, 3, 7, 2, 9, 0, 0, 0, 0, 4, 0, 6, 0, 0, 0, 0, 4, 0],
+    [13, 74, 3, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [13, 75, 0, 3, 0, 2, 9, 0, 0, 0, 0, 1, 1, 6, 1, 0, 3, 0, 4, 0],
+    [13, 75, 0, 3, 0, 3, 7, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 4, 0],
+    [13, 75, 3, 3, 0, 3, 7, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 4, 0],
+    [13, 76, 0, 1, 0, 2, 10, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [13, 76, 2, 1, 0, 2, 10, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [14, 77, 2, 3, 0, 2, 1, 0, 0, 2, 0, 1, 0, 7, 0, 0, 0, 0, 4, 0],
+    [14, 77, 2, 3, 0, 2, 3, 0, 0, 2, 0, 1, 0, 7, 0, 0, 0, 0, 2, 0],
+    [14, 77, 2, 3, 0, 2, 3, 0, 0, 2, 0, 1, 0, 7, 0, 0, 0, 0, 4, 0],
+    [14, 77, 2, 3, 0, 2, 12, 0, 0, 2, 0, 1, 0, 7, 0, 0, 0, 0, 1, 0],
+    [14, 77, 2, 3, 0, 2, 12, 0, 0, 2, 0, 1, 0, 7, 0, 0, 0, 0, 3, 0],
+    [14, 77, 2, 3, 0, 2, 12, 0, 0, 2, 0, 1, 0, 7, 0, 0, 0, 0, 4, 0],
+    [14, 78, 2, 1, 0, 2, 6, 0, 0, 2, 1, 0, 0, 7, 0, 0, 0, 0, 2, 0],
+    [14, 78, 2, 1, 0, 2, 6, 0, 0, 2, 1, 0, 0, 7, 0, 0, 0, 0, 4, 0],
+    [14, 78, 2, 1, 0, 2, 19, 0, 0, 2, 1, 0, 0, 7, 0, 0, 0, 0, 3, 0],
+    [14, 79, 2, 1, 0, 2, 10, 0, 0, 2, 2, 0, 0, 7, 0, 0, 0, 0, 4, 0],
+    [14, 79, 2, 1, 0, 2, 15, 0, 0, 2, 2, 0, 0, 7, 0, 0, 0, 0, 1, 0],
+    [14, 79, 2, 1, 0, 2, 15, 0, 0, 2, 2, 0, 0, 7, 0, 0, 0, 0, 3, 0],
+    [14, 79, 2, 1, 0, 2, 15, 0, 0, 2, 2, 0, 0, 7, 0, 0, 0, 0, 4, 0],
+    [15, 80, 0, 3, 0, 3, 4, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 4, 0],
+    [15, 80, 0, 3, 0, 3, 7, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 4, 0],
+    [15, 80, 0, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 3, 0],
+    [15, 80, 0, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 3, 0],
+    [15, 80, 3, 3, 0, 3, 4, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 4, 0],
+    [15, 80, 3, 3, 0, 3, 7, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 4, 0],
+    [15, 80, 3, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 3, 0],
+    [15, 80, 3, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 3, 0],
+    [15, 81, 0, 2, 0, 3, 17, 0, 0, 0, 1, 0, 0, 9, 0, 0, 0, 0, 3, 0],
+    [15, 81, 3, 2, 0, 3, 17, 0, 0, 0, 1, 0, 0, 9, 0, 0, 0, 0, 3, 0],
+    [15, 82, 0, 2, 0, 3, 8, 0, 0, 0, 2, 0, 0, 9, 0, 0, 0, 0, 4, 0],
+    [15, 82, 3, 2, 0, 3, 8, 0, 0, 0, 2, 0, 0, 9, 0, 0, 0, 0, 4, 0],
+    [16, 83, 3, 3, 0, 3, 4, 0, 0, 3, 0, 1, 0, 10, 0, 0, 0, 0, 4, 0],
+    [16, 83, 3, 3, 0, 3, 7, 0, 0, 3, 0, 1, 0, 10, 0, 0, 0, 0, 4, 0],
+    [16, 83, 3, 3, 0, 3, 13, 0, 0, 3, 0, 1, 0, 10, 0, 0, 0, 0, 3, 0],
+    [16, 83, 3, 3, 0, 3, 16, 0, 0, 3, 0, 1, 0, 10, 0, 0, 0, 0, 3, 0],
+    [16, 84, 3, 2, 0, 3, 17, 0, 0, 3, 1, 0, 0, 10, 0, 0, 0, 0, 3, 0],
+    [16, 85, 3, 2, 0, 3, 8, 0, 0, 3, 2, 0, 0, 10, 0, 0, 0, 0, 4, 0],
+    [17, 1, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 2, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 2, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+    [17, 2, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 2, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 2, 1, 3, 0, 1, 22, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 2, 1, 3, 0, 1, 22, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 3, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0],
+    [17, 3, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 3, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0],
+    [17, 3, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 3, 0],
+    [17, 3, 1, 3, 0, 1, 21, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0],
+    [17, 3, 1, 3, 0, 1, 21, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 3, 1, 3, 0, 1, 21, 0, 3, 0, 1, 0, 0, 0, 0, 2, 0, 0, 1, 0],
+    [17, 3, 1, 3, 0, 1, 21, 0, 3, 0, 1, 0, 0, 0, 0, 2, 0, 0, 3, 0],
+    [17, 3, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 3, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 0],
+    [17, 3, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 3, 0],
+    [17, 3, 1, 3, 0, 1, 22, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 3, 1, 3, 0, 1, 22, 0, 3, 0, 2, 0, 0, 0, 0, 2, 0, 0, 3, 0],
+    [17, 4, 1, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0],
+    [17, 4, 1, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 4, 1, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 4, 1, 3, 0, 1, 0, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 0],
+    [17, 4, 1, 3, 0, 1, 0, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 4, 1, 3, 0, 1, 0, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 6, 2, 3, 0, 2, 1, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 8, 2, 3, 0, 2, 10, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 9, 2, 3, 0, 2, 6, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0],
+    [17, 9, 2, 3, 0, 2, 6, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 9, 2, 3, 0, 2, 10, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 10, 2, 3, 0, 2, 3, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 0],
+    [17, 10, 2, 3, 0, 2, 3, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 10, 2, 3, 0, 2, 3, 0, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 12, 2, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 13, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+    [17, 13, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 13, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 13, 2, 3, 0, 2, 15, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 13, 2, 3, 0, 2, 15, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 13, 2, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 15, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0],
+    [17, 15, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 15, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 15, 2, 3, 0, 2, 12, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 15, 2, 3, 0, 2, 12, 0, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 17, 3, 3, 0, 3, 4, 0, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 20, 3, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 21, 3, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 22, 3, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 0],
+    [17, 23, 3, 3, 0, 3, 8, 0, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 24, 3, 3, 0, 3, 7, 0, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [17, 26, 2, 3, 0, 2, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 4, 0],
+    [17, 27, 1, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0],
+    [17, 27, 1, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 2, 0],
+    [17, 27, 1, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 3, 0],
+    [17, 27, 1, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 4, 0],
+    [17, 29, 2, 3, 0, 2, 10, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 30, 2, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 2, 0],
+    [17, 30, 2, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 30, 2, 3, 0, 2, 10, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 31, 2, 3, 0, 2, 3, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 2, 0],
+    [17, 31, 2, 3, 0, 2, 3, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 34, 3, 3, 0, 3, 4, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 35, 3, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 36, 3, 3, 0, 3, 7, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 2, 0],
+    [17, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [17, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 1, 0],
+    [17, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 3, 0],
+    [17, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 1, 0],
+    [17, 37, 1, 0, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 3, 0],
+    [17, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 2, 0],
+    [17, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [17, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 1, 0],
+    [17, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 3, 0],
+    [17, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 1, 0],
+    [17, 37, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 3, 0],
+    [17, 39, 2, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [17, 40, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 1, 0],
+    [17, 40, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [17, 40, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 40, 2, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [17, 42, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 1, 0],
+    [17, 42, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 3, 0],
+    [17, 42, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 45, 3, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 3, 0],
+    [17, 46, 3, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [17, 47, 3, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 3, 0],
+    [17, 48, 1, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 1, 0],
+    [17, 48, 1, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [17, 48, 1, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 48, 1, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 1, 0],
+    [17, 48, 1, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 3, 0],
+    [17, 48, 1, 0, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 2, 0, 0, 3, 0],
+    [17, 48, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 1, 0],
+    [17, 48, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 3, 0],
+    [17, 48, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 4, 0],
+    [17, 48, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 1, 0],
+    [17, 48, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 1, 0, 0, 3, 0],
+    [17, 48, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 2, 0, 2, 0, 0, 3, 0],
+    [17, 54, 3, 3, 0, 3, 4, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [17, 57, 3, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 3, 0],
+    [17, 60, 3, 3, 0, 3, 4, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [17, 63, 3, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 3, 0],
+    [17, 64, 2, 3, 0, 2, 1, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [17, 64, 2, 3, 0, 2, 3, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 2, 0],
+    [17, 64, 2, 3, 0, 2, 3, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [17, 64, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 1, 0],
+    [17, 64, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 3, 0],
+    [17, 64, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 4, 0],
+    [17, 65, 2, 1, 0, 2, 6, 0, 0, 0, 1, 0, 0, 5, 0, 0, 0, 0, 2, 0],
+    [17, 65, 2, 1, 0, 2, 6, 0, 0, 0, 1, 0, 0, 5, 0, 0, 0, 0, 4, 0],
+    [17, 65, 2, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 5, 0, 0, 0, 0, 2, 0],
+    [17, 65, 2, 3, 0, 2, 6, 0, 0, 0, 1, 0, 0, 5, 0, 0, 0, 0, 4, 0],
+    [17, 66, 2, 1, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 1, 0],
+    [17, 66, 2, 1, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 3, 0],
+    [17, 66, 2, 1, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 4, 0],
+    [17, 66, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 1, 0],
+    [17, 66, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 3, 0],
+    [17, 66, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 5, 0, 0, 0, 0, 4, 0],
+    [17, 67, 3, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [17, 68, 3, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 3, 0],
+    [17, 69, 3, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [17, 70, 3, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 3, 0],
+    [17, 71, 2, 1, 0, 2, 19, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [17, 71, 2, 3, 0, 2, 19, 0, 0, 0, 1, 0, 0, 6, 0, 0, 0, 0, 3, 0],
+    [17, 72, 3, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [17, 73, 3, 3, 0, 3, 7, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 4, 0],
+    [17, 74, 3, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [17, 75, 3, 3, 0, 3, 7, 0, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 4, 0],
+    [17, 76, 2, 1, 0, 2, 10, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [17, 76, 2, 3, 0, 2, 10, 0, 0, 0, 2, 0, 0, 6, 0, 0, 0, 0, 4, 0],
+    [17, 80, 3, 3, 0, 3, 4, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 4, 0],
+    [17, 80, 3, 3, 0, 3, 7, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 4, 0],
+    [17, 80, 3, 3, 0, 3, 13, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 3, 0],
+    [17, 80, 3, 3, 0, 3, 16, 0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 3, 0],
+    [17, 81, 3, 2, 0, 3, 17, 0, 0, 0, 1, 0, 0, 9, 0, 0, 0, 0, 3, 0],
+    [17, 81, 3, 3, 0, 3, 17, 0, 0, 0, 1, 0, 0, 9, 0, 0, 0, 0, 3, 0],
+    [17, 82, 3, 2, 0, 3, 8, 0, 0, 0, 2, 0, 0, 9, 0, 0, 0, 0, 4, 0],
+    [17, 82, 3, 3, 0, 3, 8, 0, 0, 0, 2, 0, 0, 9, 0, 0, 0, 0, 4, 0],
+    [18, 2, 0, 3, 0, 0, 23, 0, 0, 0, 2, 0, 6, 0, 1, 0, 1, 0, 4, 0],
+    [18, 2, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [18, 2, 0, 3, 7, 0, 23, 0, 2, 0, 0, 4, 4, 0, 1, 0, 0, 0, 4, 0],
+    [18, 2, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [18, 3, 0, 3, 0, 0, 23, 0, 0, 0, 1, 0, 5, 0, 1, 0, 1, 0, 2, 0],
+    [18, 3, 0, 3, 0, 0, 23, 0, 0, 0, 1, 0, 5, 0, 1, 0, 1, 0, 4, 0],
+    [18, 3, 0, 3, 0, 0, 23, 0, 0, 0, 2, 0, 6, 0, 1, 0, 1, 0, 4, 0],
+    [18, 3, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0],
+    [18, 3, 0, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [18, 3, 0, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [18, 3, 0, 3, 1, 0, 23, 0, 1, 0, 0, 2, 2, 0, 1, 0, 0, 0, 4, 0],
+    [18, 3, 0, 3, 3, 0, 23, 0, 2, 0, 0, 3, 3, 0, 1, 0, 0, 0, 4, 0],
+    [18, 3, 0, 3, 4, 0, 23, 0, 2, 0, 0, 3, 3, 0, 1, 0, 0, 0, 2, 0],
+    [18, 3, 0, 3, 4, 0, 23, 0, 2, 0, 0, 3, 3, 0, 1, 0, 0, 0, 4, 0],
+    [18, 3, 0, 3, 9, 0, 23, 0, 2, 0, 0, 3, 3, 0, 1, 0, 0, 0, 4, 0],
+    [18, 3, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0],
+    [18, 3, 1, 3, 0, 1, 21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [18, 3, 1, 3, 0, 1, 22, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [18, 4, 0, 3, 0, 0, 23, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 4, 0],
+    [18, 4, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [18, 4, 1, 3, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [18, 13, 0, 3, 0, 1, 20, 0, 0, 0, 2, 0, 6, 0, 1, 0, 2, 0, 4, 0],
+    [18, 13, 0, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [18, 13, 0, 3, 7, 1, 20, 0, 2, 0, 0, 4, 0, 0, 0, 0, 0, 0, 4, 0],
+    [18, 13, 2, 3, 0, 2, 15, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 4, 0],
+    [18, 15, 0, 3, 0, 1, 20, 0, 0, 0, 0, 1, 1, 0, 1, 0, 2, 0, 4, 0],
+    [18, 15, 0, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [18, 15, 2, 3, 0, 2, 12, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4, 0],
+    [19, 3, 0, 3, 0, 0, 23, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3, 0],
+    [19, 3, 0, 3, 0, 0, 23, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 3, 0],
+    [19, 3, 0, 3, 0, 0, 23, 0, 0, 0, 0, 4, 4, 0, 1, 0, 0, 0, 3, 0],
+    [19, 4, 0, 3, 0, 0, 23, 0, 4, 0, 0, 1, 1, 0, 1, 0, 1, 0, 4, 0],
+    [19, 6, 0, 3, 0, 1, 2, 0, 4, 0, 0, 1, 1, 0, 1, 0, 2, 0, 4, 0],
+    [19, 10, 0, 3, 0, 1, 11, 0, 4, 0, 0, 1, 1, 0, 1, 0, 2, 0, 4, 0],
+    [19, 10, 0, 3, 0, 1, 11, 0, 5, 0, 0, 1, 1, 0, 1, 0, 2, 0, 4, 0],
+    [19, 14, 0, 3, 0, 1, 20, 0, 0, 0, 0, 2, 2, 0, 1, 0, 0, 0, 3, 0],
+    [19, 14, 0, 3, 0, 1, 20, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 3, 0],
+    [19, 17, 0, 3, 0, 2, 5, 0, 5, 0, 0, 1, 1, 0, 1, 0, 3, 0, 4, 0],
+    [19, 19, 0, 3, 0, 2, 14, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 3, 0],
+    [19, 25, 0, 3, 0, 1, 2, 0, 0, 0, 0, 2, 0, 1, 0, 0, 0, 0, 4, 0],
+    [19, 30, 0, 3, 0, 1, 11, 0, 0, 0, 0, 2, 2, 2, 1, 0, 0, 0, 4, 0],
+    [19, 30, 0, 3, 0, 1, 11, 0, 0, 0, 0, 3, 0, 2, 0, 0, 0, 0, 4, 0],
+    [19, 33, 0, 3, 0, 2, 5, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 4, 0],
+    [19, 41, 0, 3, 0, 1, 20, 0, 0, 0, 0, 2, 2, 2, 1, 0, 0, 0, 3, 0],
+    [19, 41, 0, 3, 0, 1, 20, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 3, 0],
+    [19, 44, 0, 3, 0, 2, 14, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 3, 0],
+    [19, 53, 0, 3, 0, 2, 5, 0, 0, 0, 0, 2, 0, 4, 0, 0, 0, 0, 4, 0],
+    [19, 56, 0, 3, 0, 2, 14, 0, 0, 0, 0, 2, 0, 4, 0, 0, 0, 0, 3, 0],
+    [19, 59, 0, 3, 0, 2, 5, 0, 0, 0, 0, 2, 0, 4, 0, 0, 0, 0, 4, 0],
+    [19, 62, 0, 3, 0, 2, 14, 0, 0, 0, 0, 2, 0, 4, 0, 0, 0, 0, 3, 0],
+    [20, 2, 0, 3, 7, 0, 23, 0, 0, 0, 0, 4, 4, 0, 1, 0, 0, 0, 1, 0],
+    [20, 2, 0, 3, 7, 0, 23, 0, 0, 0, 0, 4, 4, 0, 1, 0, 0, 0, 3, 0],
+    [20, 2, 0, 3, 7, 0, 23, 0, 2, 0, 0, 4, 4, 0, 1, 0, 0, 0, 3, 0],
+    [20, 3, 0, 3, 1, 0, 23, 0, 1, 0, 0, 1, 0, 0, 0, 2, 0, 0, 3, 0],
+    [20, 3, 0, 3, 4, 0, 23, 0, 2, 0, 0, 1, 0, 0, 0, 2, 0, 0, 1, 0],
+    [20, 3, 0, 3, 4, 0, 23, 0, 2, 0, 0, 1, 0, 0, 0, 2, 0, 0, 3, 0],
+    [20, 7, 0, 3, 1, 1, 11, 0, 2, 0, 0, 2, 2, 0, 1, 0, 0, 0, 4, 0],
+    [20, 8, 0, 3, 7, 1, 11, 0, 2, 0, 0, 4, 4, 0, 1, 0, 0, 0, 4, 0],
+    [20, 11, 0, 3, 1, 1, 20, 0, 0, 0, 0, 2, 2, 0, 1, 0, 0, 0, 3, 0],
+    [20, 12, 0, 3, 4, 1, 20, 0, 0, 0, 0, 3, 3, 0, 1, 0, 0, 0, 3, 0],
+    [20, 28, 0, 3, 1, 1, 11, 0, 0, 0, 0, 2, 2, 2, 1, 0, 0, 0, 4, 0],
+    [20, 29, 0, 3, 7, 1, 11, 0, 0, 0, 0, 4, 4, 2, 1, 0, 0, 0, 4, 0],
+    [20, 38, 0, 3, 1, 1, 20, 0, 0, 0, 0, 2, 2, 2, 1, 0, 0, 0, 3, 0],
+    [20, 39, 0, 3, 4, 1, 20, 0, 0, 0, 0, 3, 3, 2, 1, 0, 0, 0, 3, 0],
+    [21, 3, 0, 3, 5, 0, 23, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0],
+    [22, 3, 0, 3, 8, 0, 23, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0]
+  ],
+  "actions": [
+    "[\"Cancel\"]",
+    "[\"Commit\"]",
+    "[\"Compared\",\"yes\",2]",
+    "[\"Compared\",\"yes\",3]",
+    "[\"Compared\",\"yes\",4]",
+    "[\"EstimateAhead\"]",
+    "[\"KernelAnswers\"]",
+    "[\"Move\",1]",
+    "[\"Move\",2]",
+    "[\"Move\",3]",
+    "[\"PaneShows\",\"p1\",2,\"plain\"]",
+    "[\"PaneShows\",\"p1\",2,\"program\"]",
+    "[\"PaneShows\",\"p1\",3,\"plain\"]",
+    "[\"PaneShows\",\"p1\",3,\"program\"]",
+    "[\"PaneShows\",\"p1\",4,\"plain\"]",
+    "[\"PaneShows\",\"p1\",4,\"program\"]",
+    "[\"ProgramAnswers\",\"yes\"]",
+    "[\"Refuse\"]",
+    "[\"ReleaseUnchanged\"]",
+    "[\"Scrub\"]",
+    "[\"Start\",\"exact\",2]",
+    "[\"Start\",\"exact\",3]"
+  ],
+  "edges": [
+    67436, 83342, 99270, 115176, 126033, 131082, 147010, 149280, 163136, 165802, 179042, 181708, 194948, 197592, 211206,
+    214488, 227112, 230394, 243040, 246278, 253259, 258946, 262184, 274874, 279148, 290824, 294150, 295098, 306774,
+    310188, 311840, 322724, 328076, 338630, 354624, 370530, 386480, 390512, 402430, 407606, 418446, 434352, 450258,
+    466208, 470042, 482158, 486718, 498064, 513970, 529876, 545782, 561710, 577638, 593566, 609494, 622936, 638842,
+    654748, 670654, 686582, 697461, 702488, 718438, 734344, 750360, 766266, 782018, 797924, 813830, 824621, 829736,
+    840527, 845708, 861614, 872317, 877718, 880186, 893646, 896180, 909552, 912086, 925458, 927992, 941540, 944624,
+    957578, 960618, 973352, 976524, 989258, 992430, 1005186, 1008314, 1015603, 1021092, 1024220, 1037394, 1040764,
+    1042416, 1053344, 1055372, 1058652, 1069316, 1085222, 1101128, 1117034, 1133050, 1138182, 1149000, 1164972, 1180790,
+    1196696, 1212602, 1228662, 1233178, 1244700, 1260628, 1276556, 1292484, 1315396, 1331302, 1347208, 1363114, 1379020,
+    1394926, 1410832, 1422487, 1438393, 1454299, 1470205, 1486111, 1502017, 1517923, 1538300, 1554206, 1570112, 1586018,
+    1601924, 1617830, 1629133, 1645039, 1660945, 1676851, 1692757, 1708663, 1935796, 1951702, 1964481, 1980387, 1999442,
+    2015348, 2031254, 2043989, 2059895, 2075801, 2094922, 2107481, 2126822, 2139271, 2269910, 2282669, 2301722, 2314459,
+    2350942, 2354093, 2355194, 2365942, 2366892, 2369999, 2370792, 2381848, 2382710, 2383459, 2385905, 2387006, 2398660,
+    2399453, 2401811, 2402604, 2414610, 2417717, 2420912, 2429544, 2430051, 2430494, 2431463, 2433623, 2436884, 2445957,
+    2446444, 2449529, 2453582, 2461378, 2461863, 2462328, 2463319, 2465435, 2469554, 2477769, 2493764, 2493787, 2500926,
+    2505090, 2516810, 2520996, 2534014, 2536902, 2549920, 2552808, 2565826, 2568714, 2581688, 2584620, 2587679, 2597594,
+    2600526, 2612092, 2616432, 2628020, 2632338, 2643926, 2648244, 2659832, 2664150, 2675628, 2680056, 2691556, 2695962,
+    2707506, 2711868, 2714883, 2723412, 2727774, 2730789, 2740550, 2743680, 2756456, 2759586, 2772362, 2775492, 2788202,
+    2791398, 2804152, 2807304, 2810231, 2817814, 2823210, 2833742, 2839116, 2849648, 2855022, 2865488, 2870928, 2881394,
+    2886834, 2889871, 2897300, 2902740, 2906970, 2913074, 2921926, 2932128, 2934530, 2938782, 2941889, 2945084, 2953716,
+    2954223, 2961012, 2964996, 2966320, 2970550, 2971519, 2973679, 2976940, 2986013, 2992934, 2995928, 2998110, 3008840,
+    3011834, 3014016, 3024746, 3028532, 3029922, 3034086, 3037193, 3040652, 3049020, 3049527, 3049948, 3050961, 3055741,
+    3055985, 3056558, 3065854, 3066867, 3072464, 3081738, 3082773, 3084867, 3088370, 3097201, 3106874, 3109364, 3122780,
+    3125270, 3138664, 3141176, 3145340, 3148425, 3152478, 3160274, 3160759, 3168406, 3171180, 3172966, 3177108, 3178099,
+    3180215, 3184334, 3192549, 3200350, 3202508, 3204756, 3216256, 3218414, 3220662, 3232162, 3234320, 3236568, 3248024,
+    3250182, 3252474, 3255269, 3263930, 3266088, 3268380, 3279836, 3282368, 3284286, 3288296, 3291381, 3295742, 3303230,
+    3303715, 3304180, 3305193, 3307287, 3311648, 3319621, 3320042, 3321099, 3325791, 3325902, 3327554, 3335948, 3337005,
+    3343460, 3351854, 3352911, 3359344, 3366479, 3367760, 3368817, 3375250, 3391266, 3407238, 3408714, 3411380, 3423144,
+    3424620, 3427286, 3439050, 3440526, 3443192, 3456388, 3459098, 3461849, 3472294, 3475004, 3478970, 3485602, 3487694,
+    3493860, 3505384, 3506794, 3510760, 3518558, 3519506, 3525650, 3534464, 3535412, 3550392, 3551340, 3553080, 3554468,
+    3566342, 3567994, 3569096, 3570374, 3574318, 3575331, 3582248, 3583900, 3598198, 3599850, 3600754, 3602164, 3612718,
+    3615998, 3616792, 3618070, 3621992, 3623005, 3628624, 3631904, 3648362, 3649860, 3662792, 3665766, 3679776, 3681760,
+    3694824, 3697666, 3710730, 3713572, 3727428, 3729478, 3742234, 3745384, 3758140, 3761290, 3765036, 3773760, 3779882,
+    3789666, 3805594, 3807180, 3808964, 3822600, 3823284, 3824870, 3828594, 3829607, 3838506, 3854456, 3854854, 3856660,
+    3870076, 3872874, 3885520, 3888780, 3901426, 3904686, 3917332, 3920592, 3933612, 3936498, 3948770, 3952404, 3964676,
+    3968310, 3980582, 3984216, 3987522, 3996246, 4002324, 4012152, 4028080, 4029600, 4031890, 4044668, 4045616, 4047796,
+    4051080, 4052115, 4060574, 4076524, 4077274, 4079586, 4093092, 4095756, 4109020, 4111662, 4124860, 4127568, 4140788,
+    4143474, 4156804, 4159732, 4172578, 4175638, 4188572, 4191544, 4204346, 4207450, 4220384, 4223400, 4236070, 4239306,
+    4252152, 4255212, 4267838, 4271118, 4272906, 4276057, 4277356, 4287906, 4288702, 4303746, 4304297, 4304630, 4319255,
+    4319652, 4320181, 4320624, 4323731, 4324656, 4335580, 4336574, 4339681, 4343140, 4351508, 4352015, 4352524, 4355609,
+    4359970, 4367458, 4367943, 4368606, 4383452, 4383871, 4384578, 4399402, 4399799, 4399978, 4400749, 4403173, 4404450,
+    4415774, 4416765, 4431413, 4431944, 4432957, 4435051, 4439412, 4447385, 4448114, 4449127, 4463357, 4463426, 4464461,
+    4478977, 4479354, 4480477, 4494045, 4494883, 4495348, 4496339, 4498499, 4499446, 4511298, 4512333, 4514427, 4517930,
+    4526761, 4527446, 4528481, 4542733, 4543286, 4558132, 4563774, 4587060, 4602966, 4618872, 4634778, 4646851, 4662757,
+    4678663, 4694569, 4702170, 4706884, 4716994, 4718054, 4732900, 4733319, 4738520, 4759888, 4761872, 4765706, 4766675,
+    4770508, 4781590, 4782559, 4796877, 4807562, 4807783, 4817962, 4833868, 4849774, 4870240, 4873082, 4886146, 4888988,
+    4902844, 4904894, 4908662, 4923508, 4923927, 4924524, 4925537, 4930097, 4930319, 4940430, 4941443, 4956314, 4957349,
+    4971601, 4981472, 4982441, 4997378, 4998347, 5014054, 5014275, 5024520, 5040426, 5051640, 5060364, 5066486, 5072282,
+    5077414, 5093320, 5094004, 5095590, 5099314, 5100327, 5109226, 5125132, 5125794, 5125927, 5132338, 5143286, 5148244,
+    5159192, 5164150, 5175098, 5180056, 5191004, 5195962, 5206910, 5211868, 5222816, 5227774, 5238722, 5243680, 5250531,
+    5259586, 5266437, 5275492, 5282343, 5291398, 5298249, 5307304, 5314155, 5323210, 5330061, 5339116, 5345967, 5353502,
+    5358436, 5368304, 5369386, 5384210, 5384607, 5390028, 5410824, 5413622, 5417038, 5418029, 5422060, 5432922, 5433913,
+    5448165, 5458498, 5459005, 5469536, 5485354, 5501260, 5517166, 5537456, 5540716, 5553362, 5556622, 5569268, 5572528,
+    5585548, 5588434, 5591762, 5606586, 5606983, 5607646, 5608659, 5622889, 5623508, 5624565, 5629015, 5629104, 5639414,
+    5640471, 5655320, 5656377, 5680478, 5681425, 5696384, 5697331, 5712290, 5713237, 5728526, 5729033, 5739674, 5771354,
+    5787260, 5803166, 5823082, 5826716, 5838988, 5842622, 5854894, 5858528, 5870866, 5871879, 5886772, 5887785, 5902678,
+    5903691, 5909486, 5918210, 5924288, 5934116, 5946188, 5950022, 5965928, 5967448, 5969738, 5981834, 5983420, 5983597,
+    5993862, 5998378, 6014284, 6015232, 6017412, 6020696, 6021731, 6030190, 6046096, 6047022, 6047177, 6057442, 6062002,
+    6077908, 6078658, 6080970, 6093814, 6094630, 6094807, 6101570, 6112760, 6117476, 6128666, 6133382, 6144572, 6149288,
+    6160478, 6165194, 6176384, 6181100, 6192290, 6197006, 6203725, 6212912, 6219631, 6228818, 6235537, 6244724, 6251443,
+    6260630, 6267349, 6276536, 6283255, 6355978, 6371884, 6387790, 6403696, 6419602, 6435508, 6451414, 6467320, 6483226,
+    6499132, 6515038, 6530944, 6546850, 6560774, 6575554, 6581636, 6592564, 6607344, 6629310, 6650460, 6653102, 6666432,
+    6666609, 6672006, 6686786, 6708752, 6729836, 6732544, 6745808, 6745985, 6751448, 6766228, 6788194, 6809300, 6811986,
+    6825272, 6825449, 6843776, 6859682, 6875588, 6891494, 6907400, 6923306, 6936041, 6951947, 6967853, 6983759, 6999665,
+    7015571, 7023393, 7034516, 7039299, 7050422, 7055205, 7063245, 7071111, 7079151, 7087017, 7098140, 7102923, 7114046,
+    7118829, 7129952, 7134735, 7142753, 7150641, 7158659, 7166547, 7174565, 7185316, 7206532, 7209460, 7212106, 7213053,
+    7238322, 7238477, 7248874, 7269958, 7273018, 7285930, 7286107, 7296548, 7317720, 7320692, 7323316, 7324263, 7349510,
+    7349665, 7360106, 7381146, 7384250, 7397118, 7397295, 7404829, 7416040, 7420735, 7428621, 7439548, 7460720, 7463736,
+    7466294, 7467241, 7492510, 7492643, 7503106, 7519012, 7540140, 7543200, 7545736, 7546683, 7571930, 7572063, 7582570,
+    7603478, 7606758, 7619450, 7619627, 7627249, 7638548, 7643155, 7651019, 7754365, 7770271, 7786177, 7802083, 7817989,
+    7833895, 7849801, 7876852, 7892758, 7908664, 7924570, 7937285, 7953191, 7969097, 7985003, 7992780, 8004012, 8008686,
+    8016793, 8024592, 8035824, 8040498, 8048583, 8119940, 8135846, 8155784, 8157325, 8171668, 8173209, 8188850, 8189225,
+    8204756, 8205131, 8220662, 8221037, 8236524, 8236899, 8242427, 8252430, 8252805, 8266950, 8268491, 8282878, 8284419,
+    8298784, 8300325, 8314690, 8316231, 8330486, 8332027, 8346414, 8347955, 8362364, 8363905, 8369763, 8378270, 8379811,
+    8385669, 8395386, 8395761, 8411292, 8411667, 8427198, 8427573, 8443038, 8443413, 8458988, 8459363, 8465111, 8472606,
+    8474895, 8488534, 8490823, 8504440, 8506729, 8520280, 8522569, 8536186, 8538475, 8544597, 8552092, 8554381, 8571080,
+    8572093, 8584014, 8587954, 8588175, 8600140, 8603024, 8603993, 8616046, 8618930, 8619899, 8631952, 8635606, 8635827,
+    8650522, 8651535, 8666428, 8667441, 8682312, 8683325, 8696104, 8698834, 8699341, 8712296, 8714322, 8715269, 8728202,
+    8730228, 8731175, 8744108, 8746134, 8747081, 8759970, 8761996, 8762943, 8767061, 8775876, 8777902, 8778849, 8791782,
+    8794138, 8794645, 8807864, 8809406, 8810419, 8823770, 8825312, 8826325, 8839676, 8841218, 8842231, 8857080, 8858093,
+    8862431, 8872986, 8873999, 8890148, 8890325, 8903322, 8904270, 8906076, 8906253, 8919294, 8920946, 8922026, 8922181,
+    8935244, 8936896, 8937866, 8938043, 8949786, 8953066, 8953838, 8953971, 8969590, 8969767, 8984064, 8985077, 8999067,
+    9014973, 9030879, 9046785, 9064474, 9064695, 9079544, 9080513, 9095450, 9096419, 9112126, 9112347, 9127042, 9128055,
+    9142948, 9143961, 9158524, 9160176, 9160353, 9175552, 9176214, 9176347, 9191502, 9191966, 9192143, 9198796, 9205647,
+    9214702, 9221553, 9230608, 9237459, 9246514, 9253365, 9262420, 9269271, 9278326, 9285177, 9294232, 9301083, 9316835,
+    9332741, 9348647, 9364553, 9380459, 9396365, 9412271, 9429498, 9430005, 9444986, 9445933, 9460892, 9461839, 9476798,
+    9477745, 9493034, 9493541, 9508302, 9509315, 9524208, 9525221, 9540114, 9541127, 9555734, 9557320, 9557497, 9572344,
+    9573270, 9573425, 9588294, 9589110, 9589287, 9596182, 9602901, 9612088, 9618807, 9627994, 9634713, 9643900, 9650619,
+    9659806, 9666525, 9675712, 9682431, 9698205, 9714111, 9730017, 9745923, 9761829, 9777735, 9795536, 9795713, 9811464,
+    9811641, 9827304, 9827481, 9843232, 9843409, 9858697, 9874603, 9890509, 9906415, 9922321, 9938227, 9946093, 9954133,
+    9961999, 9970039, 9985901, 10001807, 10009739, 10017757, 10025645, 10033663, 10041551, 10049569, 10065409, 10081315,
+    10097221, 10113326, 10113481, 10129166, 10129343, 10145094, 10145249, 10160934, 10161111, 10168667, 10176553,
+    10192437, 10208674, 10208807, 10224426, 10224603, 10240442, 10240575, 10256194, 10256371, 10264015, 10271879,
+    10287763, 10304001, 10319907, 10335813, 10351719, 10359518, 10367625, 10383509, 10391330, 10399415, 10415299,
+    10423452, 10444290, 10447178, 10451848, 10452641, 10456342, 10476190, 10476565, 10487054, 10502960, 10518998,
+    10538208, 10542548, 10554136, 10558454, 10571362, 10574492, 10578920, 10582776, 10593876, 10594804, 10597911,
+    10598836, 10609760, 10610644, 10611591, 10614742, 10616503, 10616747, 10626572, 10627497, 10630648, 10642456,
+    10643447, 10645607, 10646554, 10665434, 10666975, 10681362, 10682903, 10698566, 10698941, 10709760, 10728112,
+    10733486, 10744084, 10746373, 10757940, 10761112, 10777062, 10779220, 10781468, 10785588, 10786645, 10793078,
+    10809028, 10811054, 10812001, 10821762, 10825044, 10840994, 10842470, 10845136, 10856944, 10858486, 10859499,
+    10901116, 10916318, 10932246, 10934516, 10948394, 10951060, 10964300, 10966944, 10980734, 10983796, 10999702,
+    11012458, 11016732, 11031712, 11032660, 11060506, 11096306, 11108466, 11144068, 11214192, 11215007, 11218708,
+    11220029, 11220206, 11230098, 11230913, 11234614, 11246026, 11246819, 11250520, 11260365, 11261822, 11276425,
+    11276844, 11277684, 11278763, 11283609, 11283853, 11292353, 11293590, 11294669, 11308259, 11309672, 11314232,
+    11315930, 11324606, 11325556, 11326503, 11330314, 11331902, 11341484, 11346044, 11348600, 11356396, 11357368,
+    11358359, 11362016, 11364572, 11373450, 11378164, 11388274, 11389334, 11390303, 11394136, 11405306, 11410240,
+    11420108, 11421190, 11422181, 11426212, 11436480, 11437471, 11442427, 11442671, 11452119, 11452364, 11453399,
+    11458311, 11458488, 11467915
+  ]
+}

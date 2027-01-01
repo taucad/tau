@@ -142,6 +142,8 @@ export type TablePreview = Readonly<{
   isKernelFree: boolean;
   /** The value was committed, and the kernel's table is on its way. */
   isReleased?: true;
+  /** The drag's builds that were asked for after a program's step was made: their tables are newer than the step. */
+  laterBuilds?: ReadonlyArray<Evaluation['id']>;
   /** The words of an estimate between two kernel answers. Absent, the program computed the step. */
   outputs?: readonly ArtifactOutput[];
 }>;

@@ -556,7 +556,7 @@ said() {
     # It goes in when the tools have finished, or is the next request, and none is lost.
     follow)
       grep '^follow: ' "$log" || true
-      grep -Fxq 'check: The person writes while you work: In blue, please' "$log" \
+      grep -Fxq 'check: The person writes while you work: (Message 2) In blue, please' "$log" \
         && grep -Fxq 'follow: person: Put a lid on the cup / person: In blue, please / assistant: The lid is on, in blue. / person: Say what it weighs / assistant: It weighs 80 g.' "$log" \
         && grep -Fxq 'follow: waiting 0, written again: Never mind this' "$log" \
         && grep -Fxq 'follow: after a stop: The cup is taller.' "$log" \

@@ -1,20 +1,7 @@
 {
   "schema": 1,
-  "updatedAt": "2027-01-01T22:22:23.217Z",
+  "updatedAt": "2027-01-01T23:27:19.743Z",
   "ingested": [
-    {
-      "run": 50396882538,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "75c4535648b4721050a7b7a8556e817c88311f51",
-      "at": "2026-12-18T22:29:40Z",
-      "conclusion": "failure",
-      "artifacts": 31,
-      "counted": 9375,
-      "replayed": 0,
-      "rejected": 0
-    },
     {
       "run": 50397848520,
       "attempt": 1,
@@ -28,135 +15,6 @@
       "rejected": 0
     },
     {
-      "run": 50399169650,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3868",
-      "sha": "985d1d945806f7cad58d0dfc6f9945ef35006412",
-      "at": "2026-12-18T22:32:08Z",
-      "conclusion": "success",
-      "artifacts": 39,
-      "counted": 48348,
-      "replayed": 14156,
-      "rejected": 0
-    },
-    {
-      "run": 50399515458,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3876",
-      "sha": "dffacfda4adfb30b34fa75f7dc1f5b6ffbe7e0d9",
-      "at": "2026-12-18T22:31:56Z",
-      "conclusion": "success",
-      "artifacts": 21,
-      "counted": 18770,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50400019823,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3884",
-      "sha": "dc0ee724675a7dfe263f3f88669ac753209d6f5f",
-      "at": "2026-12-18T22:37:07Z",
-      "conclusion": "success",
-      "artifacts": 27,
-      "counted": 22850,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50402363016,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "dffacfda4adfb30b34fa75f7dc1f5b6ffbe7e0d9",
-      "at": "2026-12-18T22:58:43Z",
-      "conclusion": "failure",
-      "artifacts": 31,
-      "counted": 9379,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50402363345,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "dffacfda4adfb30b34fa75f7dc1f5b6ffbe7e0d9",
-      "at": "2026-12-18T22:39:15Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50403157838,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "dc0ee724675a7dfe263f3f88669ac753209d6f5f",
-      "at": "2026-12-18T23:21:36Z",
-      "conclusion": "failure",
-      "artifacts": 31,
-      "counted": 9379,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50403157980,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "dc0ee724675a7dfe263f3f88669ac753209d6f5f",
-      "at": "2026-12-18T22:43:08Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50403161978,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3875",
-      "sha": "4c53d3b030bad0610b5a9aef0aa07a69f4af28f4",
-      "at": "2026-12-18T23:08:29Z",
-      "conclusion": "success",
-      "artifacts": 37,
-      "counted": 26701,
-      "replayed": 21499,
-      "rejected": 0
-    },
-    {
-      "run": 50403998433,
-      "attempt": 1,
-      "event": "workflow_run",
-      "sha": "dc0ee724675a7dfe263f3f88669ac753209d6f5f",
-      "at": "2026-12-18T23:15:32Z",
-      "conclusion": "cancelled",
-      "artifacts": 0,
-      "counted": 0,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50404855864,
-      "attempt": 1,
-      "event": "merge_group",
-      "lineage": "pr-3883",
-      "sha": "55b0ff7e1ada2f51980f20ef1b0518b29299b9ae",
-      "at": "2026-12-18T23:07:59Z",
-      "conclusion": "success",
-      "artifacts": 21,
-      "counted": 18433,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
       "run": 50407760429,
       "attempt": 1,
       "event": "push",
@@ -166,19 +24,6 @@
       "conclusion": "failure",
       "artifacts": 17,
       "counted": 397,
-      "replayed": 0,
-      "rejected": 0
-    },
-    {
-      "run": 50407760687,
-      "attempt": 1,
-      "event": "push",
-      "lineage": "push:main",
-      "sha": "55b0ff7e1ada2f51980f20ef1b0518b29299b9ae",
-      "at": "2026-12-18T23:15:28Z",
-      "conclusion": "success",
-      "artifacts": 1,
-      "counted": 1,
       "replayed": 0,
       "rejected": 0
     },
@@ -15340,6 +15185,19 @@
       "counted": 9724,
       "replayed": 0,
       "rejected": 0
+    },
+    {
+      "run": 53214251902,
+      "attempt": 1,
+      "event": "merge_group",
+      "lineage": "pr-4529",
+      "sha": "cbe3d552ee130dce2be1e11100ef5de455640cdd",
+      "at": "2027-01-01T23:27:00Z",
+      "conclusion": "success",
+      "artifacts": 0,
+      "counted": 0,
+      "replayed": 0,
+      "rejected": 0
     }
   ],
   "tasks": {
@@ -24841,45 +24699,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 50396882538,
-          "attempt": 1,
-          "at": "2026-12-18T22:29:40Z",
-          "hash": "8137134748790867559",
-          "variant": "linux-x64",
-          "sha": "75c4535648b4721050a7b7a8556e817c88311f51",
-          "lineage": "push:main",
-          "execution": 138,
-          "variantExecution": 138,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
-          "run": 50402363016,
-          "attempt": 1,
-          "at": "2026-12-18T22:58:43Z",
-          "hash": "15139065017123950909",
-          "variant": "linux-x64",
-          "sha": "dffacfda4adfb30b34fa75f7dc1f5b6ffbe7e0d9",
-          "lineage": "push:main",
-          "execution": 139,
-          "variantExecution": 139,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
-          "run": 50403157838,
-          "attempt": 1,
-          "at": "2026-12-18T23:21:36Z",
-          "hash": "12425218082832417920",
-          "variant": "linux-x64",
-          "sha": "dc0ee724675a7dfe263f3f88669ac753209d6f5f",
-          "lineage": "push:main",
-          "execution": 140,
-          "variantExecution": 140,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 50407760429,
           "attempt": 1,
           "at": "2026-12-18T23:48:15Z",
@@ -27348,45 +27167,6 @@
       "events": [],
       "openFailures": [
         {
-          "run": 50396882538,
-          "attempt": 1,
-          "at": "2026-12-18T22:29:40Z",
-          "hash": "8137134748790867559",
-          "variant": "linux-x64",
-          "sha": "75c4535648b4721050a7b7a8556e817c88311f51",
-          "lineage": "push:main",
-          "execution": 138,
-          "variantExecution": 138,
-          "error": "TimeoutError: locator.textContent: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
-          "run": 50402363016,
-          "attempt": 1,
-          "at": "2026-12-18T22:58:43Z",
-          "hash": "15139065017123950909",
-          "variant": "linux-x64",
-          "sha": "dffacfda4adfb30b34fa75f7dc1f5b6ffbe7e0d9",
-          "lineage": "push:main",
-          "execution": 139,
-          "variantExecution": 139,
-          "error": "TimeoutError: locator.textContent: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
-          "run": 50403157838,
-          "attempt": 1,
-          "at": "2026-12-18T23:21:36Z",
-          "hash": "12425218082832417920",
-          "variant": "linux-x64",
-          "sha": "dc0ee724675a7dfe263f3f88669ac753209d6f5f",
-          "lineage": "push:main",
-          "execution": 140,
-          "variantExecution": 140,
-          "error": "TimeoutError: locator.textContent: Timeout 60000ms exceeded.",
-          "shadow": true
-        },
-        {
           "run": 50407760429,
           "attempt": 1,
           "at": "2026-12-18T23:48:15Z",
@@ -29854,45 +29634,6 @@
       },
       "events": [],
       "openFailures": [
-        {
-          "run": 50396882538,
-          "attempt": 1,
-          "at": "2026-12-18T22:29:40Z",
-          "hash": "8137134748790867559",
-          "variant": "linux-x64",
-          "sha": "75c4535648b4721050a7b7a8556e817c88311f51",
-          "lineage": "push:main",
-          "execution": 138,
-          "variantExecution": 138,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
-          "run": 50402363016,
-          "attempt": 1,
-          "at": "2026-12-18T22:58:43Z",
-          "hash": "15139065017123950909",
-          "variant": "linux-x64",
-          "sha": "dffacfda4adfb30b34fa75f7dc1f5b6ffbe7e0d9",
-          "lineage": "push:main",
-          "execution": 139,
-          "variantExecution": 139,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
-        {
-          "run": 50403157838,
-          "attempt": 1,
-          "at": "2026-12-18T23:21:36Z",
-          "hash": "12425218082832417920",
-          "variant": "linux-x64",
-          "sha": "dc0ee724675a7dfe263f3f88669ac753209d6f5f",
-          "lineage": "push:main",
-          "execution": 140,
-          "variantExecution": 140,
-          "error": "TimeoutError: locator.waitFor: Timeout 120000ms exceeded.",
-          "shadow": true
-        },
         {
           "run": 50407760429,
           "attempt": 1,
@@ -111288,45 +111029,6 @@
       ],
       "openFailures": [
         {
-          "run": 50396882538,
-          "attempt": 1,
-          "at": "2026-12-18T22:29:40Z",
-          "hash": "9086007437114309239",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "75c4535648b4721050a7b7a8556e817c88311f51",
-          "lineage": "push:main",
-          "execution": 749,
-          "variantExecution": 748,
-          "error": "AssertionError: expected [ 'tau-versions-v3' ] to deeply equal []",
-          "shadow": true
-        },
-        {
-          "run": 50402363016,
-          "attempt": 1,
-          "at": "2026-12-18T22:58:43Z",
-          "hash": "8482695171822254146",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "dffacfda4adfb30b34fa75f7dc1f5b6ffbe7e0d9",
-          "lineage": "push:main",
-          "execution": 750,
-          "variantExecution": 749,
-          "error": "AssertionError: expected [ 'tau-versions-v3' ] to deeply equal []",
-          "shadow": true
-        },
-        {
-          "run": 50403157838,
-          "attempt": 1,
-          "at": "2026-12-18T23:21:36Z",
-          "hash": "8514608330618884885",
-          "variant": "linux-x64 browser=chromium",
-          "sha": "dc0ee724675a7dfe263f3f88669ac753209d6f5f",
-          "lineage": "push:main",
-          "execution": 751,
-          "variantExecution": 750,
-          "error": "AssertionError: expected [ 'tau-versions-v3' ] to deeply equal []",
-          "shadow": true
-        },
-        {
           "run": 50407760429,
           "attempt": 1,
           "at": "2026-12-18T23:48:15Z",
@@ -151137,7 +150839,6 @@
     }
   },
   "shadowTimedRuns": [
-    52213620786,
     52213657989,
     52215050863,
     52215240415,
@@ -151536,7 +151237,8 @@
     53192487815,
     53198192774,
     53203785393,
-    53205947167
+    53205947167,
+    53214251902
   ],
   "quarantineTracks": {
     "apps/cli-e2e/quarantine.json [\"src/commands/mcp.integration.test.ts > tau mcp with one thread per project > should stop every thread within the shutdown grace, even one running a model that never returns\",null,null,null] #346 2026-12-25": {

@@ -55,7 +55,7 @@ targets:
       - path: content/parts-pictures
         type: folder
         buildPhase: resources
-      # The image for a board, in a Debug build of one's own: content/firmware/README.md.
+      # The image for a board: content/firmware/README.md.
       - path: content/firmware
         type: folder
         buildPhase: resources
@@ -101,8 +101,8 @@ targets:
         TARGETED_DEVICE_FAMILY: '1,2'
         CODE_SIGN_ENTITLEMENTS: App/RevZero.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # Results of analyses that only the views for CI show, and the image for a board, which may not be passed on yet (ELC-Q8).
-        EXCLUDED_SOURCE_FILE_NAMES[config=Release]: DemoCheck.bin firmware
+        # Results of analyses that only the views for CI show.
+        EXCLUDED_SOURCE_FILE_NAMES[config=Release]: DemoCheck.bin
         # What the system draws for the app outside it, such as the photo picker, with white on it. The app has Theme.accent.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: SystemAccent
 
@@ -156,7 +156,7 @@ targets:
       - path: content/parts-pictures
         type: folder
         buildPhase: resources
-      # The image for a board, in a Debug build of one's own: content/firmware/README.md.
+      # The image for a board: content/firmware/README.md.
       - path: content/firmware
         type: folder
         buildPhase: resources
@@ -187,8 +187,6 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         # The core has no build for a Mac with an Intel processor.
         ARCHS: arm64
-        # The image for a board may not be passed on yet (ELC-Q8).
-        EXCLUDED_SOURCE_FILE_NAMES[config=Release]: firmware
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: SystemAccent
       configs:

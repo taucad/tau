@@ -1,7 +1,7 @@
 name: Rev0 firmware
 
 # Builds Rev0's own firmware for the boards that it drives (apps/rev-zero/firmware) twice, in two folders, and says the size
-# and the sum of the image. It keeps no image: the licence of the radio's firmware inside it is not settled (ELC-Q8).
+# and the sum of the image. The image that the app takes is built by rev-zero.yml.
 
 on:
   pull_request:
@@ -9,6 +9,7 @@ on:
     paths:
       - apps/rev-zero/firmware/**
       - apps/rev-zero/core/link/**
+      - apps/rev-zero/core/licences/Rev0 for the Pico W.txt
       - .github/workflows/rev-zero-firmware.yml
 
 concurrency:
@@ -38,6 +39,7 @@ jobs:
           sparse-checkout: |
             apps/rev-zero/firmware
             apps/rev-zero/core/link
+            apps/rev-zero/core/licences
       - name: Toolchain
         run: rustup toolchain install --profile minimal
       - name: Build
@@ -57,6 +59,8 @@ jobs:
       - name: Compare with the image that the app takes
         run: |
           echo "$(cut -d' ' -f1 image.sha256)  out/rev0-pico-w.bin" | sha256sum --check - || { echo "Put the new sum into firmware/pico-w/image.sha256. The app writes no file from another image."; exit 1; }
+      - name: Compare the licences that the app names
+        run: python3 -I tools/licences.py check
       - name: Say the size and the sum
         run: |
           {

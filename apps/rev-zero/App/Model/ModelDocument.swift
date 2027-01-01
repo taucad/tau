@@ -387,9 +387,6 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// What the rows of the parts list are called.
     var listedTitles: [String] { (scene?.build.parts ?? []).map { nameWords(name: $0.title) } }
 
-    /// The name of a model that is one part and has none, for what is kept by names.
-    var onlyPart: [String]? { scene?.build.parts.isEmpty == true ? [""] : nil }
-
     /// The names of a part in that list, as a person or the assistant calls it.
     func names(titled title: String) -> [String]? {
         // It may say the number too, as in "Bolt × 8".

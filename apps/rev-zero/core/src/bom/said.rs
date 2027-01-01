@@ -5,7 +5,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::file::{BomRefusal, Facts, row_name, selector};
-use super::{Gathered, Project, gather, item_name, speaker};
+use super::{Gathered, Project, gather, item_name, speaker, unseen};
 use crate::listing;
 use crate::names::name_words;
 use crate::protocol::{BOM_NOBODY, BomAbout, BomCalled, BomValue, PART_WAYS, PartWay, bom_about, bom_count, bom_meant, bom_takes};
@@ -52,7 +52,7 @@ fn known(project: &Project) -> HashSet<String> {
 
 /// Whether all of it could be looked at.
 fn is_whole(project: &Project) -> bool {
-    project.gaps.is_empty() && project.models.iter().all(|model| model.plan.errors.is_empty())
+    project.gaps.is_empty() && project.models.iter().all(|model| unseen(&model.plan).next().is_none())
 }
 
 /// What `before` has pieces for and `after` has none, though its file still says something of them: see
@@ -99,7 +99,7 @@ struct Spoken<'a> {
     all: &'a Gathered<'a>,
     units: Vec<Unit>,
     unit_of: HashMap<String, usize>,
-    /// Everything that is drawn, and every thing of the library.
+    /// Everything that is drawn, and every use of a part of the library, counted or not.
     names: Vec<String>,
 }
 
@@ -120,6 +120,11 @@ impl<'a> Spoken<'a> {
                 if !all.groups.contains_key(name) && !names.contains(name) {
                     names.push(name.clone());
                 }
+            }
+        }
+        for used in &all.used {
+            if !all.groups.contains_key(&used.name) && !names.contains(&used.name) {
+                names.push(used.name.clone());
             }
         }
         Self { all, units, unit_of, names }
@@ -249,6 +254,10 @@ fn say_fact(facts: &mut Facts, about: &str, word: Option<&str>, value: Option<&s
         Some(word) => {
             if kind == BomAbout::Way && PartWay::named(name).is_none() {
                 return Err(unclear("way", name));
+            }
+            // Without its first word it would be half of one. All of it can be taken away.
+            if value.is_none() && matches!((kind, word), (BomAbout::Target, "kind") | (BomAbout::Extra, "count")) {
+                return Err(unclear(word, ""));
             }
             check(kind, word, value)?;
             facts.set(about, word, value.map(str::to_owned));

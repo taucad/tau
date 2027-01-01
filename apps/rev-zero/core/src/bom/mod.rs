@@ -22,13 +22,14 @@ use serde_json::{Map, Value, json};
 use crate::engine::{EngineError, Finish};
 use crate::kernel::{Part, Plan, Stop};
 use crate::listing::{self, Drawn, Needed, NeededPackage};
+use crate::materials;
 use crate::memo::Memo;
 use crate::names::name_words;
 use crate::parts::DisplayMode;
 use crate::protocol::scene::Item;
 use crate::protocol::{
     BOM_NOBODY, BomAbout, BomLine, BomPlaced, BomTarget, BomTo, Design, PART_WAYS, PartWay, StockClaim, StockNeed, StockPart, StockPiece, StockSum,
-    bom_count, bom_is_unused, bom_line, bom_placed, bom_takes_stock, bom_way_place, grams_to_buy, packs_for, round_up, stock_claim, stock_micrograms,
+    bom_count, bom_is_unused, design_of_way, bom_line, bom_placed, bom_takes_stock, bom_way_place, grams_to_buy, packs_for, round_up, stock_claim, stock_micrograms,
     stock_need, stock_part,
 };
 use crate::scene_draw::called;
@@ -236,6 +237,12 @@ fn gather(models: &[Model]) -> Gathered<'_> {
     all
 }
 
+/// Why some of a model is not in its plan. One that has nothing at all to show and a warning is not one with nothing to make.
+fn unseen(plan: &Plan) -> impl Iterator<Item = &String> {
+    let is_empty = plan.parts.is_empty() && plan.errors.is_empty() && plan.hollow.is_empty();
+    plan.errors.iter().chain(&plan.hollow).chain(plan.warnings.iter().filter(move |_| is_empty).take(1))
+}
+
 /// What facts know a thing by that is got as one. For a use of a part of the library that is the use, because which of its pieces
 /// is drawn first can change with the part.
 fn speaker<'a>(all: &'a Gathered<'_>, unit: &'a [String]) -> &'a str {
@@ -248,6 +255,8 @@ struct Row {
     entry: BomEntry,
     /// Everything that makes two things one entry, as a text.
     key: String,
+    /// What it is called where its piece has no name.
+    alone: Option<String>,
     json: Map<String, Value>,
 }
 
@@ -340,10 +349,7 @@ pub(crate) fn list(project: &Project, store: Option<&Store>, stop: &Stop) -> Res
     for Model { title, plan, .. } in &project.models {
         // A use of a part that is wrong is told by its own name below.
         let of_parts: HashSet<String> = plan.used.iter().flat_map(|used| used.told()).collect();
-        let errors = plan.errors.iter().filter(|why| !of_parts.contains(*why));
-        // Without any part it is not that there is nothing to make.
-        let empty = plan.warnings.iter().filter(|_| plan.parts.is_empty() && plan.errors.is_empty()).take(1);
-        gaps.extend(errors.chain(empty).map(|why| BomGap { title: title.clone(), why: why.clone() }));
+        gaps.extend(unseen(plan).filter(|why| !of_parts.contains(*why)).map(|why| BomGap { title: title.clone(), why: why.clone() }));
     }
 
     let mut all = gather(&project.models);
@@ -469,6 +475,11 @@ fn row(
     let line = bom_line(false, trouble.is_none(), way);
     // It takes something all the same, which is missing from the amount.
     if let (BomLine::NotBuilt, Some(way)) = (line, way) {
+        // Of what it would be made, so that it is missing from the amount of that.
+        if material.is_none() && parts.iter().all(|part| part.made_of.is_none()) {
+            material = materials::usual(design_of_way(Some(way))).map(|usual| usual.name.to_owned());
+            is_assumed = material.is_some();
+        }
         of = Some(Made { row: 0, need: StockNeed::Unknown, way, density: 0.0, is_bought, is_sheet: None });
     }
     // Of what is bought by its looks alone the size is all there is to go by.
@@ -483,13 +494,12 @@ fn row(
     let said = |word: &str| book.facts.of_piece(first, word);
     // What is written on an order is the same for every use of a part of the warehouse.
     let ordered = |word: &str| item.map_or_else(|| said(word), |item| book.facts.of(BomAbout::Item, item, word).map(str::to_owned));
-    // A model of one part has no name for it but its own. Any other is called after its pieces once they are together.
-    let alone = groups.first().and_then(|group| group.title.as_deref()).map(name_words).unwrap_or_default();
-    let title = if needed.package.is_some() { needed.line.title.clone() } else { alone };
+    // A model of one part has no name for it but its own. All of one line are called something once they are together.
+    let alone = groups.first().and_then(|group| group.title.clone());
     let mut names: Vec<String> = groups.iter().map(|group| group.thing.clone()).collect();
     names.dedup();
     let entry = BomEntry {
-        title,
+        title: needed.line.title.clone(),
         pieces: vec![first.to_owned()],
         names,
         count: 1,
@@ -512,7 +522,7 @@ fn row(
     };
     // The line of the list it is on: its first thing is on no other.
     let line = needed.line.units.first().and_then(|unit| unit.first()).cloned().unwrap_or_default();
-    Ok((Row { entry, key: line, json: warehouse::line(needed) }, of))
+    Ok((Row { entry, key: line, alone, json: warehouse::line(needed) }, of))
 }
 
 /// From tenths to the whole millimetre, and to the tenth what is thinner than ten.
@@ -695,26 +705,30 @@ impl Sum {
 fn together(rows: Vec<Row>) -> Vec<(BomEntry, Map<String, Value>)> {
     let mut entries: Vec<(BomEntry, Map<String, Value>)> = Vec::new();
     let mut places: HashMap<String, usize> = HashMap::new();
-    for Row { entry, key, json } in rows {
+    // What each piece of an entry is called.
+    let mut called: Vec<Vec<String>> = Vec::new();
+    for Row { entry, key, alone, json } in rows {
         let BomEntry { line, way, material, is_assumed, size, trouble, to, placed, is_own, note, sku, url, pack, .. } = &entry;
         let key = format!("{:?}", (key, line, way, material, is_assumed, size, trouble, to, placed, is_own, (note, sku, url, pack)));
         let at = *places.entry(key).or_insert(entries.len());
         let Some((known, _)) = entries.get_mut(at) else {
+            called.push(entry.pieces.iter().map(|piece| alone.clone().unwrap_or_else(|| piece.clone())).collect());
             entries.push((entry, json));
             continue;
         };
+        called[at].extend(entry.pieces.iter().map(|piece| alone.clone().unwrap_or_else(|| piece.clone())));
         known.count += 1;
-        // Two models of one shape may have two names.
-        if known.title != entry.title && !known.title.split(", ").any(|title| title == entry.title) {
-            known.title = format!("{}, {}", known.title, entry.title);
-        }
         known.names.extend(entry.names);
         known.pieces.extend(entry.pieces);
     }
-    for (entry, _) in &mut entries {
+    for ((entry, _), mut called) in entries.iter_mut().zip(called) {
         entry.names.dedup();
-        if entry.package.is_none() && entry.title.is_empty() {
-            entry.title = title(entry);
+        if entry.package.is_none() {
+            // A model that says no name is called after the others, and alone it is the project.
+            if called.iter().any(|name| !name.is_empty()) {
+                called.retain(|name| !name.is_empty());
+            }
+            entry.title = title(entry, &called);
         }
         entry.packs = entry.pack.map(|pack| packs_for(entry.count, pack));
     }
@@ -723,12 +737,12 @@ fn together(rows: Vec<Row>) -> Vec<(BomEntry, Map<String, Value>)> {
 
 /// What an entry is called: each name once and without its number, so `Joist, Head` for wood that is cut alike. What is of one
 /// shape has one name for all.
-fn title(entry: &BomEntry) -> String {
+fn title(entry: &BomEntry, called: &[String]) -> String {
     if entry.size.is_none() || entry.line != BomLine::Make {
-        return name_words(&listing::title(&entry.pieces));
+        return name_words(&listing::title(called));
     }
     let mut names: Vec<String> = Vec::new();
-    for piece in &entry.pieces {
+    for piece in called {
         let name = name_words(listing::unnumbered(piece));
         if !names.contains(&name) {
             names.push(name);

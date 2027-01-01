@@ -13,7 +13,7 @@ else a gap of its own kind. Pieces with the same key are one line.
 no shape (`bought_needs_no_shape`). The list is the tally of those places: each line counts its pieces and no others
 (`line_counts`), no line is there twice or for nothing (`list_one_line`, `list_no_empty_line`), and the counts of all
 lines and gaps together are the number of pieces (`nothing_dropped`). Stock is asked only of what is on a line to
-make (`stock_only_of_made`).
+make (`stock_only_of_made`) and of what would be if it could be built (`unbuilt_is_asked_too`).
 -/
 namespace Say
 

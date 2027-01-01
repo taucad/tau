@@ -547,13 +547,19 @@ extension AppModel {
             }
             var rules = ""
             if let word = input["made"]?.string {
-                guard let document = session.document, let names = document.names(titled: input["part"]?.string ?? "") ?? document.onlyPart else {
-                    return .failure("Name one of the parts: \(session.document?.listedTitles.joined(separator: ", ") ?? "no project is open").")
-                }
+                guard let document = session.document else { return .failure("No project is open. Create or open one first.") }
                 let way = partWayNamed(word: word)
                 guard let page = await page(for: &work, of: document) else { return .failure(AgentTool.stopped) }
+                guard !work.isOnlyReading else { return .failure("Your variant is not started, and this would change the main model. Say how the part is made with assign_parts.") }
                 // In the version that it works in, which need not be the one on the screen.
-                switch await saying([BomEdit(of: .pieces(names: names), word: "way", value: way.map { partWayWord(way: $0) })], on: page, await page.read(), work: &work) {
+                let now = await page.read()
+                let lines = await page.bill(now, designedFor: rule(of: now.project))?.entries ?? []
+                // It may say the number too, as in "Bolt × 8".
+                let part = input["part"]?.string?.split(separator: " × ").first.map(String.init) ?? ""
+                let asked = part.isEmpty ? lines.count == 1 ? lines : [] : lines.filter { $0.title.localizedCaseInsensitiveCompare(part) == .orderedSame }
+                guard !part.isEmpty || !asked.isEmpty else { return .failure("Name one of the parts: \(lines.map(\.title).joined(separator: ", ")).") }
+                let names = asked.isEmpty ? [part] : asked.flatMap(\.pieces)
+                switch await saying([BomEdit(of: .pieces(names: names), word: "way", value: way.map { partWayWord(way: $0) })], on: page, now, work: &work) {
                 case .success: break
                 case .failure(let why): return .failure(why.words)
                 }

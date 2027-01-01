@@ -252,6 +252,10 @@ impl Usd {
         };
         plan.warnings.extend(child.warnings.iter().map(|warning| place(&format!("“{source}”: {warning}"))));
         plan.errors.extend(child.errors.iter().cloned());
+        plan.hollow.extend(child.hollow.iter().map(|why| place(&format!("“{source}”: {why}"))));
+        if child.parts.is_empty() {
+            plan.hollow.extend(child.warnings.first().map(|warning| place(&format!("“{source}”: {warning}"))));
+        }
         plan.echoes.extend(child.echoes.iter().cloned());
         plan.circuits.extend(child.circuits.iter().cloned());
         let look = look::of(prim, input.files).map_err(failed)?;

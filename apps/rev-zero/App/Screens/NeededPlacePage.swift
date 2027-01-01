@@ -21,6 +21,8 @@ struct NeededPlacePage: View {
     @Environment(AppModel.self) private var app
     /// What the thing of this page was called since it was opened, the newest last. The page stays while a name is changed.
     @State private var names: [String] = []
+    /// The list that was there when it got its last name here.
+    @State private var renamedIn: Int?
     /// Nothing more is said of what was taken away.
     @State private var isRemoved = false
 
@@ -46,7 +48,7 @@ struct NeededPlacePage: View {
 
     /// The one that was opened, by the newest name that the list knows already.
     private func named<One>(_ about: String, in all: [One], by name: (One) -> String) -> One? {
-        ([about] + names).reversed().lazy.compactMap { known in all.first { name($0) == known } }.first
+        ([about] + names).reversed().compactMap { known in all.first { name($0) == known } }.first
     }
 
     private var gone: some View {
@@ -122,7 +124,7 @@ struct NeededPlacePage: View {
         return List { // NATIVE
             Section {
                 field("Name", one.name) { await rename(one.about, to: $0, kind: "extra:") }
-                field("How many", one.count.map(String.init), isNumber: true) { await say(this, "count", $0) }
+                field("How many", one.count.map(String.init), isNumber: true) { await change([stillThere(this, one.about), BomEdit(of: this, word: "count", value: $0)]) }
                 field("Of what", one.unit, prompt: "bottles, metres") { await say(this, "unit", $0) }
             }
             Section { goes(this, one.to, one.placed, isOwn: true, way: .bought) } footer: { trouble(one.placed, one.to) }
@@ -218,7 +220,7 @@ struct NeededPlacePage: View {
         return List { // NATIVE
             Section {
                 field("Name", one.name) { await rename(one.about, to: $0, kind: "target:") }
-                Chosen(one.isMachine, save: { await change([BomEdit(of: this, word: "kind", value: $0 ? "machine" : "supplier")] + ($0 ? without(.bought, one, this) : [])) }) { isMachine in
+                Chosen(one.isMachine, save: { await change([stillThere(this, one.about), BomEdit(of: this, word: "kind", value: $0 ? "machine" : "supplier")] + ($0 ? without(.bought, one, this) : [])) }) { isMachine in
                     Picker("What it is", selection: isMachine) {
                         Text("Machine").tag(true)
                         Text("Supplier").tag(false)
@@ -248,9 +250,15 @@ struct NeededPlacePage: View {
     // MARK: - Saying it
 
     /// What is said from here on is said of the newest name.
-    private func subject(_ about: String) -> BomSubject { .fact(about: names.last ?? about) }
+    private func subject(_ about: String) -> BomSubject { .fact(about: newest(about)) }
 
-    private func newestName(of about: String) -> String { String((names.last ?? about).drop { $0 != ":" }.dropFirst()) }
+    /// Once the list has come, what it found is the newest, also where somebody took a new name back.
+    private func newest(_ about: String) -> String { renamedIn == round ? names.last ?? about : about }
+
+    /// A count or a kind makes a new one. Before a word like that, this refuses when somebody took the one of this page away.
+    private func stillThere(_ this: BomSubject, _ about: String) -> BomEdit { BomEdit(of: this, word: "name", value: newestName(of: about)) }
+
+    private func newestName(of about: String) -> String { String(newest(about).drop { $0 != ":" }.dropFirst()) }
 
     /// It does not do this any more, so nothing goes there for it as usual.
     private func without(_ way: PartWay, _ one: BomMaker, _ this: BomSubject) -> [BomEdit] {
@@ -274,9 +282,12 @@ struct NeededPlacePage: View {
     }
 
     private func rename(_ about: String, to name: String?, kind: String) async -> Bool {
-        guard let name else { return false }
+        guard let name else {
+            app.problem = "It needs a name."
+            return false
+        }
         guard await change([BomEdit(of: subject(about), word: "name", value: name)]) else { return false }
-        names.append(kind + name)
+        (names, renamedIn) = (names + [kind + name], round)
         return true
     }
 
@@ -360,7 +371,11 @@ private struct SaidField: View {
                 keep()
             }
             .onChange(of: isWriting) { if !isWriting { keep() } }
-            .onChange(of: round) { if !isWriting, written == value || isKept && written == sent { (draft, sent) = (nil, nil) } }
+            .onChange(of: round) {
+                // While the person writes, only what is there letter by letter can go, or a space that they just wrote would.
+                let now = isWriting ? draft : written
+                if now == value || isKept && now == sent { (draft, sent) = (nil, nil) }
+            }
             .onDisappear(perform: keep)
             .autocorrectionDisabled(isNumber || isLink)
             #if os(iOS)

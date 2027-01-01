@@ -34,9 +34,9 @@ fn a_copys_number_is_all_that_goes() {
     }
     // Wherever something, a separator and digits make up a name, no more is left than that something.
     let cut = any_below(MOST);
-    kani::assume(cut > 0 && cut + 1 < long && is_separator(name[cut]) && !is_separator(name[cut - 1]));
-    if (cut + 1..long).all(|at| name[at].is_ascii_digit()) {
-        assert!(left == cut);
+    kani::assume(cut > 0 && cut + 1 < long && is_separator(name[cut]));
+    if (cut + 1..long).all(|at| name[at].is_ascii_digit()) && (0..cut).any(|at| !is_separator(name[at])) {
+        assert!(left <= cut && (left == cut || is_separator(name[cut - 1])));
     }
     kani::cover!(left < long && left > 1);
 }

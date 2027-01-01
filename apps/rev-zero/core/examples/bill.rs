@@ -15,7 +15,7 @@ type Failure = Box<dyn std::error::Error>;
 type File = Option<Vec<u8>>;
 
 const HEAD: &str = "#usda 1.0\n(\n    defaultPrim = \"World\"\n    metersPerUnit = 0.001\n    upAxis = \"Z\"\n)\n\ndef Xform \"World\"\n{\n";
-const SHAPES: [(&str, &str); 7] = [
+const SHAPES: [(&str, &str); 8] = [
     ("post.scad", "cube([90, 45, 1200]);\n"),
     ("rail.scad", "cube([800, 45, 90]);\n"),
     ("knob.scad", "cylinder(d = 20, h = 15);\n"),
@@ -23,6 +23,7 @@ const SHAPES: [(&str, &str); 7] = [
     ("motor.scad", "cube([28, 28, 20]);\n"),
     ("broken.scad", "assert(false, \"too thin\"); cube(10);\n"),
     ("nowhere.scad", "linear_extrude(5) import(\"nope.svg\");\n"),
+    ("no-mesh.scad", "import(\"none.stl\");\n"),
 ];
 
 /// What is said of a name of a piece, or of `<kind>:<name>`. Without a word all of it is taken back.
@@ -231,6 +232,9 @@ fn words(checks: &mut Checks) -> Result<(), Failure> {
     }
     checks.same("a space before a name is none", project.say(&file, &[("target: Saw", "kind", Some("machine"))])?, BomSaid::Same);
     checks.same("there is no such way", matches!(project.say(&file, &[("way:3d printing", "to", Some("Saw"))])?, BomSaid::Refused { .. }), true);
+    for (about, word) in [("target:Saw", "kind"), ("extra:Glue", "count")] {
+        checks.same("nothing is left without its first word", matches!(project.say(&file, &[(about, word, None)])?, BomSaid::Refused { .. }), true);
+    }
     Ok(())
 }
 
@@ -248,9 +252,9 @@ fn names(checks: &mut Checks) -> Result<(), Failure> {
 
 /// What cannot be looked at is never left out without a word.
 fn unseen(checks: &mut Checks) -> Result<(), Failure> {
-    let project = Project::of(&[("Knob", "knob.scad"), ("Lid", "nowhere.scad"), ("Cap", "broken.scad")]);
+    let project = Project::of(&[("Knob", "knob.scad"), ("Lid", "nowhere.scad"), ("Cap", "broken.scad"), ("Foot", "no-mesh.scad")]);
     let list = project.list(&None)?;
-    checks.same("what fails and what comes out empty is named", list.gaps.len(), 2);
+    checks.same("what fails and what comes out empty is named", list.gaps.len(), 3);
     let table = String::from_utf8(bom_table(&list, "Box"))?;
     checks.same("and is in the table", table.lines().filter(|line| line.starts_with("\"Missing from this list\"")).count(), list.gaps.len());
     let refused = project.say(&None, &[("Hinge", "note", Some("x"))])?;
@@ -277,6 +281,13 @@ fn scene(checks: &mut Checks) -> Result<(), Failure> {
     };
     say(&main, &[("Door knob", "way", Some("3d-printing"))])?;
     checks.same("a model in the scene goes by the name that it has there", list(&main)?.entries.last().map(|entry| (entry.title.clone(), entry.way.is_some())), Some(("Door knob".to_owned(), true)));
+
+    let twin = host.new_item();
+    let says = [SceneTrait::There { is: true }, SceneTrait::Model { path: Some("knob.scad".to_owned()) }, SceneTrait::Name { name: Some("Door knob 2".to_owned()) }];
+    host.change(main.clone(), SceneChange { items: says.into_iter().map(|change| SceneItemChange { item: twin.clone(), change }).collect(), ..nothing() })?;
+    say(&main, &[("Door knob", "way", Some("3d-printing"))])?;
+    checks.same("two of one shape are one line with one name", list(&main)?.entries.last().map(|entry| (entry.count, entry.title.clone())), Some((2, "Door knob".to_owned())));
+    host.change(main.clone(), SceneChange { items: vec![SceneItemChange { item: twin, change: SceneTrait::There { is: false } }], ..nothing() })?;
 
     let SceneAnswer::Started { view: idea, .. } = host.fork(None, main.clone(), "Idea".to_owned(), Some(version(&main)))? else { return Err("no idea".into()) };
     let before = version(&main);

@@ -148,7 +148,8 @@ fn a_name_means_the_closest() {
     kani::cover!(meant[one] && !meant[other] && called[other].is_some());
 }
 
-/// The words of each kind are those of the table in D1022, each with what it holds there, and every other word is refused. What a
+/// The words of each kind are those of the table in D1022, each with what it holds there. A word of another kind is refused, and so
+/// are two that are no words. What a
 /// part of the library is called on an order goes by the part, and whom it goes to by the piece.
 #[kani::proof]
 #[kani::unwind(20)]

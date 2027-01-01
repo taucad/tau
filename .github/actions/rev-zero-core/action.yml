@@ -1,5 +1,5 @@
 name: Rev0 core
-description: Puts the compiled core of apps/rev-zero in place, from an earlier run when nothing in it changed
+description: Puts what the app in apps/rev-zero is built from in place, its compiled core and the file for a board, from an earlier run when nothing in it changed
 
 inputs:
   target:
@@ -12,6 +12,12 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Fetch the board's file
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      shell: bash
+      working-directory: apps/rev-zero
+      run: scripts/firmware.sh fetch
     - name: Fetch the kept core
       id: core
       env:

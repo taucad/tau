@@ -12,6 +12,7 @@
 #   core         the compiled core as the app links it and the index of the parts, for exactly these files (up to 11 minutes)
 #   crates       what the core is compiled from, for exactly these versions; its own files may differ
 #   packages     the app's outside Swift packages, and what Xcode compiled of them and of the app
+#   firmware     the image for a Pico W, which is known by its sum
 #   archive      the whole app for a phone, unsigned, for exactly these files
 set -euo pipefail
 
@@ -47,12 +48,17 @@ case "$what" in
     root=.
     paths=(build/packages build/compiled)
     ;;
+  firmware)
+    key="$(short < firmware/pico-w/image.sha256)"
+    root=.
+    paths=(content/firmware/rev0-pico-w.bin)
+    ;;
   archive)
     key="$({ echo "$compiler"; git rev-parse HEAD:./ HEAD:libs/git-engine HEAD:.github/actions/rev-zero-core; } | short)"
     root=.
     paths=(build/RevZero.xcarchive)
     ;;
-  *) echo "usage: $0 <fetch|pack> <opencascade|core|crates|packages|archive> <device|simulator|mac|linux>" >&2; exit 2 ;;
+  *) echo "usage: $0 <fetch|pack> <opencascade|core|crates|packages|firmware|archive> <device|simulator|mac|linux>" >&2; exit 2 ;;
 esac
 
 if [[ "$action" == pack ]]; then
@@ -74,7 +80,7 @@ echo "name=$name" >> "$GITHUB_OUTPUT"
 # repository's own branches count. What goes to a phone is held to more: it comes from this app's workflow, and from
 # the trunk, the merge queue, the branch of the change at hand or a change that was merged. An archive comes from the last run of the pull request merged here,
 # or from the merge queue's run of the very commit that landed; nobody can push to a branch of the queue.
-# Nothing of a simulator or of Linux goes to a phone.
+# Nothing of a simulator or of Linux goes to a phone, but for the image of a board, which `firmware.sh` checks byte for byte.
 is_shipped=true
 [[ "$target" != simulator && "$target" != linux ]] || is_shipped=false
 filter='(.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id'

@@ -182,6 +182,11 @@ impl Rules {
         roles[..count].copy_from_slice(&topology.roles);
         Some(Rules { roles, count, limits: topology.limits })
     }
+
+    /// The rules to step a tree with. A topology with more roles than the machine counts has none it knows.
+    pub fn usable(topology: &Topology) -> Rules {
+        Rules::of(topology).unwrap_or(Rules { roles: [NO_ROLE; MAXIMUM_ROLES], count: 0, limits: topology.limits })
+    }
 }
 
 fn rule(rules: &Rules, role: u8) -> RoleRule {
@@ -2031,7 +2036,7 @@ pub fn tree_step(topology: &Topology, tree: Tree, event: TreeEvent) -> TreeStep 
     let Some(mut board) = Board::of(&tree) else {
         return TreeStep { next: tree, answer: Answer::Ignored };
     };
-    let rules = Rules::of(topology).unwrap_or(Rules { roles: [NO_ROLE; MAXIMUM_ROLES], count: 0, limits: topology.limits });
+    let rules = Rules::usable(topology);
     let answer = board_step(&rules, &mut board, event);
     TreeStep { next: board.tree(), answer }
 }

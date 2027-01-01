@@ -54,6 +54,14 @@ fn demand_follows_the_likelihoods() {
     assert!(demand(less, more) >= demand(quick, demanding));
 }
 
+/// No lighter work gets a team that heavier work does not.
+#[kani::proof]
+fn a_team_is_for_the_heaviest_work() {
+    let (one, other) = (any_demand(), any_demand());
+    assert!(one > other || !wants_team(one) || wants_team(other));
+    assert!(!wants_team(Demand::Quick) && wants_team(Demand::Demanding));
+}
+
 #[kani::proof]
 fn a_chosen_device_model_never_leaves() {
     let ready = kani::any();

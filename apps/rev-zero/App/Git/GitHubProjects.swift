@@ -266,7 +266,7 @@ final class GitHubProjects {
     /// Opens this one repository, for a few hours at most. It is never written down.
     private func token(for repository: Int, by connection: String, operation: String) async throws -> String? {
         let lease = Lease(connection: connection, repository: repository, operation: operation)
-        if let known = leases[lease], known.ends > .now.addingTimeInterval(300) { return known.token }
+        if let known = leases[lease], leaseServes(seconds: Int64(known.ends.timeIntervalSinceNow)) { return known.token }
         let path = "v1/github/connections/\(connection)"
         let wish: JSONValue = ["repositoryId": .number(Double(repository)), "operation": .string(operation)]
         let answer: JSONValue

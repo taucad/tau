@@ -36,3 +36,11 @@ fn answering_renews_once() {
     assert!(sent <= 2);
     kani::cover!(sent == 2);
 }
+
+/// One that has ended is never used, and none that serves is worse than one that does not.
+#[kani::proof]
+fn an_ended_token_never_serves() {
+    let (seconds, longer): (i64, i64) = (kani::any(), kani::any());
+    assert!(!lease_serves(seconds) || seconds > 0);
+    assert!(!lease_serves(seconds) || longer < seconds || lease_serves(longer));
+}

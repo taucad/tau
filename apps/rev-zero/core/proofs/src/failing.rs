@@ -18,36 +18,35 @@ fn any_fault() -> AnswerFault {
     }
 }
 
-/// A request that was refused as wrong is never sent again as it is, and one that a pause can mend is never given up.
+/// A request that was refused as wrong is never sent again to the model that refused it, and one that a pause can mend is
+/// never given up. Where the next request goes to another model, no refusal ends the work at once.
 #[kani::proof]
 fn failing_sends_again_only_what_can_help() {
-    let (fault, is_away, has_answered) = (any_fault(), kani::any(), kani::any());
-    let meets = fault_meets(fault, is_away, has_answered);
-    if let AnswerFault::Status { code } = fault {
+    let (fault, is_away, has_answered, goes_elsewhere) = (any_fault(), kani::any(), kani::any(), kani::any());
+    let meets = fault_meets(fault, is_away, has_answered, goes_elsewhere);
+    let is_final = match fault {
         // Nobody else can go on with what a model that is gone has begun.
-        let is_final = !model_failed(fault) || code == 404 && has_answered;
-        assert!((meets == FaultMeets::One { failure: Failure::Rejected }) == is_final);
-        // A fault of one model stops no other agent.
-        assert!(matches!(meets, FaultMeets::One { .. }));
-    } else {
-        // What Tau refuses by name for good, and a company that the person has not allowed, is never asked again by the
-        // app itself.
-        let is_final = matches!(fault, AnswerFault::ModelOut | AnswerFault::Refused | AnswerFault::NotAllowed);
-        assert!((meets == FaultMeets::One { failure: Failure::Rejected }) == is_final);
-    }
+        AnswerFault::Status { code } => !model_failed(fault) || code == 404 && has_answered,
+        // What Tau refuses by name for good, and a company that the person has not allowed.
+        _ => matches!(fault, AnswerFault::ModelOut | AnswerFault::Refused | AnswerFault::NotAllowed),
+    };
+    assert!((meets == FaultMeets::One { failure: Failure::Rejected }) == (is_final && !goes_elsewhere));
+    // Which model is asked next changes nothing else: not what pauses everybody, and not what may pass.
+    assert!(is_final || meets == fault_meets(fault, is_away, has_answered, !goes_elsewhere));
+    assert!(!is_final || !goes_elsewhere || meets == FaultMeets::One { failure: Failure::Transient });
+    // A fault of one model, and a company that is not allowed, are in the way of the thread that asks it, and of no other.
+    assert!(!matches!(fault, AnswerFault::Status { .. } | AnswerFault::ModelOut | AnswerFault::NotAllowed) || matches!(meets, FaultMeets::One { .. }));
     if matches!(fault, AnswerFault::SignedOut | AnswerFault::NoCredit) {
         assert!(matches!(meets, FaultMeets::All { .. }));
     }
-    // A company that is not allowed is in the way of the thread that asks it, and of no other.
-    assert!(fault != AnswerFault::NotAllowed || matches!(meets, FaultMeets::One { .. }));
-    kani::cover!(meets == FaultMeets::One { failure: Failure::Transient });
+    kani::cover!(meets == FaultMeets::One { failure: Failure::Transient } && !goes_elsewhere);
 }
 
 /// Only what the person or the device can mend pauses everybody, and "suspended" is said only while the app is away.
 #[kani::proof]
 fn failing_pauses_for_a_reason_that_holds() {
-    let (fault, is_away, has_answered) = (any_fault(), kani::any(), kani::any());
-    if let FaultMeets::All { why } = fault_meets(fault, is_away, has_answered) {
+    let (fault, is_away) = (any_fault(), kani::any());
+    if let FaultMeets::All { why } = fault_meets(fault, is_away, kani::any(), kani::any()) {
         assert!(matches!(why, Pause::Suspended | Pause::Offline | Pause::SignedOut | Pause::NoCredit));
         assert!(why != Pause::Suspended || is_away);
         assert!(why != Pause::Offline || fault == AnswerFault::Line { is_offline: true });
@@ -67,7 +66,7 @@ fn failing_leaves_what_was_stopped() {
     assert!(!model_failed(fault) || is_out_of_reach(fault));
 }
 
-/// A refusal whose name says that asking again does not help is never sent again, whatever status came with it: not as a
+/// A refusal whose name says that asking again does not help is never sent again to the same model, whatever status came with it: not as a
 /// 503, which would otherwise count as an outage that passes, and not as a line of a stream, which has no status. It
 /// stops nobody else. Where the name is about the model, another model may take over.
 #[kani::proof]
@@ -75,8 +74,7 @@ fn a_refusal_that_stays_is_never_sent_again() {
     let (code, name, is_away, has_answered): (u16, RefusalName, bool, bool) = kani::any();
     let fault = refusal_fault(code, name);
     if name != RefusalName::Other {
-        assert!(!is_sent_again(fault, is_away, has_answered));
-        assert!(fault_meets(fault, is_away, has_answered) == FaultMeets::One { failure: Failure::Rejected });
+        assert!(fault_meets(fault, is_away, has_answered, false) == FaultMeets::One { failure: Failure::Rejected });
         assert!((fault == AnswerFault::ModelOut) == (name == RefusalName::ModelOut));
         assert!(model_failed(fault) == (name == RefusalName::ModelOut));
     } else {
@@ -108,23 +106,11 @@ fn a_refusal_is_read_in_both_shapes() {
     // And what is read as lasting is not sent again, with a status or without.
     let code: u16 = kani::any();
     if name != RefusalName::Other {
-        assert!(!is_sent_again(refusal_fault(code, refusal_read(name, name, RefusalName::Other)), kani::any(), kani::any()));
-        assert!(!is_sent_again(refusal_fault(code, refusal_read(RefusalName::Other, RefusalName::Other, name)), kani::any(), kani::any()));
-    }
-}
-
-/// Only an outage that may pass is sent again by itself: never what was refused as wrong, what the person has to mend, or
-/// what was stopped by a pause of everybody.
-#[kani::proof]
-fn only_what_may_pass_is_sent_again() {
-    let (fault, is_away, has_answered) = (any_fault(), kani::any(), kani::any());
-    if is_sent_again(fault, is_away, has_answered) {
-        assert!(!matches!(fault, AnswerFault::ModelOut | AnswerFault::Refused | AnswerFault::SignedOut | AnswerFault::NoCredit | AnswerFault::NotAllowed));
-        if let AnswerFault::Status { code } = fault {
-            assert!(code == 429 || code >= 500 || (code == 404 && !has_answered));
+        for read in [refusal_read(name, name, RefusalName::Other), refusal_read(RefusalName::Other, RefusalName::Other, name)] {
+            let meets = fault_meets(refusal_fault(code, read), kani::any(), kani::any(), false);
+            assert!(meets == FaultMeets::One { failure: Failure::Rejected });
         }
     }
-    kani::cover!(is_sent_again(fault, is_away, has_answered));
 }
 
 /// A model that is out is passed over for a time that always ends, for as long as Tau says where it says so, and a model

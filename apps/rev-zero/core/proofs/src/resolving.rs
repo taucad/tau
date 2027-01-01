@@ -84,25 +84,16 @@ fn news_is_what_ended_out_of_sight() {
     assert!(!news_after(false, NewsEvent::Spoke, is_in_front));
 }
 
-/// A resolved thread has no seat and runs nothing, whatever it was doing, and it comes back as it was but for a question
-/// that went with it.
+/// A resolved session runs nothing and has no status of its own, however its work ended. Should the person have a question
+/// of it all the same, it is shown and not hidden. What the record keeps when a thread is resolved is in `agents.rs`
+/// (`a_thread_without_a_seat_keeps_its_words`, `a_resolve_meets_what_the_tree_answers`).
 #[kani::proof]
 fn a_resolved_thread_runs_nothing() {
-    let (place, is_thread, asks, still): (Place, bool, Asks, Standstill) = kani::any();
-    let kept = resolved_place(place);
-    assert!(matches!(kept, Place::Aside { is_resolved: true, .. }) && !is_at_work(kept));
-    // Its questions were dropped with it. Should the person have one all the same, it is shown and not hidden.
-    assert!(session_stands(is_thread, kept, asks, still) == if asks == Asks::Person { Stands::Open { status: Status::NeedsYou } } else { Stands::Resolved });
-    let back = reopened_place(kept);
-    assert!(matches!(back, Place::Aside { is_resolved: false, .. }) && !is_at_work(back));
-    if is_thread && asks == Asks::Nobody {
-        // No question is asked a second time, and work that was cut off says so.
-        let stands = session_stands(true, back, asks, still);
-        assert!(stands != (Stands::Open { status: Status::NeedsYou }) && stands != (Stands::Open { status: Status::Working }));
-        if is_at_work(place) {
-            assert!(status_says(true, back, asks, still, kani::any(), kani::any()) == StatusSays::Interrupted);
-        }
-    }
+    let (outcome, is_thread, asks, still): (Outcome, bool, Asks, Standstill) = kani::any();
+    let place = Place::Aside { outcome, is_resolved: true };
+    assert!(!is_at_work(place));
+    let expected = if asks == Asks::Person { Stands::Open { status: Status::NeedsYou } } else { Stands::Resolved };
+    assert!(session_stands(is_thread, place, asks, still) == expected);
 }
 
 /// A thread has one number for good. Seating it again, under whatever number the tree gives next, leaves its first

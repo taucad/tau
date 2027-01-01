@@ -17,7 +17,7 @@ Since D1011 the machine is `due_step` of `core/src/protocol/due.rs`: the tree wi
 | `quiet` | A calm event is a quiet one, by reading. `calm` is every quiet event but the person's two settings, `Route` and `Confine`                                                                             |
 | `nears` | "time is never given back": while the tree runs, a calm event that leaves as much to do leaves `soonest` no larger, less the time it says has passed. `left` is `soonest`, `passed` is that of `Tick` |
 
-That the premises say the same as those assertions was checked by reading, not by a tool. `quiet` is every event but a model's answer, a start or message its tools ask for, the person's words and `Resume`, the phone's `Resume` included: going on gives every request fresh retries, whoever says it.
+That the premises say the same as those assertions was checked by reading, not by a tool. `quiet` is every event but a model's answer, a start or message its tools ask for, the person's words, the copy of them that the coordinator gets (`Copied`) and `Resume`, the phone's `Resume` included: going on gives every request fresh retries, whoever says it.
 
 ## Run it
 

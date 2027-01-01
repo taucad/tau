@@ -90,13 +90,13 @@ pub enum Standstill {
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn standstill(why: u16) -> Standstill {
     let holds = |pause| why & pause_bit(pause) != 0;
-    if holds(Pause::SignedOut) || holds(Pause::NoCredit) || holds(Pause::ModelPaused) || holds(Pause::NoAnswer) {
+    if holds(Pause::SignedOut) || holds(Pause::NoCredit) || holds(Pause::ModelPaused) {
         Standstill::Lasting
     } else if holds(Pause::Held) {
         Standstill::Held
     } else if why & !(pause_bit(Pause::Offline) | pause_bit(Pause::Limited)) != 0 {
-        // The app left, the project was closed, and any reason that a newer app wrote and this one does not know: a
-        // reason that nobody here can see pass must not look like work.
+        // The app left, or the project was closed. So is a reason that this app does not know (`tree_mended`): one that
+        // nobody here can see pass must not look like work.
         Standstill::Left
     } else if why != 0 {
         Standstill::Passing
@@ -133,7 +133,7 @@ pub fn is_at_work(place: Place) -> bool {
 /// | At rest | Idle |
 ///
 /// A question to the person is never behind "resolved": whoever resolves a thread drops its questions first
-/// (`resolved_asks`), and should one be left all the same, it is shown.
+/// (`drops_questions`), and should one be left all the same, it is shown.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn session_stands(is_thread: bool, place: Place, asks: Asks, still: Standstill) -> Stands {
     let open = |status| Stands::Open { status };

@@ -4,13 +4,14 @@
 //! proofs hold them against each other over every step of the tree. Proved in `proofs/src/agents.rs`.
 //!
 //! 0. `place_of`, `asks_of`, `stands_of`, `says_of`: the status of a session and the line under it.
-//! 1. `resolving_of`: what an attempt to resolve it meets.
-//! 2. `go_on_offer`: the one offer to go on after the app was closed in the middle of the work.
-//! 3. `seating`: whether a thread that the person wrote in gets a seat now, after room is made, or waits.
+//! 1. `record_after`: what is kept of it when it leaves its seat, is resolved, waits for a seat or gets one.
+//! 2. `resolving_of`: what an attempt to resolve it meets.
+//! 3. `go_on_offer`: the one offer to go on after the app was closed in the middle of the work.
+//! 4. `seating`: whether a thread that the person wrote in gets a seat now, after room is made, or waits.
 
 use super::{
-    Asks, Board, MAXIMUM_AGENTS, Outcome, Pause, Phase, Place, QuestionHolder, Resolving, Stands, StatusSays, Tree, asks_at_or_below, halted_at_or_below,
-    heard_at_or_below, pause_bit, seat_of, session_stands, standstill, status_says, works_at_or_below,
+    Asks, Board, Kept, MAXIMUM_AGENTS, Outcome, Pause, Phase, Place, QuestionHolder, Resolving, Stands, StatusSays, Tree, asks_at_or_below,
+    halted_at_or_below, heard_at_or_below, kept_of, pause_bit, seat_of, session_stands, standstill, status_says, works_at_or_below,
 };
 
 /// What the project keeps of a session beside the tree.
@@ -22,8 +23,8 @@ pub struct SessionRecord {
     pub id: Option<u32>,
     /// False for a worker or a helper, which the person cannot write to.
     pub is_thread: bool,
-    /// How its work ended when it left its seat.
-    pub aside: Option<Outcome>,
+    /// What was kept of it when it left its seat, and goes with it into the next (`Reopen`).
+    pub aside: Option<Kept>,
     pub is_resolved: bool,
     /// The person wrote in it while no seat was free, and their words wait in it.
     pub is_queued: bool,
@@ -45,7 +46,51 @@ pub fn place_of(tree: &Board, record: SessionRecord) -> Place {
     match seat(tree, record) {
         Some(slot) => Place::Seated { phase: tree.agents[slot].phase, outcome: tree.agents[slot].outcome },
         None if record.is_queued && !record.is_resolved => Place::Queued,
-        None => Place::Aside { outcome: record.aside.unwrap_or(Outcome::Stopped), is_resolved: record.is_resolved },
+        None => Place::Aside { outcome: kept_outcome(record), is_resolved: record.is_resolved },
+    }
+}
+
+fn kept_outcome(record: SessionRecord) -> Outcome {
+    record.aside.map_or(Outcome::Stopped, |kept| kept.outcome)
+}
+
+/// What happens to a session beside the steps of the tree, or with one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum RecordEvent {
+    /// It gave up its seat to make room, or with the thread above it: the tree released it. Without a seat: the person
+    /// stopped it while their words waited for one.
+    SetAside,
+    /// It is resolved: by the person, by an agent or after a week, with a seat or without.
+    Resolved,
+    /// It is open again, and nobody has written in it yet.
+    Opened,
+    /// The person wrote in it, and no seat is free. That opens it again too.
+    Queued,
+    /// The tree seated it under this number (`Reopen`, or its start).
+    Seated { id: u32 },
+}
+
+/// What the project keeps of a session after this. `tree`: as it was before the step that took the seat away, so that
+/// what nobody has read and whose work it was are read before they go. Nothing that waits for a session is lost by it.
+pub fn record_after(tree: &Board, record: SessionRecord, event: RecordEvent) -> SessionRecord {
+    let kept = seat(tree, record).map(|slot| kept_of(tree, slot)).or(record.aside);
+    // Words that waited for a seat and never got one were not answered: the thread stands as interrupted.
+    let waited = record.is_queued && seat(tree, record).is_none();
+    let interrupted = Kept { outcome: Outcome::Stopped, reports: false, heard: false, unread: kept.map_or(0, |kept| kept.unread) };
+    match event {
+        RecordEvent::SetAside => {
+            SessionRecord { id: None, aside: if waited { Some(interrupted) } else { kept }, is_resolved: false, is_queued: false, ..record }
+        }
+        RecordEvent::Resolved => {
+            // A question that went with it is not asked again when it is opened, and stands as interrupted too.
+            let aside = kept.filter(|kept| kept.outcome != Outcome::Asked && !waited).unwrap_or(interrupted);
+            SessionRecord { id: None, aside: Some(aside), is_resolved: true, is_queued: false, ..record }
+        }
+        RecordEvent::Opened => SessionRecord { is_resolved: false, ..record },
+        RecordEvent::Queued => SessionRecord { is_resolved: false, is_queued: true, ..record },
+        RecordEvent::Seated { id } => SessionRecord { id: Some(id), aside: None, is_resolved: false, is_queued: false, ..record },
     }
 }
 
@@ -57,6 +102,12 @@ pub fn asks_of(tree: &Board, holder: Option<QuestionHolder>) -> Asks {
         Some(QuestionHolder::Person) => Asks::Person,
         Some(QuestionHolder::Agent { id }) => Asks::Agent { works: seat_of(tree, id).is_some_and(|slot| at_work(tree.agents[slot].phase)) },
     }
+}
+
+/// Whether the agent with this number may still answer a question that it was given. One that rests, waits or has left its
+/// seat will not, also when reports wait for it after Stop: the question goes to the person (`QuestionEvent::Rested`).
+pub fn may_answer(tree: &Board, id: u32) -> bool {
+    seat_of(tree, id).is_some_and(|slot| at_work(tree.agents[slot].phase) && tree.agents[slot].phase != Phase::Waiting)
 }
 
 /// How the session stands.
@@ -73,7 +124,7 @@ pub fn says_of(tree: &Board, record: SessionRecord, holder: Option<QuestionHolde
 /// the person has seen, and for how long nobody used it.
 pub fn resolving_of(tree: &Board, record: SessionRecord, holder: Option<QuestionHolder>, has_news: bool, unused: u64) -> Resolving {
     let standing = stands_of(tree, record, holder);
-    let kept = record.aside.unwrap_or(Outcome::Stopped);
+    let kept = kept_outcome(record);
     match seat(tree, record) {
         // The project's own conversation is no thread and has no switch.
         Some(0) => Resolving { standing, is_thread: false, has_news, asks: false, is_halted: false, is_answering: false, works: at_work(tree.agents[0].phase), unused },
@@ -95,7 +146,7 @@ pub fn resolving_of(tree: &Board, record: SessionRecord, holder: Option<Question
             is_halted: kept == Outcome::Stopped && !record.is_resolved && !record.is_queued,
             // Words that wait for a seat are the person's.
             is_answering: record.is_queued && !record.is_resolved,
-            works: false,
+            works: record.is_queued && !record.is_resolved,
             unused,
         },
     }
@@ -104,22 +155,24 @@ pub fn resolving_of(tree: &Board, record: SessionRecord, holder: Option<Question
 /// The reasons that say the app was closed, or the project was, while work was under way. Nobody said to stop.
 const LEFT: u16 = 1 | 1 << 6;
 
-/// How many agents had work under way when the app was closed or ended, and still have. More than none: the project's
-/// own conversation offers "Go on" once, for all of them. One tap takes both reasons away ([`go_on_lifts`]).
-pub fn go_on_offer(tree: &Board) -> u8 {
+/// How much work was under way when the app was closed or ended, and still is: agents at work, and `waiting`, the threads
+/// with words that wait for a seat. More than none: the project's own conversation offers "Go on" once, for all of it. One
+/// tap takes both reasons away ([`go_on_lifts`]).
+pub fn go_on_offer(tree: &Board, waiting: u8) -> u8 {
     if tree.why & LEFT == 0 {
         return 0;
     }
-    let mut count = 0;
+    let mut count = waiting;
     let mut slot = 0;
     while slot < MAXIMUM_AGENTS {
-        count += u8::from(at_work(tree.agents[slot].phase));
+        count = count.saturating_add(u8::from(at_work(tree.agents[slot].phase)));
         slot += 1;
     }
     count
 }
 
-/// The reasons that the tap on "Go on" says have passed, each with a `Resume`.
+/// The reasons that the tap on "Go on" says have passed, each with a `Resume`. Words in a thread without a seat say the
+/// same: the app sends these before it asks for the seat (`seating`), because there is no agent yet to say them to.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn go_on_lifts() -> Vec<Pause> {
     vec![Pause::Suspended, Pause::Closed]
@@ -139,8 +192,9 @@ pub enum Seating {
     /// No seat is free, and a thread that rests can leave its seat for it (`Release`). `id`: the first such thread. The
     /// app may take another that [`makes_room`] says can leave, one that was not used for longer.
     MakeRoom { id: u32 },
-    /// Every seat holds work, or a thread that work goes on below. The person's words wait in the thread, which says
-    /// so, and it is seated as soon as this says otherwise: the app asks after every step of the tree.
+    /// Every seat holds work, or a thread that work goes on below, or the project was left and nobody has said to go on.
+    /// The person's words wait in the thread, which says so, and it is seated as soon as this says otherwise: the app asks
+    /// after every step of the tree.
     Wait,
 }
 
@@ -154,7 +208,11 @@ pub fn makes_room(tree: &Board, id: u32) -> bool {
     seat_of(tree, id).is_some_and(|slot| can_leave(tree, slot))
 }
 
+/// While the project was left no seat is given: the words that come with it would say to go on, for everybody.
 pub fn seating(tree: &Board) -> Seating {
+    if tree.why & LEFT != 0 {
+        return Seating::Wait;
+    }
     let (mut free, mut leaves) = (false, None);
     let mut slot = MAXIMUM_AGENTS;
     while slot > 1 {
@@ -179,10 +237,22 @@ pub fn session_standing(tree: &Tree, record: SessionRecord, holder: Option<Quest
     stands_of(&board(tree), record, holder)
 }
 
+/// Whether the agent with this number may still answer a question that it was given.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn tree_may_answer(tree: &Tree, id: u32) -> bool {
+    may_answer(&board(tree), id)
+}
+
 /// What the line under a session says.
 #[cfg_attr(not(kani), uniffi::export)]
 pub fn session_saying(tree: &Tree, record: SessionRecord, holder: Option<QuestionHolder>, has_answer: bool, has_tasks_left: bool) -> StatusSays {
     says_of(&board(tree), record, holder, has_answer, has_tasks_left)
+}
+
+/// What the project keeps of a session after this. `tree`: as it was before the step that goes with it.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn session_record_after(tree: &Tree, record: SessionRecord, event: RecordEvent) -> SessionRecord {
+    record_after(&board(tree), record, event)
 }
 
 /// What an attempt to resolve a session meets.
@@ -191,10 +261,10 @@ pub fn session_resolving(tree: &Tree, record: SessionRecord, holder: Option<Ques
     resolving_of(&board(tree), record, holder, has_news, unused)
 }
 
-/// How many agents the one offer to go on is for. Zero: there is none.
+/// For how many agents and waiting threads the one offer to go on is. Zero: there is none.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn tree_go_on_offer(tree: &Tree) -> u8 {
-    go_on_offer(&board(tree))
+pub fn tree_go_on_offer(tree: &Tree, waiting: u8) -> u8 {
+    go_on_offer(&board(tree), waiting)
 }
 
 /// Whether a thread without a seat gets one now.

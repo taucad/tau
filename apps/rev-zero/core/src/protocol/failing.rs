@@ -76,24 +76,27 @@ pub fn is_line_broken(fault: AnswerFault) -> bool {
     matches!(fault, AnswerFault::Line { .. } | AnswerFault::Unfinished | AnswerFault::Unreachable)
 }
 
-/// `is_away` is whether the app is off the screen, and `has_answered` whether the agent's model has said more than words,
-/// so that no other can go on in its place.
+/// `is_away` is whether the app is off the screen, and `has_answered` whether the agent's model has said more than words.
+/// `goes_elsewhere` is whether the next request goes to another model than the one that failed (`flight_step`): the person
+/// has chosen another since, or the app picks. Then what this model refused says nothing about the next, and the agent goes
+/// on. It is counted as a failure that passes, so after `MAXIMUM_RETRIES` of them the work ends all the same.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn fault_meets(fault: AnswerFault, is_away: bool, has_answered: bool) -> FaultMeets {
+pub fn fault_meets(fault: AnswerFault, is_away: bool, has_answered: bool, goes_elsewhere: bool) -> FaultMeets {
     let one = |failure| FaultMeets::One { failure };
     let all = |why| FaultMeets::All { why };
+    let lasting = one(if goes_elsewhere { Failure::Transient } else { Failure::Rejected });
     match fault {
         AnswerFault::SignedOut => all(Pause::SignedOut),
         AnswerFault::NoCredit => all(Pause::NoCredit),
         // Each thread has a model of its own, so a company that the person has not allowed is in the way of the one
         // that asks it, and of nobody else. Nothing was sent, and nothing is sent again until they allow it or choose
         // another model.
-        AnswerFault::NotAllowed => one(Failure::Rejected),
+        AnswerFault::NotAllowed => lasting,
         AnswerFault::LineCut | AnswerFault::Line { .. } if is_away => all(Pause::Suspended),
         AnswerFault::Line { is_offline: true } => all(Pause::Offline),
-        AnswerFault::Status { code } if !model_failed(fault) || code == 404 && has_answered => one(Failure::Rejected),
-        // Asking again changes nothing, however often. Another model may answer, and that is the person's to say.
-        AnswerFault::ModelOut | AnswerFault::Refused => one(Failure::Rejected),
+        AnswerFault::Status { code } if !model_failed(fault) || code == 404 && has_answered => lasting,
+        // Asking the same model again changes nothing, however often.
+        AnswerFault::ModelOut | AnswerFault::Refused => lasting,
         _ => one(Failure::Transient),
     }
 }
@@ -135,12 +138,6 @@ pub fn refusal_fault(code: u16, name: RefusalName) -> AnswerFault {
         RefusalName::Other if code == 0 => AnswerFault::Other,
         RefusalName::Other => AnswerFault::Status { code },
     }
-}
-
-/// Whether the same request is sent again without anybody asking. Only for what may pass by itself.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn is_sent_again(fault: AnswerFault, is_away: bool, has_answered: bool) -> bool {
-    fault_meets(fault, is_away, has_answered) == FaultMeets::One { failure: Failure::Transient }
 }
 
 /// How long a model that failed is passed over when the app picks one, in seconds.

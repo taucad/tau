@@ -1,6 +1,6 @@
 //! Which model a thread asks: there is one truth, it changes only when the person asks, their newest instruction wins in
-//! whatever order things arrive, a refused attempt ends in a question to them, a thread changes only its own, and an
-//! answer is marked with the model that made it.
+//! whatever order things arrive, what they pick is what is asked next, after a refusal their next word counts, a thread
+//! changes only its own, and an answer is marked with the model that made it.
 
 use crate::protocol::*;
 
@@ -23,7 +23,7 @@ fn fit_pair() -> (ProjectModels, ThreadModel) {
 fn is_in_order(project: ProjectModels, ask: SwitchAsk) -> bool {
     let allowed = match (ask.by, ask.scope) {
         (Switcher::Person | Switcher::Coordinator, _) => true,
-        (Switcher::Thread, SwitchScope::One { is_own }) => is_own,
+        (Switcher::Thread { is_own }, SwitchScope::One) => is_own,
         _ => false,
     };
     let asked = ask.by == Switcher::Person || (ask.said != 0 && ask.said <= project.said);
@@ -55,28 +55,64 @@ fn a_model_changes_only_when_the_person_asks() {
     assert!(model_in_force(said_next(project), thread) == model_in_force(project, thread));
 }
 
-/// Who has a record and who may ask (`model_record`), held against the rule: a thread changes only its own model, and a
-/// worker none. The coordinator and the person change any, the project's, and all.
+/// A thread changes only its own model, a worker none, and neither what the project says. The coordinator and the person
+/// change any thread's, the project's, and all. An agent without a counted message of the person's changes nothing.
 #[kani::proof]
 fn a_thread_switches_only_itself() {
     let (project, thread, ask): (ProjectModels, ThreadModel, SwitchAsk) = (any_project(), any_thread(), kani::any());
     let step = switch_step(project, thread, ask);
-    let record = model_record(ask.by);
-    let is_own = ask.scope == SwitchScope::One { is_own: true };
-    if !(if is_own { record.switches_own } else { record.switches_others }) {
-        assert!(step.meets == SwitchMeets::Stays { why: Unswitched::NotYours });
+    let may = match ask.by {
+        Switcher::Person | Switcher::Coordinator => true,
+        Switcher::Thread { is_own } => is_own && ask.scope == SwitchScope::One,
+        Switcher::Worker => false,
+    };
+    assert!((step.meets == SwitchMeets::Stays { why: Unswitched::NotYours }) == !may);
+    if !may {
         assert!(step.project == project && step.thread == thread);
-    } else {
-        assert!(step.meets != SwitchMeets::Stays { why: Unswitched::NotYours });
     }
-    // A thread never changes what the project says, whatever it asks.
-    assert!(ask.by != Switcher::Thread || step.project == project);
-    // An agent without a message of the person's changes nothing.
-    if ask.by == Switcher::Coordinator && (ask.said == 0 || ask.said > project.said) {
+    if matches!(ask.by, Switcher::Thread { .. } | Switcher::Worker) {
+        assert!(step.project == project);
+    }
+    if may && ask.by != Switcher::Person && (ask.said == 0 || ask.said > project.said) {
         assert!(step.meets == SwitchMeets::Stays { why: Unswitched::NotAsked });
+        assert!(step.project == project && step.thread == thread);
     }
-    // A worker has no record, and "only this" reaches it through its starter: it asks what its starter asks.
-    assert!(!model_record(Switcher::Worker).has_record && model_record(Switcher::Worker).is_covered);
+}
+
+/// What is picked is what is asked next. In the project's own conversation, which has no choice of its own, a model that
+/// the person picks, or "the app picks", is in force for it at once, under "only this" too, and for every thread that
+/// follows the project. In a thread it is in force for the thread. Another thread that is named is the only one that
+/// changes, whatever else was said; otherwise a word for the project or for all counts.
+#[kani::proof]
+fn what_is_picked_is_asked_next() {
+    let (project, thread) = fit_pair();
+    let (is_main, names_other, word, model): (bool, bool, Option<SwitchScope>, Option<u32>) = kani::any();
+    let leaves_it = model.is_none_or(|model| model == AUTO);
+    let scope = scope_meant(project, is_main, names_other, word, leaves_it);
+    if names_other {
+        assert!(scope == SwitchScope::One);
+    } else if matches!(word, Some(SwitchScope::Project | SwitchScope::All)) {
+        assert!(Some(scope) == word);
+    } else {
+        // Without a word a thread is meant by itself, and never by the project's own conversation.
+        assert!((scope == SwitchScope::One) == !is_main);
+    }
+    kani::assume(project.said < u64::MAX && !names_other && word.is_none());
+    let main = if is_main { thread_model_initial() } else { thread };
+    let picked = switch_step(project, main, SwitchAsk { by: Switcher::Person, scope, model, said: 0, is_offered: true });
+    assert!(picked.meets == SwitchMeets::Switched || (!is_main && picked.meets == SwitchMeets::Waits));
+    if is_main {
+        assert!(model_in_force(picked.project, picked.thread) == model.unwrap_or(AUTO));
+        assert!(picked.thread == main);
+        let follows = ThreadModel { chosen: None, ..thread };
+        assert!(model_in_force(picked.project, follows) == model.unwrap_or(AUTO));
+        // A limit stays a limit, on the model that was picked, unless the choice is left to the app.
+        assert!((picked.project.only != AUTO) == (project.only != AUTO && !leaves_it));
+    } else {
+        assert!(model_in_force(picked.project, picked.thread) == model.unwrap_or(project.usual));
+    }
+    kani::cover!(is_main && scope == SwitchScope::All);
+    kani::cover!(is_main && scope == SwitchScope::Project && project.only != AUTO);
 }
 
 /// A switch that is taken does what it says, from the next request on. For one thread: its model, or the project's when
@@ -94,7 +130,7 @@ fn a_switch_does_what_it_says() {
     kani::assume(models_fit(project, other));
     if step.meets == SwitchMeets::Switched {
         match ask.scope {
-            SwitchScope::One { .. } => {
+            SwitchScope::One => {
                 assert!(model_in_force(step.project, step.thread) == ask.model.unwrap_or(project.usual));
                 assert!(step.project == ProjectModels { said: step.project.said, ..project });
             }
@@ -111,7 +147,7 @@ fn a_switch_does_what_it_says() {
                     assert!(step.project.usual == model && step.project.only == model);
                     assert!(model_in_force(step.project, other) == model || other.since >= step.project.only_since);
                     assert!(ask.by != Switcher::Person || model_in_force(step.project, other) == model);
-                    assert!(model_in_force(step.project, start_pick(step.project, kani::any(), 0)) == model);
+                    assert!(model_in_force(step.project, start_pick(step.project, kani::any(), 0, kani::any())) == model);
                 }
                 // "Any model again": each thread has its own choice back, or follows the project.
                 _ => assert!(model_in_force(step.project, other) == other.chosen.unwrap_or(step.project.usual)),
@@ -124,7 +160,7 @@ fn a_switch_does_what_it_says() {
         assert!(step.project.usual == ask.model.unwrap_or(AUTO) && step.project.only == project.only && project.only_since >= ask.said);
     }
     if step.meets == SwitchMeets::Waits && ask.scope != SwitchScope::All {
-        assert!(matches!(ask.scope, SwitchScope::One { .. }) && step.thread.chosen == ask.model);
+        assert!(matches!(ask.scope, SwitchScope::One) && step.thread.chosen == ask.model);
         assert!(model_in_force(step.project, step.thread) == project.only && project.only_since > ask.said);
         let lifted = switch_step(step.project, step.thread, SwitchAsk { by: Switcher::Person, scope: SwitchScope::All, model: None, said: 0, is_offered: true });
         assert!(model_in_force(lifted.project, lifted.thread) == ask.model.unwrap_or(lifted.project.usual));
@@ -141,7 +177,7 @@ fn the_persons_own_hand_always_counts() {
     let step = switch_step(project, thread, ask);
     assert!(matches!(step.meets, SwitchMeets::Switched | SwitchMeets::Waits));
     match scope {
-        SwitchScope::One { .. } => assert!(step.thread.chosen == model),
+        SwitchScope::One => assert!(step.thread.chosen == model),
         SwitchScope::Project => assert!(step.project.usual == model.unwrap_or(AUTO) && step.project.only == AUTO),
         SwitchScope::All => assert!(step.project.only == model.unwrap_or(AUTO)),
     }
@@ -151,7 +187,7 @@ fn the_persons_own_hand_always_counts() {
     assert!(models_fit(mended, own));
     if mended.said < u64::MAX {
         let step = switch_step(mended, own, ask);
-        if matches!(scope, SwitchScope::One { .. }) {
+        if matches!(scope, SwitchScope::One) {
             assert!(step.meets == SwitchMeets::Switched && model_in_force(step.project, step.thread) == model.unwrap_or(mended.usual));
         }
         assert!(step.meets == SwitchMeets::Switched);
@@ -170,7 +206,7 @@ fn the_persons_own_hand_always_counts() {
 fn the_newest_instruction_wins_in_any_order() {
     let ((project, thread), (one, other)): ((ProjectModels, ThreadModel), (SwitchAsk, SwitchAsk)) = (fit_pair(), kani::any());
     kani::assume(one.by != Switcher::Person && other.by != Switcher::Person);
-    let is_one = |ask: SwitchAsk| matches!(ask.scope, SwitchScope::One { .. });
+    let is_one = |ask: SwitchAsk| matches!(ask.scope, SwitchScope::One);
     kani::assume(one.said != other.said || is_one(one) != is_one(other));
     let first = switch_step(project, thread, one);
     let first = switch_step(first.project, first.thread, other);
@@ -207,7 +243,10 @@ fn a_switch_run_again_changes_nothing() {
 #[kani::proof]
 fn a_new_thread_starts_with_what_the_person_said() {
     let ((project, _), named, asked): ((ProjectModels, ThreadModel), u32, u64) = (fit_pair(), kani::any(), kani::any());
-    let thread = start_pick(project, named, asked);
+    // A model that the person cannot use is never started with: the thread is as if none were named.
+    assert!(start_pick(project, named, asked, false) == start_pick(project, AUTO, asked, true));
+    assert!(start_pick(project, named, asked, false).chosen.is_none());
+    let thread = start_pick(project, named, asked, true);
     assert!(thread.flight.is_none() && models_fit(project, thread));
     let model = model_in_force(project, thread);
     let for_this = named != AUTO && asked != 0 && asked <= project.said && asked >= project.only_since;
@@ -225,42 +264,53 @@ fn a_new_thread_starts_with_what_the_person_said() {
     let (only, said): (u32, u64) = kani::any();
     kani::assume(named != AUTO && only != AUTO && said != 0 && said <= project.said && said > project.only_since);
     let all = SwitchAsk { by: Switcher::Coordinator, scope: SwitchScope::All, model: Some(only), said, is_offered: true };
-    let early = start_pick(project, named, said);
+    let early = start_pick(project, named, said, true);
     let after = switch_step(project, early, all);
     assert!(model_in_force(after.project, after.thread) == named);
     let before = switch_step(project, thread_model_initial(), all);
     assert!(before.meets == SwitchMeets::Switched);
-    let late = start_pick(before.project, named, said);
+    let late = start_pick(before.project, named, said, true);
     assert!(model_in_force(before.project, late) == named && late == early);
     // A later word for all threads still reaches it.
     let later = switch_step(after.project, late, SwitchAsk { by: Switcher::Person, scope: SwitchScope::All, model: Some(only), said: 0, is_offered: true });
     assert!(project.said == u64::MAX || model_in_force(later.project, late) == only);
 }
 
-/// A refusal never ends in silence. Whenever an agent that the person can write to is refused, the person is asked, and
-/// the choice they tap is their own instruction: it is taken, whatever was refused before, as long as the model is one
-/// that there is. A worker has no conversation to ask in, and nothing it asks changes a model.
+/// After a refusal the person's next word counts. The agent asks them in its reply, they write, and that message has a
+/// higher number than anything they said before. A call that stands on it is taken, for whatever the refused one was for:
+/// "yes" is a quote of it by being the whole message. What is refused again is a model that there is not, and a thread that
+/// names another: those no word of the person's in that conversation changes. A refusal changes nothing.
 #[kani::proof]
-fn a_refused_switch_is_asked_and_the_tap_counts() {
+fn after_a_refusal_the_persons_next_word_counts() {
     let ((project, thread), ask): ((ProjectModels, ThreadModel), SwitchAsk) = (fit_pair(), kani::any());
     kani::assume(project.said < u64::MAX);
     let step = switch_step(project, thread, ask);
-    let is_refused = matches!(step.meets, SwitchMeets::Stays { .. });
-    assert!(switch_asks(ask.by, step.meets) == (is_refused && matches!(ask.by, Switcher::Coordinator | Switcher::Thread)));
-    if switch_asks(ask.by, step.meets) {
+    if let SwitchMeets::Stays { why } = step.meets {
         assert!(step.project == project && step.thread == thread);
-        let tap = switch_step(step.project, step.thread, SwitchAsk { by: Switcher::Person, is_offered: true, ..ask });
-        assert!(tap.meets == SwitchMeets::Switched);
-        match ask.scope {
-            SwitchScope::One { .. } => assert!(model_in_force(tap.project, tap.thread) == ask.model.unwrap_or(project.usual)),
-            SwitchScope::Project => assert!(tap.project.usual == ask.model.unwrap_or(AUTO)),
-            SwitchScope::All => assert!(tap.project.only == ask.model.unwrap_or(AUTO)),
+        assert!(ask.by != Switcher::Person || why == Unswitched::NoSuchModel);
+        let wrote = said_next(project);
+        let (words, is_there): (u32, bool) = (kani::any(), true);
+        assert!(words == 0 || quote_counts(words, words, is_there));
+        let again = switch_step(wrote, thread, SwitchAsk { said: wrote.said, ..ask });
+        match why {
+            Unswitched::NotAsked | Unswitched::Older => {
+                let there_is = ask.is_offered || ask.model.is_none_or(|model| model == AUTO);
+                assert!(again.meets == if there_is { SwitchMeets::Switched } else { SwitchMeets::Stays { why: Unswitched::NoSuchModel } });
+                if there_is {
+                    match ask.scope {
+                        SwitchScope::One => assert!(model_in_force(again.project, again.thread) == ask.model.unwrap_or(project.usual)),
+                        SwitchScope::Project => assert!(again.project.usual == ask.model.unwrap_or(AUTO)),
+                        SwitchScope::All => assert!(again.project.only == ask.model.unwrap_or(AUTO)),
+                    }
+                }
+            }
+            Unswitched::NoSuchModel | Unswitched::NotYours => assert!(again.meets == step.meets),
         }
     }
     // What is taken is said in the thread whose model changed, and where the person asked. What is not taken says nothing.
-    let (before, after, here): (u32, u32, bool) = kani::any();
-    assert!(says_model(before, after, here, step.meets) == (step.meets == SwitchMeets::Switched && (before != after || here)));
-    kani::cover!(switch_asks(ask.by, step.meets) && step.meets == SwitchMeets::Stays { why: Unswitched::Older });
+    let (is_other, here): (bool, bool) = kani::any();
+    assert!(says_model(is_other, here, step.meets) == (step.meets == SwitchMeets::Switched && (is_other || here)));
+    kani::cover!(step.meets == SwitchMeets::Stays { why: Unswitched::Older });
 }
 
 /// Which message an agent stands on. With a number it is that message and no other, and only if it holds the words.
@@ -289,17 +339,17 @@ fn a_quote_names_one_message() {
     kani::cover!(found.is_some() && named.is_none());
 }
 
-/// A record from a file is put right, whatever it says: afterwards no instruction is newer than the count, an older
-/// project's messages are counted, and nothing is under way. Counting a message and every switch keep it so.
+/// A record from a file is put right, whatever it says: afterwards no instruction is newer than the count, and nothing is
+/// under way. Counting a message and every switch keep it so.
 #[kani::proof]
 fn a_record_from_a_file_is_put_right() {
-    let (project, thread, messages): (ProjectModels, ThreadModel, u64) = kani::any();
-    let mended = project_models_mended(project, messages);
+    let (project, thread, highest): (ProjectModels, ThreadModel, u64) = kani::any();
+    let mended = project_models_mended(project, highest);
     let own = thread_model_mended(mended, thread);
-    assert!(models_fit(mended, own) && mended.said >= messages && own.flight.is_none());
+    assert!(models_fit(mended, own) && mended.said >= highest && mended.said >= project.said && own.flight.is_none());
     assert!(own.chosen == thread.chosen && (mended.only == project.only || mended.only == AUTO) && (mended.usual == project.usual || mended.usual == mended.only));
     // A record that fits is left as it is.
-    if models_fit(project, thread) && project.said >= messages {
+    if models_fit(project, thread) && project.said >= highest {
         assert!(mended == project && own == ThreadModel { flight: None, ..thread });
     }
     let step = switch_step(mended, own, kani::any());
@@ -308,9 +358,39 @@ fn a_record_from_a_file_is_put_right() {
     assert!(models_fit(project_models_initial(), thread_model_initial()));
 }
 
+/// No number is given twice. Four messages are opened with the numbers they have, by any way through an older app. Where
+/// nothing was counted they get 1 to 4 in their order. Otherwise those without a number stay without one, and the next
+/// message and the next choice by hand have a number that stands nowhere yet.
+#[kani::proof]
+#[kani::unwind(6)]
+fn no_number_is_given_twice() {
+    let (project, thread, kept): (ProjectModels, ThreadModel, [u64; 4]) = kani::any();
+    let counted = kept.iter().fold(0, |most, &one| most.max(one));
+    let highest = counted.max(thread.since).max(project.said).max(project.usual_since).max(project.only_since);
+    let numbers: [u64; 4] = std::array::from_fn(|place| number_given(place as u64, kept[place], highest));
+    let after = numbers.iter().fold(highest, |most, &one| most.max(one));
+    let mended = project_models_mended(project, after);
+    for place in 0..4 {
+        assert!(numbers[place] <= mended.said);
+        assert!(kept[place] == 0 || numbers[place] == kept[place]);
+        for other in 0..place {
+            // Two are alike only if the file had them alike, or if neither has one.
+            assert!(numbers[place] != numbers[other] || numbers[place] == kept[place] && numbers[other] == kept[other]);
+        }
+        assert!(highest != 0 || numbers[place] == place as u64 + 1);
+    }
+    if mended.said < u64::MAX {
+        let next = said_next(mended).said;
+        assert!(numbers.iter().all(|&one| one != next) && thread.since != next && next != 0);
+        let hand = switch_step(mended, thread_model_mended(mended, thread), SwitchAsk { by: Switcher::Person, scope: kani::any(), model: None, said: 0, is_offered: true });
+        assert!(hand.project.said == next);
+    }
+}
+
 /// An answer is marked with the model that its request was sent to, whatever was switched while it was under way, and a
 /// failure is that model's. By induction: a switch leaves the request under way as it is. A thread that asks the model
-/// on the device asks that one, whatever was chosen.
+/// on the device asks that one, whatever was chosen. So an answer that is marked with the model asked next was made by it:
+/// `sealing.rs` sends a thought back as a thought only then (`replay_thought`).
 #[kani::proof]
 fn an_answer_is_marked_with_the_model_that_made_it() {
     let (project, thread, picked, is_local): (ProjectModels, ThreadModel, u32, bool) = (any_project(), any_thread(), kani::any(), kani::any());
@@ -318,62 +398,70 @@ fn an_answer_is_marked_with_the_model_that_made_it() {
     let model = model_asked(project, thread, picked, is_local);
     assert!(sent.asks == Some(model) && sent.thread.flight == Some(model) && sent.made_by.is_none() && sent.failed.is_none());
     // A chosen model is asked, and the app picks only where the choice was left to it or the device answers.
-    assert!(model == picked || (model == model_in_force(project, thread) && !app_may_pick(project, thread) && !is_local));
-    assert!(!is_local || model == picked);
+    let chosen = model_in_force(project, thread);
+    assert!(model == if is_local || chosen == AUTO { picked } else { chosen });
     // Any switch meanwhile, by anybody, for anything.
     let step = switch_step(project, sent.thread, kani::any());
     assert!(step.thread.flight == Some(model));
     let answered = flight_step(step.project, step.thread, FlightEvent::Answered);
     assert!(answered.made_by == Some(model) && answered.thread.flight.is_none() && answered.failed.is_none());
     // The card of a failure names the model that was asked, not the one chosen since.
-    let failed = flight_step(step.project, step.thread, FlightEvent::Failed);
+    let (picked, is_local): (u32, bool) = kani::any();
+    let failed = flight_step(step.project, step.thread, FlightEvent::Failed { picked, is_local });
     assert!(failed.failed == Some(model) && failed.made_by.is_none() && failed.thread.flight.is_none());
     // An answer to a request that was dropped is marked with nothing, so it is not taken.
     let dropped = flight_step(step.project, step.thread, FlightEvent::Dropped);
     assert!(flight_step(step.project, dropped.thread, FlightEvent::Answered).made_by.is_none());
 }
 
-/// What one model thought is never sent to another as its own thinking. The thought goes back only when the answer is
-/// marked with the very model that is asked now. After a switch it is left out, or stands as plain words for the
-/// suppliers that tie it to nothing.
+/// A refusal of one model ends the work only where the next request would go to that model again. Where the person has
+/// chosen another since, or the app picks another, the agent goes on, and the request that follows asks the other one.
+/// Where the same model would be asked again, what it refused for good stays refused.
 #[kani::proof]
-fn no_thought_goes_to_another_model_as_its_own() {
-    let (made_by, asked): (Option<u32>, u32) = kani::any();
-    let (kind, fits, whole, needed): (ThoughtKind, bool, bool, bool) = kani::any();
-    let own = thought_is_own(made_by, asked);
-    assert!(!own || made_by == Some(asked));
-    if replay_thought(kind, own, fits, whole, needed) == Replayed::Sent {
-        assert!(made_by == Some(asked) && asked != AUTO);
-    }
-    // The mistake this rules out: marking an answer with the model in force when it arrives.
-    let (project, thread, picked, is_local, ask): (ProjectModels, ThreadModel, u32, bool, SwitchAsk) = (any_project(), any_thread(), kani::any(), kani::any(), kani::any());
+fn a_refusal_ends_only_what_would_ask_the_same_model() {
+    let (project, thread, picked, is_local): (ProjectModels, ThreadModel, u32, bool) = (any_project(), any_thread(), kani::any(), kani::any());
     let sent = flight_step(project, thread, FlightEvent::Sent { picked, is_local });
-    let step = switch_step(project, sent.thread, ask);
-    let answered = flight_step(step.project, step.thread, FlightEvent::Answered);
-    let next = model_asked(step.project, answered.thread, picked, is_local);
-    if thought_is_own(answered.made_by, next) {
-        assert!(sent.asks == Some(next));
+    let step = switch_step(project, sent.thread, kani::any());
+    let (picked, is_local, is_away, has_answered): (u32, bool, bool, bool) = kani::any();
+    let failed = flight_step(step.project, step.thread, FlightEvent::Failed { picked, is_local });
+    let next = flight_step(step.project, failed.thread, FlightEvent::Sent { picked, is_local });
+    assert!(failed.goes_elsewhere == (next.asks != sent.asks));
+    for fault in [AnswerFault::ModelOut, AnswerFault::Refused, AnswerFault::NotAllowed] {
+        let failure = if next.asks == sent.asks { Failure::Rejected } else { Failure::Transient };
+        assert!(fault_meets(fault, is_away, has_answered, failed.goes_elsewhere) == FaultMeets::One { failure });
     }
+    kani::cover!(failed.goes_elsewhere && model_in_force(step.project, step.thread) != AUTO);
+    kani::cover!(failed.goes_elsewhere && model_in_force(step.project, step.thread) == AUTO);
 }
 
 /// The app takes another model by itself only where the person left the choice to it. A model that they chose is asked
-/// until they say otherwise, also when it fails, and the button on its card changes what would be asked: one thread, or
-/// all where "only this" holds.
+/// until they say otherwise, also when it fails. Another model picked on the card of a failure is what would be asked
+/// next, for what the thread asks it by: one thread, the project, or all where "only this" holds.
 #[kani::proof]
 fn a_chosen_model_is_never_changed_behind_the_persons_back() {
     let (project, thread, picked): (ProjectModels, ThreadModel, u32) = (any_project(), any_thread(), kani::any());
     let chosen = model_in_force(project, thread);
-    assert!(app_may_pick(project, thread) == (chosen == AUTO));
     assert!(chosen == AUTO || model_asked(project, thread, picked, false) == chosen);
-    assert!((remedy_scope(project, thread) == SwitchScope::All) == is_limited(project, thread));
-    assert!(match model_from(project, thread) {
+    let from = model_from(project, thread);
+    assert!(match from {
         ModelFrom::Only => chosen == project.only && project.only != AUTO,
         ModelFrom::Own => thread.chosen == Some(chosen),
-        ModelFrom::Project => chosen == project.usual,
+        ModelFrom::Project => chosen == project.usual && thread.chosen.is_none(),
     });
-    // After the person's tap on that button, with room to count, the other model is the one that is asked.
-    let other: u32 = kani::any();
-    kani::assume(other != AUTO && project.said < u64::MAX && models_fit(project, thread));
-    let tap = switch_step(project, thread, SwitchAsk { by: Switcher::Person, scope: remedy_scope(project, thread), model: Some(other), said: 0, is_offered: true });
+    let scope = remedy_scope(project, thread);
+    assert!((scope == SwitchScope::One) == (from == ModelFrom::Own));
+    assert!(scope == SwitchScope::One || (scope == SwitchScope::All) == (project.only != AUTO));
+    // After the person's tap on that button, with room to count, the other model is the one that is asked. So it is in every
+    // thread that followed the project into the same failure, and a thread with a choice of its own keeps it.
+    let (other, beside): (u32, ThreadModel) = (kani::any(), any_thread());
+    kani::assume(other != AUTO && project.said < u64::MAX && models_fit(project, thread) && models_fit(project, beside));
+    let tap = switch_step(project, thread, SwitchAsk { by: Switcher::Person, scope, model: Some(other), said: 0, is_offered: true });
     assert!(model_in_force(tap.project, tap.thread) == other);
+    let asked = model_in_force(tap.project, beside);
+    match scope {
+        SwitchScope::One => assert!(asked == model_in_force(project, beside)),
+        SwitchScope::Project => assert!(asked == beside.chosen.unwrap_or(other)),
+        // The limit stays, on the other model.
+        SwitchScope::All => assert!(asked == other && tap.project.only == other),
+    }
 }

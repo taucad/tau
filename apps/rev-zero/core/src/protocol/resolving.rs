@@ -3,13 +3,12 @@
 //!
 //! 0. `news_after`: whether a thread has something that the person has not seen.
 //! 1. `resolve_meets`: whether the person, an agent or time may resolve a thread now, and what that ends.
-//! 2. `resolved_place` and `reopened_place`: what is kept of the thread afterwards. A resolved thread has no seat.
-//! 3. `thread_named` and `reseated`: a thread has one number for good, its first, whatever seat it has.
-//! 4. `shelf_step`: "replaced by" links between threads, by those numbers. Every link leads, over as many resolved
+//! 2. `thread_named` and `reseated`: a thread has one number for good, its first, whatever seat it has.
+//! 3. `shelf_step`: "replaced by" links between threads, by those numbers. Every link leads, over as many resolved
 //!    threads as there are, to one that is open. A link that would not is taken away in the same step.
-//! 5. `words_meet`: what happens when the person writes in a thread. It always goes on, there or in the one that took over.
+//! 4. `words_meet`: what happens when the person writes in a thread. It always goes on, there or in the one that took over.
 
-use crate::protocol::{Outcome, Place, Stands, Status, resolves_by_itself};
+use crate::protocol::{Stands, Status, resolves_by_itself};
 
 /// What changes whether a thread has news.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,28 +134,6 @@ pub fn resolve_meets(by: Resolver, of: Resolving) -> ResolveMeets {
             ResolveMeets::Resolves { ends_work: false, drops_questions: false }
         }
         Resolver::Time => stays(Unresolved::NotYet),
-    }
-}
-
-/// What is kept of a thread once it is resolved. It has no seat: work that ran was ended, and counts as interrupted.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn resolved_place(place: Place) -> Place {
-    let outcome = match place {
-        Place::Seated { phase, outcome } if !crate::protocol::is_at_work(Place::Seated { phase, outcome }) => outcome,
-        Place::Aside { outcome, .. } => outcome,
-        Place::Seated { .. } | Place::Queued => Outcome::Stopped,
-    };
-    // A question that went with it is not asked again when it is opened.
-    let outcome = if outcome == Outcome::Asked { Outcome::Stopped } else { outcome };
-    Place::Aside { outcome, is_resolved: true }
-}
-
-/// What is kept of a resolved thread that is opened again, until the tree has a seat for it. Nothing runs yet.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn reopened_place(place: Place) -> Place {
-    match place {
-        Place::Aside { outcome, .. } => Place::Aside { outcome, is_resolved: false },
-        other => other,
     }
 }
 

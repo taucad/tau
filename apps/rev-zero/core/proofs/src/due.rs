@@ -5,7 +5,7 @@
 //! as much to do leaves no more time than there was, less the time it says has passed. The answers that the host owes are
 //! not here, because `agents` proves that each one that is taken leaves less to do, and a stale one changes nothing.
 
-use crate::agents::{any_event, any_outcome, any_pause, any_seat, at_work, fitting_board, is_owed, rank, sound_rules, under, weight};
+use crate::agents::{any_event, any_pause, any_seat, at_work, fitting_board, is_owed, rank, sound_rules, under, weight};
 use crate::protocol::*;
 
 /// Any times that a tree may have.
@@ -151,6 +151,44 @@ fn a_thread_that_is_resolved_gives_no_time_back() {
     gives_no_time_back(TreeEvent::Resolve { by: kani::any(), ticket: kani::any(), agent: kani::any(), asked: kani::any() });
 }
 
+/// The person's own resolve: as [`a_stop_leaves_less`], and where nobody at or below the thread was at work, nobody's time
+/// changes. Comparing the ranks of all eight seats, as [`gives_no_time_back`] does, does not end in the time there is.
+#[kani::proof]
+#[kani::solver(kissat)]
+#[kani::unwind(13)]
+fn a_thread_the_person_resolves_gives_no_time_back() {
+    let id: u32 = kani::any();
+    let rules = sound_rules();
+    let mut state = any_timed(fitting_board(&rules));
+    kani::assume(state.tree.phase == RunPhase::Running);
+    let before = state;
+    let (answer, _) = due_step(&rules, &mut state, TimedEvent::Tree { event: TreeEvent::ResolveOne { agent: id } });
+    let (tree, next) = (&before.tree, &state.tree);
+    if answer != Answer::Released {
+        assert!(state == before, "time is never given back: what is not resolved keeps its time");
+        return;
+    }
+    let mut target = 0;
+    while target < MAXIMUM_AGENTS && !(tree.agents[target].id == id && tree.agents[target].phase != Phase::Free) {
+        target += 1;
+    }
+    assert!(target < MAXIMUM_AGENTS);
+    let mut busy = 0;
+    while busy < MAXIMUM_AGENTS && !(at_work(tree.agents[busy].phase) && (busy == target || under(&tree.agents[busy], target, busy))) {
+        busy += 1;
+    }
+    let other = any_seat();
+    if busy == MAXIMUM_AGENTS {
+        assert!(state.dues[other] == before.dues[other], "time is never given back: a thread at rest that leaves changes nobody's time");
+        return;
+    }
+    let parent = usize::from(tree.agents[target].parent);
+    let together = |board: &Board| weight(&board.agents[busy]) + if parent == busy { 0 } else { weight(&board.agents[parent]) };
+    assert!(next.phase != RunPhase::Running || together(next) < together(tree), "a resolve leaves less to do for those it is about");
+    assert!(other == busy || other == parent || weight(&next.agents[other]) <= weight(&tree.agents[other]), "a resolve gives nobody else more to do");
+    kani::cover!(next.phase == RunPhase::Running && parent != busy);
+}
+
 #[kani::proof]
 #[kani::solver(kissat)]
 #[kani::unwind(13)]
@@ -167,6 +205,6 @@ fn nothing_else_gives_time_back() {
         0 => TreeEvent::Ask { by: agent, ticket },
         1 => TreeEvent::Stop,
         2 => TreeEvent::Interrupt { why: any_pause() },
-        _ => TreeEvent::Reopen { parent: kani::any(), role: kani::any(), own: kani::any(), local: kani::any(), outcome: any_outcome(), reports: kani::any() },
+        _ => TreeEvent::Reopen { parent: kani::any(), role: kani::any(), own: kani::any(), local: kani::any(), kept: kani::any() },
     });
 }

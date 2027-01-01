@@ -76,6 +76,38 @@
       "kind": "witness",
       "ref": "README.md, Mistakes it catches"
     },
+    "Threads.mistake-report-forgotten.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoReportIsLost"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "Threads.mistake-copy-wakes.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StopHolds"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "Threads.mistake-seat-while-left.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyThePersonGoesOn"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
+    "Threads.mistake-blames-the-wrong-model.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoModelTheyLeftFails"
+      },
+      "kind": "witness",
+      "ref": "README.md, Mistakes it catches"
+    },
     "Threads.before-nobody-continues.cfg": {
       "tier": "pr",
       "expect": {

@@ -218,7 +218,7 @@ fn a_standstill_means_one_thing() {
     let why: u16 = kani::any();
     let still = standstill(why);
     let holds = |pause| why & pause_bit(pause) != 0;
-    let lasting = holds(Pause::SignedOut) || holds(Pause::NoCredit) || holds(Pause::ModelPaused) || holds(Pause::NoAnswer);
+    let lasting = holds(Pause::SignedOut) || holds(Pause::NoCredit) || holds(Pause::ModelPaused);
     let passing = pause_bit(Pause::Offline) | pause_bit(Pause::Limited);
     assert!((still == Standstill::Moving) == (why == 0));
     assert!((still == Standstill::Lasting) == lasting);

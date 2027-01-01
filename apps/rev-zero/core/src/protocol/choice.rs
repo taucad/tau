@@ -102,7 +102,7 @@ pub enum WhoseChoice {
 }
 
 /// Which choice is the project's model (`usual` in `switching.rs`): the project's own, then the one in the settings, then
-/// Auto. A model that the person chose holds whether or not it can answer now (D803, `app_may_pick`): nothing gives way
+/// Auto. A model that the person chose holds whether or not it can answer now (D803): nothing gives way
 /// behind their back. Work on a model that cannot answer ends as failed, and the card asks them for another. Only a place
 /// where nothing was chosen passes the choice on.
 #[cfg_attr(not(kani), uniffi::export)]

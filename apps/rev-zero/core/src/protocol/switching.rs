@@ -2,7 +2,8 @@
 //!
 //! There is one truth. The project has a model, and every thread asks it unless the thread has a choice of its own. The
 //! person may also say "use only this", which holds for every thread over any choice that is older, until they lift it.
-//! The project's own conversation has a record like a thread. A worker or a helper has none: it asks what its starter asks.
+//! The project's own conversation has no choice: it asks what the project says, so what its person picks there is the
+//! project's model. A worker or a helper has none either: it asks what its starter asks.
 //!
 //! A model changes only when the person asks: with their own hand, or through an agent that names the message of theirs
 //! it stands on. Every message that the person writes has a number, in the order they wrote them, and so has every choice
@@ -10,28 +11,27 @@
 //! with the lower number arrives. A change counts from the thread's next request. The request that is under way goes on,
 //! and its answer is kept and marked with the model that it was sent to.
 //!
-//! A model is a number here. `AUTO` means that the app picks one for each request. The effort of a thread follows the
-//! same rules with the levels as numbers, in a second pair of records.
+//! A model is a number here, and `core/src/models.rs` has the same functions with names for the app. `AUTO` means that
+//! the app picks one for each request.
 //!
 //! 0. `model_in_force`: the model that a thread's next request goes to.
-//! 1. `said_next` and `models_mended`: the count of the person's instructions, and a record from a file put right.
+//! 1. `said_next`, `number_given` and `project_models_mended`: the count of the person's instructions, and a record from
+//!    a file put right.
 //! 2. `quote_counts` and `quote_found`: which message of the person's an agent stands on.
 //! 3. `start_pick`: the model of a new thread.
-//! 4. `switch_step`: one attempt to change a model, and `switch_asks`: what follows when it is refused.
-//! 5. `flight_step`: a request is sent, answered, failed or dropped, and which model the answer is marked with.
-//! 6. `thought_is_own`: whether what a model thought goes back to the model that is asked next.
-//! 7. `model_record`: who has a record, whom "all" covers, and who may ask for a change.
+//! 4. `scope_meant` and `switch_step`: what a pick or a call is for, and one attempt to change a model.
+//! 5. `flight_step`: a request is sent, answered, failed or dropped, which model the answer is marked with, and whether
+//!    the next request goes to another one.
+//! 6. `remedy_scope`: what the card of a thread whose model failed changes.
 
 /// The app picks a model for each request.
 pub const AUTO: u32 = 0;
 
 /// What the person said for the whole project.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Record))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct ProjectModels {
-    /// The project's model: what every thread asks that has no choice of its own, the project's own conversation
-    /// included. It is the "Model" of the project's settings. `AUTO`: the app picks.
+    /// The project's model: what the project's own conversation asks, and every thread without a choice of its own. It is the "Model" of the project's settings. `AUTO`: the app picks.
     pub usual: u32,
     /// The number of the instruction that `usual` stands on. Zero: nobody said, or an older app wrote it.
     pub usual_since: u64,
@@ -44,9 +44,8 @@ pub struct ProjectModels {
     pub said: u64,
 }
 
-/// The model of one thread, or of the project's own conversation.
+/// The model of one thread. The project's own conversation never has one chosen: for it only `flight` is kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Record))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct ThreadModel {
     /// Its own choice. `None`: it has none, and asks what the project says ("As in the project").
@@ -59,26 +58,22 @@ pub struct ThreadModel {
 }
 
 /// Nothing was said yet.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn project_models_initial() -> ProjectModels {
     ProjectModels { usual: AUTO, usual_since: 0, only: AUTO, only_since: 0, said: 0 }
 }
 
 /// A thread that follows the project.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn thread_model_initial() -> ThreadModel {
     ThreadModel { chosen: None, since: 0, flight: None }
 }
 
 /// The model that the thread's next request goes to: "only this" where the person said so after the thread's own choice,
 /// otherwise its own choice, otherwise the project's model.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn model_in_force(project: ProjectModels, thread: ThreadModel) -> u32 {
     if is_limited(project, thread) { project.only } else { thread.chosen.unwrap_or(project.usual) }
 }
 
 /// Whether "use only this" holds for the thread now.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn is_limited(project: ProjectModels, thread: ThreadModel) -> bool {
     project.only != AUTO && project.only_since > thread.since
 }
@@ -96,7 +91,6 @@ pub enum ModelFrom {
 }
 
 /// Where the model in force comes from, for the row that is ticked in the thread's menu.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn model_from(project: ProjectModels, thread: ThreadModel) -> ModelFrom {
     match thread.chosen {
         _ if is_limited(project, thread) => ModelFrom::Only,
@@ -107,7 +101,6 @@ pub fn model_from(project: ProjectModels, thread: ThreadModel) -> ModelFrom {
 
 /// The person wrote a message, in whichever conversation of the project. The record with the count raised by one: its
 /// `said` is the number of that message, which is kept with it and shown to agents beside it.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn said_next(project: ProjectModels) -> ProjectModels {
     ProjectModels { said: project.said.saturating_add(1), ..project }
 }
@@ -122,25 +115,30 @@ pub fn models_fit(project: ProjectModels, thread: ThreadModel) -> bool {
         && (project.only == AUTO || (project.only_since > 0 && project.usual == project.only && project.usual_since == project.only_since))
 }
 
-/// The project's record as it is read from a file, put right. `messages`: how many messages of the person's the project
-/// has, in all its conversations. An older app counted none: then they are numbered from one in the order of their times,
-/// and the count is their number. Whatever the file says, no instruction is newer than the count afterwards, and a limit
-/// that stands on no instruction is none.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn project_models_mended(project: ProjectModels, messages: u64) -> ProjectModels {
-    let said = project.said.max(messages);
-    let only_since = project.only_since.min(said);
-    let only = if only_since == 0 { AUTO } else { project.only };
+/// The number of a message of the person's, in a project that is opened. `place`: where it stands among all of them in
+/// the order of their times, from zero. `kept`: the number it has, or zero. `highest`: the highest number that stands
+/// anywhere in the project, on a message or in a record. An older app counted nothing: then they are numbered from one.
+/// Where anything was counted before, a message that an older app wrote since stays without a number: no agent can stand
+/// on it, and no number is given twice.
+pub fn number_given(place: u64, kept: u64, highest: u64) -> u64 {
+    if highest == 0 { place.saturating_add(1) } else { kept }
+}
+
+/// The project's record as it is read from a file, put right. `highest`: the highest number on a message
+/// ([`number_given`]) or in a thread's record. Whatever the file says, no instruction is newer than the count afterwards,
+/// and a limit that stands on no instruction is none.
+pub fn project_models_mended(project: ProjectModels, highest: u64) -> ProjectModels {
+    let said = project.said.max(highest).max(project.usual_since).max(project.only_since);
+    let only = if project.only_since == 0 { AUTO } else { project.only };
     if only == AUTO {
-        ProjectModels { usual_since: project.usual_since.min(only_since), only, only_since, said, ..project }
+        ProjectModels { usual_since: project.usual_since.min(project.only_since), only, said, ..project }
     } else {
         // Under "only this" the project's model is that one.
-        ProjectModels { usual: only, usual_since: only_since, only, only_since, said }
+        ProjectModels { usual: only, usual_since: project.only_since, only, said, ..project }
     }
 }
 
 /// A thread's record as it is read from a file, put right against the project's, which was put right first.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn thread_model_mended(project: ProjectModels, thread: ThreadModel) -> ThreadModel {
     // Nothing was under way when the file was written, or the request went with the app that sent it.
     ThreadModel { since: thread.since.min(project.said), flight: None, ..thread }
@@ -185,9 +183,10 @@ pub fn quote_found(written: &[SaidOnce], named: Option<u64>) -> Option<u64> {
 ///
 /// What the person asked for this thread counts when nothing they said for all threads is newer. Without that the thread
 /// has no choice of its own where the person said "only this" or chose a model for the project. Only where they left the
-/// choice to the app does the starter's wish count.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn start_pick(project: ProjectModels, named: u32, asked: u64) -> ThreadModel {
+/// choice to the app does the starter's wish count. `is_offered`: the person can use the model. Where they cannot, the
+/// thread follows the project, and the starter is told which models there are.
+pub fn start_pick(project: ProjectModels, named: u32, asked: u64, is_offered: bool) -> ThreadModel {
+    let named = if is_offered { named } else { AUTO };
     let own = |since| ThreadModel { chosen: Some(named), since, flight: None };
     if named != AUTO && asked != 0 && asked <= project.said && asked >= project.only_since {
         own(asked)
@@ -207,7 +206,8 @@ pub enum Switcher {
     Person,
     /// The agent of the project's own conversation.
     Coordinator,
-    Thread,
+    /// A thread's agent. `is_own`: the thread it names is its own.
+    Thread { is_own: bool },
     /// A worker or a helper, which the person cannot write to.
     Worker,
 }
@@ -217,18 +217,37 @@ pub enum Switcher {
 #[cfg_attr(not(kani), derive(uniffi::Enum))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum SwitchScope {
-    /// One thread, or the project's own conversation. `is_own`: it is the one that asks.
-    One { is_own: bool },
-    /// The project's model: what every thread without a choice of its own asks, and every new one. It lifts "only this".
+    /// One thread.
+    One,
+    /// The project's model: what its own conversation asks, every thread without a choice of its own, and every new one.
+    /// It lifts "only this".
     Project,
     /// "Use only this from now on": every thread, over its own choice, and the project's model. Without a model: "any
     /// model again", which gives each thread its own choice back.
     All,
 }
 
+/// What a pick or a call is for. `names_other`: it names a thread that is not the one it is made in. `word`: what was
+/// said beside the model, `Project` or `All`, or nothing. `is_main`: it is made in the project's own conversation, by the
+/// person in the composer or by its agent. `leaves_it`: it names no model and leaves the choice to the app.
+///
+/// The narrowest wins: one thread before a word for all. Without either a thread means itself, and the project's own
+/// conversation means the project, because it has no choice of its own. While "only this" holds, another model picked
+/// there is the one that only is used from now on; leaving the choice to the app is said for the project, which lifts the
+/// limit too, or the model of the limit would stay the project's.
+pub fn scope_meant(project: ProjectModels, is_main: bool, names_other: bool, word: Option<SwitchScope>, leaves_it: bool) -> SwitchScope {
+    match word {
+        _ if names_other => SwitchScope::One,
+        Some(SwitchScope::Project) => SwitchScope::Project,
+        Some(SwitchScope::All) => SwitchScope::All,
+        _ if !is_main => SwitchScope::One,
+        _ if project.only != AUTO && !leaves_it => SwitchScope::All,
+        _ => SwitchScope::Project,
+    }
+}
+
 /// One attempt to change a model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Record))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct SwitchAsk {
     pub by: Switcher,
@@ -272,7 +291,6 @@ pub enum SwitchMeets {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Record))]
 pub struct SwitchStep {
     pub project: ProjectModels,
     pub thread: ThreadModel,
@@ -281,14 +299,13 @@ pub struct SwitchStep {
 
 /// One attempt. `thread` is the one that `SwitchScope::One` names, and stays as it is for the other scopes. Nothing but
 /// these two records can change: the function is given no conversation, no tasks and no tree, and returns none.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn switch_step(project: ProjectModels, thread: ThreadModel, ask: SwitchAsk) -> SwitchStep {
     let stays = |why| SwitchStep { project, thread, meets: SwitchMeets::Stays { why } };
     let is_person = ask.by == Switcher::Person;
     let allowed = match (ask.by, ask.scope) {
         (Switcher::Person | Switcher::Coordinator, _) => true,
-        (Switcher::Thread, SwitchScope::One { is_own }) => is_own,
-        (Switcher::Thread, _) | (Switcher::Worker, _) => false,
+        (Switcher::Thread { is_own }, SwitchScope::One) => is_own,
+        (Switcher::Thread { .. }, _) | (Switcher::Worker, _) => false,
     };
     if !allowed {
         return stays(Unswitched::NotYours);
@@ -307,7 +324,7 @@ pub fn switch_step(project: ProjectModels, thread: ThreadModel, ask: SwitchAsk) 
     }
     // The instruction in force for this scope, and what it says.
     let (since, now, to) = match ask.scope {
-        SwitchScope::One { .. } => (thread.since, thread.chosen, ask.model),
+        SwitchScope::One => (thread.since, thread.chosen, ask.model),
         SwitchScope::Project => (project.usual_since, Some(project.usual), Some(ask.model.unwrap_or(AUTO))),
         SwitchScope::All => (project.only_since, Some(project.only), Some(ask.model.unwrap_or(AUTO))),
     };
@@ -325,7 +342,7 @@ pub fn switch_step(project: ProjectModels, thread: ThreadModel, ask: SwitchAsk) 
         return SwitchStep { project, thread, meets };
     }
     match ask.scope {
-        SwitchScope::One { .. } => {
+        SwitchScope::One => {
             thread.chosen = to;
             thread.since = said;
         }
@@ -350,30 +367,20 @@ pub fn switch_step(project: ProjectModels, thread: ThreadModel, ask: SwitchAsk) 
     }
     // One message may say something for all threads and something else for one of them. Then the one counts for it, in
     // whichever order the two arrive: "only this" holds over choices that are older, not over one with its own number.
-    let waits = matches!(ask.scope, SwitchScope::One { .. }) && is_limited(project, thread);
+    let waits = matches!(ask.scope, SwitchScope::One) && is_limited(project, thread);
     SwitchStep { project, thread, meets: if waits { SwitchMeets::Waits } else { SwitchMeets::Switched } }
 }
 
-/// Whether the person is asked when an agent's attempt was refused. An agent asks for a change because the person asked
-/// it to, so a refusal never ends in silence: the app puts the question "Switch ‹what› to ‹model›?" in the conversation
-/// that the agent speaks in, and the choice they tap is their own instruction ([`Switcher::Person`]), which is never
-/// refused as older or as not asked. A worker has no conversation, and is offered no such tool.
+/// Whether a conversation gets the quiet line "Model: ‹model›" after a change. `is_other`: the model in force for its own
+/// agent is another one than before. `is_asked_here`: the words that asked for the change were written in it, or the hand
+/// that made it was in its menu. So the line stands in every thread whose model changed, and where the person asked.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn switch_asks(by: Switcher, meets: SwitchMeets) -> bool {
-    matches!(by, Switcher::Coordinator | Switcher::Thread) && matches!(meets, SwitchMeets::Stays { .. })
-}
-
-/// Whether a conversation gets the quiet line "Model: ‹model›" after a change. `before` and `after`: the model in force
-/// for its own agent. `is_asked_here`: the words that asked for the change were written in it, or the hand that made it
-/// was in its menu. So the line stands in every thread whose model changed, and where the person asked.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn says_model(before: u32, after: u32, is_asked_here: bool, meets: SwitchMeets) -> bool {
-    meets == SwitchMeets::Switched && (before != after || is_asked_here)
+pub fn says_model(is_other: bool, is_asked_here: bool, meets: SwitchMeets) -> bool {
+    meets == SwitchMeets::Switched && (is_other || is_asked_here)
 }
 
 /// What happens to a thread's request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Enum))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum FlightEvent {
     /// A request is composed and sent. `picked`: the model that the app would pick now, which counts where the choice
@@ -382,14 +389,14 @@ pub enum FlightEvent {
     Sent { picked: u32, is_local: bool },
     /// Its answer came, whole or cut off.
     Answered,
-    /// It brought no answer.
-    Failed,
+    /// It brought no answer. `picked` and `is_local` as for the next request, so the app has let the model that failed
+    /// rest before it picks.
+    Failed { picked: u32, is_local: bool },
     /// It was given up: interrupted, void after a pause, or the thread was resolved.
     Dropped,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Record))]
 pub struct FlightStep {
     pub thread: ThreadModel,
     /// The model that the request is sent to.
@@ -398,26 +405,31 @@ pub struct FlightStep {
     pub made_by: Option<u32>,
     /// The model that did not answer: the one that the card names and that rests, whatever was chosen since.
     pub failed: Option<u32>,
+    /// The next request goes to another model than the one that failed, because the person has chosen another since or
+    /// because the app picks. Then the failure says nothing about the next request (`fault_meets`).
+    pub goes_elsewhere: bool,
 }
 
 /// The answer is marked with the model that the request was sent to, never with the one in force when it arrives, and a
 /// failure is that model's.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn flight_step(project: ProjectModels, thread: ThreadModel, event: FlightEvent) -> FlightStep {
     let landed = ThreadModel { flight: None, ..thread };
+    let over = FlightStep { thread: landed, asks: None, made_by: None, failed: None, goes_elsewhere: false };
     match event {
         FlightEvent::Sent { picked, is_local } => {
             let model = model_asked(project, thread, picked, is_local);
-            FlightStep { thread: ThreadModel { flight: Some(model), ..thread }, asks: Some(model), made_by: None, failed: None }
+            FlightStep { thread: ThreadModel { flight: Some(model), ..thread }, asks: Some(model), ..over }
         }
-        FlightEvent::Answered => FlightStep { thread: landed, asks: None, made_by: thread.flight, failed: None },
-        FlightEvent::Failed => FlightStep { thread: landed, asks: None, made_by: None, failed: thread.flight },
-        FlightEvent::Dropped => FlightStep { thread: landed, asks: None, made_by: None, failed: None },
+        FlightEvent::Answered => FlightStep { made_by: thread.flight, ..over },
+        FlightEvent::Failed { picked, is_local } => {
+            let next = model_asked(project, thread, picked, is_local);
+            FlightStep { failed: thread.flight, goes_elsewhere: thread.flight.is_some_and(|model| model != next), ..over }
+        }
+        FlightEvent::Dropped => over,
     }
 }
 
 /// The model that a request of the thread goes to now. `picked` and `is_local` as above.
-#[cfg_attr(not(kani), uniffi::export)]
 pub fn model_asked(project: ProjectModels, thread: ThreadModel, picked: u32, is_local: bool) -> u32 {
     match model_in_force(project, thread) {
         _ if is_local => picked,
@@ -426,52 +438,13 @@ pub fn model_asked(project: ProjectModels, thread: ThreadModel, picked: u32, is_
     }
 }
 
-/// Whether what a model thought, in an answer marked `made_by`, is its own for the model that is asked now. Only then
-/// does the thought go back as a thought (`replay_thought`, `same_model`). Otherwise the answer goes back as words, and
-/// the thought is left out.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn thought_is_own(made_by: Option<u32>, asked: u32) -> bool {
-    asked != AUTO && made_by == Some(asked)
-}
-
-/// Whether the app may take another model by itself when this one failed. Only where the person left the choice to the
-/// app: a model that they chose is never changed behind their back, and one that is gone is not replaced in silence.
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn app_may_pick(project: ProjectModels, thread: ThreadModel) -> bool {
-    model_in_force(project, thread) == AUTO
-}
-
-/// What the button on the card of a thread whose model failed changes: under "only this" another model for one thread
-/// would not be asked, so the person chooses for all.
-#[cfg_attr(not(kani), uniffi::export)]
+/// What another model picked on the card of a failure is for: what the thread asks the failed one by. A choice of its own
+/// is changed for the thread alone. Otherwise it is one of several that the model failed, so the person chooses once for
+/// the project, and for all while "only this" holds: another model for one thread would not be asked under it.
 pub fn remedy_scope(project: ProjectModels, thread: ThreadModel) -> SwitchScope {
-    if is_limited(project, thread) { SwitchScope::All } else { SwitchScope::One { is_own: true } }
-}
-
-/// Who has a model of their own, and what they may do about models.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(kani), derive(uniffi::Record))]
-pub struct ModelRecord {
-    /// It has a record ([`ThreadModel`]). Without one it asks what its starter asks at that moment.
-    pub has_record: bool,
-    /// "Use only this" holds for it: by its own record, or through its starter's.
-    pub is_covered: bool,
-    /// It may ask to change its own model.
-    pub switches_own: bool,
-    /// It may ask to change another's, the project's, and all.
-    pub switches_others: bool,
-}
-
-/// | Who | Record | "All" covers it | Its own | Others, the project, all |
-/// | --- | --- | --- | --- | --- |
-/// | The project's own conversation (number 0) | yes | yes | yes | yes |
-/// | A thread | yes | yes | yes | no |
-/// | A worker or a helper | no: its starter's | through its starter | no | no |
-#[cfg_attr(not(kani), uniffi::export)]
-pub fn model_record(who: Switcher) -> ModelRecord {
-    match who {
-        Switcher::Person | Switcher::Coordinator => ModelRecord { has_record: true, is_covered: true, switches_own: true, switches_others: true },
-        Switcher::Thread => ModelRecord { has_record: true, is_covered: true, switches_own: true, switches_others: false },
-        Switcher::Worker => ModelRecord { has_record: false, is_covered: true, switches_own: false, switches_others: false },
+    match model_from(project, thread) {
+        ModelFrom::Own => SwitchScope::One,
+        ModelFrom::Only | ModelFrom::Project if project.only != AUTO => SwitchScope::All,
+        ModelFrom::Only | ModelFrom::Project => SwitchScope::Project,
     }
 }

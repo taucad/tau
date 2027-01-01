@@ -8,7 +8,7 @@
  *
  * @internal
  */
-import { writeParametricArtifact, writeParametricArtifactSteps } from '@taucad/brep-table-core';
+import { unsoundSlots, writeParametricArtifact, writeParametricArtifactSteps } from '@taucad/brep-table-core';
 import type { ArtifactOutput, FaceTable, ParametricInput, TracedArtifact } from '@taucad/brep-table-core';
 import { liftSteps } from '@taucad/brep-lift-core';
 import type { Shadows } from '@taucad/brep-lift-core';
@@ -206,6 +206,28 @@ type Refusal = Readonly<{ reason: ScalarReason; detail: string }>;
 const curveLimit = 8192;
 const curveWords = 8;
 
+/**
+ * The levels after the step check has read the base table: a step that it would refuse there is not a drag to offer.
+ * Where two faces lie over each other the base itself is not sound, so `at-base` goes as well; a step that is
+ * only too large to check takes nothing back from it, for no drag is drawn from that reason.
+ */
+const sound = (table: FaceTable, program: Omit<AssembledProgram, 'structural'>): readonly ScalarSlot[] => {
+  const unsound = unsoundSlots({ table, ...program });
+  return program.slots.map((slot) => {
+    const test = unsound.find(({ pointers }) => pointers.includes(slot.pointer))?.test;
+    const isClaimed =
+      slot.level === 'exact' || slot.level === 'pose' || (test === 'overlap' && slot.reason === 'at-base');
+    if (test === undefined || !isClaimed) {
+      return slot;
+    }
+    const [reason, detail] =
+      test === 'limit'
+        ? (['program-too-large', 'the faces it moves are too many to check at every step'] as const)
+        : (['check-failed', 'two faces of the base lie over each other'] as const);
+    return { ...slot, level: slot.level === 'structural' ? 'structural' : 'first-order', reason, detail };
+  });
+};
+
 type TableInput = Readonly<{
   table: ReadTable;
   trace: Pick<ReplicadTrace, 'slots' | 'structural'> | undefined;
@@ -321,9 +343,11 @@ export function* assembleParametricArtifact(input: AssembleInput): Steps<Assembl
 
   /** Write a traced artifact, or note why it was refused. */
   const writeTraced = function* (program: Omit<AssembledProgram, 'structural'>): Steps<AssembledArtifact | undefined> {
+    const slots = sound(table, program);
+    yield;
     const traced = {
       ...program,
-      slots: limited(program.slots, stream.limits, demoted),
+      slots: limited(slots, stream.limits, demoted),
       structural: common.structural,
     };
     const written = yield* write({ ...common, ...traced, capability: 'traced' }, traced);

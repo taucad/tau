@@ -55,6 +55,8 @@ export type FaceSpec = Readonly<{
   flags: number;
   box: readonly [number, number, number, number];
   loops: ReadonlyArray<readonly CurveSpec[]>;
+  /** The loops flagged as the outer one, by index: the first unless given. */
+  outers?: readonly number[];
   material?: number;
   /** Words 11 to 15 of the face record (reserved). */
   reserved?: readonly number[];
@@ -140,7 +142,12 @@ export function sectionsOf(
     faceWords.push(...words);
     surfaces.push(...record);
     for (const [index, loop] of face.loops.entries()) {
-      loops.push(curves.length / recordWords.curve, loop.length, index === 0 ? loopOuterFlag : 0, 0);
+      loops.push(
+        curves.length / recordWords.curve,
+        loop.length,
+        (face.outers ?? [0]).includes(index) ? loopOuterFlag : 0,
+        0,
+      );
       for (const curve of loop) {
         curves.push(...curveWords(curve, trimPoles));
       }

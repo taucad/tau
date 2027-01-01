@@ -114,6 +114,17 @@ if (plan.lane === 'program') {
 
 Any other lane needs the kernel, and `applyOutputs` refuses it: a parameter demoted by a failed check plans `anchors` with the outputs that failed. A step it cannot draw (a value or box that is not finite, a radius or weight that is not positive) throws a `RangeError` and leaves the table as it was.
 
+A guard that a rule forgot would draw a picture that is wrong without a word. A host that shows drags therefore passes the check of the drawn step, which tests the faces a step wrote and refuses it the same way:
+
+```typescript
+import { createDrawnCheck } from '@taucad/brep-table-core';
+
+const check = createDrawnCheck(traced.table); // once a table, before the first step
+applyOutputs(traced.table, traced.outputs, plan, check);
+```
+
+It finds a trim outside its face's parameter box, two trims of a face that cross, a hole outside its outline or in another hole, two loops of a closed face that cross a whole turn apart, and two faces of a part that lie over each other on one plane, cylinder, cone, sphere or torus. It knows outlines, not kernels: it does not see a sound shape that is not the one the kernel would build, solids that pass through each other without two faces that look the same way on one surface, or two surfaces that become one during the drag. Two solids that touch in the base table, and still do, are not refused: where their faces lie on each other they look opposite ways, and no edge of the table leads from the one solid to the other. Two that slide over each other only during the drag are refused, for the words do not say whether the kernel would make one solid of them. Without edges in the table, nothing counts as a contact. A step that writes too many faces and curves to test in about 1 ms is refused too. A producer calls `unsoundSlots` once on the base table and takes the parameters it names off the program. A crossing or a misplaced hole that the base has too is held against no step; any other in the same face is. The rules are proved in `specs/lean/drawn/DrawnTable.lean`. So is that a line or an arc of a hole which shares no point with a loop lies whole on one side of it, so one point of each tells.
+
 Where a parameter has no program, `combineAnchors` estimates the words between the kernel tables a drag was already
 given, newest first, and `applyOutputs` writes them into a copy of the newest one. It answers `undefined` where nothing can be
 combined: another structure, another order of the faces, a picture that falls apart. Mark what it draws as approximate,
@@ -176,6 +187,7 @@ A parameter has rates when its level is `exact` or `pose`, or its reason is `at-
 | `writeParametricArtifact`, `readParametricArtifact`, `artifactIssueCodes`  | The `TPA0` parametric artifact (`TracedArtifact` and kin)  |
 | `writeParametricArtifactSteps`                                             | The same writer in small steps                             |
 | `applyOutputs`                                                             | One drag step: words, transforms, boxes and what to upload |
+| `createDrawnCheck`, `unsoundSlots`                                         | Whether the faces a drag step wrote still have sound trims |
 | `combineAnchors`                                                           | An estimate between a drag's kernel answers, or none       |
 | `compareOutputs`                                                           | A program's faces against those of a kernel's table, a set |
 | `recomputeDerived`                                                         | Face and loop boxes after a host wrote a face              |

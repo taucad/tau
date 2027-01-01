@@ -6,7 +6,7 @@
  * ending the drag copies its words back.
  */
 
-import { applyOutputs, faceKind, transformBox } from '@taucad/brep-table-core';
+import { applyOutputs, createDrawnCheck, faceKind, transformBox } from '@taucad/brep-table-core';
 import type { ArtifactOutput, FaceTable, FaceTableHeader, WordRange } from '@taucad/brep-table-core';
 
 import { brepInstanceWords } from '#graphics/three/materials/brep-table-pack.js';
@@ -233,6 +233,10 @@ export const createBrepTablePreview = (
     outputs: valuesOf(table, outputs),
     moved: [],
   });
+  // A step whose faces are not sound is refused like one whose guard failed. A pose moves faces whole: nothing to test.
+  // Nor is an estimate tested: it is shown as one, and made in the middle of a drag, where a check takes too long to make.
+  const isChecked = !isEstimate && outputs.some(({ instance }) => instance === undefined);
+  const check = isChecked ? createDrawnCheck(committed) : undefined;
   /** The ranges written since the committed words were on screen, by their first word: how far each goes. */
   const written = new Map<number, number>();
   const posed = new Set<number>();
@@ -261,9 +265,9 @@ export const createBrepTablePreview = (
       }
       let applied: ReturnType<typeof applyOutputs>;
       try {
-        applied = applyOutputs(table, outputs, plan);
+        applied = applyOutputs(table, outputs, plan, check);
       } catch (error) {
-        // A value past `f32`, or a plan of another artifact: nothing is written.
+        // A value past `f32`, a face that is not sound, or a plan of another artifact: nothing is written.
         if (error instanceof RangeError) {
           return 'refused';
         }

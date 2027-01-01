@@ -138,6 +138,13 @@ final class VersionKeeper {
         return question
     }
 
+    /// The files of a part as they were added, for putting it back where the scene does not remember them. This project may
+    /// come from another device.
+    func copies(of part: String) async -> [ProjectFile] {
+        guard let versions else { return [] }
+        return (try? await Self.work { try versions.copiesOf(part: part) }) ?? []
+    }
+
     /// Send versions there from now on, and bring in what is new there. `nil` keeps them on this device.
     func use(_ place: (any VersionPlace)?) {
         self.place = place
@@ -514,6 +521,14 @@ extension ProjectStore {
         guard !lags(versions), let prepared = try versions.prepare(author: author, now: Self.now, answers: question) else { return false }
         _ = try versions.finish(commit: signer.sign(prepared.content))
         return true
+    }
+
+    /// How many parts of its own a project has, in words, or `nil` without any.
+    func ownParts(of id: UUID) -> String? { ownPartsSaid(folder: folder(id).path(percentEncoded: false)) }
+
+    /// The project's own parts as its newest version has them, for another project.
+    func partsSource(of id: UUID, named name: String, as project: String) throws -> PartsSource {
+        try versions(of: id).partsSource(name: name, project: project)
     }
 
     /// Whether the files are not as the newest version has them. In the middle of a landing they are, as far as anybody made

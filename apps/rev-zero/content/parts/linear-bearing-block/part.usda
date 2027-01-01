@@ -1,0 +1,453 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string size = "SC8UU"
+    }
+    prepend variantSets = ["size"]
+)
+{
+    custom string tau:part:name = "Linear bearing block"
+    custom string tau:part:summary = "Aluminium block with a linear ball bearing in it. The shaft runs along X through the middle, and the face that is screwed on looks up."
+    custom token tau:part:category = "bearings/linear"
+    custom string[] tau:part:words = ["SC8UU", "SCS8UU", "SMA8UU", "pillow block", "linear slide block", "bearing housing"]
+    custom string tau:part:designation = "{size}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["helical thread", "the two rings that hold the bearing"]
+    custom string[] tau:part:dimensions = ["Wangong SC-UU, ABRA and THK SC: height of the shaft, width, length, height, the pattern and depth of the threads", "ISO 261: pitch. A thread is drawn as its core, d - 1.0825 pitch, sunk to d on top", "The step of the side, the slant under the bearing and the shallow channel on top are ours; the drawings show them without a size"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:size (
+        doc = "Designation"
+    )
+    custom double tau:part:params:d (
+        doc = "Shaft diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:D (
+        doc = "Bore for the bearing"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:h (
+        doc = "From the shaft to the face that is screwed on"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:W (
+        doc = "Width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:L (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:H (
+        doc = "Height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:G (
+        doc = "From the face to where the lower side slants in"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:A (
+        doc = "Height of the wide part under the face"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:B (
+        doc = "Distance of the threads across the shaft"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:C (
+        doc = "Distance of the threads along the shaft"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:tap (
+        doc = "Diameter of the thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pitch (
+        doc = "Pitch of the thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:e (
+        doc = "Depth of the thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:s2 (
+        doc = "Hole on from the thread, right through"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "SC8UU" {
+            custom string tau:part:params:size = "SC8UU"
+            custom double tau:part:params:d = 8
+            custom double tau:part:params:D = 15
+            custom double tau:part:params:h = 11
+            custom double tau:part:params:W = 34
+            custom double tau:part:params:L = 30
+            custom double tau:part:params:H = 22
+            custom double tau:part:params:G = 18
+            custom double tau:part:params:A = 6
+            custom double tau:part:params:B = 24
+            custom double tau:part:params:C = 18
+            custom double tau:part:params:e = 8
+            custom double tau:part:params:s2 = 3.4
+            custom double tau:part:params:tap = 4
+            custom double tau:part:params:pitch = 0.7
+            float physics:mass = 0.052
+
+            def Xform "Bearing" (
+                references = @../linear-ball-bearing/part.usda@
+                variants = {
+                    string size = "LM8UU"
+                }
+            )
+            {
+                float xformOp:rotateY = 90
+                uniform token[] xformOpOrder = ["xformOp:rotateY"]
+            }
+
+            def Xform "Mount"
+            {
+                custom token tau:mate:kind = "face"
+                double3 xformOp:translate = (0, 0, 11)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_1"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M4"
+                double3 xformOp:translate = (-9, -12, 11)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_2"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M4"
+                double3 xformOp:translate = (-9, 12, 11)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_3"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M4"
+                double3 xformOp:translate = (9, -12, 11)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_4"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M4"
+                double3 xformOp:translate = (9, 12, 11)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "SC10UU" {
+            custom string tau:part:params:size = "SC10UU"
+            custom double tau:part:params:d = 10
+            custom double tau:part:params:D = 19
+            custom double tau:part:params:h = 13
+            custom double tau:part:params:W = 40
+            custom double tau:part:params:L = 35
+            custom double tau:part:params:H = 26
+            custom double tau:part:params:G = 21
+            custom double tau:part:params:A = 8
+            custom double tau:part:params:B = 28
+            custom double tau:part:params:C = 21
+            custom double tau:part:params:e = 12
+            custom double tau:part:params:s2 = 4.3
+            custom double tau:part:params:tap = 5
+            custom double tau:part:params:pitch = 0.8
+            float physics:mass = 0.092
+
+            def Xform "Bearing" (
+                references = @../linear-ball-bearing/part.usda@
+                variants = {
+                    string size = "LM10UU"
+                }
+            )
+            {
+                float xformOp:rotateY = 90
+                uniform token[] xformOpOrder = ["xformOp:rotateY"]
+            }
+
+            def Xform "Mount"
+            {
+                custom token tau:mate:kind = "face"
+                double3 xformOp:translate = (0, 0, 13)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_1"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M5"
+                double3 xformOp:translate = (-10.5, -14, 13)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_2"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M5"
+                double3 xformOp:translate = (-10.5, 14, 13)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_3"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M5"
+                double3 xformOp:translate = (10.5, -14, 13)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_4"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M5"
+                double3 xformOp:translate = (10.5, 14, 13)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "SC12UU" {
+            custom string tau:part:params:size = "SC12UU"
+            custom double tau:part:params:d = 12
+            custom double tau:part:params:D = 21
+            custom double tau:part:params:h = 15
+            custom double tau:part:params:W = 42
+            custom double tau:part:params:L = 36
+            custom double tau:part:params:H = 28
+            custom double tau:part:params:G = 24
+            custom double tau:part:params:A = 8
+            custom double tau:part:params:B = 30.5
+            custom double tau:part:params:C = 26
+            custom double tau:part:params:e = 12
+            custom double tau:part:params:s2 = 4.3
+            custom double tau:part:params:tap = 5
+            custom double tau:part:params:pitch = 0.8
+            float physics:mass = 0.102
+
+            def Xform "Bearing" (
+                references = @../linear-ball-bearing/part.usda@
+                variants = {
+                    string size = "LM12UU"
+                }
+            )
+            {
+                float xformOp:rotateY = 90
+                uniform token[] xformOpOrder = ["xformOp:rotateY"]
+            }
+
+            def Xform "Mount"
+            {
+                custom token tau:mate:kind = "face"
+                double3 xformOp:translate = (0, 0, 15)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_1"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M5"
+                double3 xformOp:translate = (-13, -15.25, 15)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_2"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M5"
+                double3 xformOp:translate = (-13, 15.25, 15)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_3"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M5"
+                double3 xformOp:translate = (13, -15.25, 15)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_4"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M5"
+                double3 xformOp:translate = (13, 15.25, 15)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "SC16UU" {
+            custom string tau:part:params:size = "SC16UU"
+            custom double tau:part:params:d = 16
+            custom double tau:part:params:D = 28
+            custom double tau:part:params:h = 19
+            custom double tau:part:params:W = 50
+            custom double tau:part:params:L = 44
+            custom double tau:part:params:H = 38.5
+            custom double tau:part:params:G = 32.5
+            custom double tau:part:params:A = 9
+            custom double tau:part:params:B = 36
+            custom double tau:part:params:C = 34
+            custom double tau:part:params:e = 12
+            custom double tau:part:params:s2 = 4.3
+            custom double tau:part:params:tap = 5
+            custom double tau:part:params:pitch = 0.8
+            float physics:mass = 0.2
+
+            def Xform "Bearing" (
+                references = @../linear-ball-bearing/part.usda@
+                variants = {
+                    string size = "LM16UU"
+                }
+            )
+            {
+                float xformOp:rotateY = 90
+                uniform token[] xformOpOrder = ["xformOp:rotateY"]
+            }
+
+            def Xform "Mount"
+            {
+                custom token tau:mate:kind = "face"
+                double3 xformOp:translate = (0, 0, 19)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_1"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M5"
+                double3 xformOp:translate = (-17, -18, 19)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_2"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M5"
+                double3 xformOp:translate = (-17, 18, 19)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_3"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M5"
+                double3 xformOp:translate = (17, -18, 19)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Thread_4"
+            {
+                custom token tau:mate:kind = "thread-internal"
+                custom string tau:mate:size = "M5"
+                double3 xformOp:translate = (17, 18, 19)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    def Xform "Block" (
+        payload = @./model.ts@
+    )
+    {
+    }
+
+    def Xform "Shaft"
+    {
+        custom token tau:mate:kind = "bore"
+        custom string tau:mate:size = "{d}"
+    }
+
+    def Xform "Axis"
+    {
+        custom token tau:mate:kind = "axis"
+        float xformOp:rotateY = 90
+        uniform token[] xformOpOrder = ["xformOp:rotateY"]
+    }
+}

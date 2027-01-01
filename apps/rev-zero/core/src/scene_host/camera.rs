@@ -158,11 +158,11 @@ impl Owner {
     }
 
     /// How every item stands that the camera reads. `None` while something of it is still being built.
-    fn standing(&self, name: SurfaceName) -> Option<Vec<(Item, Wholeness, Option<Trouble>)>> {
+    fn standing(&self, name: SurfaceName) -> Option<Vec<(Item, Wholeness, Option<Trouble>, Vec<String>)>> {
         self.view.is_settled(name).then(|| {
             let how = |placed: Placed| {
                 let trouble = placed.drawing.trouble;
-                (placed.drawing.item, wholeness(trouble.is_some(), placed.solid.is_some()), trouble)
+                (placed.drawing.item, wholeness(trouble.is_some(), placed.solid.is_some()), trouble, placed.wrong)
             };
             self.placed(name).into_iter().map(how).collect()
         })
@@ -220,10 +220,10 @@ impl SceneHost {
         let after = read(tested.after, writes);
         let before = read(tested.before, &[]).map(|(_, items)| items);
         let Some((camera, after)) = after else { return Some(SceneAnswer::Untested) };
-        for (item, stands, trouble) in after {
+        for (item, stands, trouble, wrong) in after {
             // Of a thing that is not there yet nothing can be lost.
             let stood = match &before {
-                Some(before) => Some(before.iter().find(|(there, ..)| *there == item).map_or(Wholeness::Nothing, |(_, stood, _)| *stood)),
+                Some(before) => Some(before.iter().find(|(there, ..)| *there == item).map_or(Wholeness::Nothing, |(_, stood, ..)| *stood)),
                 None => None,
             };
             match change_fate(stood, stands) {
@@ -231,6 +231,7 @@ impl SceneHost {
                 ChangeFate::Untested => return Some(SceneAnswer::Untested),
                 ChangeFate::Worse => {
                     let why = trouble.map(|trouble| self.trouble(owner, &camera.page, item, trouble).unwrap_or_else(|| UNSAID.to_owned()));
+                    let why = why.or_else(|| (!wrong.is_empty()).then(|| wrong.join("\n")));
                     return Some(SceneAnswer::Worse { item: item_text(item), why });
                 }
             }

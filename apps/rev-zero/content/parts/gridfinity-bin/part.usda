@@ -1,0 +1,101 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string lip = "true"
+        string magnets = "false"
+    }
+    prepend variantSets = ["lip", "magnets"]
+)
+{
+    custom string tau:part:name = "Gridfinity bin"
+    custom string tau:part:summary = "Open storage bin for a Gridfinity plate. It stands on Z = 0 with one corner cell centred on the origin."
+    custom token tau:part:category = "storage/gridfinity"
+    custom string[] tau:part:words = ["storage bin", "gridfinity box", "sorting bin", "parts bin"]
+    custom string tau:part:designation = "Gridfinity bin {across} x {deep} x {high}"
+    custom token tau:part:made = "3d-printing"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["fillet along the floor", "rounding of the tip of the lip", "screw holes"]
+    custom string[] tau:part:dimensions = ["Gridfinity specification by Zack Freedman (MIT licence): grid, height unit, foot, lip, magnet holes", "Stu142, Gridfinity Documentation, and kennetek, gridfinity-rebuilt: the same numbers", "Walls of 1 mm: Stu142 and cq-gridfinity; the specification fixes none"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Plastic>
+
+    custom int tau:part:params:across = 2 (
+        doc = "Units across, of 42 mm"
+        customData = {
+            dictionary tau = {
+                int least = 1
+                int most = 6
+            }
+        }
+    )
+    custom int tau:part:params:deep = 1 (
+        doc = "Units deep, of 42 mm"
+        customData = {
+            dictionary tau = {
+                int least = 1
+                int most = 6
+            }
+        }
+    )
+    custom int tau:part:params:high = 3 (
+        doc = "Units high, of 7 mm"
+        customData = {
+            dictionary tau = {
+                int least = 2
+                int most = 12
+            }
+        }
+    )
+    custom bool tau:part:params:lip (
+        doc = "With a lip that another bin stacks on"
+    )
+    custom bool tau:part:params:magnets (
+        doc = "With holes for magnets of 6 by 2 mm"
+    )
+
+    variantSet "lip" = {
+        "false" {
+            custom bool tau:part:params:lip = false
+        }
+        "true" {
+            custom bool tau:part:params:lip = true
+        }
+    }
+
+    variantSet "magnets" = {
+        "false" {
+            custom bool tau:part:params:magnets = false
+        }
+        "true" {
+            custom bool tau:part:params:magnets = true
+        }
+    }
+
+    def Material "Plastic"
+    {
+        custom string tau:material:id = "pla"
+    }
+
+    def Xform "Under"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Floor"
+    {
+        custom token tau:mate:kind = "face"
+        double3 xformOp:translate = (0, 0, 7)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

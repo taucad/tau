@@ -9,8 +9,10 @@ struct AssemblyPanel: View {
     var body: some View {
         ScrollViewReader { reader in
             List { // NATIVE
+                PartNews(document: document)
                 ThingRows(document: document)
                 WeightRow(document: document)
+                NeededRow(document: document)
                 ChecksRow(desk: document.checks)
                 PartRows(document: document, shown: $shown)
                 AddThingRow(document: document)

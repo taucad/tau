@@ -103,9 +103,15 @@ fn stale_edits_never_land() {
     assert!(!edit_is_current(base, current));
 }
 
+/// Stands for `part_may_write` in proofs about what else a name must be: it says anything, so what they show holds whatever it says.
+pub fn any_may_write(_: &[u8], _: impl Fn(usize) -> bool) -> bool {
+    kani::any()
+}
+
 /// A name the assistant may write stays inside the project's folder and never names a file the
 /// app keeps there. Longer names add only more of the same letters.
 #[kani::proof]
+#[kani::stub(crate::protocol::part_may_write, any_may_write)]
 #[kani::unwind(13)]
 fn written_files_stay_in_the_project() {
     let bytes: [u8; 12] = kani::any();
@@ -123,4 +129,14 @@ fn written_files_stay_in_the_project() {
     assert!(dots == 1);
     let model = path.ends_with(b".scad") || path.ends_with(b".field") || path.ends_with(b".ts");
     assert!(model || path.ends_with(b".usda"));
+}
+
+/// The rule about copied parts is asked, whatever else is right about the name. `part_guard` proves what it says of every path.
+#[kani::proof]
+#[kani::unwind(26)]
+fn copies_of_parts_are_not_written() {
+    assert!(!names_model_file(b"parts/rev0/x/part.usda"));
+    assert!(!names_model_file(b"PARTS/rev0/x/model.ts"));
+    assert!(names_model_file(b"parts/own/x/part.usda"));
+    assert!(names_model_file(b"partsbin/x.scad"));
 }

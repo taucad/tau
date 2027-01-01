@@ -1,0 +1,462 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or this file says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The end is turned off at 45 degrees to the root of the thread, 0.6134 of the pitch deep, which is the depth of the ISO thread's form. The standard gives no shortest or longest length on a public page. The longest here is the last length both tables of grip lengths give, and no more than 3 in. The shortest is one that a seller offers in alloy steel, from one page for each thread: #4 and #8 at 1/4, #10 at 3/8, 3/8 at 5/8 and 1/2 at 3/4 from Holo-Krome, 1/4 at 3/8 from Zoro, 5/16 at 1/2 from Lawson, #6 at 1/4 from McMaster-Carr; so the shortest has one source alone.",
+  "sources": [
+    {
+      "name": "ASME B18.3 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "Unbrako, engineering guide, 1960 series",
+      "kind": "maker's table",
+      "address": "https://wp.optics.arizona.edu/optomech/wp-content/uploads/sites/53/2016/08/UnBrako-fasteners.pdf",
+      "read": "2026-12-31",
+      "note": "Threads per inch, head diameter, head height, key and engagement of every size here; grip lengths; ASTM A574 and ASTM F837"
+    },
+    {
+      "name": "AFT Fasteners, socket cap screw dimensions, ASME B18.3-2003",
+      "kind": "public table",
+      "address": "https://www.aftfasteners.com/socket-cap-screws-dimensions-and-mechanical-properties/",
+      "read": "2026-12-31",
+      "note": "Head diameter, head height, key and engagement: all equal; grip lengths"
+    },
+    {
+      "name": "A distributor's sheet of socket cap screws, ASME B18.3-1998",
+      "kind": "public table",
+      "address": "https://cdn2.shopify.com/s/files/1/0056/7856/3437/files/Socketscapalloy.pdf",
+      "read": "2026-12-31",
+      "note": "Head diameter, head height, key and engagement: all equal"
+    },
+    {
+      "name": "Zoro, Holo-Krome 1/2-13 x 3/4 in and its neighbours",
+      "kind": "seller's list",
+      "address": "https://www.zoro.com/holo-krome-12-13-socket-head-cap-screw-black-alloy-steel-34-in-length-72222/i/G800432145/",
+      "read": "2026-12-31",
+      "note": "Shortest lengths on sale"
+    },
+    {
+      "name": "Lawson Products, 5/16-18 x 1/2 in",
+      "kind": "seller's page",
+      "address": "https://www.lawsonproducts.com/en-ca/products/socket-head-cap-screw-alloy-steel-5-16-18-x-1-2-64140",
+      "read": "2026-12-31",
+      "note": "Shortest length of 5/16-18"
+    },
+    {
+      "name": "McMaster-Carr, alloy steel socket head screws, 6-32",
+      "kind": "seller's list",
+      "address": "https://www.mcmaster.com/products/socket-head-screws/finish~zinc-flake-coated/",
+      "read": "2026-12-31",
+      "note": "Shortest length of #6-32"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "thread": "#4-40",
+        "length": 6.35,
+        "material": "ASTM A574 alloy steel"
+      },
+      "designation": "ASME B18.3 - #4-40 x 6.35 mm - ASTM A574 alloy steel",
+      "size": [4.6482, 4.6482, 9.1948],
+      "solids": 1,
+      "volume": {
+        "from": 80.0247,
+        "to": 82.4745,
+        "why": "Head pi x 2.3241^2 x 2.8448 = 48.27; less the socket (sqrt(3)/2) x 2.38125^2 x 1.2954 = 6.36. Shank d 2.8448, 6.35 long, less its end chamfer of 0.6134 x 0.635: 39.75. Together 81.66 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.183 by 0.112, key 0.09375, engagement 0.051, thread 0.112 with 40 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "#4-40",
+        "length": 57.15,
+        "material": "ASTM F837 stainless"
+      },
+      "designation": "ASME B18.3 - #4-40 x 57.15 mm - ASTM F837 stainless",
+      "size": [4.6482, 4.6482, 59.9948],
+      "solids": 1,
+      "volume": {
+        "from": 396.4587,
+        "to": 408.5952,
+        "why": "Head pi x 2.3241^2 x 2.8448 = 48.27; less the socket (sqrt(3)/2) x 2.38125^2 x 1.2954 = 6.36. Shank d 2.8448, 57.15 long, less its end chamfer of 0.6134 x 0.635: 362.64. Together 404.55 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.183 by 0.112, key 0.09375, engagement 0.051, thread 0.112 with 40 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "#6-32",
+        "length": 6.35,
+        "material": "ASTM A574 alloy steel"
+      },
+      "designation": "ASME B18.3 - #6-32 x 6.35 mm - ASTM A574 alloy steel",
+      "size": [5.7404, 5.7404, 9.8552],
+      "solids": 1,
+      "volume": {
+        "from": 137.1438,
+        "to": 141.3421,
+        "why": "Head pi x 2.8702^2 x 3.5052 = 90.72; less the socket (sqrt(3)/2) x 2.77812^2 x 1.6256 = 10.87. Shank d 3.5052, 6.35 long, less its end chamfer of 0.6134 x 0.79375: 60.09. Together 139.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.226 by 0.138, key 0.109375, engagement 0.064, thread 0.138 with 32 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "#6-32",
+        "length": 69.85,
+        "material": "ASTM F837 stainless"
+      },
+      "designation": "ASME B18.3 - #6-32 x 69.85 mm - ASTM F837 stainless",
+      "size": [5.7404, 5.7404, 73.3552],
+      "solids": 1,
+      "volume": {
+        "from": 737.647,
+        "to": 760.228,
+        "why": "Head pi x 2.8702^2 x 3.5052 = 90.72; less the socket (sqrt(3)/2) x 2.77812^2 x 1.6256 = 10.87. Shank d 3.5052, 69.85 long, less its end chamfer of 0.6134 x 0.79375: 672.85. Together 752.70 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.226 by 0.138, key 0.109375, engagement 0.064, thread 0.138 with 32 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "#8-32",
+        "length": 6.35,
+        "material": "ASTM A574 alloy steel"
+      },
+      "designation": "ASME B18.3 - #8-32 x 6.35 mm - ASTM A574 alloy steel",
+      "size": [6.858, 6.858, 10.5156],
+      "solids": 1,
+      "volume": {
+        "from": 213.026,
+        "to": 219.5472,
+        "why": "Head pi x 3.429^2 x 4.1656 = 153.87; less the socket (sqrt(3)/2) x 3.57187^2 x 1.9558 = 21.61. Shank d 4.1656, 6.35 long, less its end chamfer of 0.6134 x 0.79375: 85.11. Together 217.37 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.27 by 0.164, key 0.140625, engagement 0.077, thread 0.164 with 32 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "#8-32",
+        "length": 76.2,
+        "material": "ASTM F837 stainless"
+      },
+      "designation": "ASME B18.3 - #8-32 x 76.2 mm - ASTM F837 stainless",
+      "size": [6.858, 6.858, 80.3656],
+      "solids": 1,
+      "volume": {
+        "from": 1145.9312,
+        "to": 1181.0107,
+        "why": "Head pi x 3.429^2 x 4.1656 = 153.87; less the socket (sqrt(3)/2) x 3.57187^2 x 1.9558 = 21.61. Shank d 4.1656, 76.2 long, less its end chamfer of 0.6134 x 0.79375: 1037.05. Together 1169.32 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.27 by 0.164, key 0.140625, engagement 0.077, thread 0.164 with 32 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "#10-24",
+        "length": 9.525,
+        "material": "ASTM A574 alloy steel"
+      },
+      "designation": "ASME B18.3 - #10-24 x 9.525 mm - ASTM A574 alloy steel",
+      "size": [7.9248, 7.9248, 14.351],
+      "solids": 1,
+      "volume": {
+        "from": 370.6201,
+        "to": 381.9656,
+        "why": "Head pi x 3.9624^2 x 4.826 = 238.04; less the socket (sqrt(3)/2) x 3.96875^2 x 2.286 = 31.18. Shank d 4.826, 9.525 long, less its end chamfer of 0.6134 x 1.05833: 171.32. Together 378.18 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.312 by 0.19, key 0.15625, engagement 0.09, thread 0.19 with 24 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "#10-24",
+        "length": 76.2,
+        "material": "ASTM F837 stainless"
+      },
+      "designation": "ASME B18.3 - #10-24 x 76.2 mm - ASTM F837 stainless",
+      "size": [7.9248, 7.9248, 81.026],
+      "solids": 1,
+      "volume": {
+        "from": 1565.856,
+        "to": 1613.7903,
+        "why": "Head pi x 3.9624^2 x 4.826 = 238.04; less the socket (sqrt(3)/2) x 3.96875^2 x 2.286 = 31.18. Shank d 4.826, 76.2 long, less its end chamfer of 0.6134 x 1.05833: 1390.95. Together 1597.81 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.312 by 0.19, key 0.15625, engagement 0.09, thread 0.19 with 24 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "#10-32",
+        "length": 9.525,
+        "material": "ASTM A574 alloy steel"
+      },
+      "designation": "ASME B18.3 - #10-32 x 9.525 mm - ASTM A574 alloy steel",
+      "size": [7.9248, 7.9248, 14.351],
+      "solids": 1,
+      "volume": {
+        "from": 371.8275,
+        "to": 383.21,
+        "why": "Head pi x 3.9624^2 x 4.826 = 238.04; less the socket (sqrt(3)/2) x 3.96875^2 x 2.286 = 31.18. Shank d 4.826, 9.525 long, less its end chamfer of 0.6134 x 0.79375: 172.56. Together 379.42 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.312 by 0.19, key 0.15625, engagement 0.09, thread 0.19 with 32 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "#10-32",
+        "length": 76.2,
+        "material": "ASTM F837 stainless"
+      },
+      "designation": "ASME B18.3 - #10-32 x 76.2 mm - ASTM F837 stainless",
+      "size": [7.9248, 7.9248, 81.026],
+      "solids": 1,
+      "volume": {
+        "from": 1567.0634,
+        "to": 1615.0347,
+        "why": "Head pi x 3.9624^2 x 4.826 = 238.04; less the socket (sqrt(3)/2) x 3.96875^2 x 2.286 = 31.18. Shank d 4.826, 76.2 long, less its end chamfer of 0.6134 x 0.79375: 1392.18. Together 1599.04 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.312 by 0.19, key 0.15625, engagement 0.09, thread 0.19 with 32 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "1/4-20",
+        "length": 9.525,
+        "material": "ASTM A574 alloy steel"
+      },
+      "designation": "ASME B18.3 - 1/4-20 x 9.525 mm - ASTM A574 alloy steel",
+      "size": [9.525, 9.525, 15.875],
+      "solids": 1,
+      "volume": {
+        "from": 674.9203,
+        "to": 695.5811,
+        "why": "Head pi x 4.7625^2 x 6.35 = 452.47; less the socket (sqrt(3)/2) x 4.7625^2 x 3.048 = 59.87. Shank d 6.35, 9.525 long, less its end chamfer of 0.6134 x 1.27: 296.09. Together 688.69 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.375 by 0.25, key 0.1875, engagement 0.12, thread 0.25 with 20 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "1/4-20",
+        "length": 76.2,
+        "material": "ASTM F837 stainless"
+      },
+      "designation": "ASME B18.3 - 1/4-20 x 76.2 mm - ASTM F837 stainless",
+      "size": [9.525, 9.525, 82.55],
+      "solids": 1,
+      "volume": {
+        "from": 2744.2345,
+        "to": 2828.2417,
+        "why": "Head pi x 4.7625^2 x 6.35 = 452.47; less the socket (sqrt(3)/2) x 4.7625^2 x 3.048 = 59.87. Shank d 6.35, 76.2 long, less its end chamfer of 0.6134 x 1.27: 2407.64. Together 2800.24 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.375 by 0.25, key 0.1875, engagement 0.12, thread 0.25 with 20 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "5/16-18",
+        "length": 12.7,
+        "material": "ASTM A574 alloy steel"
+      },
+      "designation": "ASME B18.3 - 5/16-18 x 12.7 mm - ASTM A574 alloy steel",
+      "size": [11.9126, 11.9126, 20.6248],
+      "solids": 1,
+      "volume": {
+        "from": 1341.7238,
+        "to": 1382.797,
+        "why": "Head pi x 5.9563^2 x 7.9248 = 883.27; less the socket (sqrt(3)/2) x 6.35^2 x 3.8354 = 133.93. Shank d 7.9375, 12.7 long, less its end chamfer of 0.6134 x 1.41111: 619.77. Together 1369.11 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.469 by 0.312, key 0.25, engagement 0.151, thread 0.3125 with 18 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "5/16-18",
+        "length": 76.2,
+        "material": "ASTM F837 stainless"
+      },
+      "designation": "ASME B18.3 - 5/16-18 x 76.2 mm - ASTM F837 stainless",
+      "size": [11.9126, 11.9126, 84.1248],
+      "solids": 1,
+      "volume": {
+        "from": 4421.0604,
+        "to": 4556.399,
+        "why": "Head pi x 5.9563^2 x 7.9248 = 883.27; less the socket (sqrt(3)/2) x 6.35^2 x 3.8354 = 133.93. Shank d 7.9375, 76.2 long, less its end chamfer of 0.6134 x 1.41111: 3761.95. Together 4511.29 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.469 by 0.312, key 0.25, engagement 0.151, thread 0.3125 with 18 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "3/8-16",
+        "length": 15.875,
+        "material": "ASTM A574 alloy steel"
+      },
+      "designation": "ASME B18.3 - 3/8-16 x 15.875 mm - ASTM A574 alloy steel",
+      "size": [14.2748, 14.2748, 25.4],
+      "solids": 1,
+      "volume": {
+        "from": 2342.3143,
+        "to": 2414.0178,
+        "why": "Head pi x 7.1374^2 x 9.525 = 1524.39; less the socket (sqrt(3)/2) x 7.9375^2 x 4.6228 = 252.23. Shank d 9.525, 15.875 long, less its end chamfer of 0.6134 x 1.5875: 1117.96. Together 2390.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.562 by 0.375, key 0.3125, engagement 0.182, thread 0.375 with 16 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "3/8-16",
+        "length": 76.2,
+        "material": "ASTM F837 stainless"
+      },
+      "designation": "ASME B18.3 - 3/8-16 x 76.2 mm - ASTM F837 stainless",
+      "size": [14.2748, 14.2748, 85.725],
+      "solids": 1,
+      "volume": {
+        "from": 6554.8468,
+        "to": 6755.5053,
+        "why": "Head pi x 7.1374^2 x 9.525 = 1524.39; less the socket (sqrt(3)/2) x 7.9375^2 x 4.6228 = 252.23. Shank d 9.525, 76.2 long, less its end chamfer of 0.6134 x 1.5875: 5416.47. Together 6688.62 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.562 by 0.375, key 0.3125, engagement 0.182, thread 0.375 with 16 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "1/2-13",
+        "length": 19.05,
+        "material": "ASTM A574 alloy steel"
+      },
+      "designation": "ASME B18.3 - 1/2-13 x 19.05 mm - ASTM A574 alloy steel",
+      "size": [19.05, 19.05, 31.75],
+      "solids": 1,
+      "volume": {
+        "from": 5406.8449,
+        "to": 5572.3606,
+        "why": "Head pi x 9.525^2 x 12.7 = 3619.79; less the socket (sqrt(3)/2) x 9.525^2 x 6.223 = 488.95. Shank d 12.7, 19.05 long, less its end chamfer of 0.6134 x 1.95385: 2386.34. Together 5517.19 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.75 by 0.5, key 0.375, engagement 0.245, thread 0.5 with 13 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "1/2-13",
+        "length": 76.2,
+        "material": "ASTM F837 stainless"
+      },
+      "designation": "ASME B18.3 - 1/2-13 x 76.2 mm - ASTM F837 stainless",
+      "size": [19.05, 19.05, 88.9],
+      "solids": 1,
+      "volume": {
+        "from": 12501.6363,
+        "to": 12884.3395,
+        "why": "Head pi x 9.525^2 x 12.7 = 3619.79; less the socket (sqrt(3)/2) x 9.525^2 x 6.223 = 488.95. Shank d 12.7, 76.2 long, less its end chamfer of 0.6134 x 1.95385: 9625.93. Together 12756.77 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "In inches: head 0.75 by 0.5, key 0.375, engagement 0.245, thread 0.5 with 13 to the inch, each times 25.4; the seat is at Z = 0, so the height is k + length"
+    },
+    {
+      "set": {
+        "thread": "7/16-14"
+      },
+      "refused": ["notAmong thread"],
+      "from": "The datasheet: there is no 7/16-14 here"
+    },
+    {
+      "set": {
+        "thread": "1/4-20",
+        "dk": 10
+      },
+      "refused": ["notFree dk"],
+      "from": "The datasheet: this size is fixed by the thread"
+    },
+    {
+      "set": {
+        "thread": "1/4-20",
+        "material": "12.9"
+      },
+      "refused": ["notAmong material"],
+      "from": "The datasheet: 12.9 is none of its materials"
+    },
+    {
+      "set": {
+        "thread": "1/4-20"
+      },
+      "typed": {
+        "thread": "3/8-16"
+      },
+      "refused": ["notFree thread"],
+      "from": "The datasheet: a thread is chosen, not typed; the selection is 1/4-20 and the value written is 3/8-16"
+    },
+    {
+      "set": {
+        "thread": "1/4-20",
+        "length": 6.35
+      },
+      "refused": ["below length"],
+      "from": "The datasheet: with thread 1/4-20 the length goes from 9.525 to 76.2"
+    },
+    {
+      "set": {
+        "thread": "1/4-20",
+        "length": 25
+      },
+      "refused": ["notAmong length"],
+      "from": "The datasheet: the length is one of the inch lengths times 25.4, and 25 is none of them"
+    },
+    {
+      "set": {
+        "thread": "#4-40",
+        "length": 63.5
+      },
+      "refused": ["above length"],
+      "from": "The datasheet: with thread #4-40 the length goes from 6.35 to 57.15"
+    }
+  ]
+}

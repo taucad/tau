@@ -1,0 +1,127 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string model = "4_B"
+    }
+    prepend variantSets = "model"
+)
+{
+    custom string tau:part:summary = "Single-board computer, 85 by 56 mm. The board lies on Z = 0, centred, with the memory card at -X, the power and picture sockets at -Y and the USB sockets at +X."
+    custom token tau:part:category = "electronics/boards"
+    custom string[] tau:part:words = ["Pi 4", "Pi 5", "single board computer", "SBC"]
+    custom string tau:part:maker = "Raspberry Pi"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["small components", "the holes of the pin headers", "the memory card and its slot under the board", "the springs and feet of the metal shells"]
+    custom string[] tau:part:dimensions = ["Raspberry Pi, mechanical drawings of the 4 B and the 5: outline, corners, holes, and the middles and heights of the sockets", "The outlines of chips and sockets are measured in the drawings", "The thickness of the board is measured in the drawing of the 5", "The heights of the network and USB sockets of the 5 are taken from the 4 B and agree with its drawing", "What is inside the sockets, and the heights of the chips and shields but that of the main chip of the 4 B, are the model's own", "The weights are as shops give them"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    custom string tau:supply:maker:name = "Raspberry Pi approved resellers"
+    custom string tau:supply:maker:url = "https://www.raspberrypi.com/products/"
+
+    custom string tau:part:params:model (
+        doc = "Model"
+    )
+
+    variantSet "model" = {
+        "4_B" {
+            custom string tau:part:params:model = "4 B"
+            custom string tau:part:name = "Raspberry Pi 4 Model B"
+            custom string tau:part:designation = "Raspberry Pi 4 Model B"
+            float physics:mass = 0.045
+
+            def Xform "Header" (
+                references = @../pin-header/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 20
+                custom int tau:part:params:rows = 2
+                double3 xformOp:translate = (-34.13, 23.23, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Power_header" (
+                references = @../pin-header/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 2
+                custom int tau:part:params:rows = 2
+                double3 xformOp:translate = (17.73, 17.09, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "5" {
+            custom string tau:part:params:model = "5"
+            custom string tau:part:name = "Raspberry Pi 5"
+            custom string tau:part:designation = "Raspberry Pi 5"
+            float physics:mass = 0.05
+
+            def Xform "Header" (
+                references = @../pin-header/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 20
+                custom int tau:part:params:rows = 2
+                double3 xformOp:translate = (-34.13, 23.23, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+            def Xform "Power_header" (
+                references = @../pin-header/part.usda@
+            )
+            {
+                custom int tau:part:params:pins = 2
+                custom int tau:part:params:rows = 2
+                double3 xformOp:translate = (17.73, -19.77, 1.4)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    def Xform "Board" (
+        payload = @./model.ts@
+    )
+    {
+    }
+
+    def Xform "Hole_1"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "2.7"
+        double3 xformOp:translate = (-39, -24.5, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_2"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "2.7"
+        double3 xformOp:translate = (-39, 24.5, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_3"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "2.7"
+        double3 xformOp:translate = (19, -24.5, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Hole_4"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "2.7"
+        double3 xformOp:translate = (19, 24.5, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

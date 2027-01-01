@@ -1,0 +1,179 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Zack Freedman, Gridfinity, as kept by the unofficial specification",
+      "kind": "specification",
+      "address": "https://github.com/gridfinity-unofficial/specification",
+      "read": "2026-12-31",
+      "note": "MIT licence. The grid of 42 x 42 x 7, bins 41.5 square, magnets of 6 x 2 in the four corners of every unit; the profiles are in its pictures"
+    },
+    {
+      "name": "Stu142, Gridfinity Documentation, drawings of the original specification",
+      "kind": "drawings",
+      "address": "https://github.com/Stu142/Gridfinity-Documentation",
+      "read": "2026-12-31",
+      "note": "Foot 0.8, 1.8, 2.15 with 35.6, 37.2 and 41.5 across and corners of 0.8, 1.6 and 3.75; floor at 7; lip 0.7, 1.8, 1.9, so 7 x units + 4.4 high; plate 0.7, 1.8, 2.15 with 36.3, 37.7 and 42 across and corners of 1.15, 1.85 and 4; magnet holes 6.5 x 2.4, 26 apart"
+    },
+    {
+      "name": "kennetek, gridfinity-rebuilt-openscad, src/core/standard.scad and gridfinity-baseplate.scad",
+      "kind": "published constants",
+      "address": "https://github.com/kennetek/gridfinity-rebuilt-openscad",
+      "read": "2026-12-31",
+      "note": "The same profiles, radii and magnet holes, written on their own from the specification; magnet plate 6.4 thicker, with a pocket of 21.4 x 21.4 x 4"
+    },
+    {
+      "name": "vector76, gridfinity_openscad",
+      "kind": "published constants",
+      "address": "https://github.com/vector76/gridfinity_openscad",
+      "read": "2026-12-31",
+      "note": "Magnet holes 6.5 x 2.4 at 8 from the side of a cell; magnet plate 6.4 thicker, with a pocket of 21.4 x 21.4 x 4 underneath"
+    },
+    {
+      "name": "Michael Gale, cq-gridfinity, constants.py",
+      "kind": "published constants",
+      "address": "https://github.com/michaelgale/cq-gridfinity",
+      "read": "2026-12-31",
+      "note": "Foot 0.8 and 1.8 of 4.75; floor at 7; walls of 1; magnet holes 6.5 x 2.4, 26 apart. Its plate is 4.75 high and not 4.65: the drawings and kennetek are followed"
+    }
+  ],
+  "limits": {
+    "class": "made",
+    "first_build_ms": 5000,
+    "build_again_ms": 100,
+    "mesh_ms": 3000,
+    "triangles": 112000,
+    "kept_bytes": 10000000,
+    "package_bytes": 65536,
+    "why": "At 8 x 8 with holes for magnets there are 64 sockets, 256 holes and 64 pockets, all cut in one cut. The app meshes a full circle in 60 pieces, so one cell has about 1,700 triangles; 109,820 were measured, and 47,612 without magnets."
+  },
+  "cases": [
+    {
+      "set": {
+        "across": 1,
+        "deep": 1,
+        "magnets": false
+      },
+      "designation": "Gridfinity baseplate 1 x 1",
+      "size": [42, 42, 4.65],
+      "solids": 1,
+      "volume": {
+        "from": 1203.0507,
+        "to": 1239.8788,
+        "why": "A rounded rectangle is a x b - (4 - pi) x r^2, and a sloping piece is its height x (bottom + 4 x middle + top) / 6. Plate 42 x 42 x 4.65 with corners of 4 = 8138.73; less 1 sockets of 6911.13; together 1227.60 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "42 x 1, 42 x 1, 0.7 + 1.8 + 2.15 = 4.65"
+    },
+    {
+      "set": {
+        "across": 1,
+        "deep": 1,
+        "magnets": true
+      },
+      "designation": "Gridfinity baseplate 1 x 1",
+      "size": [42, 42, 11.05],
+      "solids": 1,
+      "volume": {
+        "from": 10073.3262,
+        "to": 10381.6934,
+        "why": "A rounded rectangle is a x b - (4 - pi) x r^2, and a sloping piece is its height x (bottom + 4 x middle + top) / 6. Plate 42 x 42 x 11.05 with corners of 4 = 19340.43; less 1 sockets of 6911.13, each with four holes pi x 3.25^2 x 2.4 = 318.56 and a pocket 21.4 x 21.4 x 4 = 1831.84; together 10278.90 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "42 x 1, 42 x 1, 0.7 + 1.8 + 2.15 = 4.65 and 6.4 of floor"
+    },
+    {
+      "set": {
+        "across": 4,
+        "deep": 4,
+        "magnets": false
+      },
+      "designation": "Gridfinity baseplate 4 x 4",
+      "size": [168, 168, 4.65],
+      "solids": 1,
+      "volume": {
+        "from": 20187.6337,
+        "to": 20805.6225,
+        "why": "A rounded rectangle is a x b - (4 - pi) x r^2, and a sloping piece is its height x (bottom + 4 x middle + top) / 6. Plate 168 x 168 x 4.65 with corners of 4 = 131177.73; less 16 sockets of 6911.13; together 20599.63 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "42 x 4, 42 x 4, 0.7 + 1.8 + 2.15 = 4.65"
+    },
+    {
+      "set": {
+        "across": 8,
+        "deep": 8,
+        "magnets": false
+      },
+      "designation": "Gridfinity baseplate 8 x 8",
+      "size": [336, 336, 4.65],
+      "solids": 1,
+      "volume": {
+        "from": 80938.2993,
+        "to": 83416.0023,
+        "why": "A rounded rectangle is a x b - (4 - pi) x r^2, and a sloping piece is its height x (bottom + 4 x middle + top) / 6. Plate 336 x 336 x 4.65 with corners of 4 = 524902.53; less 64 sockets of 6911.13; together 82590.10 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "42 x 8, 42 x 8, 0.7 + 1.8 + 2.15 = 4.65"
+    },
+    {
+      "set": {
+        "across": 8,
+        "deep": 8,
+        "magnets": true
+      },
+      "designation": "Gridfinity baseplate 8 x 8",
+      "size": [336, 336, 11.05],
+      "solids": 1,
+      "volume": {
+        "from": 654062.9375,
+        "to": 674085.2723,
+        "why": "A rounded rectangle is a x b - (4 - pi) x r^2, and a sloping piece is its height x (bottom + 4 x middle + top) / 6. Plate 336 x 336 x 11.05 with corners of 4 = 1247349.03; less 64 sockets of 6911.13, each with four holes pi x 3.25^2 x 2.4 = 318.56 and a pocket 21.4 x 21.4 x 4 = 1831.84; together 667411.16 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "42 x 8, 42 x 8, 0.7 + 1.8 + 2.15 = 4.65 and 6.4 of floor"
+    },
+    {
+      "set": {
+        "across": 9
+      },
+      "refused": ["above across"],
+      "from": "The datasheet: at most eight units"
+    },
+    {
+      "set": {
+        "deep": 0
+      },
+      "refused": ["below deep"],
+      "from": "The datasheet: at least one unit"
+    },
+    {
+      "set": {
+        "across": 2.5
+      },
+      "refused": ["offStep across"],
+      "from": "The datasheet: the units are counted"
+    },
+    {
+      "set": {
+        "magnets": false
+      },
+      "typed": {
+        "magnets": true
+      },
+      "refused": ["notFree magnets"],
+      "from": "The datasheet: a switch is chosen, not typed"
+    }
+  ]
+}

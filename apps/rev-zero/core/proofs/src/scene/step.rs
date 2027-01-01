@@ -262,7 +262,7 @@ fn work_ends_only_when_it_may() {
 fn an_alternative_goes_up_its_line_and_its_work_ends() {
     let (world, state, who, source) = (World::any(), any_state(), any_who(), any_view());
     let regardless: bool = kani::any();
-    let after = step(&state, who, Ask::Adopt { source, regardless }, FRESH, &world, &address_of);
+    let after = step(&state, who, Ask::Adopt { source, regardless, met: List::new() }, FRESH, &world, &address_of);
     let person = who.actor == Actor::PERSON;
     let target = if source == SECOND && view_of(&state, SECOND).from == FIRST && open(&state, FIRST) { FIRST } else { View::MAIN };
     // It depends on the first register.

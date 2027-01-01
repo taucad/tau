@@ -1,0 +1,193 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "IEC 60130-10 (the plugs; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "Same Sky, PJ-102A",
+      "kind": "maker's drawing",
+      "address": "https://www.sameskydevices.com/product/resource/pj-102a.pdf",
+      "read": "2026-12-31",
+      "note": "14.4 x 9 x 11, axis 6.5, bore 6.4, pin 2.0, insertion 9.5, front 3.5 long, the pin 8.0 long inside, terminals 1.0 wide and 3.5 long at 7.7, 10.7 and 13.7 from the front and 4.7 aside. The width 8 and height 10.5 behind the front, and the terminals' thickness 0.4, are read from the drawing"
+    },
+    {
+      "name": "Same Sky, PJ-102B",
+      "kind": "maker's drawing",
+      "address": "https://www.sameskydevices.com/product/resource/pj-102b.pdf",
+      "read": "2026-12-31",
+      "note": "The same with a pin of 2.5"
+    },
+    {
+      "name": "Arrow, PJ-102A",
+      "kind": "distributor",
+      "address": "https://www.arrow.com/en/products/pj-102a/cui-devices.html",
+      "read": "2026-12-31",
+      "note": "14.4 deep and 11 high: equal. The other sizes have the maker's drawing alone"
+    },
+    {
+      "name": "Same Sky, PJ-007",
+      "kind": "maker's drawing",
+      "address": "https://www.sameskydevices.com/product/resource/pj-007.pdf",
+      "read": "2026-12-31",
+      "note": "11.1 x 5 x 7.4, axis 4.7, bore 4.2, pin 1.3, insertion 6.2, terminals 1 x 0.4 and 3.0 long at 6.0, 8.3 and 10.9 from the front and 2.8 aside. The height 6 behind 7.4 is read from the drawing"
+    },
+    {
+      "name": "DigiKey, PJ-007",
+      "kind": "distributor",
+      "address": "https://www.digikey.com/en/products/detail/same-sky-formerly-cui-devices/PJ-007/263523",
+      "read": "2026-12-31",
+      "note": "Bore 4.20 and pin 1.30: equal. It gives a mating depth of 7.0 where the maker writes 6.2: the maker is followed"
+    },
+    {
+      "name": "Switch Electronics, DC-022 (210009)",
+      "kind": "distributor's drawing",
+      "address": "https://cdn.shopify.com/s/files/1/0695/1347/8453/files/210009.pdf",
+      "read": "2026-12-31",
+      "note": "DC-022B: flange 14 x 2, body 11.8, terminals 4.5, bore 6.3 lying 2.0 off the axis, thread 12, nut 15 x 2, pin 2.0 or 2.5. The bore's depth is not given; that of the PJ-102A is used"
+    },
+    {
+      "name": "Maplin, DC-022",
+      "kind": "distributor",
+      "address": "https://pro.maplin.co.uk/products/2-5mm-x-5-5mm-panel-mount-dc-power-socket-dc-022",
+      "read": "2026-12-31",
+      "note": "Cut-out 12, 18 x 13.6 overall, for panels up to 8 thick: within 0.4 of the drawing"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 6000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "5.5 x 2.1",
+        "mount": "on the board"
+      },
+      "designation": "DC barrel jack 5.5 x 2.1, on the board",
+      "size": [14.4, 9.4, 14.5],
+      "solids": 5,
+      "volume": {
+        "from": 895.7376,
+        "to": 923.1581,
+        "why": "front 3.5 x 9 x 11 less four corners (4 - pi) x 0.3^2 = 346.23; rear 10.9 x (8 x 10.5 less two round corners (2 - pi/2) x 3.9^2) = 844.44; less the bore pi/4 x 6.4^2 x 9.5 = -305.61; centre pin pi/4 x 2.0^2 x 7.00 and half a ball pi/12 x 2.0^3 = 24.09; two terminals (3.5 - 0.5 + pi/8) x 1 x 0.4 = 2.71; the side terminal 0.4 x (3.5 + 1.4) + 0.4 x 0.5 = 2.16; together 914.02 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "14.4 long, 9 wide and 11 high; the side terminal, 0.4 thick, lies 4.7 from the middle, and the terminals go 3.5 below the board"
+    },
+    {
+      "set": {
+        "size": "5.5 x 2.1",
+        "mount": "in a panel"
+      },
+      "designation": "DC barrel jack 5.5 x 2.1, in a panel",
+      "size": [18.3, 15, 17.3205],
+      "solids": 6,
+      "volume": {
+        "from": 1476.1171,
+        "to": 1521.3043,
+        "why": "flange pi/4 x 14^2 x 2 less its edge pi x 7 x 0.5^2, body pi/4 x 12^2 x 9.8 with a cone of 0.6 and a tail pi/4 x 10.6^2 x 1.4 = 1594.53; less the bore pi/4 x 6.3^2 x 9.5 = -296.14; centre pin pi/4 x 2.0^2 x 7.00 and half a ball pi/12 x 2.0^3 = 24.09; nut, a hexagon of 15 across flats less the hole of 12, 2 thick = 163.52; three terminals 4.5 x 3 x 0.5 = 20.25; together 1506.24 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange 2, thread and rear 11.8 and terminals 4.5: 18.3 in all; the nut is the widest, 15 across flats and 15 x 2 / sqrt(3) = 17.32 across corners"
+    },
+    {
+      "set": {
+        "size": "5.5 x 2.5",
+        "mount": "on the board"
+      },
+      "designation": "DC barrel jack 5.5 x 2.5, on the board",
+      "size": [14.4, 9.4, 14.5],
+      "solids": 5,
+      "volume": {
+        "from": 908.6138,
+        "to": 936.4286,
+        "why": "front 3.5 x 9 x 11 less four corners (4 - pi) x 0.3^2 = 346.23; rear 10.9 x (8 x 10.5 less two round corners (2 - pi/2) x 3.9^2) = 844.44; less the bore pi/4 x 6.4^2 x 9.5 = -305.61; centre pin pi/4 x 2.5^2 x 6.75 and half a ball pi/12 x 2.5^3 = 37.22; two terminals (3.5 - 0.5 + pi/8) x 1 x 0.4 = 2.71; the side terminal 0.4 x (3.5 + 1.4) + 0.4 x 0.5 = 2.16; together 927.16 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "14.4 long, 9 wide and 11 high; the side terminal, 0.4 thick, lies 4.7 from the middle, and the terminals go 3.5 below the board"
+    },
+    {
+      "set": {
+        "size": "5.5 x 2.5",
+        "mount": "in a panel"
+      },
+      "designation": "DC barrel jack 5.5 x 2.5, in a panel",
+      "size": [18.3, 15, 17.3205],
+      "solids": 6,
+      "volume": {
+        "from": 1488.9934,
+        "to": 1534.5748,
+        "why": "flange pi/4 x 14^2 x 2 less its edge pi x 7 x 0.5^2, body pi/4 x 12^2 x 9.8 with a cone of 0.6 and a tail pi/4 x 10.6^2 x 1.4 = 1594.53; less the bore pi/4 x 6.3^2 x 9.5 = -296.14; centre pin pi/4 x 2.5^2 x 6.75 and half a ball pi/12 x 2.5^3 = 37.22; nut, a hexagon of 15 across flats less the hole of 12, 2 thick = 163.52; three terminals 4.5 x 3 x 0.5 = 20.25; together 1519.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Flange 2, thread and rear 11.8 and terminals 4.5: 18.3 in all; the nut is the widest, 15 across flats and 15 x 2 / sqrt(3) = 17.32 across corners"
+    },
+    {
+      "set": {
+        "size": "3.5 x 1.35",
+        "mount": "on the board"
+      },
+      "designation": "DC barrel jack 3.5 x 1.35, on the board",
+      "size": [11.1, 5.5, 10.4],
+      "solids": 5,
+      "volume": {
+        "from": 302.0879,
+        "to": 311.3355,
+        "why": "front 7.4 x 5 x 7.4 less four corners (4 - pi) x 0.3^2 = 273.23; rear 3.7 x (5 x 6 less two round corners (2 - pi/2) x 0.3^2) = 110.86; less the bore pi/4 x 4.2^2 x 6.2 = -85.90; centre pin pi/4 x 1.3^2 x 4.05 and half a ball pi/12 x 1.3^3 = 5.95; two terminals (3 - 0.5 + pi/8) x 1 x 0.4 = 2.31; the side terminal 0.4 x (3 + 1.4) + 0.4 x 0.1 = 1.80; together 308.25 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "11.1 long, 5 wide and 7.4 high; the side terminal, 0.4 thick, lies 2.8 from the middle, and the terminals go 3 below the board"
+    },
+    {
+      "set": {
+        "size": "3.5 x 1.35",
+        "mount": "in a panel"
+      },
+      "refused": ["notAmong mount"],
+      "from": "The datasheet: no data sheet of a jack for this plug in a panel was read, so it has none"
+    },
+    {
+      "set": {
+        "size": "4.0 x 1.7"
+      },
+      "refused": ["notAmong size"],
+      "from": "The datasheet: this plug is none of its sizes"
+    },
+    {
+      "set": {
+        "size": "5.5 x 2.1",
+        "pin": 2.5
+      },
+      "refused": ["notFree pin"],
+      "from": "The datasheet: the centre pin is fixed by the size"
+    },
+    {
+      "set": {
+        "size": "5.5 x 2.1"
+      },
+      "typed": {
+        "size": "5.5 x 2.5"
+      },
+      "refused": ["notFree size"],
+      "from": "The datasheet: a size is chosen, not typed"
+    }
+  ]
+}

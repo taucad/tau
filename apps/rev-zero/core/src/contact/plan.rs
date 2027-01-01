@@ -58,7 +58,9 @@ pub(crate) fn measured(
     stop: &Stop,
 ) -> Result<Measured, EngineError> {
     let is_assembly = together == Together::Assembled;
-    let mut measured = Measured { errors: plan.errors.clone(), is_assembly, ..Measured::default() };
+    let faults: Vec<String> = plan.used.iter().flat_map(|one| one.told()).collect();
+    let errors = plan.errors.iter().filter(|error| !faults.contains(error)).cloned().collect();
+    let mut measured = Measured { errors, faults, is_assembly, ..Measured::default() };
     let drawn: Vec<_> = plan.parts.iter().filter(|part| part.mode != DisplayMode::Background).collect();
     let (mut places, mut ways) = (Vec::new(), Vec::new());
     let mut standing = Vec::with_capacity(drawn.len());

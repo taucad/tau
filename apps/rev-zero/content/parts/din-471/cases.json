@@ -1,0 +1,245 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "DIN 471:2011, normal form (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "fasten.it, DIN 471",
+      "kind": "public table",
+      "address": "https://fasten.it/norms/norm/din_471",
+      "read": "2026-12-31",
+      "note": "d3 and s nominal, a max, b, d5 min, and the groove d2 and m"
+    },
+    {
+      "name": "Westfield Fasteners, DIN 471",
+      "kind": "public table",
+      "address": "https://westfieldfasteners.co.uk/Standards/Clip-CircExt.pdf",
+      "read": "2026-12-31",
+      "note": "The same: all equal. The shape of the ring is left to the maker; up to a shaft of 9 the lugs have a half round and no hole. Spring steel or stainless steel"
+    },
+    {
+      "name": "A dealer's sheet of DIN 471, at Mercateo",
+      "kind": "public table",
+      "address": "https://static.mercateo.com/ff/e2d28082af85416a8a9b3a6f8a237259/pdf/K43_726_EN.pdf",
+      "read": "2026-12-31",
+      "note": "The same: all equal. Spring steel, and stainless steel 1.4122"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "shaft": "3",
+        "material": "spring steel"
+      },
+      "designation": "DIN 471 - 3 x 0.4 - spring steel",
+      "size": [4.8, 5.3613, 0.4],
+      "solids": 1,
+      "volume": {
+        "from": 4.3816,
+        "to": 4.5157,
+        "why": "Outline of the arcs that the datasheet describes, split 1 wide, its area by the shoelace sum over points along it 11.963; less two half rounds of 1, 0.785; times 0.4; together 4.47 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d3 2.7, a 1.9, b 0.8, d5 1, s 0.4. Across: twice d3/2 + 0.8 b. Along: d3/2 + b above, and the end of the lug, sqrt((d3/2 + a)^2 - (d5/2)^2), below"
+    },
+    {
+      "set": {
+        "shaft": "4",
+        "material": "stainless"
+      },
+      "designation": "DIN 471 - 4 x 0.4 - stainless",
+      "size": [5.4, 6.769, 0.4],
+      "solids": 1,
+      "volume": {
+        "from": 6.3504,
+        "to": 6.5448,
+        "why": "Outline of the arcs that the datasheet describes, split 1 wide, its area by the shoelace sum over points along it 16.985; less two half rounds of 1, 0.785; times 0.4; together 6.48 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d3 3.7, a 2.2, b 0.9, d5 1, s 0.4. Across: twice d3/2 + 0.8 b. Along: d3/2 + b above, and the end of the lug, sqrt((d3/2 + a)^2 - (d5/2)^2), below"
+    },
+    {
+      "set": {
+        "shaft": "5",
+        "material": "spring steel"
+      },
+      "designation": "DIN 471 - 5 x 0.6 - spring steel",
+      "size": [6.46, 8.2742, 0.6],
+      "solids": 1,
+      "volume": {
+        "from": 13.7317,
+        "to": 14.1521,
+        "why": "Outline of the arcs that the datasheet describes, split 1 wide, its area by the shoelace sum over points along it 24.139; less two half rounds of 1, 0.785; times 0.6; together 14.01 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d3 4.7, a 2.5, b 1.1, d5 1, s 0.6. Across: twice d3/2 + 0.8 b. Along: d3/2 + b above, and the end of the lug, sqrt((d3/2 + a)^2 - (d5/2)^2), below"
+    },
+    {
+      "set": {
+        "shaft": "6",
+        "material": "stainless"
+      },
+      "designation": "DIN 471 - 6 x 0.7 - stainless",
+      "size": [7.68, 9.5672, 0.7],
+      "solids": 1,
+      "volume": {
+        "from": 20.7139,
+        "to": 21.348,
+        "why": "Outline of the arcs that the datasheet describes, split 1.2 wide, its area by the shoelace sum over points along it 31.326; less two half rounds of 1.2, 1.131; times 0.7; together 21.14 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d3 5.6, a 2.7, b 1.3, d5 1.2, s 0.7. Across: twice d3/2 + 0.8 b. Along: d3/2 + b above, and the end of the lug, sqrt((d3/2 + a)^2 - (d5/2)^2), below"
+    },
+    {
+      "set": {
+        "shaft": "8",
+        "material": "spring steel"
+      },
+      "designation": "DIN 471 - 8 x 0.8 - spring steel",
+      "size": [9.8, 12.0739, 0.8],
+      "solids": 1,
+      "volume": {
+        "from": 35.2679,
+        "to": 36.3475,
+        "why": "Outline of the arcs that the datasheet describes, split 1.2 wide, its area by the shoelace sum over points along it 46.116; less two half rounds of 1.2, 1.131; times 0.8; together 35.99 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d3 7.4, a 3.2, b 1.5, d5 1.2, s 0.8. Across: twice d3/2 + 0.8 b. Along: d3/2 + b above, and the end of the lug, sqrt((d3/2 + a)^2 - (d5/2)^2), below"
+    },
+    {
+      "set": {
+        "shaft": "10",
+        "material": "stainless"
+      },
+      "designation": "DIN 471 - 10 x 1 - stainless",
+      "size": [12.18, 14.3645, 1],
+      "solids": 1,
+      "volume": {
+        "from": 56.9419,
+        "to": 58.6851,
+        "why": "Outline of the arcs that the datasheet describes, split 1.5 wide, its area by the shoelace sum over points along it 61.638; less two holes of 1.5, 3.534; times 1; together 58.10 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d3 9.3, a 3.3, b 1.8, d5 1.5, s 1. Across: twice d3/2 + 0.8 b. Along: d3/2 + b above, and the end of the lug, sqrt((d3/2 + a)^2 - (d5/2)^2), below"
+    },
+    {
+      "set": {
+        "shaft": "12",
+        "material": "spring steel"
+      },
+      "designation": "DIN 471 - 12 x 1 - spring steel",
+      "size": [13.88, 16.0589, 1],
+      "solids": 1,
+      "volume": {
+        "from": 63.169,
+        "to": 65.1028,
+        "why": "Outline of the arcs that the datasheet describes, split 1.7 wide, its area by the shoelace sum over points along it 68.998; less two holes of 1.7, 4.540; times 1; together 64.46 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d3 11, a 3.3, b 1.8, d5 1.7, s 1. Across: twice d3/2 + 0.8 b. Along: d3/2 + b above, and the end of the lug, sqrt((d3/2 + a)^2 - (d5/2)^2), below"
+    },
+    {
+      "set": {
+        "shaft": "15",
+        "material": "stainless"
+      },
+      "designation": "DIN 471 - 15 x 1 - stainless",
+      "size": [17.32, 19.5655, 1],
+      "solids": 1,
+      "volume": {
+        "from": 93.5112,
+        "to": 96.3738,
+        "why": "Outline of the arcs that the datasheet describes, split 1.7 wide, its area by the shoelace sum over points along it 99.959; less two holes of 1.7, 4.540; times 1; together 95.42 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d3 13.8, a 3.6, b 2.2, d5 1.7, s 1. Across: twice d3/2 + 0.8 b. Along: d3/2 + b above, and the end of the lug, sqrt((d3/2 + a)^2 - (d5/2)^2), below"
+    },
+    {
+      "set": {
+        "shaft": "20",
+        "material": "spring steel"
+      },
+      "designation": "DIN 471 - 20 x 1.2 - spring steel",
+      "size": [22.66, 25.0622, 1.2],
+      "solids": 1,
+      "volume": {
+        "from": 169.4914,
+        "to": 174.6799,
+        "why": "Outline of the arcs that the datasheet describes, split 2 wide, its area by the shoelace sum over points along it 150.409; less two holes of 2, 6.283; times 1.2; together 172.95 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d3 18.5, a 4, b 2.6, d5 2, s 1.2. Across: twice d3/2 + 0.8 b. Along: d3/2 + b above, and the end of the lug, sqrt((d3/2 + a)^2 - (d5/2)^2), below"
+    },
+    {
+      "set": {
+        "shaft": "25",
+        "material": "stainless"
+      },
+      "designation": "DIN 471 - 25 x 1.2 - stainless",
+      "size": [28.0, 30.5687, 1.2],
+      "solids": 1,
+      "volume": {
+        "from": 241.3863,
+        "to": 248.7757,
+        "why": "Outline of the arcs that the datasheet describes, split 2 wide, its area by the shoelace sum over points along it 211.544; less two holes of 2, 6.283; times 1.2; together 246.31 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "d3 23.2, a 4.4, b 3, d5 2, s 1.2. Across: twice d3/2 + 0.8 b. Along: d3/2 + b above, and the end of the lug, sqrt((d3/2 + a)^2 - (d5/2)^2), below"
+    },
+    {
+      "set": {
+        "shaft": "7"
+      },
+      "refused": ["notAmong shaft"],
+      "from": "The datasheet: there is no ring for a shaft of 7 here"
+    },
+    {
+      "set": {
+        "shaft": "10",
+        "s": 1.2
+      },
+      "refused": ["notFree s"],
+      "from": "The datasheet: the thickness is fixed by the shaft"
+    },
+    {
+      "set": {
+        "shaft": "10",
+        "material": "A2"
+      },
+      "refused": ["notAmong material"],
+      "from": "The datasheet: it comes in spring steel or stainless"
+    }
+  ]
+}

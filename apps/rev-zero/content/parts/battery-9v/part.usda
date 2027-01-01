@@ -1,0 +1,95 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+)
+{
+    custom string tau:part:name = "9 V battery"
+    custom string tau:part:summary = "Block battery with two snaps. It stands on Z = 0 with the snaps up, the plus snap at -X."
+    custom token tau:part:category = "power/cells"
+    custom string[] tau:part:words = ["PP3", "9 volt battery", "block battery", "6LR61", "6F22", "E-block"]
+    custom string[] tau:part:standard = ["IEC 60086-2"]
+    custom string tau:part:designation = "6LR61"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the print", "the seam of the jacket"]
+    custom string[] tau:part:dimensions = ["IEC 60086-2, 6LR61: at its largest, and the snaps' distance", "The snaps themselves and the rounded corners are generic", "The weight is Energizer's for the 522"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    float physics:mass = 0.045
+
+    custom double tau:part:params:length = 26.5 (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:width = 17.5 (
+        doc = "Width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:body = 46.4 (
+        doc = "Height without the snaps"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:height = 48.5 (
+        doc = "Height over the snaps"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:apart = 12.7 (
+        doc = "Between the snaps"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    def Xform "Bottom"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Plus"
+    {
+        custom token tau:mate:kind = "plug"
+        custom string tau:mate:size = "snap"
+        double3 xformOp:translate = (-6.35, 0, 46.4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def Xform "Minus"
+    {
+        custom token tau:mate:kind = "socket"
+        custom string tau:mate:size = "snap"
+        double3 xformOp:translate = (6.35, 0, 46.4)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

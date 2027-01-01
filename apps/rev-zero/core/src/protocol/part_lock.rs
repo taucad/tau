@@ -202,6 +202,24 @@ pub fn part_lock_print<N: PartName, T: PartText<P> + PartText<H>, P: Copy, H: Co
     part_sorted(entries, |a, b| a.name < b.name)
 }
 
+/// The names and addresses of the libraries that two lock files have, for one that comes from both.
+///
+/// Every one of either is there, also if nothing of it is held now: a library keeps the name that it was given once. A name
+/// has a part of the hash of its address in it, so one name with two addresses means that somebody wrote in a file by hand.
+/// The first says then what it is.
+pub fn part_libraries_joined<N: Clone + PartialEq>(first: &[(N, N)], other: &[(N, N)]) -> Vec<(N, N)> {
+    let mut joined = Vec::with_capacity(first.len() + other.len());
+    for (name, from) in first {
+        joined.push((name.clone(), from.clone()));
+    }
+    for (name, from) in other {
+        if !part_some(first.len(), |at| first[at].0 == *name) {
+            joined.push((name.clone(), from.clone()));
+        }
+    }
+    joined
+}
+
 /// The line of one entry, whose needs join the others. Nothing if it cannot be read.
 fn entry_read<N: PartName, T: PartText<P> + PartText<H>, P: Copy, H>(
     entry: &PartEntry<N, T>,

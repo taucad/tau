@@ -1,0 +1,240 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string pitch = "5_0"
+    }
+    prepend variantSets = "pitch"
+)
+{
+    custom string tau:part:name = "Screw terminal block"
+    custom string tau:part:summary = "Terminal block for the board with a screw for each wire. It lies on the board at Z = 0; pin 1 is at the origin, the row runs along +X, the wires go in from -Y and the screws are turned from above."
+    custom token tau:part:category = "electronics/connectors"
+    custom string[] tau:part:words = ["screw terminal", "PCB terminal", "wire terminal"]
+    custom string tau:part:designation = "Terminal block {pitch} mm, {poles} poles"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["screws in detail", "the bend of the pins inside the body", "the ribs by which blocks join"]
+    custom string[] tau:part:dimensions = ["3.5 mm: Phoenix Contact MKDS 1/2-3,5 to MKDS 1/12-3,5", "5.0 and 5.08 mm: Phoenix Contact MKDS 1,5/2 and MKDS 1,5/2-5,08, and RS and Arrow for them", "The slopes of the body, the openings, the clamps and the screws are measured in the maker's drawings", "Blocks of other makers differ", "The weight is worked out as if all were nylon"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Nylon>
+
+    custom string tau:part:params:pitch (
+        doc = "Pitch, in millimetres"
+    )
+    custom int tau:part:params:poles = 2 (
+        doc = "Poles"
+        customData = {
+            dictionary tau = {
+                double least = 2
+                double most = 12
+            }
+        }
+    )
+    custom double tau:part:params:grid (
+        doc = "Pitch"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:depth (
+        doc = "Depth of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:front (
+        doc = "From the pins to the side where the wires go in"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:height (
+        doc = "Height of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:margin (
+        doc = "From the first pin to the end of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:sill (
+        doc = "Height of the upright part in front"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:back (
+        doc = "Height of the upright part behind"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:crest (
+        doc = "From the front to the flat top"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:crown (
+        doc = "Depth of the flat top"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:clamp (
+        doc = "Side of the clamp"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:screw (
+        doc = "Diameter of the screw head"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:tail (
+        doc = "Length of the pins under the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:wide (
+        doc = "Width of a pin along the row"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:thick (
+        doc = "Thickness of a pin"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "pitch" = {
+        "3_5" {
+            custom string tau:part:params:pitch = "3.5"
+            custom double tau:part:params:grid = 3.5
+            custom double tau:part:params:depth = 7.3
+            custom double tau:part:params:front = 3.6
+            custom double tau:part:params:height = 8.5
+            custom double tau:part:params:margin = 2
+            custom double tau:part:params:sill = 4.8
+            custom double tau:part:params:back = 3.3
+            custom double tau:part:params:crest = 1.5
+            custom double tau:part:params:crown = 4.1
+            custom double tau:part:params:clamp = 2.6
+            custom double tau:part:params:screw = 2.2
+            custom double tau:part:params:tail = 3.5
+            custom double tau:part:params:wide = 0.9
+            custom double tau:part:params:thick = 0.5
+        }
+        "5_0" {
+            custom string tau:part:params:pitch = "5.0"
+            custom double tau:part:params:grid = 5
+            custom double tau:part:params:depth = 9.8
+            custom double tau:part:params:front = 4.6
+            custom double tau:part:params:height = 13.8
+            custom double tau:part:params:margin = 2.5
+            custom double tau:part:params:sill = 7.3
+            custom double tau:part:params:back = 4.5
+            custom double tau:part:params:crest = 2.1
+            custom double tau:part:params:crown = 4.7
+            custom double tau:part:params:clamp = 3.8
+            custom double tau:part:params:screw = 3.4
+            custom double tau:part:params:tail = 3.5
+            custom double tau:part:params:wide = 0.9
+            custom double tau:part:params:thick = 0.9
+        }
+        "5_08" {
+            custom string tau:part:params:pitch = "5.08"
+            custom double tau:part:params:grid = 5.08
+            custom double tau:part:params:depth = 9.8
+            custom double tau:part:params:front = 4.6
+            custom double tau:part:params:height = 13.8
+            custom double tau:part:params:margin = 2.54
+            custom double tau:part:params:sill = 7.3
+            custom double tau:part:params:back = 4.5
+            custom double tau:part:params:crest = 2.1
+            custom double tau:part:params:crown = 4.7
+            custom double tau:part:params:clamp = 3.8
+            custom double tau:part:params:screw = 3.4
+            custom double tau:part:params:tail = 3.5
+            custom double tau:part:params:wide = 0.9
+            custom double tau:part:params:thick = 0.9
+        }
+    }
+
+    def Material "Nylon"
+    {
+        custom string tau:material:id = "nylon-6"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Pin_1"
+    {
+        custom token tau:mate:kind = "axis"
+        custom string tau:mate:size = "{wide}"
+    }
+}

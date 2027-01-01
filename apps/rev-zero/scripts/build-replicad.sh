@@ -54,7 +54,8 @@ ninja -C "$out/objects" install >> "$out.log" 2>&1 || { grep -A5 -E "error|FAILE
 # Writing STEP needs three more libraries. Asked for by name, they would bring the whole viewer and document
 # framework, which nothing here calls. So they are built after the rest is installed, without what they refer to.
 step=(TKDE TKXSBase TKDESTEP)
-cmake -S "$work/source" -B "$out/objects" -DBUILD_ADDITIONAL_TOOLKITS=TKDESTEP -DCMAKE_OPTIMIZE_DEPENDENCIES=ON >> "$out.log" 2>&1
+cmake -S "$work/source" -B "$out/objects" -DBUILD_ADDITIONAL_TOOLKITS=TKDESTEP -DCMAKE_OPTIMIZE_DEPENDENCIES=ON >> "$out.log" 2>&1 \
+  || { tail -40 "$out.log"; exit 1; }
 ninja -C "$out/objects" "${step[@]}" >> "$out.log" 2>&1 || { grep -A5 -E "error|FAILED" "$out.log" | head -60; exit 1; }
 for name in "${step[@]}"; do
   find "$out/objects" -name "lib$name.a" -exec cp {} "$out/lib/" \;

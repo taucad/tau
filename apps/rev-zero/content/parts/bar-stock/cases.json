@@ -1,0 +1,586 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "EN 10060, EN 10059 and EN 10058 (the standards followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "TU Dortmund, tables of semi-finished products",
+      "kind": "public table",
+      "address": "https://lkp.mb.tu-dortmund.de/storages/me-mb/r/dokumente/Leseproben/b-tabelle-halbzeuge.pdf",
+      "read": "2026-12-31",
+      "note": "The preferred sizes of all three, and which thicknesses go with each width of a flat bar"
+    },
+    {
+      "name": "WS Stahl, weights of steel products",
+      "kind": "distributor",
+      "address": "https://ws-stahl.de/wp-content/uploads/2019/02/Gewichtstabellen-Stahlprodukte.pdf",
+      "read": "2026-12-31",
+      "note": "Round and square bars with the mass of a metre"
+    },
+    {
+      "name": "ArcelorMittal, flat bars to EN 10058",
+      "kind": "maker's table",
+      "address": "https://constructalia.arcelormittal.com/files/FL_ES_EN_IT--48e6a4a152fd5448a0c18186b897c765.pdf",
+      "read": "2026-12-31",
+      "note": "Widths from 20 to 150 with thicknesses from 5 to 60"
+    },
+    {
+      "name": "Marks, tolerances of hot-rolled bars",
+      "kind": "distributor",
+      "address": "https://www.marks-gmbh.de/afs/downloads/marks-toleranzen-stabstahl-warmgewalzt.pdf",
+      "read": "2026-12-31",
+      "note": "The ranges start at 10 for round, at 8 for square and at a width of 10 for flat bars"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "section": "round",
+        "size": 10,
+        "length": 10,
+        "material": "S235"
+      },
+      "designation": "Round EN 10060 - 10 x 10 - S235",
+      "size": [10, 10, 10],
+      "solids": 1,
+      "volume": {
+        "from": 769.6902,
+        "to": 793.2521,
+        "why": "pi x 10^2 / 4 x 10 = 785.398 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The diameter and the length"
+    },
+    {
+      "set": {
+        "section": "round",
+        "size": 20,
+        "length": 1000,
+        "material": "S355"
+      },
+      "designation": "Round EN 10060 - 20 x 1000 - S355",
+      "size": [20, 20, 1000],
+      "solids": 1,
+      "volume": {
+        "from": 307876.0801,
+        "to": 317300.858,
+        "why": "pi x 20^2 / 4 x 1000 = 314159 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The diameter and the length"
+    },
+    {
+      "set": {
+        "section": "round",
+        "size": 100,
+        "length": 6000,
+        "material": "S235"
+      },
+      "designation": "Round EN 10060 - 100 x 6000 - S235",
+      "size": [100, 100, 6000],
+      "solids": 1,
+      "volume": {
+        "from": 46181412.0078,
+        "to": 47595128.7019,
+        "why": "pi x 100^2 / 4 x 6000 = 4.71239e+07 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.05
+      },
+      "from": "The diameter and the length"
+    },
+    {
+      "set": {
+        "section": "square",
+        "size": 8,
+        "length": 6000,
+        "material": "S355"
+      },
+      "designation": "Square EN 10059 - 8 x 6000 - S355",
+      "size": [8, 8, 6000],
+      "solids": 1,
+      "volume": {
+        "from": 383616.0,
+        "to": 384384.0,
+        "why": "8 x 8 x 6000 = 384000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The side and the length"
+    },
+    {
+      "set": {
+        "section": "square",
+        "size": 20,
+        "length": 250,
+        "material": "S235"
+      },
+      "designation": "Square EN 10059 - 20 x 250 - S235",
+      "size": [20, 20, 250],
+      "solids": 1,
+      "volume": {
+        "from": 99900.0,
+        "to": 100100.0,
+        "why": "20 x 20 x 250 = 100000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The side and the length"
+    },
+    {
+      "set": {
+        "section": "square",
+        "size": 100,
+        "length": 10,
+        "material": "S235"
+      },
+      "designation": "Square EN 10059 - 100 x 10 - S235",
+      "size": [100, 100, 10],
+      "solids": 1,
+      "volume": {
+        "from": 99900.0,
+        "to": 100100.0,
+        "why": "100 x 100 x 10 = 100000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The side and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "20",
+        "thickness": 5,
+        "length": 10,
+        "material": "S235"
+      },
+      "designation": "Flat EN 10058 - 20 x 5 x 10 - S235",
+      "size": [20, 5, 10],
+      "solids": 1,
+      "volume": {
+        "from": 999.0,
+        "to": 1001.0,
+        "why": "20 x 5 x 10 = 1000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "20",
+        "thickness": 15,
+        "length": 300,
+        "material": "S355"
+      },
+      "designation": "Flat EN 10058 - 20 x 15 x 300 - S355",
+      "size": [20, 15, 300],
+      "solids": 1,
+      "volume": {
+        "from": 89910.0,
+        "to": 90090.0,
+        "why": "20 x 15 x 300 = 90000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "25",
+        "thickness": 5,
+        "length": 6000,
+        "material": "S235"
+      },
+      "designation": "Flat EN 10058 - 25 x 5 x 6000 - S235",
+      "size": [25, 5, 6000],
+      "solids": 1,
+      "volume": {
+        "from": 749250.0,
+        "to": 750750.0,
+        "why": "25 x 5 x 6000 = 750000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "25",
+        "thickness": 15,
+        "length": 300,
+        "material": "S355"
+      },
+      "designation": "Flat EN 10058 - 25 x 15 x 300 - S355",
+      "size": [25, 15, 300],
+      "solids": 1,
+      "volume": {
+        "from": 112387.5,
+        "to": 112612.5,
+        "why": "25 x 15 x 300 = 112500 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "30",
+        "thickness": 5,
+        "length": 500,
+        "material": "S235"
+      },
+      "designation": "Flat EN 10058 - 30 x 5 x 500 - S235",
+      "size": [30, 5, 500],
+      "solids": 1,
+      "volume": {
+        "from": 74925.0,
+        "to": 75075.0,
+        "why": "30 x 5 x 500 = 75000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "30",
+        "thickness": 25,
+        "length": 300,
+        "material": "S355"
+      },
+      "designation": "Flat EN 10058 - 30 x 25 x 300 - S355",
+      "size": [30, 25, 300],
+      "solids": 1,
+      "volume": {
+        "from": 224775.0,
+        "to": 225225.0,
+        "why": "30 x 25 x 300 = 225000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "40",
+        "thickness": 5,
+        "length": 500,
+        "material": "S235"
+      },
+      "designation": "Flat EN 10058 - 40 x 5 x 500 - S235",
+      "size": [40, 5, 500],
+      "solids": 1,
+      "volume": {
+        "from": 99900.0,
+        "to": 100100.0,
+        "why": "40 x 5 x 500 = 100000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "40",
+        "thickness": 30,
+        "length": 300,
+        "material": "S355"
+      },
+      "designation": "Flat EN 10058 - 40 x 30 x 300 - S355",
+      "size": [40, 30, 300],
+      "solids": 1,
+      "volume": {
+        "from": 359640.0,
+        "to": 360360.0,
+        "why": "40 x 30 x 300 = 360000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "50",
+        "thickness": 5,
+        "length": 500,
+        "material": "S235"
+      },
+      "designation": "Flat EN 10058 - 50 x 5 x 500 - S235",
+      "size": [50, 5, 500],
+      "solids": 1,
+      "volume": {
+        "from": 124875.0,
+        "to": 125125.0,
+        "why": "50 x 5 x 500 = 125000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "50",
+        "thickness": 30,
+        "length": 300,
+        "material": "S355"
+      },
+      "designation": "Flat EN 10058 - 50 x 30 x 300 - S355",
+      "size": [50, 30, 300],
+      "solids": 1,
+      "volume": {
+        "from": 449550.0,
+        "to": 450450.0,
+        "why": "50 x 30 x 300 = 450000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "60",
+        "thickness": 5,
+        "length": 500,
+        "material": "S235"
+      },
+      "designation": "Flat EN 10058 - 60 x 5 x 500 - S235",
+      "size": [60, 5, 500],
+      "solids": 1,
+      "volume": {
+        "from": 149850.0,
+        "to": 150150.0,
+        "why": "60 x 5 x 500 = 150000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "60",
+        "thickness": 40,
+        "length": 300,
+        "material": "S355"
+      },
+      "designation": "Flat EN 10058 - 60 x 40 x 300 - S355",
+      "size": [60, 40, 300],
+      "solids": 1,
+      "volume": {
+        "from": 719280.0,
+        "to": 720720.0,
+        "why": "60 x 40 x 300 = 720000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "80",
+        "thickness": 5,
+        "length": 500,
+        "material": "S235"
+      },
+      "designation": "Flat EN 10058 - 80 x 5 x 500 - S235",
+      "size": [80, 5, 500],
+      "solids": 1,
+      "volume": {
+        "from": 199800.0,
+        "to": 200200.0,
+        "why": "80 x 5 x 500 = 200000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "80",
+        "thickness": 60,
+        "length": 300,
+        "material": "S355"
+      },
+      "designation": "Flat EN 10058 - 80 x 60 x 300 - S355",
+      "size": [80, 60, 300],
+      "solids": 1,
+      "volume": {
+        "from": 1438560.0,
+        "to": 1441440.0,
+        "why": "80 x 60 x 300 = 1.44e+06 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "100",
+        "thickness": 5,
+        "length": 500,
+        "material": "S235"
+      },
+      "designation": "Flat EN 10058 - 100 x 5 x 500 - S235",
+      "size": [100, 5, 500],
+      "solids": 1,
+      "volume": {
+        "from": 249750.0,
+        "to": 250250.0,
+        "why": "100 x 5 x 500 = 250000 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "100",
+        "thickness": 60,
+        "length": 300,
+        "material": "S355"
+      },
+      "designation": "Flat EN 10058 - 100 x 60 x 300 - S355",
+      "size": [100, 60, 300],
+      "solids": 1,
+      "volume": {
+        "from": 1798200.0,
+        "to": 1801800.0,
+        "why": "100 x 60 x 300 = 1.8e+06 mm3. A box has no round surface, so the band is only for rounding."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "The width, the thickness and the length"
+    },
+    {
+      "set": {
+        "section": "round",
+        "size": 17
+      },
+      "refused": ["notAmong size"],
+      "from": "EN 10060 has 16 and 18 and no 17 among its preferred diameters"
+    },
+    {
+      "set": {
+        "section": "round",
+        "size": 8
+      },
+      "refused": ["below size", "notAmong size"],
+      "from": "EN 10060 starts at 10; thinner round bar is drawn and not rolled"
+    },
+    {
+      "set": {
+        "section": "square",
+        "size": 24.5
+      },
+      "refused": ["notAmong size"],
+      "from": "EN 10059 has no such side"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "20",
+        "thickness": 20
+      },
+      "refused": ["above thickness", "notAmong thickness"],
+      "from": "EN 10058 ends at a thickness of 15 for a width of 20"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "30",
+        "thickness": 4
+      },
+      "refused": ["below thickness", "notAmong thickness"],
+      "from": "EN 10058 starts at a thickness of 5"
+    },
+    {
+      "set": {
+        "section": "flat",
+        "width": "23"
+      },
+      "refused": ["notAmong width"],
+      "from": "EN 10058 has no width of 23"
+    },
+    {
+      "set": {
+        "section": "round",
+        "thickness": 5
+      },
+      "refused": ["notFree thickness"],
+      "from": "A round bar has no thickness"
+    },
+    {
+      "set": {
+        "section": "hexagon"
+      },
+      "refused": ["notAmong section"],
+      "from": "The datasheet: a bar is round, square or flat"
+    },
+    {
+      "set": {
+        "section": "round",
+        "length": 9
+      },
+      "refused": ["below length"],
+      "from": "The datasheet: a piece is at least 10 mm long"
+    },
+    {
+      "set": {
+        "section": "round",
+        "length": 6001
+      },
+      "refused": ["above length"],
+      "from": "The datasheet: a bar is at most 6 m long"
+    }
+  ]
+}

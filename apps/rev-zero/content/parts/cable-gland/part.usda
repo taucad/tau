@@ -1,0 +1,168 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string gland = "M20x1_5"
+    }
+    prepend variantSets = "gland"
+)
+{
+    custom string tau:part:name = "Cable gland"
+    custom string tau:part:summary = "Plastic gland for a round cable. The seat is at Z = 0, the thread goes down along -Z."
+    custom token tau:part:category = "enclosure/glands"
+    custom string[] tau:part:words = ["cable grip", "strain relief", "cord grip", "cable entry"]
+    custom string[] tau:part:standard = ["EN 62444"]
+    custom string tau:part:designation = "Cable gland {gland}, cable {least} to {cable} mm"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["helical thread", "seal", "the claws around the cable", "ribs on the cap"]
+    custom string[] tau:part:dimensions = ["Hummel HSK-K (metric), the row with this cable range: hexagon, height, length of the thread, cable", "Cable ranges of M12, M16, M20 and M25: FlexKabel says the same", "EN 60423: the threads", "The steps between the two hexagons are the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Nylon>
+
+    custom string tau:part:params:gland (
+        doc = "Entry thread"
+    )
+    custom double tau:part:params:d (
+        doc = "Thread diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pitch (
+        doc = "Pitch"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:s (
+        doc = "Width across flats"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:height (
+        doc = "Height over the seat"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:thread (
+        doc = "Length of the thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:least (
+        doc = "Thinnest cable"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:cable (
+        doc = "Thickest cable, and the bore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "gland" = {
+        "M12x1_5" {
+            custom string tau:part:params:gland = "M12x1.5"
+            custom double tau:part:params:d = 12
+            custom double tau:part:params:pitch = 1.5
+            custom double tau:part:params:s = 15
+            custom double tau:part:params:height = 21
+            custom double tau:part:params:thread = 8
+            custom double tau:part:params:least = 3
+            custom double tau:part:params:cable = 6.5
+        }
+        "M16x1_5" {
+            custom string tau:part:params:gland = "M16x1.5"
+            custom double tau:part:params:d = 16
+            custom double tau:part:params:pitch = 1.5
+            custom double tau:part:params:s = 22
+            custom double tau:part:params:height = 25
+            custom double tau:part:params:thread = 8
+            custom double tau:part:params:least = 5
+            custom double tau:part:params:cable = 10
+        }
+        "M20x1_5" {
+            custom string tau:part:params:gland = "M20x1.5"
+            custom double tau:part:params:d = 20
+            custom double tau:part:params:pitch = 1.5
+            custom double tau:part:params:s = 24
+            custom double tau:part:params:height = 27
+            custom double tau:part:params:thread = 9
+            custom double tau:part:params:least = 6
+            custom double tau:part:params:cable = 12
+        }
+        "M25x1_5" {
+            custom string tau:part:params:gland = "M25x1.5"
+            custom double tau:part:params:d = 25
+            custom double tau:part:params:pitch = 1.5
+            custom double tau:part:params:s = 33
+            custom double tau:part:params:height = 31
+            custom double tau:part:params:thread = 11
+            custom double tau:part:params:least = 13
+            custom double tau:part:params:cable = 18
+        }
+        "M32x1_5" {
+            custom string tau:part:params:gland = "M32x1.5"
+            custom double tau:part:params:d = 32
+            custom double tau:part:params:pitch = 1.5
+            custom double tau:part:params:s = 42
+            custom double tau:part:params:height = 39
+            custom double tau:part:params:thread = 11
+            custom double tau:part:params:least = 18
+            custom double tau:part:params:cable = 25
+        }
+    }
+
+    def Material "Nylon"
+    {
+        custom string tau:material:id = "nylon-6"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Thread"
+    {
+        custom token tau:mate:kind = "thread-external"
+        custom string tau:mate:size = "{gland}"
+    }
+}

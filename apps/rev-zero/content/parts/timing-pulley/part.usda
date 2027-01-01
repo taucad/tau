@@ -1,0 +1,206 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string profile = "GT2"
+    }
+    prepend variantSets = ["profile"]
+)
+{
+    custom string tau:part:name = "Timing pulley"
+    custom string tau:part:summary = "Its axis is Z and the toothed face is centred on Z = 0. The hub with its two set screws is above."
+    custom token tau:part:category = "transmission/belts"
+    custom string[] tau:part:words = ["GT2 pulley", "2GT pulley", "HTD pulley", "belt pulley", "toothed pulley", "synchronous pulley", "belt wheel"]
+    custom string tau:part:designation = "{profile} pulley {teeth}T, belt {width}, bore {bore}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["set screws", "helical thread", "the exact curve of the teeth"]
+    custom string[] tau:part:dimensions = ["Pfeifer Industries, pitch and outside diameters by number of teeth, for 2 mm GT, 3 mm GT, 3 mm HTD and 5 mm HTD", "RS, BEP and B and B Manufacturing, stock pulleys: flanges, hubs and lengths, which the rules for rim, room and hub follow to within a millimetre or two", "The groove as a half round of 0.285 of the pitch with straight sides, the chamfers and the two holes M3: the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Aluminium>
+
+    custom string tau:part:params:profile (
+        doc = "Profile of the belt"
+    )
+    custom int tau:part:params:teeth = 20 (
+        doc = "Teeth"
+        customData = {
+            dictionary tau = {
+                double least = 12
+                double most = 80
+            }
+        }
+    )
+    custom double tau:part:params:width (
+        doc = "Width of the belt"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+            }
+        }
+    )
+    custom double tau:part:params:bore = 5 (
+        doc = "Bore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double[] choices = [3, 4, 5, 6, 6.35, 8, 10, 12]
+            }
+        }
+    )
+    custom double tau:part:params:pitch (
+        doc = "Pitch"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:less (
+        doc = "What the outside diameter is less than the pitch diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:depth (
+        doc = "Depth of a groove"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:room (
+        doc = "What the toothed face is wider than the belt"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:plate (
+        doc = "Thickness of a flange"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:rim (
+        doc = "What the flanges are wider than the teeth"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hub (
+        doc = "Length of the hub"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "profile" = {
+        "GT2" {
+            custom string tau:part:params:profile = "GT2"
+            custom double tau:part:params:pitch = 2
+            custom double tau:part:params:less = 0.508
+            custom double tau:part:params:depth = 0.75
+            custom double tau:part:params:room = 1
+            custom double tau:part:params:plate = 1
+            custom double tau:part:params:rim = 3.8
+            custom double tau:part:params:hub = 7
+            custom double tau:part:params:width = 6 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [6, 9, 10]
+                    }
+                }
+            )
+        }
+        "GT3" {
+            custom string tau:part:params:profile = "GT3"
+            custom double tau:part:params:pitch = 3
+            custom double tau:part:params:less = 0.762
+            custom double tau:part:params:depth = 1.14
+            custom double tau:part:params:room = 1.8
+            custom double tau:part:params:plate = 1
+            custom double tau:part:params:rim = 4.5
+            custom double tau:part:params:hub = 7.5
+            custom double tau:part:params:width = 9 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [6, 9, 15]
+                    }
+                }
+            )
+        }
+        "HTD3M" {
+            custom string tau:part:params:profile = "HTD3M"
+            custom double tau:part:params:pitch = 3
+            custom double tau:part:params:less = 0.762
+            custom double tau:part:params:depth = 1.17
+            custom double tau:part:params:room = 1.8
+            custom double tau:part:params:plate = 1
+            custom double tau:part:params:rim = 4.5
+            custom double tau:part:params:hub = 7.5
+            custom double tau:part:params:width = 9 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [6, 9, 15]
+                    }
+                }
+            )
+        }
+        "HTD5M" {
+            custom string tau:part:params:profile = "HTD5M"
+            custom double tau:part:params:pitch = 5
+            custom double tau:part:params:less = 1.143
+            custom double tau:part:params:depth = 2.06
+            custom double tau:part:params:room = 2.5
+            custom double tau:part:params:plate = 1.5
+            custom double tau:part:params:rim = 5
+            custom double tau:part:params:hub = 6.5
+            custom double tau:part:params:width = 15 (
+                customData = {
+                    dictionary tau = {
+                        double[] choices = [9, 15]
+                    }
+                }
+            )
+        }
+    }
+
+    def Material "Aluminium"
+    {
+        custom string tau:material:id = "aluminium-6061-t6"
+    }
+
+    def Xform "Bore"
+    {
+        custom token tau:mate:kind = "bore"
+        custom string tau:mate:size = "{bore}"
+    }
+}

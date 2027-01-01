@@ -1,0 +1,472 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string size = "DIP-8"
+    }
+    prepend variantSets = "size"
+)
+{
+    custom string tau:part:name = "DIP integrated circuit"
+    custom string tau:part:summary = "Integrated circuit with two rows of leads, 2.54 mm apart in the row, with or without its socket. It stands on the board at Z = 0 with its middle at the origin; pin 1 is at -X and -Y, by the notch."
+    custom token tau:part:category = "electronics/packages"
+    custom string[] tau:part:words = ["DIL", "PDIP", "dual in-line", "IC", "chip", "IC socket", "DIP-8", "DIP socket"]
+    custom string[] tau:part:standard = ["JEDEC MS-001", "JEDEC MS-011"]
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the leads' tips and the contacts inside a socket", "the bars across the middle of a socket", "marking"]
+    custom string[] tau:part:dimensions = ["JEDEC MS-001 (rows 7.62 apart) and MS-011 (rows 15.24 apart), as Microchip and Renesas draw them", "DIP-24W, DIP-28W and DIP-40 have limits only: the middle of the limits is drawn", "Socket: Adam Tech ICS, stamped contacts; other makers' are up to 0.3 lower", "The weight is worked out: moulding compound at 1.85, copper alloy at 8.9 and PBT at 1.31 g/cm3"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:size (
+        doc = "Package: the number of leads, and W for rows 15.24 apart where both exist"
+    )
+    custom bool tau:part:params:socket (
+        doc = "In a socket"
+    )
+    custom double tau:part:params:pins (
+        doc = "Number of leads"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:row (
+        doc = "Between the rows"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:length (
+        doc = "Length of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:width (
+        doc = "Width of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:body (
+        doc = "Height of the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:above (
+        doc = "From the board to the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:tail (
+        doc = "Length of the leads below the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:lead (
+        doc = "Width of a lead in its hole"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:shoulder (
+        doc = "Width of a lead at the body"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:frame (
+        doc = "Length of the socket"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:frameWidth (
+        doc = "Width of the socket"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:frameHeight (
+        doc = "Height of the socket"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "DIP-8" (
+            variants = {
+                string socket = "false"
+            }
+            prepend variantSets = "socket"
+        ) {
+            custom string tau:part:params:size = "DIP-8"
+            custom double tau:part:params:pins = 8
+            custom double tau:part:params:row = 7.62
+            custom double tau:part:params:length = 9.27
+            custom double tau:part:params:width = 6.35
+            custom double tau:part:params:body = 3.3
+            custom double tau:part:params:above = 0.38
+            custom double tau:part:params:tail = 3.3
+            custom double tau:part:params:lead = 0.46
+            custom double tau:part:params:shoulder = 1.52
+            custom double tau:part:params:frame = 10.16
+            custom double tau:part:params:frameWidth = 10
+            custom double tau:part:params:frameHeight = 4.8
+            variantSet "socket" = {
+                "false" {
+                    custom bool tau:part:params:socket = false
+                    custom string tau:part:designation = "DIP-8"
+                    float physics:mass = 0.00043
+                }
+                "true" {
+                    custom bool tau:part:params:socket = true
+                    custom string tau:part:designation = "DIP-8 in a socket"
+                    float physics:mass = 0.00085
+                }
+            }
+        }
+        "DIP-14" (
+            variants = {
+                string socket = "false"
+            }
+            prepend variantSets = "socket"
+        ) {
+            custom string tau:part:params:size = "DIP-14"
+            custom double tau:part:params:pins = 14
+            custom double tau:part:params:row = 7.62
+            custom double tau:part:params:length = 19.05
+            custom double tau:part:params:width = 6.35
+            custom double tau:part:params:body = 3.3
+            custom double tau:part:params:above = 0.38
+            custom double tau:part:params:tail = 3.3
+            custom double tau:part:params:lead = 0.46
+            custom double tau:part:params:shoulder = 1.52
+            custom double tau:part:params:frame = 17.78
+            custom double tau:part:params:frameWidth = 10
+            custom double tau:part:params:frameHeight = 4.8
+            variantSet "socket" = {
+                "false" {
+                    custom bool tau:part:params:socket = false
+                    custom string tau:part:designation = "DIP-14"
+                    float physics:mass = 0.00087
+                }
+                "true" {
+                    custom bool tau:part:params:socket = true
+                    custom string tau:part:designation = "DIP-14 in a socket"
+                    float physics:mass = 0.00152
+                }
+            }
+        }
+        "DIP-16" (
+            variants = {
+                string socket = "false"
+            }
+            prepend variantSets = "socket"
+        ) {
+            custom string tau:part:params:size = "DIP-16"
+            custom double tau:part:params:pins = 16
+            custom double tau:part:params:row = 7.62
+            custom double tau:part:params:length = 19.18
+            custom double tau:part:params:width = 6.35
+            custom double tau:part:params:body = 3.3
+            custom double tau:part:params:above = 0.38
+            custom double tau:part:params:tail = 3.3
+            custom double tau:part:params:lead = 0.46
+            custom double tau:part:params:shoulder = 1.52
+            custom double tau:part:params:frame = 20.32
+            custom double tau:part:params:frameWidth = 10
+            custom double tau:part:params:frameHeight = 4.8
+            variantSet "socket" = {
+                "false" {
+                    custom bool tau:part:params:socket = false
+                    custom string tau:part:designation = "DIP-16"
+                    float physics:mass = 0.0009
+                }
+                "true" {
+                    custom bool tau:part:params:socket = true
+                    custom string tau:part:designation = "DIP-16 in a socket"
+                    float physics:mass = 0.00163
+                }
+            }
+        }
+        "DIP-18" (
+            variants = {
+                string socket = "false"
+            }
+            prepend variantSets = "socket"
+        ) {
+            custom string tau:part:params:size = "DIP-18"
+            custom double tau:part:params:pins = 18
+            custom double tau:part:params:row = 7.62
+            custom double tau:part:params:length = 22.86
+            custom double tau:part:params:width = 6.35
+            custom double tau:part:params:body = 3.3
+            custom double tau:part:params:above = 0.38
+            custom double tau:part:params:tail = 3.3
+            custom double tau:part:params:lead = 0.46
+            custom double tau:part:params:shoulder = 1.52
+            custom double tau:part:params:frame = 22.86
+            custom double tau:part:params:frameWidth = 10
+            custom double tau:part:params:frameHeight = 4.8
+            variantSet "socket" = {
+                "false" {
+                    custom bool tau:part:params:socket = false
+                    custom string tau:part:designation = "DIP-18"
+                    float physics:mass = 0.00106
+                }
+                "true" {
+                    custom bool tau:part:params:socket = true
+                    custom string tau:part:designation = "DIP-18 in a socket"
+                    float physics:mass = 0.00187
+                }
+            }
+        }
+        "DIP-20" (
+            variants = {
+                string socket = "false"
+            }
+            prepend variantSets = "socket"
+        ) {
+            custom string tau:part:params:size = "DIP-20"
+            custom double tau:part:params:pins = 20
+            custom double tau:part:params:row = 7.62
+            custom double tau:part:params:length = 26.16
+            custom double tau:part:params:width = 6.35
+            custom double tau:part:params:body = 3.3
+            custom double tau:part:params:above = 0.38
+            custom double tau:part:params:tail = 3.3
+            custom double tau:part:params:lead = 0.46
+            custom double tau:part:params:shoulder = 1.52
+            custom double tau:part:params:frame = 25.4
+            custom double tau:part:params:frameWidth = 10
+            custom double tau:part:params:frameHeight = 4.8
+            variantSet "socket" = {
+                "false" {
+                    custom bool tau:part:params:socket = false
+                    custom string tau:part:designation = "DIP-20"
+                    float physics:mass = 0.0012
+                }
+                "true" {
+                    custom bool tau:part:params:socket = true
+                    custom string tau:part:designation = "DIP-20 in a socket"
+                    float physics:mass = 0.0021
+                }
+            }
+        }
+        "DIP-24" (
+            variants = {
+                string socket = "false"
+            }
+            prepend variantSets = "socket"
+        ) {
+            custom string tau:part:params:size = "DIP-24"
+            custom double tau:part:params:pins = 24
+            custom double tau:part:params:row = 7.62
+            custom double tau:part:params:length = 31.75
+            custom double tau:part:params:width = 6.35
+            custom double tau:part:params:body = 3.3
+            custom double tau:part:params:above = 0.38
+            custom double tau:part:params:tail = 3.3
+            custom double tau:part:params:lead = 0.46
+            custom double tau:part:params:shoulder = 1.52
+            custom double tau:part:params:frame = 30.48
+            custom double tau:part:params:frameWidth = 10
+            custom double tau:part:params:frameHeight = 4.8
+            variantSet "socket" = {
+                "false" {
+                    custom bool tau:part:params:socket = false
+                    custom string tau:part:designation = "DIP-24"
+                    float physics:mass = 0.00146
+                }
+                "true" {
+                    custom bool tau:part:params:socket = true
+                    custom string tau:part:designation = "DIP-24 in a socket"
+                    float physics:mass = 0.00251
+                }
+            }
+        }
+        "DIP-28" (
+            variants = {
+                string socket = "false"
+            }
+            prepend variantSets = "socket"
+        ) {
+            custom string tau:part:params:size = "DIP-28"
+            custom double tau:part:params:pins = 28
+            custom double tau:part:params:row = 7.62
+            custom double tau:part:params:length = 34.67
+            custom double tau:part:params:width = 7.11
+            custom double tau:part:params:body = 3.43
+            custom double tau:part:params:above = 0.38
+            custom double tau:part:params:tail = 3.3
+            custom double tau:part:params:lead = 0.46
+            custom double tau:part:params:shoulder = 1.27
+            custom double tau:part:params:frame = 35.56
+            custom double tau:part:params:frameWidth = 10
+            custom double tau:part:params:frameHeight = 4.8
+            variantSet "socket" = {
+                "false" {
+                    custom bool tau:part:params:socket = false
+                    custom string tau:part:designation = "DIP-28"
+                    float physics:mass = 0.00177
+                }
+                "true" {
+                    custom bool tau:part:params:socket = true
+                    custom string tau:part:designation = "DIP-28 in a socket"
+                    float physics:mass = 0.00297
+                }
+            }
+        }
+        "DIP-24W" (
+            variants = {
+                string socket = "false"
+            }
+            prepend variantSets = "socket"
+        ) {
+            custom string tau:part:params:size = "DIP-24W"
+            custom double tau:part:params:pins = 24
+            custom double tau:part:params:row = 15.24
+            custom double tau:part:params:length = 30.99
+            custom double tau:part:params:width = 13.53
+            custom double tau:part:params:body = 4.06
+            custom double tau:part:params:above = 0.38
+            custom double tau:part:params:tail = 4
+            custom double tau:part:params:lead = 0.46
+            custom double tau:part:params:shoulder = 1.27
+            custom double tau:part:params:frame = 30.48
+            custom double tau:part:params:frameWidth = 17.5
+            custom double tau:part:params:frameHeight = 4.8
+            variantSet "socket" = {
+                "false" {
+                    custom bool tau:part:params:socket = false
+                    custom string tau:part:designation = "DIP-24W"
+                    float physics:mass = 0.00337
+                }
+                "true" {
+                    custom bool tau:part:params:socket = true
+                    custom string tau:part:designation = "DIP-24W in a socket"
+                    float physics:mass = 0.00455
+                }
+            }
+        }
+        "DIP-28W" (
+            variants = {
+                string socket = "false"
+            }
+            prepend variantSets = "socket"
+        ) {
+            custom string tau:part:params:size = "DIP-28W"
+            custom double tau:part:params:pins = 28
+            custom double tau:part:params:row = 15.24
+            custom double tau:part:params:length = 37.4
+            custom double tau:part:params:width = 13.53
+            custom double tau:part:params:body = 4.06
+            custom double tau:part:params:above = 0.38
+            custom double tau:part:params:tail = 4
+            custom double tau:part:params:lead = 0.46
+            custom double tau:part:params:shoulder = 1.27
+            custom double tau:part:params:frame = 35.56
+            custom double tau:part:params:frameWidth = 17.5
+            custom double tau:part:params:frameHeight = 4.8
+            variantSet "socket" = {
+                "false" {
+                    custom bool tau:part:params:socket = false
+                    custom string tau:part:designation = "DIP-28W"
+                    float physics:mass = 0.00406
+                }
+                "true" {
+                    custom bool tau:part:params:socket = true
+                    custom string tau:part:designation = "DIP-28W in a socket"
+                    float physics:mass = 0.0054
+                }
+            }
+        }
+        "DIP-40" (
+            variants = {
+                string socket = "false"
+            }
+            prepend variantSets = "socket"
+        ) {
+            custom string tau:part:params:size = "DIP-40"
+            custom double tau:part:params:pins = 40
+            custom double tau:part:params:row = 15.24
+            custom double tau:part:params:length = 51.75
+            custom double tau:part:params:width = 13.53
+            custom double tau:part:params:body = 4.06
+            custom double tau:part:params:above = 0.38
+            custom double tau:part:params:tail = 4
+            custom double tau:part:params:lead = 0.46
+            custom double tau:part:params:shoulder = 1.27
+            custom double tau:part:params:frame = 50.8
+            custom double tau:part:params:frameWidth = 17.5
+            custom double tau:part:params:frameHeight = 4.8
+            variantSet "socket" = {
+                "false" {
+                    custom bool tau:part:params:socket = false
+                    custom string tau:part:designation = "DIP-40"
+                    float physics:mass = 0.00565
+                }
+                "true" {
+                    custom bool tau:part:params:socket = true
+                    custom string tau:part:designation = "DIP-40 in a socket"
+                    float physics:mass = 0.00744
+                }
+            }
+        }
+    }
+
+    def Xform "Board"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+}

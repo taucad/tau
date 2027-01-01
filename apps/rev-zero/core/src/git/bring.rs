@@ -14,7 +14,7 @@ use tau_git_engine::{Kind, MemoryObjects, ObjectId, Objects, history};
 
 use super::HistoryError;
 use super::disk::link;
-use super::merge::{SetAside, Files, Leave, merge};
+use super::merge::{SetAside, Files, Leave};
 use super::record::{Change, START, State, VersionAuthor, Versions, is_own};
 use super::repository::write_new;
 use crate::engine::{ENTRY, ProjectFile};
@@ -251,7 +251,8 @@ impl Versions {
             let mine = paths.into_iter().filter(|path| state.files.get(*path) != base.get(*path) && state.files.get(*path) != theirs.get(*path));
             (theirs.clone(), mine.map(|path| SetAside { path: String::from_utf8_lossy(path).into_owned(), value: None }).collect())
         } else {
-            merge(&self.repository, &base, &theirs, &state.files, Leave::Cloud)?
+            let both = self.together(&base, &theirs, &state.files, Leave::Cloud)?;
+            (both.files, both.clashes)
         };
         let commit = self.repository.need_kind(&cloud, Kind::Commit)?;
         let paths: BTreeSet<&Vec<u8>> = files.keys().chain(theirs.keys()).collect();
@@ -331,7 +332,7 @@ impl Versions {
         let mut files = self.files_of(first)?;
         for next in bases {
             let before = self.shared(self.bases(first, next)?)?;
-            files = merge(&self.repository, &before, &self.files_of(next)?, &files, Leave::Neither)?.0;
+            files = self.together(&before, &self.files_of(next)?, &files, Leave::Neither)?.files;
         }
         Ok(files)
     }

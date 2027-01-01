@@ -1,0 +1,333 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string series = "20_slot_6"
+    }
+    prepend variantSets = ["series"]
+)
+{
+    custom string tau:part:name = "T-slot extrusion"
+    custom string tau:part:summary = "Slotted aluminium profile of a modular frame, cut to length. It runs up from Z = 0, centred on Z. A 1x2 profile has its two cells along Y."
+    custom token tau:part:category = "structure/profiles"
+    custom string[] tau:part:words = ["2020 extrusion", "aluminium extrusion", "T-slot", "slotted profile", "strut profile", "frame profile", "2040 extrusion", "3030 extrusion", "4040 extrusion"]
+    custom string tau:part:designation = "T-slot profile {series}, {section}, {length} mm"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the small rounds and grooves of the slot", "the hollows of any one maker: those drawn here are generic and make the area about right"]
+    custom string[] tau:part:dimensions = ["Makers' drawings: the grid, the width and the depth of the slot, and the bore", "Generic: the lip, the pocket, the webs and the hollows, chosen so that the area is near the one that makers print"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Aluminium>
+
+    custom string tau:part:params:series (
+        doc = "Grid and slot"
+    )
+    custom string tau:part:params:section (
+        doc = "Cells across X by cells along Y"
+    )
+    custom double tau:part:params:length = 500 (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 20
+                double most = 3000
+            }
+        }
+    )
+    custom int tau:part:params:columns (
+        doc = "Cells across X"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom int tau:part:params:rows (
+        doc = "Cells along Y"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:cell (
+        doc = "Side of a cell"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:slot (
+        doc = "Opening of the slot"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:depth (
+        doc = "Depth of the slot"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:bore (
+        doc = "Bore in the middle of a cell"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:lip (
+        doc = "Lip beside the opening, generic"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pocket (
+        doc = "Width of the slot behind the lip, generic"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:web (
+        doc = "Slant of the diagonal webs, generic"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:skin (
+        doc = "Outer wall over the hollow between two cells, generic"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:wall (
+        doc = "Wall beside the hollow between two cells, generic"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:corner (
+        doc = "Radius of the outer corners"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hollow (
+        doc = "Side of the square hollow in the corners, generic; 0 where it is solid"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "series" = {
+        "20_slot_6" (
+            variants = {
+                string section = "1x1"
+            }
+            prepend variantSets = ["section"]
+        ) {
+            custom string tau:part:params:series = "20 slot 6"
+            custom double tau:part:params:cell = 20
+            custom double tau:part:params:slot = 6
+            custom double tau:part:params:depth = 5.5
+            custom double tau:part:params:bore = 5.5
+            custom double tau:part:params:lip = 1.5
+            custom double tau:part:params:pocket = 12.2
+            custom double tau:part:params:web = 0.8
+            custom double tau:part:params:skin = 2
+            custom double tau:part:params:corner = 1.5
+            custom double tau:part:params:hollow = 0
+            variantSet "section" = {
+                "1x1" {
+                    custom string tau:part:params:section = "1x1"
+                    custom int tau:part:params:columns = 1
+                    custom int tau:part:params:rows = 1
+                    custom double tau:part:params:wall = 0.8
+                }
+                "1x2" {
+                    custom string tau:part:params:section = "1x2"
+                    custom int tau:part:params:columns = 1
+                    custom int tau:part:params:rows = 2
+                    custom double tau:part:params:wall = 2.5
+                }
+                "2x2" {
+                    custom string tau:part:params:section = "2x2"
+                    custom int tau:part:params:columns = 2
+                    custom int tau:part:params:rows = 2
+                    custom double tau:part:params:wall = 0.8
+                }
+            }
+        }
+        "30_slot_8" (
+            variants = {
+                string section = "1x1"
+            }
+            prepend variantSets = ["section"]
+        ) {
+            custom string tau:part:params:series = "30 slot 8"
+            custom double tau:part:params:cell = 30
+            custom double tau:part:params:slot = 8
+            custom double tau:part:params:depth = 9
+            custom double tau:part:params:bore = 7.3
+            custom double tau:part:params:lip = 2
+            custom double tau:part:params:pocket = 16.5
+            custom double tau:part:params:web = 1
+            custom double tau:part:params:skin = 2
+            custom double tau:part:params:corner = 2
+            custom double tau:part:params:hollow = 4.3
+            variantSet "section" = {
+                "1x1" {
+                    custom string tau:part:params:section = "1x1"
+                    custom int tau:part:params:columns = 1
+                    custom int tau:part:params:rows = 1
+                    custom double tau:part:params:wall = 1
+                }
+                "1x2" {
+                    custom string tau:part:params:section = "1x2"
+                    custom int tau:part:params:columns = 1
+                    custom int tau:part:params:rows = 2
+                    custom double tau:part:params:wall = 1.8
+                }
+                "2x2" {
+                    custom string tau:part:params:section = "2x2"
+                    custom int tau:part:params:columns = 2
+                    custom int tau:part:params:rows = 2
+                    custom double tau:part:params:wall = 1.8
+                }
+            }
+        }
+        "40_slot_8" (
+            variants = {
+                string section = "1x1"
+            }
+            prepend variantSets = ["section"]
+        ) {
+            custom string tau:part:params:series = "40 slot 8"
+            custom double tau:part:params:cell = 40
+            custom double tau:part:params:slot = 8
+            custom double tau:part:params:depth = 12.25
+            custom double tau:part:params:bore = 6.8
+            custom double tau:part:params:lip = 4.5
+            custom double tau:part:params:pocket = 20
+            custom double tau:part:params:web = 1.4
+            custom double tau:part:params:skin = 2.5
+            custom double tau:part:params:corner = 4
+            custom double tau:part:params:hollow = 6.8
+            variantSet "section" = {
+                "1x1" {
+                    custom string tau:part:params:section = "1x1"
+                    custom int tau:part:params:columns = 1
+                    custom int tau:part:params:rows = 1
+                    custom double tau:part:params:wall = 1.4
+                }
+                "1x2" {
+                    custom string tau:part:params:section = "1x2"
+                    custom int tau:part:params:columns = 1
+                    custom int tau:part:params:rows = 2
+                    custom double tau:part:params:wall = 1.4
+                }
+                "2x2" {
+                    custom string tau:part:params:section = "2x2"
+                    custom int tau:part:params:columns = 2
+                    custom int tau:part:params:rows = 2
+                    custom double tau:part:params:wall = 1.4
+                }
+            }
+        }
+        "45_slot_10" (
+            variants = {
+                string section = "1x1"
+            }
+            prepend variantSets = ["section"]
+        ) {
+            custom string tau:part:params:series = "45 slot 10"
+            custom double tau:part:params:cell = 45
+            custom double tau:part:params:slot = 10
+            custom double tau:part:params:depth = 14.5
+            custom double tau:part:params:bore = 10
+            custom double tau:part:params:lip = 4
+            custom double tau:part:params:pocket = 21.4
+            custom double tau:part:params:web = 1.2
+            custom double tau:part:params:skin = 2.5
+            custom double tau:part:params:corner = 3
+            custom double tau:part:params:hollow = 9
+            variantSet "section" = {
+                "1x1" {
+                    custom string tau:part:params:section = "1x1"
+                    custom int tau:part:params:columns = 1
+                    custom int tau:part:params:rows = 1
+                    custom double tau:part:params:wall = 1.2
+                }
+                "1x2" {
+                    custom string tau:part:params:section = "1x2"
+                    custom int tau:part:params:columns = 1
+                    custom int tau:part:params:rows = 2
+                    custom double tau:part:params:wall = 1.8
+                }
+                "2x2" {
+                    custom string tau:part:params:section = "2x2"
+                    custom int tau:part:params:columns = 2
+                    custom int tau:part:params:rows = 2
+                    custom double tau:part:params:wall = 5
+                }
+            }
+        }
+    }
+
+    def Material "Aluminium"
+    {
+        custom string tau:material:id = "aluminium-6060-t66"
+    }
+
+    def Xform "End"
+    {
+        custom token tau:mate:kind = "face"
+    }
+
+    def Xform "Axis"
+    {
+        custom token tau:mate:kind = "axis"
+    }
+}

@@ -1,0 +1,173 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Wangong (ERSK), SC-S-UU",
+      "kind": "maker's table",
+      "address": "https://www.phidgets.com/productfiles/LMN4200/LMN4200_0/Documentation/LMN4200_0_DataSheet.pdf",
+      "read": "2026-12-31",
+      "note": "Every size, and the weight with its bearing"
+    },
+    {
+      "name": "ABRA, SCS8UU and its row",
+      "kind": "distributor's table",
+      "address": "https://abra-electronics.com/3d-printers-en/bearings-clamps/mp-sbs-8-scs8uu-linear-motion-short-ball-bearing-slide-pillow-block-8mm-diameter.html",
+      "read": "2026-12-31",
+      "note": "8, 10 and 16: all equal"
+    },
+    {
+      "name": "THK SC, as Inosaki lists it",
+      "kind": "distributor's table",
+      "address": "https://inosaki.com/?p=46023",
+      "read": "2026-12-31",
+      "note": "All equal, but SC12 is 29 high and SC16 weighs 189 g"
+    },
+    {
+      "name": "Online Bearing Store, SMA12UU",
+      "kind": "distributor's page",
+      "address": "https://onlinebearingstore.com/sma12uu-pillow-case-slide-linear-standard-type-bearing-12mm-bore",
+      "read": "2026-12-31",
+      "note": "SC12: 28 high, the shaft at 15, 42 wide, 36 long, threads 30.5 by 26, M5 x 12: this height is used"
+    },
+    {
+      "name": "What has one source",
+      "kind": "note",
+      "note": "The hole on from the thread (3.4 and 4.3). The weight is the first source's"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "SC8UU"
+      },
+      "designation": "SC8UU",
+      "size": [30, 34, 22],
+      "solids": 1,
+      "volume": {
+        "from": 12849.6369,
+        "to": 13242.9931,
+        "why": "Outline 634.750 mm2, by its corners, x 30 = 19042.50; less the bore pi x 7.5^2 x 30 = 5301.44; less four holes of 3.242 for 8 with a mouth and of 3.4 for the rest of 18 = 629.19; together 13111.87 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "Bearing",
+          "part": "rev0/linear-ball-bearing",
+          "set": {
+            "size": "LM8UU",
+            "long": false
+          }
+        }
+      ],
+      "from": "Length 30, width 34, height 22, the shaft 11 under the face. The size is of the block alone; the bearing LM8UU is 24 long and lies inside it"
+    },
+    {
+      "set": {
+        "size": "SC10UU"
+      },
+      "designation": "SC10UU",
+      "size": [35, 40, 26],
+      "solids": 1,
+      "volume": {
+        "from": 19405.0998,
+        "to": 19999.1335,
+        "why": "Outline 882.706 mm2, by its corners, x 35 = 30894.70; less the bore pi x 9.5^2 x 35 = 9923.51; less four holes of 4.134 for 12 with a mouth and of 4.3 for the rest of 21 = 1170.08; together 19801.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "Bearing",
+          "part": "rev0/linear-ball-bearing",
+          "set": {
+            "size": "LM10UU",
+            "long": false
+          }
+        }
+      ],
+      "from": "Length 35, width 40, height 26, the shaft 13 under the face. The size is of the block alone; the bearing LM10UU is 29 long and lies inside it"
+    },
+    {
+      "set": {
+        "size": "SC12UU"
+      },
+      "designation": "SC12UU",
+      "size": [36, 42, 28],
+      "solids": 1,
+      "volume": {
+        "from": 23026.6616,
+        "to": 23731.5594,
+        "why": "Outline 1036.387 mm2, by its corners, x 36 = 37309.92; less the bore pi x 10.5^2 x 36 = 12468.98; less four holes of 4.134 for 12 with a mouth and of 4.3 for the rest of 24 = 1344.34; together 23496.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "Bearing",
+          "part": "rev0/linear-ball-bearing",
+          "set": {
+            "size": "LM12UU",
+            "long": false
+          }
+        }
+      ],
+      "from": "Length 36, width 42, height 28, the shaft 15 under the face. The size is of the block alone; the bearing LM12UU is 30 long and lies inside it"
+    },
+    {
+      "set": {
+        "size": "SC16UU"
+      },
+      "designation": "SC16UU",
+      "size": [44, 50, 38.5],
+      "solids": 1,
+      "volume": {
+        "from": 44490.7015,
+        "to": 45852.6618,
+        "why": "Outline 1689.315 mm2, by its corners, x 44 = 74329.86; less the bore pi x 14^2 x 44 = 27093.10; less four holes of 4.134 for 12 with a mouth and of 4.3 for the rest of 32.5 = 1838.09; together 45398.68 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "children": [
+        {
+          "prim": "Bearing",
+          "part": "rev0/linear-ball-bearing",
+          "set": {
+            "size": "LM16UU",
+            "long": false
+          }
+        }
+      ],
+      "from": "Length 44, width 50, height 38.5, the shaft 19 under the face. The size is of the block alone; the bearing LM16UU is 37 long and lies inside it"
+    },
+    {
+      "set": {
+        "size": "SC20UU"
+      },
+      "refused": ["notAmong size"],
+      "from": "The datasheet has four blocks"
+    },
+    {
+      "set": {
+        "size": "SC8UU",
+        "W": 35
+      },
+      "refused": ["notFree W"],
+      "from": "The datasheet: the width is fixed by the size"
+    }
+  ]
+}

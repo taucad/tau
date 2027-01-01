@@ -1,0 +1,195 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string size = "MGN12"
+    }
+    prepend variantSets = ["size"]
+)
+{
+    custom string tau:part:name = "Miniature profile rail"
+    custom string tau:part:summary = "Lies on Z = 0 and runs along +X from X = 0. The holes are as many as fit and stand the same way from both ends."
+    custom token tau:part:category = "motion/rails"
+    custom string[] tau:part:words = ["MGN rail", "linear guide", "guide rail", "profile rail", "linear rail"]
+    custom string tau:part:designation = "{size} rail x {length}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the exact form of the ball grooves", "hole caps", "edge rounds"]
+    custom string[] tau:part:dimensions = ["HIWIN, MG series, catalogue GW-11-5-EN-2207-K, table 3.81: WR, HR, D, h, d, P, least distance of the first hole, greatest length", "HIWIN, MG Series 2025: the same", "The ball grooves: half rounds of an eighth of the width, the model's own, which bring the weight to the catalogue's"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:size (
+        doc = "Designation"
+    )
+    custom double tau:part:params:length (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double least = 50
+            }
+        }
+    )
+    custom double tau:part:params:W (
+        doc = "Width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:H (
+        doc = "Height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pitch (
+        doc = "Distance of the holes"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hole (
+        doc = "Hole"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:D (
+        doc = "Counterbore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:depth (
+        doc = "Depth of the counterbore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:first (
+        doc = "Least distance of a hole from the end"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "MGN7" {
+            custom string tau:part:params:size = "MGN7"
+            custom double tau:part:params:W = 7
+            custom double tau:part:params:H = 4.8
+            custom double tau:part:params:pitch = 15
+            custom double tau:part:params:hole = 2.4
+            custom double tau:part:params:D = 4.2
+            custom double tau:part:params:depth = 2.3
+            custom double tau:part:params:first = 5
+            custom double tau:part:params:length = 300 (
+                customData = {
+                    dictionary tau = {
+                        double most = 600
+                    }
+                }
+            )
+        }
+        "MGN9" {
+            custom string tau:part:params:size = "MGN9"
+            custom double tau:part:params:W = 9
+            custom double tau:part:params:H = 6.5
+            custom double tau:part:params:pitch = 20
+            custom double tau:part:params:hole = 3.5
+            custom double tau:part:params:D = 6
+            custom double tau:part:params:depth = 3.5
+            custom double tau:part:params:first = 5
+            custom double tau:part:params:length = 300 (
+                customData = {
+                    dictionary tau = {
+                        double most = 1000
+                    }
+                }
+            )
+        }
+        "MGN12" {
+            custom string tau:part:params:size = "MGN12"
+            custom double tau:part:params:W = 12
+            custom double tau:part:params:H = 8
+            custom double tau:part:params:pitch = 25
+            custom double tau:part:params:hole = 3.5
+            custom double tau:part:params:D = 6
+            custom double tau:part:params:depth = 4.5
+            custom double tau:part:params:first = 5
+            custom double tau:part:params:length = 300 (
+                customData = {
+                    dictionary tau = {
+                        double most = 1000
+                    }
+                }
+            )
+        }
+        "MGN15" {
+            custom string tau:part:params:size = "MGN15"
+            custom double tau:part:params:W = 15
+            custom double tau:part:params:H = 10
+            custom double tau:part:params:pitch = 40
+            custom double tau:part:params:hole = 3.5
+            custom double tau:part:params:D = 6
+            custom double tau:part:params:depth = 4.5
+            custom double tau:part:params:first = 6
+            custom double tau:part:params:length = 300 (
+                customData = {
+                    dictionary tau = {
+                        double most = 1000
+                    }
+                }
+            )
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Under"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Way"
+    {
+        custom token tau:mate:kind = "axis"
+        float xformOp:rotateY = 90
+        uniform token[] xformOpOrder = ["xformOp:rotateY"]
+    }
+}

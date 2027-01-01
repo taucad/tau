@@ -1,0 +1,72 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string magnets = "false"
+    }
+    prepend variantSets = "magnets"
+)
+{
+    custom string tau:part:name = "Gridfinity baseplate"
+    custom string tau:part:summary = "Grid that Gridfinity bins stand in. It lies on Z = 0 with one corner cell centred on the origin."
+    custom token tau:part:category = "storage/gridfinity"
+    custom string[] tau:part:words = ["gridfinity grid", "gridfinity base", "bin plate"]
+    custom string tau:part:designation = "Gridfinity baseplate {across} x {deep}"
+    custom token tau:part:made = "3d-printing"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["screw holes", "slots beside the weight pockets"]
+    custom string[] tau:part:dimensions = ["Gridfinity specification by Zack Freedman (MIT licence): grid, profile of the socket, magnet holes", "Stu142, Gridfinity Documentation, and kennetek, gridfinity-rebuilt: the same numbers", "The floor of 6.4 mm with a pocket for a weight, where there are magnets: vector76 and kennetek"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Plastic>
+
+    custom int tau:part:params:across = 4 (
+        doc = "Units across, of 42 mm"
+        customData = {
+            dictionary tau = {
+                int least = 1
+                int most = 8
+            }
+        }
+    )
+    custom int tau:part:params:deep = 4 (
+        doc = "Units deep, of 42 mm"
+        customData = {
+            dictionary tau = {
+                int least = 1
+                int most = 8
+            }
+        }
+    )
+    custom bool tau:part:params:magnets (
+        doc = "With a floor that has holes for magnets of 6 by 2 mm, and pockets for weights"
+    )
+
+    variantSet "magnets" = {
+        "false" {
+            custom bool tau:part:params:magnets = false
+        }
+        "true" {
+            custom bool tau:part:params:magnets = true
+        }
+    }
+
+    def Material "Plastic"
+    {
+        custom string tau:material:id = "pla"
+    }
+
+    def Xform "Under"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+}

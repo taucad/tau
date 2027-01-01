@@ -2,7 +2,7 @@
 //! `cargo run --release -p rev-zero-replicad --example mends`.
 //!
 //! What a script asks of these libraries cannot be proved from here, so it is compared: drawings joined, cut and crossed
-//! have to be as large as the same done with solids, and a shape has to stay as it is whatever is made from it.
+//! have to be as large as the same done with solids, and a shape has to stay as it is whatever is made from it or after it.
 
 use std::process::ExitCode;
 
@@ -43,6 +43,38 @@ export default ({ seed, free }) => {
   if (wrong.length) throw new Error(wrong.join('; '));
   return solid(drawRectangle(1, 1));
 };";
+
+/// Models that make more of something that they made before, each with the volume that it has to have for a `count`. One engine
+/// builds each with few, with more and with few again, so what it remembers of one has to stay as it is while the next is made.
+const GROWING: [(&str, &str, fn(f64) -> f64); 3] = [
+    (
+        "a compound inside a compound",
+        "import { makeBox, makeCompound } from 'replicad';
+export default ({ count }) => {
+  const box = (at) => makeBox([2 * at, 0, 0], [2 * at + 1, 1, 1]);
+  return makeCompound([makeCompound(Array.from({ length: count }, (_, at) => box(at))), box(-1)]);
+};",
+        |count| count + 1.0,
+    ),
+    (
+        "a compound that is moved",
+        "import { makeBox, makeCompound } from 'replicad';
+export default ({ count }) =>
+  makeCompound(Array.from({ length: count }, (_, at) => makeBox([2 * at, 0, 0], [2 * at + 1, 1, 1]))).translate(0, 0, 9);",
+        |count| count,
+    ),
+    (
+        "a face with and without its holes",
+        "import { basicFaceExtrusion, drawRectangle, makeFace, Vector } from 'replicad';
+export default ({ count }) => {
+  const wire = (size, x) => drawRectangle(size, size).translate(x, 0).sketchOnPlane('XY').wire;
+  const holes = Array.from({ length: count }, (_, at) => wire(1, 2 * at - 8).flipOrientation());
+  const faces = [makeFace(wire(20, 0)), makeFace(wire(20, 0), holes.slice(1)), makeFace(wire(20, 0), holes)];
+  return faces.map((face, at) => basicFaceExtrusion(face, new Vector([0, 0, 1 + at])));
+};",
+        |count| 400.0 + 2.0 * (400.0 - (count - 1.0)) + 3.0 * (400.0 - count),
+    ),
+];
 
 /// A script, and what it has to fail with. Nothing where it has to work.
 const SCRIPTS: [(&str, &str, &str); 13] = [
@@ -174,6 +206,11 @@ fn main() -> ExitCode {
         let values = format!("{{\"seed\":{seed},\"free\":{free}}}");
         say(&format!("360 drawings from {seed}{}", if free { ", placed freely" } else { "" }), run(DRAWINGS, &values));
     }
+    for (name, script, volume) in GROWING {
+        let engine = Engine::default();
+        let wrong = [2, 5, 2, 3].into_iter().find_map(|count| grown(&engine, script, count, volume(f64::from(count))).map(|wrong| format!("with {count}: {wrong}")));
+        say(&format!("{name}, with more and less in it"), wrong);
+    }
     if good { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
@@ -189,5 +226,24 @@ fn run(script: &str, values: &str) -> Option<String> {
         Ok(_) => None,
         Err(Error::Failed(reason) | Error::Script { fault: rev_zero_replicad::Fault { reason, .. }, .. }) => Some(reason),
         Err(error) => Some(format!("{error:?}")),
+    }
+}
+
+/// What is wrong with a model of `count` that has to have this volume, or nothing. A new engine says how many copies it is made of.
+fn grown(engine: &Engine, script: &str, count: i32, right: f64) -> Option<String> {
+    let built = |engine: &Engine| {
+        let program = Program::load("main.ts", &|path| (path == "main.ts").then(|| script.to_owned()))?;
+        let model = engine.run(&program, &format!("{{\"count\":{count}}}"), &|| false)?;
+        let mut volume = 0.0;
+        for part in &model.parts {
+            volume += engine.volume(&part.shape, 1e-6)?.0;
+        }
+        Ok::<_, Error>((volume, model.parts.iter().map(|part| part.pieces.len()).collect::<Vec<_>>()))
+    };
+    match (built(engine), built(&Engine::default())) {
+        (Ok((volume, _)), _) if (volume - right).abs() > 1e-6 => Some(format!("{volume} and not {right}")),
+        (Ok((_, copies)), Ok((_, fresh))) if copies != fresh => Some(format!("{copies:?} copies and not {fresh:?}")),
+        (Ok(_), Ok(_)) => None,
+        (Err(error), _) | (_, Err(error)) => Some(format!("{error:?}")),
     }
 }

@@ -15,6 +15,7 @@ pub fn tool_does(tool: ToolKind) -> TurnDoes {
         | ToolKind::CheckModel
         | ToolKind::RunChecks
         | ToolKind::LookUpLibrary
+        | ToolKind::FindPart
         | ToolKind::LookUpPart
         | ToolKind::ListAgents
         | ToolKind::ReadAgent

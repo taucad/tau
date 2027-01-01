@@ -401,6 +401,8 @@ pub enum ToolKind {
     SetInstructions,
     ReadModel,
     LookUpLibrary,
+    /// Parts that are bought or made to a standard, and what there is to buy for the model.
+    FindPart,
     /// The parts of circuits that come with the app, with their pins and their limits.
     LookUpPart,
     /// Sizes and findings in words, for every model, also one that cannot see.
@@ -463,7 +465,7 @@ pub enum ToolKind {
 pub fn tool_needs(tool: ToolKind) -> u16 {
     match tool {
         ToolKind::CreateProject | ToolKind::OpenProject => MAY_STEER,
-        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::LookUpPart | ToolKind::MeasureModel | ToolKind::CheckClaims | ToolKind::TryModel | ToolKind::CheckModel | ToolKind::AskModel | ToolKind::RunChecks => MAY_READ,
+        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::FindPart | ToolKind::LookUpPart | ToolKind::MeasureModel | ToolKind::CheckClaims | ToolKind::TryModel | ToolKind::CheckModel | ToolKind::AskModel | ToolKind::RunChecks => MAY_READ,
         ToolKind::LookAtModel => MAY_LOOK,
         ToolKind::WriteModel
         | ToolKind::WriteExactModel

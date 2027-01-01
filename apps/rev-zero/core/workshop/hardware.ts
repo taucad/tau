@@ -10,45 +10,47 @@ export type Size = 'M2' | 'M2.5' | 'M3' | 'M4' | 'M5' | 'M6' | 'M8' | 'M10' | 'M
 export type Head = 'socket' | 'button' | 'countersunk' | 'hex';
 
 // Diameter, pitch, clearance hole (ISO 273, medium), socket head (ISO 4762), its key, button head (ISO 7380),
-// countersunk head (ISO 10642), hexagon across flats and head height (ISO 4017), nut height (ISO 4032),
+// countersunk head at its sharp edge (ISO 10642), hexagon across flats and head height (ISO 4017), nut height (ISO 4032),
 // washer (ISO 7089), hole for a heat-set insert and its length.
+// The numbers are those of the parts in content/parts and are written from them: scripts/warehouse-check.sh --hardware. A row
+// that no part has is marked and is written by hand (D734).
 const sizes = {
   M2: {
     d: 2,
     pitch: 0.4,
-    clear: 2.4,
+    clear: 2.4, // by hand
     socket: [3.8, 2],
     key: 1.5,
-    button: [3.5, 1.1],
-    sunk: 4,
+    button: [3.5, 1.1], // by hand
+    sunk: 4, // by hand
     hex: 4,
-    head: 1.4,
+    head: 1.4, // by hand
     nut: 1.6,
     washer: [5, 0.3],
-    insert: [3.2, 3],
+    insert: [3.2, 4],
   },
   'M2.5': {
     d: 2.5,
     pitch: 0.45,
-    clear: 2.9,
+    clear: 2.9, // by hand
     socket: [4.5, 2.5],
     key: 2,
-    button: [4.7, 1.4],
-    sunk: 5,
+    button: [4.7, 1.4], // by hand
+    sunk: 5, // by hand
     hex: 5,
-    head: 1.7,
+    head: 1.7, // by hand
     nut: 2,
     washer: [6, 0.5],
-    insert: [4, 4],
+    insert: [4, 5.7],
   },
   M3: {
     d: 3,
     pitch: 0.5,
-    clear: 3.4,
+    clear: 3.4, // by hand
     socket: [5.5, 3],
     key: 2.5,
     button: [5.7, 1.65],
-    sunk: 6,
+    sunk: 6.72,
     hex: 5.5,
     head: 2,
     nut: 2.4,
@@ -58,11 +60,11 @@ const sizes = {
   M4: {
     d: 4,
     pitch: 0.7,
-    clear: 4.5,
+    clear: 4.5, // by hand
     socket: [7, 4],
     key: 3,
     button: [7.6, 2.2],
-    sunk: 8,
+    sunk: 8.96,
     hex: 7,
     head: 2.8,
     nut: 3.2,
@@ -72,11 +74,11 @@ const sizes = {
   M5: {
     d: 5,
     pitch: 0.8,
-    clear: 5.5,
+    clear: 5.5, // by hand
     socket: [8.5, 5],
     key: 4,
     button: [9.5, 2.75],
-    sunk: 10,
+    sunk: 11.2,
     hex: 8,
     head: 3.5,
     nut: 4.7,
@@ -86,11 +88,11 @@ const sizes = {
   M6: {
     d: 6,
     pitch: 1,
-    clear: 6.6,
+    clear: 6.6, // by hand
     socket: [10, 6],
     key: 5,
     button: [10.5, 3.3],
-    sunk: 12,
+    sunk: 13.44,
     hex: 10,
     head: 4,
     nut: 5.2,
@@ -100,44 +102,44 @@ const sizes = {
   M8: {
     d: 8,
     pitch: 1.25,
-    clear: 9,
+    clear: 9, // by hand
     socket: [13, 8],
     key: 6,
     button: [14, 4.4],
-    sunk: 16,
+    sunk: 17.92,
     hex: 13,
     head: 5.3,
     nut: 6.8,
     washer: [16, 1.6],
-    insert: [9.6, 12.7],
+    insert: [9.6, 12.7], // by hand
   },
   M10: {
     d: 10,
     pitch: 1.5,
-    clear: 11,
+    clear: 11, // by hand
     socket: [16, 10],
     key: 8,
     button: [17.5, 5.5],
-    sunk: 20,
+    sunk: 22.4,
     hex: 16,
     head: 6.4,
     nut: 8.4,
     washer: [20, 2],
-    insert: [12, 12.7],
+    insert: [12, 12.7], // by hand
   },
   M12: {
     d: 12,
     pitch: 1.75,
-    clear: 13.5,
+    clear: 13.5, // by hand
     socket: [18, 12],
     key: 10,
     button: [21, 6.6],
-    sunk: 24,
+    sunk: 26.88,
     hex: 18,
     head: 7.5,
     nut: 10.8,
     washer: [24, 2.5],
-    insert: [14, 15],
+    insert: [14, 15], // by hand
   },
 } as const;
 

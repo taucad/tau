@@ -1,0 +1,271 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "E-Magnets UK and Bunting, NdFeB data sheet",
+      "kind": "maker's data sheet",
+      "address": "https://e-magnetsuk.com/wp-content/uploads/2020/06/E-Magnets-UK-Neodymium-Data-Sheet.pdf",
+      "read": "2026-12-31",
+      "note": "Grades N35, N42 and N52; blocks, discs and rings; density 7.5; each size within 0.1"
+    },
+    {
+      "name": "Goudsmit Magnetics, neodymium grades",
+      "kind": "maker's data sheet",
+      "address": "https://goudsmitmagnetics.com/uploads/pdf/neodymium_grades_available_at_goudsmit_20230310_1547.pdf",
+      "read": "2026-12-31",
+      "note": "Grades N35, N42 and N52; density 7.4 to 7.8"
+    },
+    {
+      "name": "Radial Magnets, tolerances",
+      "kind": "maker's guide",
+      "address": "https://radialmagnet.com/magnet-tolerances-acceptance/",
+      "read": "2026-12-31",
+      "note": "Edges are broken by 0.1 to 0.4, loosely held. The 0.2 of the model is the middle of the lower half and stands in this source alone"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4500,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "why": "A ring with its four rims broken is eight round faces, and the app meshes each in 60 pieces: 4,008 triangles."
+  },
+  "cases": [
+    {
+      "set": {
+        "shape": "disc",
+        "size": 2,
+        "height": 1,
+        "material": "N35"
+      },
+      "designation": "Disc magnet 2 x 1 - N35",
+      "size": [2, 2, 1],
+      "solids": 1,
+      "volume": {
+        "from": 2.8489,
+        "to": 2.9361,
+        "why": "pi x 1^2 x (1 - 0.4) and two rims of 0.2 that fall to 0.8; together 2.91 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "size 2, height 1"
+    },
+    {
+      "set": {
+        "shape": "disc",
+        "size": 10,
+        "height": 3,
+        "material": "N42"
+      },
+      "designation": "Disc magnet 10 x 3 - N42",
+      "size": [10, 10, 3],
+      "solids": 1,
+      "volume": {
+        "from": 229.692,
+        "to": 236.7234,
+        "why": "pi x 5^2 x (3 - 0.4) and two rims of 0.2 that fall to 4.8; together 234.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "size 10, height 3"
+    },
+    {
+      "set": {
+        "shape": "disc",
+        "size": 60,
+        "height": 30,
+        "material": "N52"
+      },
+      "designation": "Disc magnet 60 x 30 - N52",
+      "size": [60, 60, 30],
+      "solids": 1,
+      "volume": {
+        "from": 83119.169,
+        "to": 85663.6334,
+        "why": "pi x 30^2 x (30 - 0.4) and two rims of 0.2 that fall to 29.8; together 84815.48 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "size 60, height 30"
+    },
+    {
+      "set": {
+        "shape": "block",
+        "size": 2,
+        "width": 2,
+        "height": 1,
+        "material": "N42"
+      },
+      "designation": "Block magnet 2 x 2 x 1 - N42",
+      "size": [2, 2, 1],
+      "solids": 1,
+      "volume": {
+        "from": 3.5698,
+        "to": 3.6791,
+        "why": "2 x 2 x 1, less a bevel of 0.2 along its twelve edges; together 3.64 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "size 2, width 2, height 1"
+    },
+    {
+      "set": {
+        "shape": "block",
+        "size": 60,
+        "width": 60,
+        "height": 30,
+        "material": "N35"
+      },
+      "designation": "Block magnet 60 x 60 x 30 - N35",
+      "size": [60, 60, 30],
+      "solids": 1,
+      "volume": {
+        "from": 105828.2818,
+        "to": 109067.9231,
+        "why": "60 x 60 x 30, less a bevel of 0.2 along its twelve edges; together 107988.04 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "size 60, width 60, height 30"
+    },
+    {
+      "set": {
+        "shape": "block",
+        "size": 40,
+        "width": 10,
+        "height": 5,
+        "material": "N52"
+      },
+      "designation": "Block magnet 40 x 10 x 5 - N52",
+      "size": [40, 10, 5],
+      "solids": 1,
+      "volume": {
+        "from": 1955.7298,
+        "to": 2015.5991,
+        "why": "40 x 10 x 5, less a bevel of 0.2 along its twelve edges; together 1995.64 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "size 40, width 10, height 5"
+    },
+    {
+      "set": {
+        "shape": "ring",
+        "size": 3,
+        "hole": 1,
+        "height": 1,
+        "material": "N35"
+      },
+      "designation": "Ring magnet 3 x 1 x 1 - N35",
+      "size": [3, 3, 1],
+      "solids": 1,
+      "volume": {
+        "from": 5.6649,
+        "to": 5.8383,
+        "why": "The disc of 3 x 1 with rims of 0.2, less a hole of 1 that opens by 0.2 at both ends; together 5.78 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "size 3, hole 1, height 1"
+    },
+    {
+      "set": {
+        "shape": "ring",
+        "size": 60,
+        "hole": 20,
+        "height": 30,
+        "material": "N52"
+      },
+      "designation": "Ring magnet 60 x 20 x 30 - N52",
+      "size": [60, 60, 30],
+      "solids": 1,
+      "volume": {
+        "from": 73880.4072,
+        "to": 76142.0523,
+        "why": "The disc of 60 x 30 with rims of 0.2, less a hole of 20 that opens by 0.2 at both ends; together 75388.17 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "size 60, hole 20, height 30"
+    },
+    {
+      "set": {
+        "shape": "ring",
+        "size": 20,
+        "hole": 5,
+        "height": 5,
+        "material": "N42"
+      },
+      "designation": "Ring magnet 20 x 5 x 5 - N42",
+      "size": [20, 20, 5],
+      "solids": 1,
+      "volume": {
+        "from": 1440.0904,
+        "to": 1484.1748,
+        "why": "The disc of 20 x 5 with rims of 0.2, less a hole of 5 that opens by 0.2 at both ends; together 1469.48 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "size 20, hole 5, height 5"
+    },
+    {
+      "set": {
+        "shape": "disc",
+        "width": 5
+      },
+      "refused": ["notFree width"],
+      "from": "The datasheet: only a block takes a width"
+    },
+    {
+      "set": {
+        "shape": "block",
+        "hole": 5
+      },
+      "refused": ["notFree hole"],
+      "from": "The datasheet: only a ring takes a hole"
+    },
+    {
+      "set": {
+        "shape": "disc",
+        "size": 61
+      },
+      "refused": ["above size"],
+      "from": "The datasheet: up to 60"
+    },
+    {
+      "set": {
+        "shape": "disc",
+        "height": 0.5
+      },
+      "refused": ["below height"],
+      "from": "The datasheet: from 1"
+    },
+    {
+      "set": {
+        "material": "N38"
+      },
+      "refused": ["notAmong material"],
+      "from": "The datasheet: N38 is none of its grades"
+    },
+    {
+      "set": {
+        "shape": "ball"
+      },
+      "refused": ["notAmong shape"],
+      "from": "The datasheet: disc, block or ring"
+    }
+  ]
+}

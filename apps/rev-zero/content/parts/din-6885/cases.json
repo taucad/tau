@@ -1,0 +1,362 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "DIN 6885-1 (the standard followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "fasten.it, DIN 6885-1",
+      "kind": "public table",
+      "address": "https://fasten.it/en/norms/norm/din_6885-1",
+      "read": "2026-12-31",
+      "note": "b, h and, from its table of weights, the lengths of each section. It is of the edition of 1968"
+    },
+    {
+      "name": "ISO/R 773:1969, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/5056/b4a6c33a28c743a2958767df87ed9615/ISO-R-773-1969.pdf",
+      "read": "2026-12-31",
+      "note": "The same keys: h, the range of lengths of each section and the list of lengths, all equal; the chamfer: 0.16 to 0.25 up to 4 x 4, 0.25 to 0.40 up to 8 x 7, 0.40 to 0.60 for 10 x 8"
+    },
+    {
+      "name": "Miki Pulley, parallel keys and keyways by JIS B 1301 (in Japanese)",
+      "kind": "public table",
+      "address": "https://www.mikipulley.co.jp/jp/resources/parallel-key-and-keyway-dimensions-and-tolerances",
+      "read": "2026-12-31",
+      "note": "The chamfer of 2 x 2, 5 x 5 and 10 x 8 by JIS B 1301: the same bands"
+    },
+    {
+      "name": "Ganter, DIN 6885",
+      "kind": "maker's table",
+      "address": "https://www.ganternorm.com/en/products/3.2-Mounting-Positioning-Leveling-with-Retaining-Cables-Screws-Clamping-and-Supporting-Elements/Positioning-elements-Clamping-pads/DIN-6885-Parallel-Keys-Steel",
+      "read": "2026-12-31",
+      "note": "b and h: all equal; steel C45. It sells form A, and some lengths beyond the standard's range, which are left out"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "section": "2x2",
+        "form": "A",
+        "length": 6
+      },
+      "designation": "DIN 6885 - A 2x2 x 6",
+      "size": [6, 2, 2],
+      "solids": 1,
+      "volume": {
+        "from": 21.4876,
+        "to": 22.1454,
+        "why": "Body (4 x 2 + pi x 1^2) x 2 = 22.28; less the chamfer of 0.16 round both faces = 0.36; together 21.93 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 2, h 2, chamfer least 0.16"
+    },
+    {
+      "set": {
+        "section": "2x2",
+        "form": "B",
+        "length": 20
+      },
+      "designation": "DIN 6885 - B 2x2 x 20",
+      "size": [20, 2, 2],
+      "solids": 1,
+      "volume": {
+        "from": 77.3068,
+        "to": 79.6734,
+        "why": "Body 20 x 2 x 2 = 80.00; less the chamfer of 0.16 round both faces = 1.12; together 78.88 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 2, h 2, chamfer least 0.16"
+    },
+    {
+      "set": {
+        "section": "3x3",
+        "form": "B",
+        "length": 6
+      },
+      "designation": "DIN 6885 - B 3x3 x 6",
+      "size": [6, 3, 3],
+      "solids": 1,
+      "volume": {
+        "from": 52.4791,
+        "to": 54.0856,
+        "why": "Body 6 x 3 x 3 = 54.00; less the chamfer of 0.16 round both faces = 0.45; together 53.55 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 3, h 3, chamfer least 0.16"
+    },
+    {
+      "set": {
+        "section": "3x3",
+        "form": "A",
+        "length": 36
+      },
+      "designation": "DIN 6885 - A 3x3 x 36",
+      "size": [36, 3, 3],
+      "solids": 1,
+      "volume": {
+        "from": 309.9578,
+        "to": 319.4463,
+        "why": "Body (33 x 3 + pi x 1.5^2) x 3 = 318.21; less the chamfer of 0.16 round both faces = 1.92; together 316.28 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 3, h 3, chamfer least 0.16"
+    },
+    {
+      "set": {
+        "section": "4x4",
+        "form": "A",
+        "length": 8
+      },
+      "designation": "DIN 6885 - A 4x4 x 8",
+      "size": [8, 4, 4],
+      "solids": 1,
+      "volume": {
+        "from": 111.4726,
+        "to": 114.885,
+        "why": "Body (4 x 4 + pi x 2^2) x 4 = 114.27; less the chamfer of 0.16 round both faces = 0.52; together 113.75 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 4, h 4, chamfer least 0.16"
+    },
+    {
+      "set": {
+        "section": "4x4",
+        "form": "B",
+        "length": 45
+      },
+      "designation": "DIN 6885 - B 4x4 x 45",
+      "size": [45, 4, 4],
+      "solids": 1,
+      "volume": {
+        "from": 703.1521,
+        "to": 724.6771,
+        "why": "Body 45 x 4 x 4 = 720.00; less the chamfer of 0.16 round both faces = 2.50; together 717.50 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 4, h 4, chamfer least 0.16"
+    },
+    {
+      "set": {
+        "section": "5x5",
+        "form": "B",
+        "length": 10
+      },
+      "designation": "DIN 6885 - B 5x5 x 10",
+      "size": [10, 5, 5],
+      "solids": 1,
+      "volume": {
+        "from": 243.2033,
+        "to": 250.6483,
+        "why": "Body 10 x 5 x 5 = 250.00; less the chamfer of 0.25 round both faces = 1.83; together 248.17 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 5, h 5, chamfer least 0.25"
+    },
+    {
+      "set": {
+        "section": "5x5",
+        "form": "A",
+        "length": 56
+      },
+      "designation": "DIN 6885 - A 5x5 x 56",
+      "size": [56, 5, 5],
+      "solids": 1,
+      "volume": {
+        "from": 1338.5337,
+        "to": 1379.5093,
+        "why": "Body (51 x 5 + pi x 2.5^2) x 5 = 1373.17; less the chamfer of 0.25 round both faces = 7.32; together 1365.85 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 5, h 5, chamfer least 0.25"
+    },
+    {
+      "set": {
+        "section": "6x6",
+        "form": "A",
+        "length": 14
+      },
+      "designation": "DIN 6885 - A 6x6 x 14",
+      "size": [14, 6, 6],
+      "solids": 1,
+      "volume": {
+        "from": 446.3906,
+        "to": 460.0556,
+        "why": "Body (8 x 6 + pi x 3^2) x 6 = 457.65; less the chamfer of 0.25 round both faces = 2.15; together 455.50 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 6, h 6, chamfer least 0.25"
+    },
+    {
+      "set": {
+        "section": "6x6",
+        "form": "B",
+        "length": 70
+      },
+      "designation": "DIN 6885 - B 6x6 x 70",
+      "size": [70, 6, 6],
+      "solids": 1,
+      "volume": {
+        "from": 2460.3308,
+        "to": 2535.6471,
+        "why": "Body 70 x 6 x 6 = 2520.00; less the chamfer of 0.25 round both faces = 9.46; together 2510.54 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 6, h 6, chamfer least 0.25"
+    },
+    {
+      "set": {
+        "section": "8x7",
+        "form": "B",
+        "length": 18
+      },
+      "designation": "DIN 6885 - B 8x7 x 18",
+      "size": [18, 8, 7],
+      "solids": 1,
+      "volume": {
+        "from": 984.6958,
+        "to": 1014.8396,
+        "why": "Body 18 x 8 x 7 = 1008.00; less the chamfer of 0.25 round both faces = 3.21; together 1004.79 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 8, h 7, chamfer least 0.25"
+    },
+    {
+      "set": {
+        "section": "8x7",
+        "form": "A",
+        "length": 90
+      },
+      "designation": "DIN 6885 - A 8x7 x 90",
+      "size": [90, 8, 7],
+      "solids": 1,
+      "volume": {
+        "from": 4833.4289,
+        "to": 4981.391,
+        "why": "Body (82 x 8 + pi x 4^2) x 7 = 4943.86; less the chamfer of 0.25 round both faces = 11.79; together 4932.07 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 8, h 7, chamfer least 0.25"
+    },
+    {
+      "set": {
+        "section": "10x8",
+        "form": "A",
+        "length": 22
+      },
+      "designation": "DIN 6885 - A 10x8 x 22",
+      "size": [22, 10, 8],
+      "solids": 1,
+      "volume": {
+        "from": 1547.9943,
+        "to": 1595.3819,
+        "why": "Body (12 x 10 + pi x 5^2) x 8 = 1588.32; less the chamfer of 0.4 round both faces = 8.73; together 1579.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 10, h 8, chamfer least 0.4"
+    },
+    {
+      "set": {
+        "section": "10x8",
+        "form": "B",
+        "length": 110
+      },
+      "designation": "DIN 6885 - B 10x8 x 110",
+      "size": [110, 10, 8],
+      "solids": 1,
+      "volume": {
+        "from": 8586.5353,
+        "to": 8849.3884,
+        "why": "Body 110 x 10 x 8 = 8800.00; less the chamfer of 0.4 round both faces = 38.23; together 8761.77 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "b 10, h 8, chamfer least 0.4"
+    },
+    {
+      "set": {
+        "section": "2x2",
+        "length": 22
+      },
+      "refused": ["above length"],
+      "from": "The datasheet: with 2x2 the length goes from 6 to 20"
+    },
+    {
+      "set": {
+        "section": "8x7",
+        "length": 16
+      },
+      "refused": ["below length"],
+      "from": "The datasheet: with 8x7 the length goes from 18 to 90"
+    },
+    {
+      "set": {
+        "section": "5x5",
+        "length": 30
+      },
+      "refused": ["notAmong length"],
+      "from": "The standard lists 28 and 32, and no 30"
+    },
+    {
+      "set": {
+        "section": "8x8"
+      },
+      "refused": ["notAmong section"],
+      "from": "The standard has 8x7 and no 8x8"
+    },
+    {
+      "set": {
+        "section": "6x6",
+        "form": "C"
+      },
+      "refused": ["notAmong form"],
+      "from": "The datasheet has the forms A and B alone"
+    },
+    {
+      "set": {
+        "section": "6x6",
+        "h": 7
+      },
+      "refused": ["notFree h"],
+      "from": "The datasheet: the height is fixed by the section"
+    }
+  ]
+}

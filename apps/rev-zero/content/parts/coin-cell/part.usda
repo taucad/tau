@@ -1,0 +1,175 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string size = "CR2032"
+    }
+    prepend variantSets = "size"
+)
+{
+    custom string tau:part:name = "Coin cell"
+    custom string tau:part:summary = "Flat round battery cell. It lies on its minus face at Z = 0, with the plus face up."
+    custom token tau:part:category = "power/cells"
+    custom string[] tau:part:words = ["button cell", "coin battery", "watch battery", "CR2032 battery", "lithium coin cell", "A76"]
+    custom string[] tau:part:standard = ["IEC 60086-2", "IEC 60086-3"]
+    custom string tau:part:designation = "Cell {size}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the marks in the plus face"]
+    custom string[] tau:part:dimensions = ["IEC 60086-2 and 60086-3: diameter and height, at their largest", "Renata, designer's guide: the minus cap and the step", "LR44: the diameter of its minus cap is generic", "The weights are Renata's"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:size (
+        doc = "Size of the cell"
+    )
+    custom double tau:part:params:diameter (
+        doc = "Diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:height (
+        doc = "Height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:cap (
+        doc = "Diameter of the minus cap"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:step (
+        doc = "How far the minus cap stands out"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "CR1220" {
+            custom string tau:part:params:size = "CR1220"
+            custom double tau:part:params:diameter = 12.5
+            custom double tau:part:params:height = 2
+            custom double tau:part:params:cap = 10.3
+            custom double tau:part:params:step = 0.1
+            float physics:mass = 0.0008
+
+            def Xform "Plus"
+            {
+                custom token tau:mate:kind = "face"
+                custom string tau:mate:size = "{diameter}"
+                double3 xformOp:translate = (0, 0, 2)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "CR1632" {
+            custom string tau:part:params:size = "CR1632"
+            custom double tau:part:params:diameter = 16
+            custom double tau:part:params:height = 3.2
+            custom double tau:part:params:cap = 12
+            custom double tau:part:params:step = 0.08
+            float physics:mass = 0.0018
+
+            def Xform "Plus"
+            {
+                custom token tau:mate:kind = "face"
+                custom string tau:mate:size = "{diameter}"
+                double3 xformOp:translate = (0, 0, 3.2)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "CR2016" {
+            custom string tau:part:params:size = "CR2016"
+            custom double tau:part:params:diameter = 20
+            custom double tau:part:params:height = 1.6
+            custom double tau:part:params:cap = 18
+            custom double tau:part:params:step = 0.05
+            float physics:mass = 0.0017
+
+            def Xform "Plus"
+            {
+                custom token tau:mate:kind = "face"
+                custom string tau:mate:size = "{diameter}"
+                double3 xformOp:translate = (0, 0, 1.6)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "CR2025" {
+            custom string tau:part:params:size = "CR2025"
+            custom double tau:part:params:diameter = 20
+            custom double tau:part:params:height = 2.5
+            custom double tau:part:params:cap = 17
+            custom double tau:part:params:step = 0.05
+            float physics:mass = 0.0025
+
+            def Xform "Plus"
+            {
+                custom token tau:mate:kind = "face"
+                custom string tau:mate:size = "{diameter}"
+                double3 xformOp:translate = (0, 0, 2.5)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "CR2032" {
+            custom string tau:part:params:size = "CR2032"
+            custom double tau:part:params:diameter = 20
+            custom double tau:part:params:height = 3.2
+            custom double tau:part:params:cap = 17
+            custom double tau:part:params:step = 0.05
+            float physics:mass = 0.0028
+
+            def Xform "Plus"
+            {
+                custom token tau:mate:kind = "face"
+                custom string tau:mate:size = "{diameter}"
+                double3 xformOp:translate = (0, 0, 3.2)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+        "LR44" {
+            custom string tau:part:params:size = "LR44"
+            custom double tau:part:params:diameter = 11.6
+            custom double tau:part:params:height = 5.4
+            custom double tau:part:params:cap = 9.4
+            custom double tau:part:params:step = 0.2
+            float physics:mass = 0.00195
+
+            def Xform "Plus"
+            {
+                custom token tau:mate:kind = "face"
+                custom string tau:mate:size = "{diameter}"
+                double3 xformOp:translate = (0, 0, 5.4)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+        }
+    }
+
+    def Xform "Minus"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+}

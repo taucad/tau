@@ -1,0 +1,631 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string nut = "drop-in_8"
+    }
+    prepend variantSets = ["nut"]
+)
+{
+    custom string tau:part:name = "T-slot nut"
+    custom string tau:part:summary = "Nut for the slot of an aluminium profile: one that drops in anywhere, one that slides in from the end, or a hammer nut that turns a quarter. The slot runs along X. The face that meets the lips of the slot is at Z = 0, the body is below it, and the thread is on Z."
+    custom token tau:part:category = "fasteners/nuts"
+    custom string[] tau:part:words = ["t-nut", "slot nut", "hammer nut", "drop-in nut", "roll-in nut", "sliding nut", "profile nut", "2020 nut"]
+    custom string tau:part:designation = "T-slot nut {nut}, {thread}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["helical thread", "spring of the ball", "centring groove", "teeth of the clamping faces"]
+    custom string[] tau:part:dimensions = ["Elesa+Ganter GN 50i, GN 50b and GN 51b: width, both heights, length and place of the thread", "ISO 261: pitch. The hole is the core of the thread, d - 1.0825 pitch, sunk where it opens", "Slot 5, 6 and 8 drop-in: profiles of the item kind; all others: profiles of the Bosch kind", "The neck, 0.4 narrower than the slot, the slant of the sides and the size of the ball are ours"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:nut (
+        doc = "Kind of nut and width of the slot"
+    )
+    custom string tau:part:params:thread (
+        doc = "Thread"
+    )
+    custom string tau:part:params:style (
+        doc = "Ball below, neck above, or neck and rounded corners"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:slot (
+        doc = "Width of the slot"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:b (
+        doc = "Width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:h (
+        doc = "Height below the lips of the slot"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:h2 (
+        doc = "Height of the neck in the slot, or how far the ball stands out below"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:l (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:m (
+        doc = "From the end to the thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:d (
+        doc = "Diameter of the thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pitch (
+        doc = "Pitch of the thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "nut" = {
+        "drop-in_5" (
+            variants = {
+                string thread = "M5"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "drop-in 5"
+            custom string tau:part:params:style = "ball"
+            custom double tau:part:params:slot = 5
+            custom double tau:part:params:b = 8
+            custom double tau:part:params:h = 4
+            custom double tau:part:params:h2 = 0.8
+            custom double tau:part:params:l = 11.5
+            custom double tau:part:params:m = 4
+            rel material:binding = </Part/Steel>
+            variantSet "thread" = {
+                "M3" {
+                    custom string tau:part:params:thread = "M3"
+                    custom double tau:part:params:d = 3
+                    custom double tau:part:params:pitch = 0.5
+                }
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+                "M5" {
+                    custom string tau:part:params:thread = "M5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:pitch = 0.8
+                }
+            }
+        }
+        "drop-in_5_stainless" (
+            variants = {
+                string thread = "M5"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "drop-in 5 stainless"
+            custom string tau:part:params:style = "ball"
+            custom double tau:part:params:slot = 5
+            custom double tau:part:params:b = 8
+            custom double tau:part:params:h = 4
+            custom double tau:part:params:h2 = 0.8
+            custom double tau:part:params:l = 11.5
+            custom double tau:part:params:m = 4
+            rel material:binding = </Part/Stainless>
+            variantSet "thread" = {
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+                "M5" {
+                    custom string tau:part:params:thread = "M5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:pitch = 0.8
+                }
+            }
+        }
+        "drop-in_6" (
+            variants = {
+                string thread = "M5"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "drop-in 6"
+            custom string tau:part:params:style = "ball"
+            custom double tau:part:params:slot = 6
+            custom double tau:part:params:b = 11
+            custom double tau:part:params:h = 6
+            custom double tau:part:params:h2 = 0.9
+            custom double tau:part:params:l = 17
+            custom double tau:part:params:m = 5
+            rel material:binding = </Part/Steel>
+            variantSet "thread" = {
+                "M3" {
+                    custom string tau:part:params:thread = "M3"
+                    custom double tau:part:params:d = 3
+                    custom double tau:part:params:pitch = 0.5
+                }
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+                "M5" {
+                    custom string tau:part:params:thread = "M5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:pitch = 0.8
+                }
+                "M6" {
+                    custom string tau:part:params:thread = "M6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:pitch = 1
+                }
+            }
+        }
+        "drop-in_8" (
+            variants = {
+                string thread = "M5"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "drop-in 8"
+            custom string tau:part:params:style = "ball"
+            custom double tau:part:params:slot = 8
+            custom double tau:part:params:b = 14
+            custom double tau:part:params:h = 7
+            custom double tau:part:params:h2 = 1.6
+            custom double tau:part:params:l = 23
+            custom double tau:part:params:m = 7
+            rel material:binding = </Part/Steel>
+            variantSet "thread" = {
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+                "M5" {
+                    custom string tau:part:params:thread = "M5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:pitch = 0.8
+                }
+                "M6" {
+                    custom string tau:part:params:thread = "M6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:pitch = 1
+                }
+                "M8" {
+                    custom string tau:part:params:thread = "M8"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:pitch = 1.25
+                }
+            }
+        }
+        "drop-in_8_stainless" (
+            variants = {
+                string thread = "M5"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "drop-in 8 stainless"
+            custom string tau:part:params:style = "ball"
+            custom double tau:part:params:slot = 8
+            custom double tau:part:params:b = 14
+            custom double tau:part:params:h = 7
+            custom double tau:part:params:h2 = 1.6
+            custom double tau:part:params:l = 23
+            custom double tau:part:params:m = 7
+            rel material:binding = </Part/Stainless>
+            variantSet "thread" = {
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+                "M5" {
+                    custom string tau:part:params:thread = "M5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:pitch = 0.8
+                }
+                "M6" {
+                    custom string tau:part:params:thread = "M6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:pitch = 1
+                }
+                "M8" {
+                    custom string tau:part:params:thread = "M8"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:pitch = 1.25
+                }
+            }
+        }
+        "drop-in_10" (
+            variants = {
+                string thread = "M5"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "drop-in 10"
+            custom string tau:part:params:style = "neck"
+            custom double tau:part:params:slot = 10
+            custom double tau:part:params:b = 14
+            custom double tau:part:params:h = 3.8
+            custom double tau:part:params:h2 = 1.5
+            custom double tau:part:params:l = 20
+            custom double tau:part:params:m = 10
+            rel material:binding = </Part/Steel>
+            variantSet "thread" = {
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+                "M5" {
+                    custom string tau:part:params:thread = "M5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:pitch = 0.8
+                }
+                "M6" {
+                    custom string tau:part:params:thread = "M6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:pitch = 1
+                }
+                "M8" {
+                    custom string tau:part:params:thread = "M8"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:pitch = 1.25
+                }
+            }
+        }
+        "slide-in_6" (
+            variants = {
+                string thread = "M5"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "slide-in 6"
+            custom string tau:part:params:style = "neck"
+            custom double tau:part:params:slot = 6
+            custom double tau:part:params:b = 9.6
+            custom double tau:part:params:h = 3
+            custom double tau:part:params:h2 = 1
+            custom double tau:part:params:l = 10
+            custom double tau:part:params:m = 5
+            rel material:binding = </Part/Steel>
+            variantSet "thread" = {
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+                "M5" {
+                    custom string tau:part:params:thread = "M5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:pitch = 0.8
+                }
+                "M6" {
+                    custom string tau:part:params:thread = "M6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:pitch = 1
+                }
+            }
+        }
+        "slide-in_8" (
+            variants = {
+                string thread = "M5"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "slide-in 8"
+            custom string tau:part:params:style = "neck"
+            custom double tau:part:params:slot = 8
+            custom double tau:part:params:b = 15.8
+            custom double tau:part:params:h = 4
+            custom double tau:part:params:h2 = 2
+            custom double tau:part:params:l = 16
+            custom double tau:part:params:m = 8
+            rel material:binding = </Part/Steel>
+            variantSet "thread" = {
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+                "M5" {
+                    custom string tau:part:params:thread = "M5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:pitch = 0.8
+                }
+                "M6" {
+                    custom string tau:part:params:thread = "M6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:pitch = 1
+                }
+                "M8" {
+                    custom string tau:part:params:thread = "M8"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:pitch = 1.25
+                }
+            }
+        }
+        "slide-in_10" (
+            variants = {
+                string thread = "M5"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "slide-in 10"
+            custom string tau:part:params:style = "neck"
+            custom double tau:part:params:slot = 10
+            custom double tau:part:params:b = 19.5
+            custom double tau:part:params:h = 5.5
+            custom double tau:part:params:h2 = 5
+            custom double tau:part:params:l = 20
+            custom double tau:part:params:m = 10
+            rel material:binding = </Part/Steel>
+            variantSet "thread" = {
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+                "M5" {
+                    custom string tau:part:params:thread = "M5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:pitch = 0.8
+                }
+                "M6" {
+                    custom string tau:part:params:thread = "M6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:pitch = 1
+                }
+                "M8" {
+                    custom string tau:part:params:thread = "M8"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:pitch = 1.25
+                }
+            }
+        }
+        "hammer_6" (
+            variants = {
+                string thread = "M4"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "hammer 6"
+            custom string tau:part:params:style = "hammer"
+            custom double tau:part:params:slot = 6
+            custom double tau:part:params:b = 11.5
+            custom double tau:part:params:h = 3
+            custom double tau:part:params:h2 = 1
+            custom double tau:part:params:l = 5.9
+            custom double tau:part:params:m = 2.95
+            rel material:binding = </Part/Steel>
+            variantSet "thread" = {
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+            }
+        }
+        "hammer_6_stainless" (
+            variants = {
+                string thread = "M4"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "hammer 6 stainless"
+            custom string tau:part:params:style = "hammer"
+            custom double tau:part:params:slot = 6
+            custom double tau:part:params:b = 11.5
+            custom double tau:part:params:h = 3
+            custom double tau:part:params:h2 = 1
+            custom double tau:part:params:l = 5.9
+            custom double tau:part:params:m = 2.95
+            rel material:binding = </Part/Stainless>
+            variantSet "thread" = {
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+            }
+        }
+        "hammer_8" (
+            variants = {
+                string thread = "M5"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "hammer 8"
+            custom string tau:part:params:style = "hammer"
+            custom double tau:part:params:slot = 8
+            custom double tau:part:params:b = 16.5
+            custom double tau:part:params:h = 4.5
+            custom double tau:part:params:h2 = 1.5
+            custom double tau:part:params:l = 8
+            custom double tau:part:params:m = 4
+            rel material:binding = </Part/Steel>
+            variantSet "thread" = {
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+                "M5" {
+                    custom string tau:part:params:thread = "M5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:pitch = 0.8
+                }
+                "M6" {
+                    custom string tau:part:params:thread = "M6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:pitch = 1
+                }
+            }
+        }
+        "hammer_8_stainless" (
+            variants = {
+                string thread = "M6"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "hammer 8 stainless"
+            custom string tau:part:params:style = "hammer"
+            custom double tau:part:params:slot = 8
+            custom double tau:part:params:b = 16.5
+            custom double tau:part:params:h = 4.5
+            custom double tau:part:params:h2 = 1.5
+            custom double tau:part:params:l = 8
+            custom double tau:part:params:m = 4
+            rel material:binding = </Part/Stainless>
+            variantSet "thread" = {
+                "M6" {
+                    custom string tau:part:params:thread = "M6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:pitch = 1
+                }
+            }
+        }
+        "hammer_10" (
+            variants = {
+                string thread = "M5"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "hammer 10"
+            custom string tau:part:params:style = "hammer"
+            custom double tau:part:params:slot = 10
+            custom double tau:part:params:b = 19.4
+            custom double tau:part:params:h = 5.7
+            custom double tau:part:params:h2 = 3
+            custom double tau:part:params:l = 9.8
+            custom double tau:part:params:m = 4.9
+            rel material:binding = </Part/Steel>
+            variantSet "thread" = {
+                "M4" {
+                    custom string tau:part:params:thread = "M4"
+                    custom double tau:part:params:d = 4
+                    custom double tau:part:params:pitch = 0.7
+                }
+                "M5" {
+                    custom string tau:part:params:thread = "M5"
+                    custom double tau:part:params:d = 5
+                    custom double tau:part:params:pitch = 0.8
+                }
+                "M6" {
+                    custom string tau:part:params:thread = "M6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:pitch = 1
+                }
+                "M8" {
+                    custom string tau:part:params:thread = "M8"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:pitch = 1.25
+                }
+            }
+        }
+        "hammer_10_stainless" (
+            variants = {
+                string thread = "M6"
+            }
+            prepend variantSets = ["thread"]
+        ) {
+            custom string tau:part:params:nut = "hammer 10 stainless"
+            custom string tau:part:params:style = "hammer"
+            custom double tau:part:params:slot = 10
+            custom double tau:part:params:b = 19.4
+            custom double tau:part:params:h = 5.7
+            custom double tau:part:params:h2 = 3
+            custom double tau:part:params:l = 9.8
+            custom double tau:part:params:m = 4.9
+            rel material:binding = </Part/Stainless>
+            variantSet "thread" = {
+                "M6" {
+                    custom string tau:part:params:thread = "M6"
+                    custom double tau:part:params:d = 6
+                    custom double tau:part:params:pitch = 1
+                }
+                "M8" {
+                    custom string tau:part:params:thread = "M8"
+                    custom double tau:part:params:d = 8
+                    custom double tau:part:params:pitch = 1.25
+                }
+            }
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Material "Stainless"
+    {
+        custom string tau:material:id = "stainless-304"
+    }
+
+    def Xform "Thread"
+    {
+        custom token tau:mate:kind = "thread-internal"
+        custom string tau:mate:size = "{thread}"
+    }
+
+    def Xform "Lips"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

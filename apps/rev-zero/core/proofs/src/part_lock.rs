@@ -7,7 +7,7 @@ use crate::any_below;
 use crate::part_plan::{any_names, some};
 use crate::protocol::{
     PartAdded, PartEntry, PartFile, PartHash, PartLine, PartLock, PartName, PartNeed, PartPin, PartText, PartUnfit,
-    part_hash_read, part_hash_text, part_lock_parse, part_lock_print, part_pin_read, part_pin_text, part_resolve,
+    part_hash_read, part_hash_text, part_libraries_joined, part_lock_parse, part_lock_print, part_pin_read, part_pin_text, part_resolve,
 };
 
 /// What is written is read as what it was.
@@ -286,4 +286,36 @@ fn a_lock_file_is_read_whole_or_refused() {
         }
     }
     core::mem::forget((entries, read));
+}
+
+/// Two lock files with up to two libraries each: none is lost, none is there twice, and none is made up.
+#[kani::proof]
+#[kani::unwind(6)]
+fn libraries_keep_their_names() {
+    let (first, other) = (any_names::<2>().map(|name| (name, kani::any::<u8>())), any_names::<2>().map(|name| (name, kani::any::<u8>())));
+    let name: u8 = kani::any();
+    // One count after the other, so that each list has a length that is known.
+    joined(&first, &other[..0], name);
+    joined(&first[..0], &other, name);
+    joined(&first[..1], &other, name);
+    joined(&first, &other[..1], name);
+    joined(&first, &other, name);
+}
+
+fn joined(first: &[(u8, u8)], other: &[(u8, u8)], name: u8) {
+    let joined = part_libraries_joined(first, other);
+    let from = |list: &[(u8, u8)]| {
+        let (mut from, mut count, mut at) = (None, 0, 0);
+        while at < list.len() {
+            if list[at].0 == name {
+                from = Some(list[at].1);
+                count += 1;
+            }
+            at += 1;
+        }
+        (from, count)
+    };
+    let (known, count) = from(&joined);
+    assert!(known == from(first).0.or(from(other).0) && count < 2);
+    core::mem::forget(joined);
 }

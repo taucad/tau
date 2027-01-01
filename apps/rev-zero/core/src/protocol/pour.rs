@@ -114,10 +114,10 @@ pub fn rises(line: Line, next: Option<u32>, place: u32) -> u32 {
     line.high.saturating_add(part(more, place.saturating_sub(line.start), line.length))
 }
 
-/// The height wanted of a bubble whose words begin at `start`. Until the front has come to it there is none of it: nothing
-/// stands under the bubble that is being written, not even an empty one.
-pub fn opens(high: u32, start: u32, front: u32) -> u32 {
-    if front < start { 0 } else { high }
+/// The height wanted of a bubble whose words begin at `start`. Until everything before it is there in `full` there is none of
+/// it: nothing stands under the bubble that is being written, not even an empty one.
+pub fn opens(high: u32, start: u32, full: u32) -> u32 {
+    if full < start { 0 } else { high }
 }
 
 /// How far something goes in `time` at `speed`, and at least a unit.
@@ -171,7 +171,7 @@ pub fn pour_step(pour: Pour, gate: u32, limit: u32, time: u32, is_still: bool) -
     let mut step = eases(left, FADES, time);
     // Where the front rests the last words become whole soon.
     if front == pour.front || is_still {
-        step = step.max(goes(SLOWEST * 2, time));
+        step = step.max(goes(SLOWEST * 4, time));
     }
     let is_resting = limit <= front;
     Pour { front, full: pour.full.saturating_add(step.max(1)).min(front), speed: if is_resting { 0 } else { speed } }
@@ -188,12 +188,15 @@ pub fn strength(pour: Pour, place: u32) -> u32 {
     }
 }
 
-/// The place where the line stood that says what goes on, or an answer before this one. The bubbles come into it, and it closes
-/// on the height that they are on their way to (`wanted`), so it does not get lower only to grow again. Nothing once it is no
-/// higher than they are.
-pub fn slot_step(slot: u32, bubbles: u32, wanted: u32, time: u32, is_still: bool) -> u32 {
+/// The place where the line stood that says what goes on, or an answer before this one. The bubbles come into it. It stays
+/// while more words come (`is_coming`) and then closes on the height of all of them (`wanted`), so it does not get lower only to
+/// grow again. Nothing once it is no higher than they are.
+pub fn slot_step(slot: u32, bubbles: u32, wanted: u32, time: u32, is_coming: bool, is_still: bool) -> u32 {
     if slot <= bubbles || is_still {
         return 0;
+    }
+    if is_coming {
+        return slot;
     }
     let next = settles(slot, wanted.max(bubbles).min(slot), time.min(LONGEST));
     if next <= bubbles { 0 } else { next }

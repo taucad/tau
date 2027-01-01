@@ -130,9 +130,9 @@ impl Reveal {
         state.pour.full = state.pour.full.min(state.pour.front);
     }
 
-    /// The next picture, `time` seconds after the last.
-    pub fn step(&self, time: f64, is_held: bool, is_still: bool) -> RevealPicture {
-        self.lock().step((time * f64::from(1 << SECOND)).clamp(1.0, 65_536.0) as u32, is_held, is_still)
+    /// The next picture, `time` seconds after the last. `is_coming` while more words are on their way.
+    pub fn step(&self, time: f64, is_held: bool, is_coming: bool, is_still: bool) -> RevealPicture {
+        self.lock().step((time * f64::from(1 << SECOND)).clamp(1.0, 65_536.0) as u32, is_held, is_coming, is_still)
     }
 }
 
@@ -171,12 +171,12 @@ impl State {
         }
     }
 
-    /// The size each bubble is on its way to, when the front is at `front` and will soon be at `place`.
-    fn wanted(&self, bubble: usize, front: u32, place: u32) -> Room {
+    /// The size each bubble is on its way to, when all is there up to `full` and the front will soon be at `place`.
+    fn wanted(&self, bubble: usize, full: u32, place: u32) -> Room {
         let whole = self.wholes[bubble];
         let start = self.lines.iter().find(|placed| placed.bubble == bubble).map_or(0, |first| first.line.start);
         let room = self.wanted_open(bubble, whole, place);
-        Room { high: opens(room.high, start, front), ..room }
+        Room { high: opens(room.high, start, full), ..room }
     }
 
     fn wanted_open(&self, bubble: usize, whole: Room, place: u32) -> Room {
@@ -192,7 +192,7 @@ impl State {
         }
     }
 
-    fn step(&mut self, time: u32, is_held: bool, is_still: bool) -> RevealPicture {
+    fn step(&mut self, time: u32, is_held: bool, is_coming: bool, is_still: bool) -> RevealPicture {
         let before = (self.pour, self.rooms.clone(), self.slot);
         let end = self.end();
         if let Some(last) = self.lines.last() {
@@ -204,8 +204,8 @@ impl State {
                 self.slot = 0;
             }
             let ahead = if is_still { limit } else { looks_ahead(self.pour, end) };
-            let front = if is_still { limit } else { self.pour.front };
-            let wanted: Vec<Room> = (0..self.rooms.len()).map(|bubble| self.wanted(bubble, front, ahead)).collect();
+            let full = if is_still { limit } else { self.pour.full };
+            let wanted: Vec<Room> = (0..self.rooms.len()).map(|bubble| self.wanted(bubble, full, ahead)).collect();
             let rooms = self.rooms.iter().zip(&wanted).enumerate();
             self.rooms = rooms.map(|(bubble, (room, wanted))| room_step(*room, *wanted, self.held(bubble, self.pour.front), time, is_still)).collect();
             // The front goes through one line at a time, unless nothing moves. Then all there is room for comes at once.
@@ -218,10 +218,10 @@ impl State {
                     break;
                 }
             }
-            self.slot = slot_step(self.slot, self.height(), Self::sum(&wanted), time, is_still);
+            self.slot = slot_step(self.slot, self.height(), Self::sum(&self.wholes), time, is_coming, is_still);
         }
         let is_uncovered = self.pour.front >= end && self.pour.full >= end && !self.lines.is_empty();
-        let is_resting = !is_held && is_uncovered && before == (self.pour, self.rooms.clone(), self.slot);
+        let is_resting = !is_held && !is_coming && is_uncovered && before == (self.pour, self.rooms.clone(), self.slot);
         RevealPicture { bubbles: (0..self.rooms.len()).map(|bubble| self.picture(bubble)).collect(), slot: points(self.slot), is_uncovered, is_resting }
     }
 

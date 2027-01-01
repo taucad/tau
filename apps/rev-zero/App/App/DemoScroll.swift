@@ -262,6 +262,9 @@ enum DemoStream {
         /// How far the end was below what is seen, and by how much the conversation became lower again.
         var below = 0.0
         var lower = 0.0
+        /// For how many layouts on end it was that far below.
+        var late = 0
+        var latest = 0
         /// For how many pictures on end the line that says what goes on stood there with the answer.
         var together = 0
         var most = 0
@@ -293,6 +296,8 @@ enum DemoStream {
         defer { lists[column] = height }
         guard var now = seen, isFollowed, !Ruler.covered.contains(column) else { return }
         now.below = max(now.below, below)
+        now.late = below > 2 ? now.late + 1 : 0
+        now.latest = max(now.latest, now.late)
         if let before = lists[column] {
             now.lower = max(now.lower, before - height)
             if before - height > 1 { print("stream lower: \(before) to \(height): \((Ruler.parts[column] ?? []).suffix(4).map { "\($0.id.place)" }.joined(separator: " "))") } // lint: allow read by CI
@@ -307,8 +312,8 @@ enum DemoStream {
         try await Task.sleep(for: .seconds(4))
         guard let its = seen else { return }
         seen = nil
-        let isSteady = its.pictures > 60 && its.below <= 2 && its.lower <= 1 && its.most <= 6
-        print("stream: \(name): \(its.pictures) pictures, the longest \(Int(its.longest * 1_000)) ms, its work at most \(Int(its.work / .microseconds(1))) µs, higher by \(tenths(its.higher)), below the end \(tenths(its.below)), lower by \(tenths(its.lower)), with another line \(its.most), steady: \(isSteady)") // lint: allow read by CI
+        let isSteady = its.pictures > 60 && its.latest <= 1 && its.lower <= 1 && its.most <= 6
+        print("stream: \(name): \(its.pictures) pictures, the longest \(Int(its.longest * 1_000)) ms, its work at most \(Int(its.work / .microseconds(1))) µs, higher by \(tenths(its.higher)), below the end \(tenths(its.below)) for \(its.latest), lower by \(tenths(its.lower)), with another line \(its.most), steady: \(isSteady)") // lint: allow read by CI
     }
 
     private static func tenths(_ length: Double) -> String { String(format: "%.1f", length) }

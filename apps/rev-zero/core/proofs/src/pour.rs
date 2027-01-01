@@ -90,14 +90,18 @@ fn the_room_is_wanted_before_the_words() {
     assert!(line.gate(Room { high, ..line.holds(place) }) >= place);
 }
 
-/// No bubble opens under another one before all lines of that are uncovered, and then it wants the room of its words.
+/// No bubble opens under another one before all words of that are there in full, and then it wants the room of its own. It does
+/// not wait for ever, because with every picture more is there in full.
 #[kani::proof]
+#[kani::solver(cadical)]
 fn no_empty_bubble_waits_below() {
-    let (last, next, front) = (any_line(), any_line(), kani::any());
+    let (pour, last, next) = (any_pour(), any_line(), any_line());
     kani::assume(next.start == last.end());
-    let high = opens(next.high, next.start, front);
-    assert!(front >= last.end() || high == 0);
-    assert!(front < next.start || high == next.high);
+    let high = opens(next.high, next.start, pour.full);
+    assert!(high == 0 || strength(pour, last.end() - 1) == 1_000);
+    assert!(pour.full < next.start || high == next.high);
+    let (gate, limit, time, still) = kani::any();
+    assert!(pour.full == pour.front || pour_step(pour, gate, limit, time, still).full > pour.full);
 }
 
 /// The way of a line is long enough for what it adds to the height, whatever stands in it. So a bubble grows by at most a
@@ -179,11 +183,13 @@ fn only_the_end_is_held_back() {
 #[kani::proof]
 #[kani::solver(cadical)]
 fn a_place_that_is_left_closes() {
-    let (slot, bubbles, wanted, time, still): (u32, u32, u32, u32, bool) = kani::any();
-    let next = slot_step(slot, bubbles, wanted, time, still);
+    let (slot, bubbles, wanted, time, coming, still): (u32, u32, u32, u32, bool, bool) = kani::any();
+    let next = slot_step(slot, bubbles, wanted, time, coming, still);
     assert!(next == 0 || (bubbles < next && next <= slot && !still));
     // It waits only for bubbles that are still on their way up to it, and then there is nothing left of it.
-    assert!(next < slot || slot == 0 || wanted >= slot);
+    assert!(next < slot || slot == 0 || wanted >= slot || coming);
+    // While more words come the conversation does not get lower.
+    assert!(!coming || still || next.max(bubbles) == slot.max(bubbles));
     assert!(slot > bubbles || next == 0);
 }
 

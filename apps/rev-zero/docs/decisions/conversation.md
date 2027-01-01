@@ -248,7 +248,7 @@ The owner asked for text that streams in smoothly, in every session alike, with 
 
 - **One writer for all.** `Pen` belongs to a conversation, the project's own or a session's, and `Writer` to one answer. It has the number that the message gets, so the answer and the message are one view and the end moves nothing.
 - **Words are set once.** Whatever whole words have arrived are laid out where they stay, at most about twelve times a second, and lie under a mask. With every picture only the edge of the mask and the size of the bubble change, never the words.
-- **The core says how far.** `protocol/pour.rs` moves a soft edge along the lines, faster when much waits. The bubble goes ahead of it: a line has its room before its first word is seen. The list goes along with its end in the same layout.
+- **The core says how far.** `protocol/pour.rs` moves a soft edge along the lines, faster when much waits. The bubble goes ahead of it: a line has its room before its first word is seen. The next bubble of an answer opens only when every word of the one above is there in full, so not even an empty one stands below. The list goes along with its end in the same layout.
 - **Nothing stands below.** While words come (`is_written`) the line that says what goes on and what passed between sessions are gone, and the card of tasks stands above. The line is back when the assistant works without writing: before the first word, at a tool, and when no word has come for a while. What the person sent meanwhile stays below, because it is theirs.
 - **With Reduce Motion** whole pieces appear without the moving edge.
 

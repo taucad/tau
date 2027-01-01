@@ -55,9 +55,10 @@ final class Uncovering {
         var size = CGSize.zero
     }
 
-    init(_ writer: Writer, slot: CGFloat) {
+    /// `isJoining`: some of it was there before anybody looked.
+    init(_ writer: Writer, slot: CGFloat, isJoining: Bool) {
         (self.writer, self.slot) = (writer, slot)
-        reveal = Reveal(slot: slot, isJoining: !writer.isFresh)
+        reveal = Reveal(slot: slot, isJoining: isJoining)
     }
 
     func cover(_ place: Int) -> Cover {
@@ -140,7 +141,7 @@ final class Uncovering {
                 return RevealSize(width: size.width, height: size.height)
             })
         }
-        let picture = reveal.step(time: time, isHeld: holdsBack(isOpen: writer.isOpen, silent: writer.silent), isStill: isStill)
+        let picture = reveal.step(time: time, isHeld: holdsBack(isOpen: writer.isOpen, silent: writer.silent), isComing: isWritten(isOpen: writer.isOpen, silent: writer.silent, isUncovered: true), isStill: isStill)
         for (place, bubble) in picture.bubbles.enumerated() { cover(place).take(bubble) }
         if slot != picture.slot { slot = picture.slot }
         isUncovered = picture.isUncovered && isLaidOut
@@ -346,7 +347,6 @@ final class Writer {
     /// The next word begins an answer that takes the place of this one.
     @ObservationIgnored private var isOver = true
     @ObservationIgnored private var newest = ContinuousClock.now
-    @ObservationIgnored private var began = ContinuousClock.now
     @ObservationIgnored private var beat: Task<Void, Never>?
     /// The conversations on the screen that show it.
     @ObservationIgnored private var shown: [ObjectIdentifier: Uncovering] = [:]
@@ -355,8 +355,6 @@ final class Writer {
     var silent: UInt32 { UInt32(clamping: Int((ContinuousClock.now - newest) / .milliseconds(1))) }
     /// What was said of an answer that has no end yet.
     var half: String? { isOpen && hasWords ? arrived.trimmingCharacters(in: .whitespacesAndNewlines) : nil }
-    /// It has only just begun, so nobody has missed anything of it.
-    var isFresh: Bool { ContinuousClock.now - began < .milliseconds(500) }
 
     /// The model is asked again. What it said stays until it says something new.
     func renew() { (isOpen, isOver) = (false, true) }
@@ -365,7 +363,7 @@ final class Writer {
         if isOver {
             // A model may begin with an empty line.
             guard text.contains(where: { !$0.isWhitespace }) else { return }
-            (isOver, arrived, began) = (false, "", .now)
+            (isOver, arrived) = (false, "")
             for one in shown.values { one.renew() }
         }
         arrived += text

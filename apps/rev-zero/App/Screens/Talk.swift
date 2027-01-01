@@ -273,7 +273,7 @@ struct Talk<Now: View>: View {
     @ViewBuilder private func view(of part: TalkPart, space: CGFloat) -> some View {
         // Before the others, so that an answer stays the same view when it is over and becomes a message.
         if let said = part.said {
-            Answer(entry: said.entry, writer: said.writer) { [ends] isFirst in
+            Answer(entry: said.entry, writer: said.writer, isNew: ends.known?.contains(part.id) == false) { [ends] isFirst in
                 // It stands closer to what is above it than the line that was there, or further away.
                 ends.now.map { $0.height + $0.space - (isFirst ? space : 0) } ?? 0
             }
@@ -547,6 +547,8 @@ private struct Answer: View {
     /// Nothing while it is given.
     let entry: ChatEntry?
     let writer: Writer?
+    /// It begins in a conversation that somebody looks at, so nobody has missed anything of it.
+    let isNew: Bool
     /// How much room the line takes that says what goes on. True when it stood in the place of this answer.
     let roomOfNow: (Bool) -> CGFloat
     @State private var held = Held()
@@ -579,7 +581,9 @@ private struct Answer: View {
     private var uncovering: Uncovering? {
         if !held.isKnown {
             held.isKnown = true
-            if let writer, writer.isOpen || writer.isWritten || writer.isFresh { held.uncovering = Uncovering(writer, slot: writer.isFresh ? max(roomOfNow(true), 0) : 0) }
+            if let writer, isNew || writer.isOpen || writer.isWritten {
+                held.uncovering = Uncovering(writer, slot: isNew ? max(roomOfNow(true), 0) : 0, isJoining: !isNew)
+            }
         }
         return held.uncovering
     }

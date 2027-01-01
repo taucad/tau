@@ -983,7 +983,7 @@ fn plain(value: &PartValue<String>) -> Value {
 /// One way to spoil a part, and words of the reason that it has to be refused for.
 type Spoil = (&'static str, &'static str, &'static str, &'static [(&'static str, &'static str)], &'static str);
 
-const SPOILS: [Spoil; 13] = [
+const SPOILS: [Spoil; 16] = [
     ("the label of another variant", "iso-7089", DATASHEET, &[("tau:part:params:thread = \"M3\"", "tau:part:params:thread = \"M3.5\"")], "whose name is M3_5"),
     ("a value written twice", "iso-7089", DATASHEET, &[("tau:part:params:d1 (", "tau:part:params:d1 = 3.2 (")], "its value written twice"),
     ("a unit the app does not have", "iso-7089", DATASHEET, &[("string unit = \"mm\"", "string unit = \"furlong\"")], "which the app does not have"),
@@ -993,7 +993,10 @@ const SPOILS: [Spoil; 13] = [
     ("a model with a value of its own", "iso-7089", "model.ts", &[("h: mm(0.5),", "h: mm(0.5),\n  bevel: mm(0.1),")], "declares bevel, which the datasheet does not"),
     ("a model with a value that is worked out", "iso-7089", "model.ts", &[("h: mm(0.5)", "h: mm(Math.min(0.5, 1))")], "gives h no plain value"),
     ("a list of models without the one it points at", "iso-7089", DATASHEET, &[("    custom string tau:part:version", "    custom string[] tau:part:models = [\"model.scad\"]\n    custom string tau:part:version")], "its payload is none of tau:part:models"),
-    ("a joint in it", "iso-7089", DATASHEET, &[("    def Xform \"Under\"\n", "    def PhysicsRevoluteJoint \"Pin\"\n    {\n    }\n\n    def Xform \"Under\"\n")], "Pin is a joint"),
+    ("a joint that holds no pieces", "iso-7089", DATASHEET, &[("    def Xform \"Under\"\n", "    def PhysicsRevoluteJoint \"Pin\"\n    {\n    }\n\n    def Xform \"Under\"\n")], "Pin does not hold two pieces of the part"),
+    ("a hinge that holds fast", "butt-hinge", DATASHEET, &[("def PhysicsRevoluteJoint \"Turn\"", "def PhysicsFixedJoint \"Turn\"")], "Turn is a joint of a kind that a part cannot have"),
+    ("a hinge from a leaf to the same leaf", "butt-hinge", DATASHEET, &[("physics:body1 = </Part/Swing>", "physics:body1 = </Part/Leaf>")], "Turn holds a piece to itself"),
+    ("a hinge drawn where it cannot stand", "butt-hinge", DATASHEET, &[("physics:lowerLimit = -154", "physics:lowerLimit = 10")], "Turn does not go from below 0 to above it"),
     ("a part inside it that is changed", "raspberry-pi-pico", DATASHEET, &[("def Xform \"Radio\" (\n", "def Xform \"Radio\" (\n                    kind = \"group\"\n")], "sealed kind"),
     ("a mass of nought and no material", "cyw43439", DATASHEET, &[("float physics:mass = ", "float physics:mass = 0 # ")], "above nought"),
     ("no mass and no material", "cyw43439", DATASHEET, &[("float physics:mass = ", "# ")], "the part has no weight"),

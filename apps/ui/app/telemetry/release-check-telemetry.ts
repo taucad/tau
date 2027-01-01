@@ -7,8 +7,7 @@
  * which have to look like one. It never carries source, a parameter's name or value, a file, a model or a hash: a
  * guard's name may quote the script, so names are only ever matched against the list here.
  *
- * It reports through a capture the analytics boundary connects while it admits analytics, as the attachment intake
- * counter does. Nothing is captured while analytics are not admitted.
+ * It goes through the app's analytics client, which captures nothing while analytics are not admitted.
  *
  * @module
  */
@@ -16,6 +15,7 @@
 import type { LiftFamilyName, LiftRuleName } from '@taucad/brep-lift-core';
 import type { TableCheck } from '@taucad/brep-lift-core/check';
 import type { TracedArtifact } from '@taucad/brep-table-core';
+import type { Analytics } from '#hooks/use-analytics.js';
 import { bucketOf, spendAllowance } from '#utils/release-check-rules.js';
 import type { SendAllowance } from '#utils/release-check-rules.js';
 
@@ -136,22 +136,16 @@ export const releaseCheckProperties = ({
   lift_version: closedVersion(program?.producer.lift, liftPattern),
 });
 
-/** Captures one event and says whether it did. */
-export type ReleaseCheckCapture = (event: string, properties: Readonly<Record<string, unknown>>) => boolean;
-
-let capture: ReleaseCheckCapture | undefined;
 /** A `differs` has an allowance of its own: however many others there are, they hold none of them back. */
 const allowances: Record<'differs' | 'other', SendAllowance> = { differs: undefined, other: undefined };
 
 /**
- * Count one comparison. A no-op until the analytics boundary connects a capture; never throws.
+ * Count one comparison. Never throws.
  *
+ * @param analytics - The app's analytics client.
  * @param record - The comparison.
  */
-export const recordReleaseCheck = (record: ReleaseCheckRecord): void => {
-  if (capture === undefined) {
-    return;
-  }
+export const recordReleaseCheck = (analytics: Analytics, record: ReleaseCheckRecord): void => {
   const kind = record.check?.outcome === 'differs' ? 'differs' : 'other';
   const { allowance, isAllowed } = spendAllowance(allowances[kind], performance.now());
   allowances[kind] = allowance;
@@ -159,24 +153,10 @@ export const recordReleaseCheck = (record: ReleaseCheckRecord): void => {
     return;
   }
   try {
-    capture(releaseCheckEventName, releaseCheckProperties(record));
+    analytics.capture(releaseCheckEventName, releaseCheckProperties(record));
   } catch {
     // Optional analytics never break a parameter edit.
   }
-};
-
-/**
- * Start counting through `next`; the analytics boundary calls this each time the host admits analytics.
- *
- * @param next - Captures one event and says whether it did.
- */
-export const connectReleaseCheckTelemetry = (next: ReleaseCheckCapture): void => {
-  capture = next;
-};
-
-/** Stop counting; the analytics boundary calls this when analytics are withdrawn. */
-export const disconnectReleaseCheckTelemetry = (): void => {
-  capture = undefined;
 };
 
 /* eslint-enable @typescript-eslint/naming-convention -- restore application naming rules. */

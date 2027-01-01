@@ -5,7 +5,7 @@ import { act, render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { PostHog } from 'posthog-js';
-import { PostHogAnalyticsProvider } from '#providers/posthog-analytics-provider.js';
+import { admittedAnalytics, PostHogAnalyticsProvider } from '#providers/posthog-analytics-provider.js';
 import { recordReleaseCheck, releaseCheckEventName } from '#telemetry/release-check-telemetry.js';
 
 const sdk = vi.hoisted((): { posthog: PostHog | undefined } => ({ posthog: undefined }));
@@ -25,26 +25,29 @@ describe('the count of release checks follows the decision for analytics', () =>
   it('should send nothing before a yes, and nothing once it is withdrawn', async () => {
     const posthog = mock<PostHog>({ __loaded: true });
     posthog.has_opted_out_capturing.mockReturnValue(false);
+    posthog.opt_out_capturing.mockImplementation(() => {
+      posthog.has_opted_out_capturing.mockReturnValue(true);
+    });
     sdk.posthog = posthog;
     const sent = (): number => posthog.capture.mock.calls.filter(([event]) => event === releaseCheckEventName).length;
     const check = { outcome: 'agrees', maxError: 0 } as const;
 
     const view = render(tree(undefined), { wrapper: MemoryRouter });
-    recordReleaseCheck({ check });
+    recordReleaseCheck(admittedAnalytics, { check });
     view.rerender(tree(false));
-    recordReleaseCheck({ check });
+    recordReleaseCheck(admittedAnalytics, { check });
     expect(sent()).toBe(0);
 
     await act(async () => {
       view.rerender(tree(true));
     });
     await waitFor(() => {
-      recordReleaseCheck({ check });
+      recordReleaseCheck(admittedAnalytics, { check });
       expect(sent()).toBe(1);
     });
 
     view.rerender(tree(false));
-    recordReleaseCheck({ check });
+    recordReleaseCheck(admittedAnalytics, { check });
     expect(sent()).toBe(1);
   });
 });

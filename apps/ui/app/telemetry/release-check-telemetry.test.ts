@@ -5,11 +5,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { liftRuleFamilies, liftRuleNames } from '@taucad/brep-lift-core/rules';
 import { readParametricArtifact } from '@taucad/brep-table-core';
 import type { TracedArtifact } from '@taucad/brep-table-core';
+import type { Analytics } from '#hooks/use-analytics.js';
 import { allowanceLimit, allowanceWindow } from '#utils/release-check-rules.js';
 import {
-  connectReleaseCheckTelemetry,
   countedRulesOf,
-  disconnectReleaseCheckTelemetry,
   recordReleaseCheck,
   releaseCheckEventName,
   releaseCheckProperties,
@@ -49,26 +48,15 @@ describe('release check count', () => {
   });
 
   afterEach(() => {
-    disconnectReleaseCheckTelemetry();
     // Past the allowances the test before drew on.
     vi.advanceTimersByTime(allowanceWindow);
   });
 
-  it('should capture nothing until analytics connect a capture, nor after they let go of it', () => {
-    const capture = vi.fn(() => true);
-    recordReleaseCheck({ check: agrees });
-    connectReleaseCheckTelemetry(capture);
-    disconnectReleaseCheckTelemetry();
-    recordReleaseCheck({ check: agrees });
-    expect(capture).not.toHaveBeenCalled();
-  });
-
   it('should send six closed fields and nothing of the model', () => {
-    const capture = vi.fn((_event: string, _properties: Readonly<Record<string, unknown>>) => true);
-    connectReleaseCheckTelemetry(capture);
+    const capture = vi.fn<Analytics['capture']>();
     const glass = programOf(`${examples}drinking-glass`);
     const program = { ...glass, producer: { ...glass.producer, kernelVersion: '1.12.0', lift: 'brep-lift/0' } };
-    recordReleaseCheck({ check: { outcome: 'differs', maxError: 0.02 }, program, slowestStep: 9 });
+    recordReleaseCheck({ capture }, { check: { outcome: 'differs', maxError: 0.02 }, program, slowestStep: 9 });
     /* eslint-disable @typescript-eslint/naming-convention -- the expected properties are analytics wire names. */
     expect(capture.mock.calls).toEqual([
       [
@@ -165,26 +153,25 @@ describe('release check count', () => {
   });
 
   it('should limit the events of a page that loops, and hold back no difference for the others', () => {
-    const capture = vi.fn((_event: string, _properties: Readonly<Record<string, unknown>>) => true);
-    connectReleaseCheckTelemetry(capture);
+    const capture = vi.fn<Analytics['capture']>();
     for (let index = 0; index < 100; index++) {
-      recordReleaseCheck({ check: agrees });
+      recordReleaseCheck({ capture }, { check: agrees });
     }
     expect(capture).toHaveBeenCalledTimes(allowanceLimit);
-    recordReleaseCheck({ check: { outcome: 'differs', maxError: 1 } });
+    recordReleaseCheck({ capture }, { check: { outcome: 'differs', maxError: 1 } });
     expect(capture).toHaveBeenCalledTimes(allowanceLimit + 1);
     expect(capture.mock.lastCall?.[1]).toMatchObject({ outcome: 'differs' });
     vi.advanceTimersByTime(allowanceWindow);
-    recordReleaseCheck({ check: agrees });
+    recordReleaseCheck({ capture }, { check: agrees });
     expect(capture).toHaveBeenCalledTimes(allowanceLimit + 2);
   });
 
   it('should never let a failing capture break an edit', () => {
-    connectReleaseCheckTelemetry(() => {
+    const capture = (): never => {
       throw new Error('analytics down');
-    });
+    };
     expect(() => {
-      recordReleaseCheck({ check: agrees });
+      recordReleaseCheck({ capture }, { check: agrees });
     }).not.toThrow();
   });
 });

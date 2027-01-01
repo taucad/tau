@@ -16,7 +16,6 @@ import {
   connectAttachmentIntakeTelemetry,
   disconnectAttachmentIntakeTelemetry,
 } from '#telemetry/attachment-intake-telemetry.js';
-import { connectReleaseCheckTelemetry, disconnectReleaseCheckTelemetry } from '#telemetry/release-check-telemetry.js';
 import { admitOfflineCapture, declineOfflineCapture, releaseOfflineCapture } from '#telemetry/offline-capture.js';
 import type { Analytics } from '#hooks/use-analytics.js';
 import { loadCode } from '@taucad/ui-core/lib/code-loading';
@@ -158,7 +157,6 @@ function PostHogLifecycle({
       disconnectRemoteFlags();
       disconnectBaselineTelemetry();
       disconnectAttachmentIntakeTelemetry();
-      disconnectReleaseCheckTelemetry();
       // The offline telemetry drops what it owes and deletes the worker's report records, unsent.
       declineOfflineCapture();
       setConsoleClient(undefined);
@@ -218,8 +216,6 @@ function PostHogLifecycle({
       connectBaselineTelemetry(captureAdmitted);
       // The composer's attachment intake counter (outcome, probed format, declared type) follows admission too.
       connectAttachmentIntakeTelemetry(captureAdmitted);
-      // So does the count of release checks (outcome, rule names, buckets and versions; the program lane's flag is on).
-      connectReleaseCheckTelemetry(captureAdmitted);
       // The offline telemetry sends what it owes and drains the worker's report records once the SDK has loaded.
       admitOfflineCapture(captureAdmitted);
       // Replay follows admission in its own effect below, which also follows the address.
@@ -235,7 +231,6 @@ function PostHogLifecycle({
       releaseRemoteFlags();
       disconnectBaselineTelemetry();
       disconnectAttachmentIntakeTelemetry();
-      disconnectReleaseCheckTelemetry();
       // Not a decision: the offline telemetry holds its events and the report records.
       releaseOfflineCapture();
       setConsoleClient(undefined);

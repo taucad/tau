@@ -49,7 +49,8 @@ numbers; it never predicts topology.
   kernel. No guard describes a tool that has a hole of its own, nor
   such outlines in a shell or about an axis.
 - **A turned face keeps its outside and its kind.** The cone of a sloped line stops where the line comes level, for its
-  outside points the other way after, and where it comes upright: the kernel takes a line that leans by less than 0.0005
+  outside points the other way after and the kernel takes one that rises by less than 1e-7 of its length for another kind
+  of surface, and where it comes upright: the kernel takes a line that leans by less than 0.0005
   for another kind of surface. A drag may pass from one side of upright to the other. The torus of an arc stops where it
   is no ring any more: there the kernel makes another kind of surface of it. A fillet's torus may pass that point,
   unless a shell offsets it.
@@ -86,7 +87,8 @@ numbers; it never predicts topology.
 - **A torus that is cut is a ring.** The kernel cuts a torus in exact circles only while its tube is narrower than it is
   far from the axis. Past that it writes a spline that is off by up to 0.001 mm. So the offset of a fillet or of an arc
   stays a ring where an opened face or a corner cuts it. Where it only touches its neighbours its borders are swept, and
-  it may be any torus. What it is the offset of is a ring in either case.
+  it may be wider, as long as the arc itself keeps off the axis: an arc that bulges to the axis stays a ring, for the
+  kernel makes a solid that crosses itself past that. What it is the offset of is a ring in either case.
 - **Booleans keep their topology or say they cannot.** A fuse or a cut is guarded pair by pair: every face of each
   extrusion or solid of revolution in one operand against every face of each in the other, faces an earlier boolean hid
   included. Two faces may lie on one surface by an identity of the program, cross at a right angle, keep their order as
@@ -97,7 +99,8 @@ numbers; it never predicts topology.
   parameter of both operands `at-base` at best. The guards are conservative: they may send a drag that keeps the topology to the kernel, and
   `src/rules/booleans.ts` says why they pass none that changes it.
 - **What the kernel does after a boolean is guarded too.** It makes one face of two that come to one plane or one circle,
-  joins a cut circle across its seam only where the gap is wide enough, and may lose a ring that is in two halves: a
+  joins a cut circle across its seam only where the gap is wide enough,
+  takes what ends within 0.001 mm of the seam of a hollow for an end of the seam, and may lose a ring that is in two halves: a
   solid with a whole ring has no `exact` parameters in a boolean.
 - **A shell or a fillet may take part in a boolean** where the shell opens one end of an extrusion and nothing else, and
   the fillet is on the edges in the plane of an end. What comes near one stays 0.003 mm farther off, for the kernel's

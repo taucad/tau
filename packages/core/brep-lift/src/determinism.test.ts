@@ -25,7 +25,7 @@ describe('determinism', () => {
   it.each([
     ['hollow-box', '8040d1dcd9d34ddfb36abbc1a93325479b8c8de1c17e346f3dff5238e006c78f'],
     ['ibeam', '27366e2baf200a98abbe1315538bba94626f130b251b6b77fa7d642ee5f7a8d4'],
-    ['drinking-glass', '67ec84462671b1d54d569fbc226b9e84c0dd63f491df307d0f1836d0589ec659'],
+    ['drinking-glass', '3409840e2f1971c943523f3ee7acdc67a4371e6462ff750d4788459007d42d51'],
   ])('%s compiles to the same bytes', (model, expected) => {
     const first = hashOf(model);
     expect(hashOf(model)).toBe(first);

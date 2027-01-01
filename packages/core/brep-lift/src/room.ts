@@ -1,8 +1,9 @@
 /**
  * How much room there is for what the kernel makes: each value is above zero while there is enough. Proved in
  * `specs/lean/Room.lean`: a value above zero says that blends stay apart, that a rim is in no doubt, that an arc keeps
- * its middle, that it meets an opened face once, that a torus is a ring and that the table can hold a face. What the
- * kernel's limits are is measured, and no part of the proof.
+ * its middle and keeps off its axis, that it meets an opened face once, that a torus is a ring, that a cone is one, that
+ * an edge keeps off a seam and that the table can hold a face. What the kernel's limits are is measured, and no part of
+ * the proof.
  */
 import type { Arithmetic, Term, Vec2 } from '#tape.js';
 
@@ -121,4 +122,67 @@ export function ringRoom({ sub, max, term }: Arithmetic, major: Term, minors: re
     widest = max(widest, minor);
   }
   return sub(major, widest);
+}
+
+/**
+ * The angle of an arc that is nearest to another, from which the arc gets no nearer to it either way.
+ * @param math - The arithmetic.
+ * @param angle - That angle.
+ * @param ends - The angles of the arc's ends, the lesser first.
+ * @returns The angle on the arc.
+ */
+export function nearestOf({ min, max }: Arithmetic, angle: Term, [from, to]: readonly [Term, Term]): Term {
+  return min(max(angle, from), to);
+}
+
+/**
+ * How far an arc that turns about an axis keeps off it. A torus that is no ring crosses its axis, and a solid whose wall
+ * goes so far crosses itself: the kernel makes it all the same.
+ * @param math - The arithmetic.
+ * @param ring - How far the arc's centre is from the axis, and its radius.
+ * @param ends - The angles of its ends from the way off the axis, the lesser first.
+ * @returns The distance of its point nearest to the axis, with the ends up to a whole turn from where they are at the base.
+ */
+export function axisRoom(
+  math: Arithmetic,
+  { major, minor }: Readonly<{ major: Term; minor: Term }>,
+  ends: readonly [Term, Term],
+): Term {
+  const { add, mul, cos, min, term } = math;
+  const turn = 2 * Math.PI;
+  let least: Term | undefined;
+  // The arc is nearest to the axis where it is nearest to an odd half turn.
+  for (let half = Math.ceil(ends[0].v / turn - 1.5); (half + 0.5) * turn <= ends[1].v + turn; half += 1) {
+    const room = add(major, mul(minor, cos(nearestOf(math, term((half + 0.5) * turn), ends))));
+    least = least ? min(least, room) : room;
+  }
+  return least!;
+}
+
+/**
+ * Whether the end of an arc keeps off the quarter points before and after it: a circle is cut open at one, and the kernel
+ * joins what ends within the tolerance of a shell of that seam.
+ * @param math - The arithmetic.
+ * @param end - How far the end is past the one before it, and how far that one is from the next, in radians.
+ * @param radius - The radius.
+ * @returns What is left of the nearer one, in radians.
+ */
+export function quarterRoom(
+  { min, sub, div }: Arithmetic,
+  [past, quarter]: readonly [Term, number],
+  radius: Term,
+): Term {
+  return sub(min(past, sub(quarter, past)), div(shellTolerance, radius));
+}
+
+/**
+ * Whether a line that turns about an axis rises along it enough to make a cone: one that rises less than 1e-7 of its
+ * length is another kind of surface to the kernel (`GeomAdaptor_SurfaceOfRevolution::GetType`).
+ * @param math - The arithmetic.
+ * @param rise - How far it rises.
+ * @param length - Its length.
+ * @returns The rise past twice the least one.
+ */
+export function riseRoom({ sub, mul }: Arithmetic, rise: Term, length: Term): Term {
+  return sub(rise, mul(length, 2e-7));
 }

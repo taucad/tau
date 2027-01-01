@@ -11,7 +11,9 @@ nothing the kernel can see (`rim_sure`); the middle of an arc keeps ten times th
 opens the outline (`between_kept`); the ends of a face's trims, rounded to 32 bits, differ by less than the table allows
 (`box_held`); a hollow has room just where its side goes the way of the side it is moved from (`hollow_room`); an arc that touched an
 opened face meets it at one place within the kernel's reach (`once_met`), where else it is a tie (`crossings_tie`); a
-torus and each that it is the offset of keep off their axis (`ring_clear`), where else they reach it (`ring_met`); the solid
+torus and each that it is the offset of keep off their axis (`ring_clear`), where else they reach it (`ring_met`); an arc
+keeps off its axis at each of its points (`axis_kept`); what ends on a circle keeps off its quarter points by more than
+the tolerance of a shell (`quarter_kept`); a line about an axis rises enough to make a cone (`rise_kept`); the solid
 that a face is of is among those it may be of, and what the face says holds for each of them (`owner_among`,
 `said_own`); and what is said of a wall depends on the faces of its own shell alone (`credit_own`). What was wrong before
 is a `decide` theorem of each kind.
@@ -19,7 +21,8 @@ is a `decide` theorem of each kind.
 The namespace is that of the package's first module, which the runner's audit asks for.
 
 Assumptions. The limits are measured on the kernel and not proved: 0.001 mm for a shell, 1e-10 of the squares for an
-arc through a point, 1e-4 of a box for the table's writer, a tenth of the rest of its circle for an arc. OpenCascade is not modelled: that it draws what has room is
+arc through a point, 1e-4 of a box for the table's writer, a tenth of the rest of its circle for an arc, 1e-7 of its
+length for a cone. That the cosine falls up to an odd half turn and rises after it is a hypothesis of `axis_kept`. OpenCascade is not modelled: that it draws what has room is
 what the tests against the kernel say. Numbers here are exact, those of the code are doubles, and lengths come as
 numbers, for their square roots are not modelled. `hollow_room` is of a wall between two square corners. That faces which
 hang together through edges of two trims are of one solid is assumed, and that a solid has a surface by rule on each of
@@ -374,6 +377,78 @@ is none. -/
 theorem fault_cut : 0 < ring (24167919/1000000) [10787790/1000000]
     ∧ ring (24167919/1000000) [27228631/1000000, 10787790/1000000] < 0 := by decide +kernel
 
+/-! ## An arc that bulges to its axis (review of 2027-01-01) -/
+
+/-- The angle from `first` to `last` that is nearest to `angle`. -/
+def nearest (angle first last : Rat) : Rat := smaller (larger angle first) last
+
+theorem nearest_on {angle first last : Rat} (h : first ≤ last) :
+    first ≤ nearest angle first last ∧ nearest angle first last ≤ last := by
+  unfold nearest smaller larger
+  constructor <;> (repeat' split) <;> grind
+
+/-- `f` falls to `bottom` and rises after it, as far as `half` to either side: the cosine about an odd half turn. -/
+def Valley (f : Rat → Rat) (bottom half : Rat) : Prop :=
+  (∀ a b, bottom - half ≤ a → a ≤ b → b ≤ bottom → f b ≤ f a) ∧
+    ∀ a b, bottom ≤ a → a ≤ b → b ≤ bottom + half → f a ≤ f b
+
+/-- No angle of the arc within `half` of the bottom is lower than the nearest one. -/
+theorem nearest_least {f : Rat → Rat} {bottom half first last v : Rat} (valley : Valley f bottom half)
+    (low : first ≤ v) (high : v ≤ last) (near : bottom - half ≤ v ∧ v ≤ bottom + half) :
+    f (nearest bottom first last) ≤ f v := by
+  obtain ⟨falls, rises⟩ := valley
+  unfold nearest smaller larger
+  by_cases side : v ≤ bottom
+  · apply falls v _ near.1 <;> (repeat' split) <;> grind
+  · refine rises _ v ?_ ?_ near.2 <;> (repeat' split) <;> grind
+
+/-- While the room at each bottom is above zero, every point of the arc is off the axis. -/
+theorem axis_kept {f : Rat → Rat} {major minor half first last v : Rat} {bottoms : List Rat} (radius : 0 ≤ minor)
+    (valleys : ∀ b ∈ bottoms, Valley f b half) (guards : ∀ b ∈ bottoms, 0 < major + minor * f (nearest b first last))
+    (low : first ≤ v) (high : v ≤ last) (covered : ∃ b ∈ bottoms, b - half ≤ v ∧ v ≤ b + half) :
+    0 < major + minor * f v := by
+  obtain ⟨b, mb, near⟩ := covered
+  have lowest := nearest_least (valleys b mb) low high near
+  have := Rat.mul_nonneg radius (show 0 ≤ f v - f (nearest b first last) by grind)
+  have := guards b mb
+  grind
+
+/-- An arc of 4 mm about 6 mm from the axis, moved by 2.01 mm: its lowest point is past the axis. -/
+theorem fault_bulge : (6 : Rat) + (4 + 201/100) * (-1) < 0 ∧ (0 : Rat) < 6 + (4 + 199/100) * (-1) := by decide +kernel
+
+/-! ## A cut beside the seam of a hollow (review of 2027-01-01) -/
+
+/-- `past` is how far an end is past a quarter point, of `quarter` to the next: angles on a circle of `radius`. -/
+def quarterRoom (past quarter radius : Rat) : Rat := smaller past (quarter - past) - 1/1000 / radius
+
+/-- The end is over 0.001 mm of the circle from both. -/
+theorem quarter_kept {past quarter radius : Rat} (positive : 0 < radius) (guard : 0 < quarterRoom past quarter radius) :
+    1/1000 < radius * past ∧ 1/1000 < radius * (quarter - past) := by
+  have both : 0 < smaller (past - 1/1000 / radius) (quarter - past - 1/1000 / radius) := by
+    unfold quarterRoom at guard; unfold smaller at *; split at guard <;> split <;> grind
+  obtain ⟨low, high⟩ := smaller_pos both
+  have back : 1/1000 / radius * radius = 1/1000 := Rat.div_mul_cancel (by grind)
+  have := Rat.mul_pos positive low
+  have := Rat.mul_pos positive high
+  constructor <;> grind
+
+/-- Half a thousandth past the seam of a circle of 0.4 mm: 0.00125 radians, which the table could hold. -/
+theorem fault_seam : quarterRoom (125/100000) (15707/10000) (4/10) < 0 ∧ (1/10000 : Rat) < 125/100000 := by
+  decide +kernel
+
+/-! ## A cone that is as good as flat (review of 2027-01-01) -/
+
+def riseRoom (rise length : Rat) : Rat := rise - length * (2/10000000)
+
+/-- It rises by more than the 1e-7 of its length that the kernel asks. -/
+theorem rise_kept {rise length : Rat} (positive : 0 ≤ length) (guard : 0 < riseRoom rise length) :
+    length * (1/10000000) < rise := by
+  unfold riseRoom at guard
+  grind
+
+/-- 0.0001 mm on 1,460 mm. -/
+theorem fault_flat : riseRoom (1/10000) 1460 < 0 := by decide +kernel
+
 end VertexOwner
 
 #print axioms VertexOwner.blend_touches
@@ -412,3 +487,11 @@ end VertexOwner
 #print axioms VertexOwner.ring_clear
 #print axioms VertexOwner.ring_met
 #print axioms VertexOwner.fault_cut
+#print axioms VertexOwner.nearest_on
+#print axioms VertexOwner.nearest_least
+#print axioms VertexOwner.axis_kept
+#print axioms VertexOwner.fault_bulge
+#print axioms VertexOwner.quarter_kept
+#print axioms VertexOwner.fault_seam
+#print axioms VertexOwner.rise_kept
+#print axioms VertexOwner.fault_flat

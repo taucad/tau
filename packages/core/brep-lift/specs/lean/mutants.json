@@ -262,5 +262,37 @@
     "find": "mul(sqrt(max(least, term(0))), radius)",
     "replace": "sqrt(max(least, term(0)))",
     "test": "src/root.differential.test.ts"
+  },
+  {
+    "id": "nearest-past-the-end",
+    "drift": "an arc is taken to go on past its end, to where it would be nearest to its axis",
+    "file": "src/room.ts",
+    "find": "return min(max(angle, from), to);",
+    "replace": "return max(angle, from);",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "seam-without-the-tolerance",
+    "drift": "a cut may end within the tolerance of a shell of the seam of its hollow",
+    "file": "src/room.ts",
+    "find": "sub(min(past, sub(quarter, past)), div(shellTolerance, radius))",
+    "replace": "min(past, sub(quarter, past))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "seam-of-one-side",
+    "drift": "only the quarter point before the end is kept off",
+    "file": "src/room.ts",
+    "find": "sub(min(past, sub(quarter, past)), div(shellTolerance, radius))",
+    "replace": "sub(past, div(shellTolerance, radius))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "flat-whatever-the-length",
+    "drift": "a long cone may be as good as flat",
+    "file": "src/room.ts",
+    "find": "sub(rise, mul(length, 2e-7))",
+    "replace": "rise",
+    "test": "src/room.differential.test.ts"
   }
 ]

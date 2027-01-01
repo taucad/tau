@@ -14,7 +14,19 @@ import type { SlotResolver } from '#expression.js';
 import { loadModel } from '#fixtures.test-support.js';
 import { finish } from '#lift.js';
 import { committedTrace, fractionOf, goldensOf, isUpdating, randomOf } from '#oracle.test-support.js';
-import { aheadOf, betweenRoom, boxRoom, onceRoom, rimRoom, ringRoom, trimOf, wallRoom } from '#room.js';
+import {
+  aheadOf,
+  betweenRoom,
+  boxRoom,
+  nearestOf,
+  onceRoom,
+  quarterRoom,
+  rimRoom,
+  ringRoom,
+  riseRoom,
+  trimOf,
+  wallRoom,
+} from '#room.js';
 import { guardBooleans } from '#rules/booleans.js';
 import { interpret } from '#rules/interpret.js';
 import { liftInterpreter } from '#rules/interpreter.js';
@@ -225,7 +237,33 @@ const ringsOf = (seed: number, count: number): Asked[] => {
     };
   });
 };
-const questions = [...generate(20_261_231, 120), ...arcsOf(20_270_101, 120), ...ringsOf(20_270_102, 120)];
+/** An arc's angles and another one; an end past a quarter point; a line that rises about an axis. */
+const reviewedOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const between = (low: number, high: number): number => Math.round((low + random() * (high - low)) * 1024) / 1024;
+  return Array.from({ length: count }, (_, index) => {
+    const line = (name: string, ...values: readonly number[]): string =>
+      `${name} ${values.map((value) => fractionOf(value)).join(' ')}`;
+    if (index % 3 === 0) {
+      const [angle, from, sweep] = [between(-9, 9), between(-6, 3), between(0, 6)];
+      const answer = (): number => nearestOf(math, term(angle), [term(from), term(from + sweep)]).v;
+      return { line: line('NEAREST', angle, from, from + sweep), size: 9, answer };
+    }
+    if (index % 3 === 1) {
+      const [past, quarter, radius] = [between(-0.125, 1.75), 1.5, between(0.0625, 2)];
+      const answer = (): number => quarterRoom(math, [term(past), quarter], term(radius)).v;
+      return { line: line('QUARTER', past, quarter, radius), size: 2, answer };
+    }
+    const [rise, length] = [between(-0.5, 0.5), between(1, 4000)];
+    return { line: line('RISE', rise, length), size: 4000, answer: () => riseRoom(math, term(rise), term(length)).v };
+  });
+};
+const questions = [
+  ...generate(20_261_231, 120),
+  ...arcsOf(20_270_101, 120),
+  ...ringsOf(20_270_102, 120),
+  ...reviewedOf(20_270_103, 360),
+];
 const builds = facesOf(20_261_232, 120);
 const shells = [0, 1, 2];
 const sorted = (walls: Iterable<number>): string => [...new Set(walls)].toSorted((a, b) => a - b).join(',');

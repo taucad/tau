@@ -237,6 +237,19 @@ const moved: Record<string, string> = {
   'swept-blend.ts': `makeCylinder(12, 22).fillet(5, (e) => e.inPlane('XY')).shell(-(p.x + 1.5), (f) => f.inPlane('XY', 22))`,
   'swept-arc.ts': `draw([0, 0]).hLineTo(7).tangentArc(5, 5).vLineTo(22).hLineTo(0).close().sketchOnPlane('XZ').revolve()
     .shell(-(p.x + 1.5), (f) => f.inPlane('XY', 22))`,
+  // An arc of the bore that bulges to the axis, with nothing to cut it: past a wall of 2 mm the kernel's own solid
+  // crosses its axis. Where the arc ends before its point nearest to the axis, the wall beside it says so.
+  'bulge-arc.ts': `draw([6, 0]).hLineTo(18).tangentArc(4, 4).vLineTo(18).hLineTo(14).vLineTo(8).hLineTo(6).tangentArc(0, -8).close()
+    .sketchOnPlane('XZ').revolve().shell(-(p.x + 1), (f) => f.inPlane('XY', 18))`,
+  'bulge-wall.ts': `draw([6, 0]).hLineTo(18).tangentArc(4, 4).vLineTo(18).hLineTo(2).vLineTo(4).tangentArcTo([6, 0]).close()
+    .sketchOnPlane('XZ').revolve().shell(-(p.x + 1), (f) => f.inPlane('XY', 18))`,
+  // The kernel joins the corner of a cut to the end of a seam within 0.001 mm, the tolerance of the shell.
+  'hollow-seam.ts': `drawCircle(0.45).sketchOnPlane('XY').extrude(0.3).shell(0.05, (f) => f.inPlane('XY'))
+    .cut(makeBox([-1, -1, -1], [0.05, p.x + 0.2, 1]))`,
+  // Less than 1e-7 of its length high, a cone is a free-form face to the kernel.
+  'flat-cone.ts': `draw([0, 30]).hLineTo(1760).lineTo([300, 510 - p.x]).hLineTo(0).close().sketchOnPlane('XZ').revolve()`,
+  // Its tool starts level with the bottom: once it cuts, the kernel writes that plane from the other side.
+  'level-cut.ts': `drawRectangle(30, 20).sketchOnPlane('XY').extrude(10).cut(makeBaseBox(50, 50, 10).translateZ(p.x - 10))`,
   // A ball and a cone are cut in exact circles of any size, until the wall comes to the centre, or the hollow to the tip.
   'cut-ball.ts': `draw([0, 0]).hLineTo(9).threePointsArcTo([9, 8], [Math.sqrt(97), 4]).hLineTo(0).close().sketchOnPlane('XZ')
     .revolve().shell(p.x + 1, (f) => f.parallelTo('XY'))`,
@@ -752,6 +765,13 @@ describe('boolean guards', () => {
     ['cut-arc.ts', 'the opened face cuts the offset of an arc that is no ring', 1],
     ['cut-arc-base.ts', 'the offset of an arc is cut and no ring at the base', 1],
     ['cut-belt.ts', 'two opened faces cut the offset of an arc that is no ring', 0.6],
+    ['bulge-arc.ts', 'the offset of an arc just comes to its axis', 1],
+    ['bulge-arc.ts', 'the offset of an arc goes past its axis', 1.01],
+    ['bulge-arc.ts', 'the same with a thick wall', 4],
+    ['bulge-wall.ts', 'the wall beside an arc comes to the axis', 1.01],
+    ['hollow-seam.ts', 'a cut comes to the seam of a hollow', -0.1991],
+    ['hollow-seam.ts', 'the same just out of reach of the table', -0.19985],
+    ['flat-cone.ts', 'a cone gets as good as flat', 479.9998999],
     ['cut-ball.ts', 'a wall comes near the centre of a ball', 4],
     ['cut-cone.ts', 'the hollow of a cone comes to its tip', 2.8],
     ['arc-rim-below.ts', 'an arc of an outline drawn clockwise does not reach the opened face', 1.15],
@@ -946,6 +966,12 @@ describe('boolean guards', () => {
     ['swept-blend.ts', 7.5],
     ['swept-arc.ts', 0.5],
     ['swept-arc.ts', 7.5],
+    ['bulge-arc.ts', 0.99],
+    ['bulge-wall.ts', 0.98],
+    ['hollow-seam.ts', -0.1988],
+    ['flat-cone.ts', 479.999],
+    ['level-cut.ts', 1],
+    ['level-cut.ts', 9.9],
     ['cut-ball.ts', 3.5],
     ['cut-cone.ts', 2.6],
     ['arc-rim-below.ts', 1],

@@ -30,14 +30,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@taucad/ui/components/textarea';
 
 /**
- * One sketch file: its path under the guide and its source, imported with `?raw`. TypeScript sketches
- * and `csharp` sketches are compiled and `kcl` sketches parsed and run by the checker; a `python`, `openscad`
- * or `json` sketch is shown as a source excerpt.
+ * One sketch file: its path under the guide and its source, imported with `?raw`. TypeScript, `csharp`
+ * and `swift` sketches are compiled and `kcl` sketches parsed and run by the checker; a `python`, `openscad`
+ * or `json` sketch is shown as a source excerpt. Swift has no grammar in `@taucad/grammars` yet, so a
+ * `swift` sketch is shown without syntax colours.
  */
 export type Sketch = Readonly<{
   file: string;
   source: string;
-  language?: 'typescript' | 'tsx' | 'csharp' | 'python' | 'kcl' | 'openscad' | 'json' | 'wgsl';
+  language?: 'typescript' | 'tsx' | 'csharp' | 'swift' | 'python' | 'kcl' | 'openscad' | 'json' | 'wgsl';
 }>;
 
 /** Output of `check-design.mjs`, imported from `design/evidence.json`. */
@@ -47,6 +48,8 @@ export type Evidence = Readonly<{
   dotnet?: string;
   /** The kcl-wasm-lib version that parsed and ran the KCL sketches, when there are any. */
   kcl?: string;
+  /** The Swift compiler that type-checked the Swift sketches, when there are any. */
+  swift?: string;
   project: string;
   files: Readonly<
     Record<
@@ -463,8 +466,8 @@ function Markdown({ text, inline = false }: Readonly<{ text: string; inline?: bo
 function Code({ sketch, evidence }: { sketch: Sketch; evidence?: Evidence }): React.JSX.Element {
   const [highlighted, setHighlighted] = useState<HighlightSegment[][]>();
   const language = sketch.language ?? 'typescript';
-  // TypeScript and C# sketches are compiled and KCL sketches run; anything else is a source excerpt.
-  const compiled = language === 'typescript' || language === 'csharp' || language === 'kcl';
+  // TypeScript, C# and Swift sketches are compiled and KCL sketches run; anything else is a source excerpt.
+  const compiled = language === 'typescript' || language === 'csharp' || language === 'swift' || language === 'kcl';
   const checked = compiled ? evidence?.files[sketch.file] : undefined;
   // Inferred types replace the `^?` marker lines, so the reader sees what the compiler saw.
   const source = useMemo(() => {
@@ -1420,6 +1423,7 @@ function Guide({ guide }: { guide: ApiGuide }): React.JSX.Element {
     checkedFiles.some((file) => /\.tsx?$/.test(file)) && `TypeScript ${guide.evidence.typescript}`,
     guide.evidence.dotnet !== undefined && `.NET ${guide.evidence.dotnet}`,
     guide.evidence.kcl !== undefined && `KCL ${guide.evidence.kcl}`,
+    guide.evidence.swift !== undefined && `Swift ${guide.evidence.swift}`,
   ].filter(Boolean);
   const chapters = guide.chapters ?? [];
   const settlements = useMemo(() => settlementsOf(guide.decisions), [guide.decisions]);

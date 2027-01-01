@@ -76,11 +76,19 @@ the checker writes to `node_modules/.cache/check-design/`. Expected misuse is a
 `// expect-error CSxxxx` line, which fails unless the next line raises that error. Python and OpenSCAD
 sketches stay source excerpts; Python's child skill requires separate runnable evidence.
 
+A guide that designs a Swift surface adds `design/**/*.swift` and passes `--swift <swiftc>` (default:
+`swiftc` on PATH). Each directory under `design/` type-checks as one module together with
+`design/shared/`, in Swift 6 mode with warnings as errors, so two options may declare the same names.
+Expected misuse is a `// expect-error: <text>` line, which fails unless the next line raises an error
+whose message contains that text. Swift has no `// ^?` queries. A Linux toolchain has no SwiftUI or
+WebKit; the Swift child skill says how a guide stands in for them and what that leaves unverified.
+
 KCL sketches (`design/**/*.kcl`) parse and run with the workspace's `@taucad/kcl-wasm-lib` against a
 mock engine, with no Zoo connection: each directory's `main.kcl` runs with its siblings importable, or
 every file runs when there is none. Parse issues, warnings and a failed run are diagnostics at the
 file and line KCL reports. The renderer highlights every sketch language, KCL included, with the
-Lezer grammars from `@taucad/grammars`; a guide passes nothing for it.
+Lezer grammars from `@taucad/grammars`; a guide passes nothing for it. Swift has no grammar there yet, so
+a Swift sketch is shown without syntax colours.
 
 ## Serve and build
 

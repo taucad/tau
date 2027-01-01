@@ -1,13 +1,14 @@
 ---
 name: create-api
-description: Designs or revises a public API in TypeScript, Python, KCL, or C# as a browser-viewable DX guide before implementation. Use for exported APIs, authoring syntax, wire-visible names, tool surfaces, or a DX/AX review; select the language-specific child skill for idioms and checks.
+description: Designs or revises a public API in TypeScript, Python, KCL, C#, or Swift as a browser-viewable DX guide before implementation. Use for exported APIs, authoring syntax, wire-visible names, tool surfaces, or a DX/AX review; select the language-specific child skill for idioms and checks.
 ---
 
 # Create an API design guide
 
 This is the shared review workflow. Compose the relevant language skill:
 [TypeScript](../create-ts-api/SKILL.md), [Python](../create-python-api/SKILL.md),
-[KCL](../create-kcl-api/SKILL.md), or [C#](../create-csharp-api/SKILL.md).
+[KCL](../create-kcl-api/SKILL.md), [C#](../create-csharp-api/SKILL.md), or
+[Swift](../create-swift-api/SKILL.md).
 For mixed-language contracts, compose each relevant child into **one** guide and one owning research
 document. Use [create-research](../create-research/SKILL.md) and its
 [artifact contract](../create-research/artifacts.md). A guide proposes an API; it does not implement it.

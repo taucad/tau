@@ -328,7 +328,7 @@ final class ModelCatalog {
         if let model = known.first(where: { $0.id == id }) { return model.name }
         // Before the first list arrives: “openai-gpt-6.2-sol” reads “GPT-6.2 Sol”.
         let words = id.split(separator: "-").dropFirst().filter { $0 != "claude" }.map { $0 == "gpt" ? "GPT" : $0.capitalized }
-        return words.joined(separator: " ").replacing("GPT ", with: "GPT-")
+        return words.joined(separator: " ").replacing("GPT ", with: "GPT-").replacing(/\b(\d) (\d)\b/) { "\($0.1).\($0.2)" }
     }
 }
 

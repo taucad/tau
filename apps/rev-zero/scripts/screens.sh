@@ -450,7 +450,8 @@ said() {
     # The model said nothing at first, and in the second one never.
     threads-started) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: [2-9], by the app: 0, blank: 0$' "$log" ;;
     threads-silent) grep '^threads: ' "$log" || true; grep -Eq '^threads: answers: ([2-9]), by the app: \1, blank: 0$' "$log" ;;
-    threads-gathered | threads-marks | threads-search | threads-failed | threads-interrupted | threads-tasks-left | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" ;;
+    threads-gathered) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" ;;
+    threads-marks | threads-search | threads-failed | threads-interrupted | threads-tasks-left | threads-news) grep '^threads: ' "$log" || true; grep -Fxq 'threads: messages that went by title: 3' "$log" && grep -Fxq 'threads: their line: 2 threads' "$log" && grep -Fxq 'threads: stands: failed, idle' "$log" ;;
     threads-lost | threads-steps) grep '^threads: ' "$log" || true; grep -Fxq 'threads: lost: 1, step: A message did not arrive' "$log" ;;
     # What does not build is refused with the reason, and the model stays.
     steps-refused)

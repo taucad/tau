@@ -34,8 +34,8 @@ enum DemoTeam {
             defer { isHolding = false }
             while !unpaid.contains(member.title) { try await Task.sleep(for: .milliseconds(200)) }
         }
-        asked.append(member.pick.model)
-        if out.contains(member.pick.model) { throw GatewayError.status(503, nil, name: .modelOut, backIn: 3_600) }
+        asked.append(.init(by: member.title, model: member.pick.model))
+        if out.contains(member.pick.model) || broken.contains(member.title) { throw GatewayError.status(503, nil, name: .modelOut, backIn: 3_600) }
         if unpaid.contains(member.title) { throw GatewayError.credit(needs: Demo.price) }
         while let gate = gates[member.title], script[member.title]?.count == gate { try await Task.sleep(for: .milliseconds(50)) }
         guard let replies = script[member.title], let next = replies.first else { return nil }
@@ -43,9 +43,12 @@ enum DemoTeam {
         return next
     }
 
-    /// The models that are out, and how often one of them was asked.
+    /// The models that are out, and who asked which.
     private static var out: Set<String> = []
-    private static var asked: [String] = []
+    private static var asked: [Asked] = []
+    private struct Asked { let by, model: String }
+    /// Those whose model is out, whichever it is.
+    private static var broken: Set<String> = []
 
     /// Those whose next answer nobody can pay for.
     private static var unpaid: Set<String> = []
@@ -582,10 +585,20 @@ enum DemoTeam {
         try await Task.sleep(for: .seconds(1))
         func thread(_ place: Int) -> TeamMember? { team.members.first { $0.title == titles[place] } }
         // As they would stand after a day of work.
-        thread(1)?.aside = .init(outcome: .failed, reports: false, isResolved: false)
-        thread(2)?.aside = .init(outcome: .stopped, reports: false, isResolved: false)
+        if let failed = thread(1), let stopped = thread(2), ["threads-marks", "threads-search", "threads-failed", "threads-interrupted", "threads-tasks-left", "threads-news"].contains(view) {
+            (broken, gates, script[""]) = ([failed.title], [stopped.title: 1], [says("")])
+            _ = app.switchModel("claude-opus-5-6", .one, in: team.project, of: failed)
+            team.say("Make it softer over bumps", to: failed.id)
+            try await become { team.standing(of: failed) == .open(status: .failed) }
+            team.say("Turn the engine around", to: stopped.id)
+            try await become { team.isAtWork(stopped.id) }
+            team.stop(stopped.id)
+            (broken, gates) = ([], [:])
+            try await become { team.isIdle && !app.agent.isWorking }
+            print("threads: stands: \(team.standing(of: failed).name), \(team.standing(of: stopped).name)") // lint: allow read by CI
+        }
         thread(3)?.tasks = [.init(title: "Shape the wheel", state: .done), .init(title: "Put the sticks on joints", state: .open)]
-        if view != "threads-news" { for member in team.members { member.seenAt = .now } } else { thread(0)?.seenAt = .distantPast }
+        for member in team.members where view != "threads-news" || member !== thread(0) { team.saw(member) }
         switch view {
         case "threads-marks", "threads-search", "threads-news": app.showSessions()
         case "threads-failed": thread(1).map(app.open)
@@ -897,14 +910,14 @@ enum DemoTeam {
         script = ["": [says("")], "Hands": [says("They are green.")]]
         team.say("Make them green", to: hands.id)
         try await become { stands(hands) == "failed" }
-        let times = Self.asked.count { $0 == models[1] }
+        let times = Self.asked.count { $0.by == hands.title && $0.model == models[1] }
         let card = Matter.thread(hands, of: team, in: app)
         let steps = [card?.remedy.first, card?.remedy.second].compactMap { $0.map { "\($0)" } }.joined(separator: " and ")
         let isQuiet = !hands.chat.contains { $0.role == .problem }
         _ = pick(models[2], .project)
         team.say("Go on.", to: hands.id)
         try await become { rests(team) && hands.chat.last?.text == "They are green." }
-        tell("model out", "asked \(times) time", "offers \(steps)", "not in the conversation: \(isQuiet)", "then \(stands(hands))", "by \(hands.speaker.map { String($0.split(separator: "-")[1]) } ?? "nobody")")
+        tell("model out", "asked \(times) time", "offers \(steps)", "not in the conversation: \(isQuiet)", "then \(stands(hands))", "by \(hands.chat.last?.author.map { String($0.split(separator: "-")[1]) } ?? "nobody")")
         out = []
 
         // The app is closed in the middle of it. One offer stands for all, and one tap lets them go on.

@@ -37,7 +37,7 @@
   // The script's own code can change what these lead to, so each is taken before it runs.
   const { isArray } = Array;
   const { entries, fromEntries, getPrototypeOf, hasOwn } = Object;
-  const { isFinite } = Number;
+  const { isFinite: isNumber } = Number;
   const { stringify } = JSON;
   const plain = Object.prototype;
 
@@ -49,9 +49,10 @@
   const place = (source) =>
     source && hasOwn(modules, source.fileName) ? [modules[source.fileName].at, source.lineNumber] : null;
 
+  // oxlint-disable-next-line typescript/no-extraneous-class -- Only its kind tells a word from the script's own plain data.
   class Element {
-    constructor(word, props, children, at) {
-      Object.assign(this, { word, props, children, at });
+    constructor(said) {
+      Object.assign(this, said);
     }
   }
 
@@ -66,7 +67,7 @@
       return value;
     }
     if (typeof value === 'number') {
-      return isFinite(value) ? value : { $not: String(value) };
+      return isNumber(value) ? value : { $not: String(value) };
     }
     if (depth > 16) {
       return { $not: 'something too deep' };
@@ -105,6 +106,7 @@
     };
   };
 
+  // oxlint-disable-next-line eslint/max-params -- The step that reads JSX decides what it is given.
   const jsx = (type, props, key, _, source) => {
     const { children, ...rest } = props ?? {};
     if (typeof type === 'function') {
@@ -116,7 +118,12 @@
     if (typeof type !== 'string') {
       throw new TypeError(`A component here is ${typeof type}, which is no component`);
     }
-    return new Element(type, key === undefined ? rest : { key, ...rest }, flat(children), place(source));
+    return new Element({
+      word: type,
+      props: key === undefined ? rest : { key, ...rest },
+      children: flat(children),
+      at: place(source),
+    });
   };
 
   // `sel.R1.pin1` is the text ".R1 > .pin1", and `sel.net.GND` is "net.GND", as tscircuit has them.

@@ -7,14 +7,17 @@
 // that was there before. No test is run.
 //
 //   git clone https://github.com/tscircuit/core /tmp/tscircuit && git -C /tmp/tscircuit checkout da6ca1e
-//   bun scripts/tscircuit_answers.ts /tmp/tscircuit core/examples/tscircuit/answers.tsv /tmp/answers [<a checkout of Tau>]
+//   bun scripts/tscircuit-answers.ts /tmp/tscircuit core/examples/tscircuit/answers.tsv /tmp/answers [<a checkout of Tau>]
 //
 // The third path gets each answer in full, to look at where the two differ. It takes a few minutes, and goes on where it was.
+/* oxlint-disable typescript/no-explicit-any, typescript/no-unsafe-argument, typescript/no-unsafe-assignment, typescript/no-unsafe-call, typescript/no-unsafe-return, typescript/prefer-nullish-coalescing -- tscircuit and TypeScript come from a path that is given, so nothing here knows their types. */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const [source = '', out = '', full = '', tau = resolve(import.meta.dir, '../../..'), worker] = process.argv.slice(2);
+const [source = '', out = '', full = '', tau = resolve(import.meta.dir, '../../..'), worker] = process.argv.slice(
+  2,
+) as Array<string | undefined>;
 const modules = `${tau}/packages/plugins/tscircuit/node_modules`;
 const { default: ts } = await import(`${tau}/node_modules/typescript/lib/typescript.js`);
 
@@ -26,12 +29,12 @@ const pieces = (): Piece[] => {
   const seen = new Set<string>();
   const root = `${source}/tests`;
   for (const file of (readdirSync(root, { recursive: true }) as string[])
-    .filter((f) => /\.test\.tsx$/.test(f))
+    .filter((f) => f.endsWith('.test.tsx'))
     .sort()) {
     const text = readFileSync(`${root}/${file}`, 'utf8');
     const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const visit = (node: any): void => {
-      if (ts.isCallExpression(node) && /\.add$/.test(node.expression.getText()) && node.arguments.length === 1) {
+      if (ts.isCallExpression(node) && node.expression.getText().endsWith('.add') && node.arguments.length === 1) {
         let given: any = node.arguments[0];
         while (ts.isParenthesizedExpression(given)) {
           given = given.expression;
@@ -84,22 +87,22 @@ const stands = (piece: any): boolean => {
   return stands;
 };
 
-const kinds: Record<string, string> = {
-  simple_push_button: 'pushbutton',
-  simple_power_source: 'battery',
-  simple_voltage_source: 'voltagesource',
-  simple_pin_header: 'pinheader',
-  simple_test_point: 'testpoint',
-};
-const numbers: Record<string, string> = {
-  resistance: 'resistance',
-  capacitance: 'capacitance',
-  inductance: 'inductance',
-  max_resistance: 'maxResistance',
-  frequency: 'frequency',
-  voltage: 'voltage',
-  current_rating_amps: 'currentRating',
-};
+const kinds = new Map([
+  ['simple_push_button', 'pushbutton'],
+  ['simple_power_source', 'battery'],
+  ['simple_voltage_source', 'voltagesource'],
+  ['simple_pin_header', 'pinheader'],
+  ['simple_test_point', 'testpoint'],
+]);
+const numbers = new Map([
+  ['resistance', 'resistance'],
+  ['capacitance', 'capacitance'],
+  ['inductance', 'inductance'],
+  ['max_resistance', 'maxResistance'],
+  ['frequency', 'frequency'],
+  ['voltage', 'voltage'],
+  ['current_rating_amps', 'currentRating'],
+]);
 
 /** The parts with their pins and numbers, and which pins are one net under which words, as `said` of the example writes it. */
 const told = (all: any[]): string => {
@@ -109,7 +112,7 @@ const told = (all: any[]): string => {
       .filter((it) => it.is_subcircuit)
       .map((it) => [it.subcircuit_id, it]),
   );
-  // tscircuit gives an unnamed circuit no name. Ours is numbered in the order of the tree.
+  // An unnamed circuit has no name in tscircuit. Ours is numbered in the order of the tree.
   const unnamed = new Map<string, number>();
   for (const it of circuits.values()) {
     if (it.parent_subcircuit_id && !it.name) {
@@ -135,11 +138,11 @@ const told = (all: any[]): string => {
   const lines = parts.map((part) => {
     const pins = ports
       .filter((it) => it.source_component_id === part.source_component_id)
-      .map(called)
+      .map((it) => called(it))
       .sort();
-    const given = Object.entries(numbers).filter(([key]) => typeof part[key] === 'number');
+    const given = [...numbers].filter(([key]) => typeof part[key] === 'number');
     const said = given.map(([key, name]) => `${name}=${part[key].toExponential(5)}`).sort();
-    const kind = kinds[part.ftype] ?? String(part.ftype).replace(/^simple_/, '');
+    const kind = kinds.get(part.ftype) ?? String(part.ftype).replace(/^simple_/, '');
     return ['part', names.get(part.source_component_id), kind, ...said, `[${pins.join(' ')}]`].join(' ');
   });
   const up = new Map<string, string>();
@@ -152,17 +155,23 @@ const told = (all: any[]): string => {
     return above === id ? id : top(above);
   };
   const nets = of('source_net');
-  nets.forEach((it) => top(it.source_net_id));
+  for (const it of nets) {
+    top(it.source_net_id);
+  }
   for (const trace of of('source_trace')) {
     const ends = [...trace.connected_source_port_ids, ...trace.connected_source_net_ids];
-    ends.forEach((end) => up.set(top(end), top(ends[0])));
+    for (const end of ends) {
+      up.set(top(end), top(ends[0]));
+    }
   }
   const sets = new Map<string, { pins: string[]; words: string[] }>();
   const set = (id: string) => sets.get(top(id)) ?? sets.set(top(id), { pins: [], words: [] }).get(top(id))!;
   for (const port of ports.filter((it) => up.has(it.source_port_id))) {
     set(port.source_port_id).pins.push(`${names.get(port.source_component_id)}.${called(port)}`);
   }
-  nets.forEach((it) => set(it.source_net_id).words.push([...within(it.subcircuit_id), it.name].join('/')));
+  for (const it of nets) {
+    set(it.source_net_id).words.push([...within(it.subcircuit_id), it.name].join('/'));
+  }
   for (const { pins, words } of sets.values()) {
     if (pins.length + words.length > 0) {
       lines.push(`net [${pins.sort().join(' ')}] ${[...new Set(words)].sort().join(' ')}`.trimEnd());
@@ -177,12 +186,16 @@ const answer = async (text: string, lib: any): Promise<string> => {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const made: any = {};
-  // oxlint-disable-next-line typescript/no-implied-eval -- These are tscircuit's own tests, read at one commit.
+  // oxlint-disable-next-line typescript/no-implied-eval, eslint/no-new-func -- These are tscircuit's own tests, read at one commit.
   new Function('exports', 'require', code)(made, () => lib.jsx);
   const circuit = new lib.core.RootCircuit({ platform: { autorouter: 'auto', placementDrcChecksDisabled: true } });
   Object.assign(circuit, { pcbDisabled: true, schematicDisabled: true, pcbRoutingDisabled: true });
   circuit.add(lib.react.createElement(made.main, {}));
-  const late = new Promise((_, no) => setTimeout(() => no(new Error('did not end in 20 s')), 20_000));
+  const late = new Promise((_resolve, reject) => {
+    setTimeout(() => {
+      reject(new Error('did not end in 20 s'));
+    }, 20_000);
+  });
   await Promise.race([circuit.renderUntilSettled(), late]);
   const all = circuit.getCircuitJson();
   const wrong = all
@@ -195,10 +208,12 @@ mkdirSync(full, { recursive: true });
 const all = pieces();
 const place = (at: number) => `${full}/${String(at).padStart(4, '0')}.txt`;
 if (worker !== undefined) {
+  const react = await import(`${modules}/react/index.js`);
+  const jsx = await import(`${modules}/react/jsx-runtime.js`);
   const lib = {
     core: await import(`${modules}/@tscircuit/core/dist/index.js`),
-    react: (await import(`${modules}/react/index.js`)).default,
-    jsx: (await import(`${modules}/react/jsx-runtime.js`)).default,
+    react: react.default,
+    jsx: jsx.default,
   };
   process.on('unhandledRejection', () => undefined).on('uncaughtException', () => undefined);
   const [part = 0, parts = 1] = worker.split('/').map(Number);
@@ -206,8 +221,9 @@ if (worker !== undefined) {
     if (at % parts === part && !existsSync(place(at))) {
       // Left as it is when the piece takes this program with it.
       writeFileSync(place(at), 'failed: did not end');
+      // oxlint-disable-next-line eslint/no-await-in-loop -- One at a time, in its own place.
       const made = await answer(piece.text, lib).catch(
-        (error) => `failed: ${String(error?.message ?? error).split('\n')[0]}`,
+        (error: unknown) => `failed: ${String(error instanceof Error ? error.message : error).split('\n')[0]}`,
       );
       writeFileSync(place(at), made);
     }
@@ -217,6 +233,7 @@ if (worker !== undefined) {
 await Promise.all(
   [0, 1, 2].map(async (part) => {
     while (all.some((_, at) => at % 3 === part && !existsSync(place(at)))) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- It starts again only after the one before has ended.
       await Bun.spawn([process.execPath, import.meta.path, source, out, full, tau, `${part}/3`], {
         stdout: 'ignore',
         stderr: 'ignore',

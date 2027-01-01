@@ -673,6 +673,8 @@ const config = [
       // Models that Rev0 opens. Replicad is inside that app and not a package here.
       'apps/rev-zero/content/**',
       'apps/rev-zero/core/workshop/**',
+      // Circuits as a person writes them.
+      'apps/rev-zero/core/examples/tscircuit/own/**',
       'node_modules',
       '.nx/cache',
       '.nx/workspace-data',

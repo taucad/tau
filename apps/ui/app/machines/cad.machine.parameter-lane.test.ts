@@ -745,6 +745,39 @@ describe('the program lane of a table view', () => {
     unit.actor.stop();
   });
 
+  it('should send the next drag to the kernel once the setting is switched off, and draw it again once it is on', async () => {
+    const unit = await tableUnit();
+    const artifact = await unit.settle();
+    const viewerId = workbenchViewIdSchema.parse('pane');
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 41 } });
+    unit.actor.send({ type: 'restoreParameters' });
+    expect(unit.view.show).toHaveBeenCalledOnce();
+    expect(unit.update).not.toHaveBeenCalled();
+
+    // Off: the pane still shows the table, and no longer says so to its unit.
+    unit.actor.send({ type: 'setViewerEdges', viewerId, shown: true });
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 47 } });
+    await vi.waitFor(() => {
+      expect(unit.update).toHaveBeenCalledExactlyOnceWith({ parameters: { w: 47 }, transient: true });
+    });
+    expect(selectCadTablePreview(unit.actor.getSnapshot())).toBeUndefined();
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.actor.send({ type: 'restoreParameters' });
+    await waitFor(unit.actor, (snapshot) => snapshot.value === 'idle');
+    unit.evaluate('restored');
+    unit.update.mockClear();
+
+    // On: the viewer tells of the table on its screen before the pane joins, as its effect runs first.
+    unit.show('restored', { table: artifact.table, artifact, record: base });
+    unit.actor.send({ type: 'setViewerEdges', viewerId, shown: true, isTable: true });
+    unit.actor.send({ type: 'scrubParameters', parameters: { w: 47 } });
+    expect(unit.view.show).toHaveBeenCalledTimes(2);
+    expect(selectCadTablePreview(unit.actor.getSnapshot())?.parameters).toEqual({ w: 47 });
+    expect(selectCadParameterLaneStep(unit.actor.getSnapshot())).toEqual({ lane: 'program' });
+    expect(unit.update).not.toHaveBeenCalled();
+    unit.actor.stop();
+  });
+
   it('should leave the drag to the kernel while another pane shows the mesh', async () => {
     const unit = await tableUnit({ viewers: ['pane', 'mesh'] });
     await unit.settle();

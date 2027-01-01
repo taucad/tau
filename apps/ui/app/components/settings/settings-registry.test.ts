@@ -60,6 +60,29 @@ describe('searchSettings', () => {
     expect(sectionIds((flag) => flag === 'machines')).toContain('machines');
   });
 
+  it('offers Faster drags in BRep view in Experimental and in search, on the web and on desktop, off until chosen', async () => {
+    const entry = {
+      id: 'flag-parameterLane',
+      label: 'Faster drags in BRep view',
+      description: 'Redraw the model at once as you drag, where the BRep view can follow',
+    };
+    const offered = async (): Promise<void> => {
+      const { searchSettings: search } = await import('#components/settings/settings-registry.js');
+      const flags = await import('#flags/flag.constants.js');
+      expect(search('faster drags').flatMap(({ entries }) => entries)).toEqual([expect.objectContaining(entry)]);
+      expect(flags.featureFlagDefaults.parameterLane).toBe(false);
+      // A flag PostHog decides is never in Experimental, and a stored choice would not hold.
+      expect(flags.isRemoteFeatureFlag('parameterLane')).toBe(false);
+      // The estimates between two kernel answers stay hidden and off.
+      expect(flags.experimentalFeatureFlagNames).not.toContain('parameterAnchors');
+      expect(flags.featureFlagDefaults.parameterAnchors).toBe(false);
+    };
+    await offered();
+    vi.stubEnv('TAU_TARGET', 'desktop');
+    vi.resetModules();
+    await offered();
+  });
+
   it('never offers Machines on the web, which has no machine host: no section and no Experimental toggle', () => {
     expect(experimentalFeatureFlagNames).not.toContain('machines');
     expect(availableSettingsSections((flag) => flag === 'machines').some(({ id }) => id === 'machines')).toBe(false);

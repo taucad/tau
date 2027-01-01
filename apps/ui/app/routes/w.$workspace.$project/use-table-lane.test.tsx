@@ -113,6 +113,8 @@ type PaneProperties = Readonly<{
   isFailed?: boolean;
   /** What the pane asks its view for. */
   asks?: TableRequest;
+  /** The setting, when it changes while the pane is open. */
+  isOn?: boolean;
 }>;
 
 function renderPane({ isEnabled = true, isAnchor = false, initial = plain as Rendering | undefined } = {}) {
@@ -122,9 +124,9 @@ function renderPane({ isEnabled = true, isAnchor = false, initial = plain as Ren
   );
   const initialProps: PaneProperties = { rendering: initial };
   const pane = renderHook(
-    ({ rendering, documentId = 'document', isFailed = false, asks = request }: PaneProperties) =>
+    ({ rendering, documentId = 'document', isFailed = false, asks = request, isOn = isEnabled }: PaneProperties) =>
       useTableLane({
-        isEnabled,
+        isEnabled: isOn,
         isAnchor,
         viewer: 'pane',
         cadRef: cad.unit,
@@ -148,6 +150,36 @@ describe('useTableLane', () => {
     expect(result.current).toEqual({ rendering: plain });
     unmount();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('should leave the lane at once when the setting is switched off with a program on screen, and join it again', () => {
+    const { result, answer, send, rerender } = renderPane();
+    act(() => {
+      answer('one', withProgram);
+    });
+    act(() => {
+      result.current.onPresented?.({ content: contentOf(withProgram), table, artifact });
+    });
+    expect(result.current.rendering).toBe(withProgram);
+    send.mockClear();
+
+    // Without `isTable` the pane tells its unit that it shows no table, which ends its part in the lane.
+    rerender({ rendering: plain, isOn: false });
+    expect(result.current).toEqual({ rendering: plain });
+    expect(send).not.toHaveBeenCalled();
+
+    // The program of the build is still there, so nothing is asked for again.
+    rerender({ rendering: plain, isOn: true });
+    expect(result.current).toMatchObject({ rendering: withProgram, isTable: true });
+    act(() => {
+      result.current.onPresented?.({ content: contentOf(withProgram), table, artifact });
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        type: 'tableShown',
+        shown: expect.objectContaining({ content: contentOf(withProgram), artifact }) as unknown,
+      }),
+    );
   });
 
   it('should add nothing to a pane that shows no table', () => {

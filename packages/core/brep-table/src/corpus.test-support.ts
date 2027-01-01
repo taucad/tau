@@ -207,7 +207,7 @@ export const negativeCorpus: readonly CorpusEntry[] = [
     code: 'TABLE_HEADER_INVALID',
     bytes: () =>
       withHeader(mechanismTable(), (header) => {
-        header['mechanism'] = { ref: header.mechanism!.ref, value: [] };
+        Object.assign(header.mechanism!, { value: [] });
       }),
   },
   {

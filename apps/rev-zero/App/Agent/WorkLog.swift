@@ -105,14 +105,12 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
     var steps: [WorkStep] = []
     var passed: [Passed]?
 
-    /// More than one request may take. The oldest make room.
-    private static let limit = 80
 
     /// A tool begins. One that was begun before and is only waited for again stays the same step.
     mutating func begin(_ words: String, _ detail: String? = nil, isCode: Bool = false, session: UInt32? = nil, call: String) {
         guard !steps.contains(where: { $0.call == call }) else { return }
         steps.append(WorkStep(words: words, detail: detail, start: .now, call: call, session: session, isCode: isCode ? true : nil))
-        steps.removeFirst(max(0, steps.count - Self.limit))
+        steps.removeFirst(Int(oldestThatGo(list: .steps, count: UInt32(steps.count))))
     }
 
     mutating func finish(call: String, as words: String, _ how: StepEnd = .done, picture: UUID? = nil, sight: Vantage? = nil, detail: String? = nil, session: UInt32? = nil) {
@@ -184,7 +182,8 @@ nonisolated struct WorkLog: Codable, Hashable, Sendable {
     func joined(with next: WorkLog) -> WorkLog {
         var log = self
         log.end = next.end
-        log.steps = Array((steps + next.steps).suffix(Self.limit))
+        log.steps = steps + next.steps
+        log.steps.removeFirst(Int(oldestThatGo(list: .steps, count: UInt32(log.steps.count))))
         for item in next.passed ?? [] { log.pass(item) }
         return log
     }
@@ -209,7 +208,7 @@ nonisolated struct SessionTask: Codable, Hashable, Sendable {
     var title: String
     var state: State
 
-    static let limit = 12
+    static var limit: Int { Int(mostTasks()) }
 }
 
 extension AgentTool {
@@ -225,6 +224,7 @@ extension AgentTool {
         case .placeBeside: "Put it in its place"
         case .changeThing: "Changed something in the scene"
         case .editModel: "Changed the model"
+        case .findPart: "Looked through the parts"
         case .lookUpLibrary: "Looked up how to make it"
         case .setParameters: "Adjusted sizes"
         case .readModel: "Read the model"
@@ -243,6 +243,9 @@ extension AgentTool {
         case .setInstructions: "Wrote that down"
         case .writeReport: "Wrote a report"
         case .shareReport: "Changed who can see a report"
+        case .lookUpPart: "Looked up a part"
+        case .connectPins: "Wired it"
+        case .bench: "Went to the bench"
         }
     }
 
@@ -250,7 +253,7 @@ extension AgentTool {
     var showsCode: Bool {
         switch self {
         case .writeModel, .writeExactModel, .editModel, .setParameters: true
-        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .checkModel, .askModel, .runChecks, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport: false
+        case .writeAssembly, .writeFeatures, .placeBeside, .changeThing, .history, .undo, .findPart, .lookUpLibrary, .readModel, .measureModel, .checkClaims, .lookAtModel, .tryModel, .checkModel, .askModel, .runChecks, .createProject, .openProject, .renameProject, .pinProject, .show, .setAppearance, .setChoices, .setInstructions, .writeReport, .shareReport, .lookUpPart, .connectPins, .bench: false
         }
     }
 
@@ -270,7 +273,9 @@ extension AgentTool {
             }.joined(separator: "\n")
         case .placeBeside, .changeThing: input["name"]?.string
         case .history: input["idea"]?.string ?? input["name"]?.string
-        case .lookUpLibrary: input["query"]?.string
+        case .findPart, .lookUpLibrary, .lookUpPart: input["query"]?.string
+        case .connectPins: [input["from"]?.string, input["to"]?.string].compactMap(\.self).joined(separator: " – ")
+        case .bench: input["value"]?.string
         case .readModel: input["file"]?.string
         case .measureModel: input["part"]?.string
         case .checkClaims: input["claims"]?.array?.compactMap { $0["name"]?.string }.joined(separator: "\n")
@@ -289,17 +294,13 @@ extension AgentTool {
 
 extension ProjectStore {
     private static let pictures = "\(agents)/pictures"
-    /// The oldest make room. One is about a hundred kilobytes.
-    private static let mostPictures = 120
     /// What the person sent, apart from what agents saw, so that neither takes the other's room.
     static let sent = "\(agents)/sent"
-    /// One is about three hundred kilobytes.
-    private static let mostSent = 80
 
     /// Keep what an agent saw, so that its work can be looked at later. `nil` when it cannot be kept.
     func keep(picture: Data, of id: UUID) -> UUID? {
         let name = UUID()
-        return write([(name, picture)], to: Self.pictures, of: id, most: Self.mostPictures) ? name : nil
+        return write([(name, picture)], to: Self.pictures, of: id, as: .seenOnDisk) ? name : nil
     }
 
     /// Keep what the person sent, so that the conversation can show it.
@@ -311,10 +312,10 @@ extension ProjectStore {
     func write(sent pictures: [UUID: Data], of id: UUID) throws {
         // The project may be deleted by now.
         guard FileManager.default.fileExists(atPath: folder(id).path(percentEncoded: false)) else { return }
-        guard write(pictures.map { ($0.key, $0.value) }, to: Self.sent, of: id, most: Self.mostSent) else { throw CocoaError(.fileWriteUnknown) }
+        guard write(pictures.map { ($0.key, $0.value) }, to: Self.sent, of: id, as: .sentOnDisk) else { throw CocoaError(.fileWriteUnknown) }
     }
 
-    private func write(_ pictures: [(name: UUID, data: Data)], to path: String, of id: UUID, most: Int) -> Bool {
+    private func write(_ pictures: [(name: UUID, data: Data)], to path: String, of id: UUID, as list: GrowingList) -> Bool {
         let folder = folder(id)
         guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { return false }
         let place = folder.appending(path: path)
@@ -323,9 +324,10 @@ extension ProjectStore {
             for picture in pictures { try picture.data.write(to: place.appending(path: "\(picture.name.uuidString).jpg"), options: .atomic) }
         } catch { return false }
         let all = (try? FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        if all.count > most {
+        let gone = Int(oldestThatGo(list: list, count: UInt32(all.count)))
+        if gone > 0 {
             func age(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
-            for old in all.sorted(by: { age($0) < age($1) }).prefix(all.count - most) { try? FileManager.default.removeItem(at: old) }
+            for old in all.sorted(by: { age($0) < age($1) }).prefix(gone) { try? FileManager.default.removeItem(at: old) }
         }
         return true
     }

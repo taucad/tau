@@ -1,0 +1,500 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Sunon, DC fan catalogue, at Farnell",
+      "kind": "maker's drawing",
+      "address": "https://www.farnell.com/datasheets/1512033.pdf",
+      "read": "2026-12-31",
+      "note": "Side, depth, pitch and weight of 25 to 120 mm fans. Its 7 mm deep fans measure 6.9"
+    },
+    {
+      "name": "Sanyo Denki, DC fan catalogue",
+      "kind": "maker's drawing",
+      "address": "https://www.sanyodenki.com/america/document/DC_Fan.pdf",
+      "read": "2026-12-31",
+      "note": "40 mm: pitch 32, holes 3.5; 60 mm: 50 and 4.3; 80 mm: 71.5 and 4.3; 92 mm: 82.5 and 4.3; 120 mm: 104.8 where others say 105; 140 mm: 124.5 and 4.3"
+    },
+    {
+      "name": "Same Sky, fan CFM-25CF",
+      "kind": "maker's drawing",
+      "address": "https://www.farnell.com/datasheets/4782973.pdf",
+      "read": "2026-12-31",
+      "note": "25 mm: pitch 20, depth 10; holes of 3.0, where Delta has 2.8"
+    },
+    {
+      "name": "Delta, fan AFB 25 x 25 x 10, at Mouser",
+      "kind": "maker's drawing",
+      "address": "https://www.mouser.com/datasheet/2/632/AFB25x10mm-A-594544.pdf",
+      "read": "2026-12-31",
+      "note": "25 mm: pitch 20, holes 2.8"
+    },
+    {
+      "name": "Same Sky, fan CFM-30B",
+      "kind": "maker's drawing",
+      "address": "https://www.farnell.com/datasheets/4782976.pdf",
+      "read": "2026-12-31",
+      "note": "30 mm: pitch 24, depth 7; holes of 3.0 to 3.1, where Delta has 3.2"
+    },
+    {
+      "name": "Same Sky, fan CFM-30CF",
+      "kind": "maker's drawing",
+      "address": "https://www.farnell.com/datasheets/4782975.pdf",
+      "read": "2026-12-31",
+      "note": "30 mm: pitch 24, depth 10"
+    },
+    {
+      "name": "Same Sky, fan CFM-40B",
+      "kind": "maker's drawing",
+      "address": "https://www.sameskydevices.com/product/resource/cfm-40b.pdf",
+      "read": "2026-12-31",
+      "note": "40 mm: pitch 32, holes 3.5"
+    },
+    {
+      "name": "Same Sky, fan CFM-50B",
+      "kind": "maker's drawing",
+      "address": "https://www.farnell.com/datasheets/4782991.pdf",
+      "read": "2026-12-31",
+      "note": "50 mm: pitch 40, holes 4.3"
+    },
+    {
+      "name": "Same Sky, fan CFM-60B",
+      "kind": "maker's drawing",
+      "address": "https://www.sameskydevices.com/product/resource/cfm-60b.pdf",
+      "read": "2026-12-31",
+      "note": "60 mm: pitch 50; holes of 4.3 to 4.5"
+    },
+    {
+      "name": "Same Sky, fan CFM-80B",
+      "kind": "maker's drawing",
+      "address": "https://www.sameskydevices.com/product/resource/cfm-80b.pdf",
+      "read": "2026-12-31",
+      "note": "80 mm: pitch 71.5; holes of 4.3 to 4.5"
+    },
+    {
+      "name": "Same Sky, fan CFM-120B",
+      "kind": "maker's drawing",
+      "address": "https://www.sameskydevices.com/product/resource/cfm-120b.pdf",
+      "read": "2026-12-31",
+      "note": "120 mm: pitch 105, depth 25"
+    },
+    {
+      "name": "Wikipedia, computer fan",
+      "kind": "public table",
+      "address": "https://en.wikipedia.org/wiki/Computer_fan",
+      "read": "2026-12-31",
+      "note": "Pitch for each side from 40 to 140: all equal"
+    },
+    {
+      "name": "Quiet PC, Noctua NF-A14",
+      "kind": "distributor",
+      "address": "https://www.quietpc.com/nf-a14-flx",
+      "read": "2026-12-31",
+      "note": "140 x 140 x 25 with a pitch of 124.5"
+    }
+  ],
+  "limits": {
+    "class": "made",
+    "first_build_ms": 1000,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 24000,
+    "kept_bytes": 4000000,
+    "package_bytes": 65536,
+    "why": "The curved blades keep close to two megabytes, and what is kept goes up and down by about a megabyte from run to run."
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "25",
+        "depth": "7"
+      },
+      "designation": "Axial fan 25 x 25 x 7",
+      "size": [25, 25, 7],
+      "solids": 2,
+      "volume": {
+        "from": 2401.106,
+        "to": 2524.8743,
+        "why": "Frame 1414.7: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts. Rotor 1060.6: a hub of radius 7.875 and seven blades of 1.4 x 3.75, times 4.58. Together it = 2475.37 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 25 and depth 7: the frame is the box. Holes of 2.8 at a pitch of 20"
+    },
+    {
+      "set": {
+        "size": "25",
+        "depth": "10"
+      },
+      "designation": "Axial fan 25 x 25 x 10",
+      "size": [25, 25, 10],
+      "solids": 2,
+      "volume": {
+        "from": 3529.2277,
+        "to": 3711.1466,
+        "why": "Frame 1924.7: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts. Rotor 1713.7: a hub of radius 7.875 and seven blades of 1.4 x 3.75, times 7.4. Together it = 3638.38 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 25 and depth 10: the frame is the box. Holes of 2.8 at a pitch of 20"
+    },
+    {
+      "set": {
+        "size": "30",
+        "depth": "7"
+      },
+      "designation": "Axial fan 30 x 30 x 7",
+      "size": [30, 30, 7],
+      "solids": 2,
+      "volume": {
+        "from": 3161.9813,
+        "to": 3324.97,
+        "why": "Frame 1978.5: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts. Rotor 1281.3: a hub of radius 8.45 and seven blades of 1.44 x 5.5, times 4.58. Together it = 3259.77 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 30 and depth 7: the frame is the box. Holes of 3.2 at a pitch of 24"
+    },
+    {
+      "set": {
+        "size": "30",
+        "depth": "10"
+      },
+      "designation": "Axial fan 30 x 30 x 10",
+      "size": [30, 30, 10],
+      "solids": 2,
+      "volume": {
+        "from": 4637.6556,
+        "to": 4876.7101,
+        "why": "Frame 2710.9: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts. Rotor 2070.2: a hub of radius 8.45 and seven blades of 1.44 x 5.5, times 7.4. Together it = 4781.09 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 30 and depth 10: the frame is the box. Holes of 3.2 at a pitch of 24"
+    },
+    {
+      "set": {
+        "size": "40",
+        "depth": "10"
+      },
+      "designation": "Axial fan 40 x 40 x 10",
+      "size": [40, 40, 10],
+      "solids": 2,
+      "volume": {
+        "from": 7449.98,
+        "to": 7833.9996,
+        "why": "Frame 4829.3: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts. Rotor 2851.1: a hub of radius 9.6 and seven blades of 1.52 x 9, times 7.4. Together it = 7680.39 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 40 and depth 10: the frame is the box. Holes of 3.5 at a pitch of 32"
+    },
+    {
+      "set": {
+        "size": "40",
+        "depth": "15"
+      },
+      "designation": "Axial fan 40 x 40 x 15",
+      "size": [40, 40, 15],
+      "solids": 2,
+      "volume": {
+        "from": 11369.9832,
+        "to": 11956.0648,
+        "why": "Frame 7059.6: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts. Rotor 4662: a hub of radius 9.6 and seven blades of 1.52 x 9, times 12.1. Together it = 11721.6 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 40 and depth 15: the frame is the box. Holes of 3.5 at a pitch of 32"
+    },
+    {
+      "set": {
+        "size": "40",
+        "depth": "20"
+      },
+      "designation": "Axial fan 40 x 40 x 20",
+      "size": [40, 40, 20],
+      "solids": 2,
+      "volume": {
+        "from": 12381.6495,
+        "to": 13019.8789,
+        "why": "Frame 6291.7: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts and less the corners between the flanges. Rotor 6472.9: a hub of radius 9.6 and seven blades of 1.52 x 9, times 16.8. Together it = 12764.6 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 40 and depth 20: the frame is the box. Holes of 3.5 at a pitch of 32"
+    },
+    {
+      "set": {
+        "size": "50",
+        "depth": "10"
+      },
+      "designation": "Axial fan 50 x 50 x 10",
+      "size": [50, 50, 10],
+      "solids": 2,
+      "volume": {
+        "from": 10778.6104,
+        "to": 11334.2089,
+        "why": "Frame 7389.4: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts. Rotor 3722.6: a hub of radius 10.75 and seven blades of 1.6 x 12.5, times 7.4. Together it = 11112 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 50 and depth 10: the frame is the box. Holes of 4.3 at a pitch of 40"
+    },
+    {
+      "set": {
+        "size": "50",
+        "depth": "15"
+      },
+      "designation": "Axial fan 50 x 50 x 15",
+      "size": [50, 50, 15],
+      "solids": 2,
+      "volume": {
+        "from": 16423.05,
+        "to": 17269.599,
+        "why": "Frame 10844: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts. Rotor 6086.9: a hub of radius 10.75 and seven blades of 1.6 x 12.5, times 12.1. Together it = 16931 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 50 and depth 15: the frame is the box. Holes of 4.3 at a pitch of 40"
+    },
+    {
+      "set": {
+        "size": "50",
+        "depth": "20"
+      },
+      "designation": "Axial fan 50 x 50 x 20",
+      "size": [50, 50, 20],
+      "solids": 2,
+      "volume": {
+        "from": 17355.7108,
+        "to": 18250.3351,
+        "why": "Frame 9441.2: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts and less the corners between the flanges. Rotor 8451.2: a hub of radius 10.75 and seven blades of 1.6 x 12.5, times 16.8. Together it = 17892.5 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 50 and depth 20: the frame is the box. Holes of 4.3 at a pitch of 40"
+    },
+    {
+      "set": {
+        "size": "60",
+        "depth": "10"
+      },
+      "designation": "Axial fan 60 x 60 x 10",
+      "size": [60, 60, 10],
+      "solids": 2,
+      "volume": {
+        "from": 14953.0121,
+        "to": 15723.786,
+        "why": "Frame 10731: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts. Rotor 4684.5: a hub of radius 11.9 and seven blades of 1.68 x 16, times 7.4. Together it = 15415.5 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 60 and depth 10: the frame is the box. Holes of 4.3 at a pitch of 50"
+    },
+    {
+      "set": {
+        "size": "60",
+        "depth": "15"
+      },
+      "designation": "Axial fan 60 x 60 x 15",
+      "size": [60, 60, 15],
+      "solids": 2,
+      "volume": {
+        "from": 22750.5111,
+        "to": 23923.2178,
+        "why": "Frame 15794: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts. Rotor 7659.8: a hub of radius 11.9 and seven blades of 1.68 x 16, times 12.1. Together it = 23454.1 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 60 and depth 15: the frame is the box. Holes of 4.3 at a pitch of 50"
+    },
+    {
+      "set": {
+        "size": "60",
+        "depth": "20"
+      },
+      "designation": "Axial fan 60 x 60 x 20",
+      "size": [60, 60, 20],
+      "solids": 2,
+      "volume": {
+        "from": 23326.5336,
+        "to": 24528.9323,
+        "why": "Frame 13413: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts and less the corners between the flanges. Rotor 10635: a hub of radius 11.9 and seven blades of 1.68 x 16, times 16.8. Together it = 24048 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 60 and depth 20: the frame is the box. Holes of 4.3 at a pitch of 50"
+    },
+    {
+      "set": {
+        "size": "60",
+        "depth": "25"
+      },
+      "designation": "Axial fan 60 x 60 x 25",
+      "size": [60, 60, 25],
+      "solids": 2,
+      "volume": {
+        "from": 28115.0841,
+        "to": 29564.3152,
+        "why": "Frame 15374: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts and less the corners between the flanges. Rotor 13610: a hub of radius 11.9 and seven blades of 1.68 x 16, times 21.5. Together it = 28984.6 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 60 and depth 25: the frame is the box. Holes of 4.3 at a pitch of 50"
+    },
+    {
+      "set": {
+        "size": "80",
+        "depth": "15"
+      },
+      "designation": "Axial fan 80 x 80 x 15",
+      "size": [80, 80, 15],
+      "solids": 2,
+      "volume": {
+        "from": 38622.718,
+        "to": 40613.5797,
+        "why": "Frame 28568: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts. Rotor 11249: a hub of radius 14.2 and seven blades of 1.84 x 23, times 12.1. Together it = 39817.2 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 80 and depth 15: the frame is the box. Holes of 4.3 at a pitch of 71.5"
+    },
+    {
+      "set": {
+        "size": "80",
+        "depth": "20"
+      },
+      "designation": "Axial fan 80 x 80 x 20",
+      "size": [80, 80, 20],
+      "solids": 2,
+      "volume": {
+        "from": 37933.9711,
+        "to": 39889.3305,
+        "why": "Frame 23488: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts and less the corners between the flanges. Rotor 15619: a hub of radius 14.2 and seven blades of 1.84 x 23, times 16.8. Together it = 39107.2 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 80 and depth 20: the frame is the box. Holes of 4.3 at a pitch of 71.5"
+    },
+    {
+      "set": {
+        "size": "80",
+        "depth": "25"
+      },
+      "designation": "Axial fan 80 x 80 x 25",
+      "size": [80, 80, 25],
+      "solids": 2,
+      "volume": {
+        "from": 45339.7136,
+        "to": 47676.8122,
+        "why": "Frame 26753: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts and less the corners between the flanges. Rotor 19989: a hub of radius 14.2 and seven blades of 1.84 x 23, times 21.5. Together it = 46742 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 80 and depth 25: the frame is the box. Holes of 4.3 at a pitch of 71.5"
+    },
+    {
+      "set": {
+        "size": "92",
+        "depth": "25"
+      },
+      "designation": "Axial fan 92 x 92 x 25",
+      "size": [92, 92, 25],
+      "solids": 2,
+      "volume": {
+        "from": 57517.7858,
+        "to": 60482.6201,
+        "why": "Frame 34976: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts and less the corners between the flanges. Rotor 24321: a hub of radius 15.58 and seven blades of 1.94 x 27.2, times 21.5. Together it = 59296.7 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 92 and depth 25: the frame is the box. Holes of 4.3 at a pitch of 82.5"
+    },
+    {
+      "set": {
+        "size": "120",
+        "depth": "25"
+      },
+      "designation": "Axial fan 120 x 120 x 25",
+      "size": [120, 120, 25],
+      "solids": 2,
+      "volume": {
+        "from": 91549.1749,
+        "to": 96268.2046,
+        "why": "Frame 58480: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts and less the corners between the flanges. Rotor 35901: a hub of radius 18.8 and seven blades of 2.16 x 37, times 21.5. Together it = 94380.6 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 120 and depth 25: the frame is the box. Holes of 4.3 at a pitch of 105"
+    },
+    {
+      "set": {
+        "size": "140",
+        "depth": "25"
+      },
+      "designation": "Axial fan 140 x 140 x 25",
+      "size": [140, 140, 25],
+      "solids": 2,
+      "volume": {
+        "from": 120578.6266,
+        "to": 126794.0197,
+        "why": "Frame 78873: the square less the duct, the corners and the holes, times the depth, with the hub plate and four struts and less the corners between the flanges. Rotor 45434: a hub of radius 21.1 and seven blades of 2.32 x 44, times 21.5. Together it = 124308 mm3. The inside is generic, so the band is 3 % below and 2 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Side 140 and depth 25: the frame is the box. Holes of 4.3 at a pitch of 124.5"
+    },
+    {
+      "set": {
+        "size": "70"
+      },
+      "refused": ["notAmong size"],
+      "from": "The datasheet: there is no fan of 70 here"
+    },
+    {
+      "set": {
+        "size": "40",
+        "depth": "25"
+      },
+      "refused": ["notAmong depth"],
+      "from": "No maker read lists a 40 mm fan of 25 mm"
+    },
+    {
+      "set": {
+        "size": "140",
+        "depth": "10"
+      },
+      "refused": ["notAmong depth"],
+      "from": "No maker read lists a 140 mm fan of 10 mm"
+    },
+    {
+      "set": {
+        "size": "40",
+        "pitch": 30
+      },
+      "refused": ["notFree pitch"],
+      "from": "The datasheet: the holes are fixed by the size"
+    }
+  ]
+}

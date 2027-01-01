@@ -107,7 +107,7 @@ These are estimates. A slicer counts brims, purges and its own supports, and a s
 
 A project has one design, and real things are not made in one way. A printed case has bought screws and may have a lid of bent sheet. Until now the lid was weighed as if it were mostly air, and it was told off for undersides that no printer ever sees. The owner asked for a way of making on each part.
 
-There are five: `3d-printing`, `resin-printing`, `sheet-metal`, `cnc-machining` and `bought`. The first four are the designs under the same names, so there is one set of rules and one set of numbers for both. Moulding, casting and turning are not among them, because nothing in the app knows yet what would go wrong with those.
+There are six: `3d-printing`, `resin-printing`, `sheet-metal`, `cnc-machining`, `woodworking` (D1001) and `bought`. All but the last are the designs under the same names, so there is one set of rules and one set of numbers for both. Moulding, casting and turning are not among them, because nothing in the app knows yet what would go wrong with those.
 
 What counts for a part is the first of these that has an answer:
 
@@ -153,3 +153,47 @@ The line under a part names its way only where that is not the project's own: "M
 The assistant can pick for the person when asked to, with `set_choices`. For what it designs itself it writes the way in the model, where a copy or an export takes it along. Its description of the screen names the picks, because they go before what the model says.
 
 Picks are kept by the names of the parts. A part that is renamed, or a copy that a slider adds later, has no pick and goes by the model and the design. A way that a newer app wrote is kept and passed over. Picking a way changes no shape; the assistant is told to shape the part for it when it next changes it.
+
+## D1001: Models can also be designed for woodworking
+
+The owner asked for it, so that the assistant can design a chicken coop or another piece of work in the garden from timber that a shop sells and from standard fittings.
+
+| Design      | What it means                                                                      | Kernel while it is on Auto                                   |
+| ----------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Woodworking | Sawn from timber and plywood as they are sold, joined with fittings from a library | Replicad, because its pieces are measured by their own edges |
+
+It is a way that a single part is made in as well (D613), so a realistic project can have a wooden base. With no other word a part is sawn when the project is designed for it and it is made of wood. Cork and cardboard are not sawn. In that design a part that names no material weighs what radiata pine does.
+
+## D1002: Every project has a file for timber
+
+`workshop/timber` gives a straight piece, a piece between two points with its ends cut plumb or level, a sheet, a sheet of any outline and welded netting. It is asked for a size by the name that a shop uses, `90 x 45` or `2x4`, and gives the true one. A name that is not sold there is refused with the list of those that are. The table is not in the file: the app writes it from the rules that also check the pieces and make the cut list, so the three cannot differ.
+
+## D1003: The sizes are those of three markets
+
+Nobody finds a 2x4 in a shop in Auckland. New Zealand and Australia, North America, and Britain with Ireland each have a table of their own: the sections, the lengths they are sold in, and the thicknesses and the size of plywood. Which one counts comes from the region of the device and is told to the assistant. Elsewhere it takes the first and says once that sizes there may differ. A person who says where they buy is right.
+
+A cut list takes the market that most pieces of the model fit, because a model may have been made for a shop somewhere else.
+
+Read on 31 December 2026:
+
+- **New Zealand and Australia:** Bunnings, Mitre 10, PlaceMakers and South Pacific Timber for sections and lengths, and the makers' sheets of Ecoply for plywood. The longer lengths of decking of 19 and 22 mm are taken to be those of framing.
+- **North America:** NIST PS 20, table 3, for the true sizes, PS 1 as RoyOMartin and Plytanium print it for plywood, and Home Depot for the picket.
+- **Britain:** Wickes, Travis Perkins, JT Atkinson and Bendrey Brothers. Some lengths of posts are assumed.
+
+A shop may lack one of these on a given day. The page says to buy a little more than the list, and what it does not say is what the wood is graded for.
+
+## D1004: A piece is held against what is sold, and the pieces become a shopping list
+
+Each piece is measured along its own edges, so a rafter is as long as its board. It then comes from a board by cutting to length, from a sheet, or from a wider board by sawing along it. If none of these gives it, the test of that part says what it measures and what comes nearest. It says no only when the piece is larger than anything sold. A piece that would have to be planed or carved is too close to call, because somebody may want to. A frame that an assembly takes as one part is measured board by board, without what the model says is bought, such as its netting.
+
+_To buy and make_ has the boards and sheets to ask for, the cut list, and wood that is not sold in its size. The longest pieces are cut first, each from the first board with room for it. That is seldom the fewest boards possible, and never says too few. Pieces lie on sheets in rows, as a saw cuts them, and are not turned. Each cut takes 3 mm. The assistant gets the same list from `find_part`.
+
+Proved in `core/proofs/src/timber.rs`: a piece comes only from something that is sold and large enough, all that is sold can be cut to any shorter length, a board gives no more than it has, and pieces on a sheet never lie on each other or over its edge.
+
+Not judged: whether the piece of work holds. The assistant's rules have usual spans, and tell it to send people to somebody qualified for decks above a metre and for anything that holds up a building.
+
+## D1005: What the library has for timber
+
+Wood screws, coach bolts, coach screws, joist hangers, angle brackets, tee hinges and tower bolts, beside the butt hinge and the handle that it had. The assistant places hinges, bolts, brackets and latches. It does not place each wood screw: a coop has two hundred, which would slow the model and show nothing. It says in its answer which screws to buy.
+
+Three of the seven have one maker as their only source, which their `cases.json` says. The countersinks and the places of holes are generic there.

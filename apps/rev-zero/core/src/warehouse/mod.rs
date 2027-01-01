@@ -7,9 +7,10 @@
 pub mod datasheet;
 pub mod door;
 pub mod index;
-mod page;
+pub mod json;
+pub mod page;
 pub mod pin;
-mod remote;
-mod seal;
+pub mod remote;
+pub mod seal;
 pub mod search;
-mod store;
+pub mod store;

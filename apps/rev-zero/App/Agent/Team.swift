@@ -597,7 +597,7 @@ final class Team {
         let parent = Int(old.parent)
         let asking = outcome == .asked ? member.asking : nil
         if old.id != 0, outcome == .done, let last = member.lastWords.said(isLast: true, of: member.log, in: self) { member.said = last.words }
-        var words = [member.said, asking?.text ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        let words = [member.said, asking?.text ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
         let isHeard = old.id != 0 && Self.unread(tree.agents[parent]) > Self.unread(before.agents[parent])
         if isHeard, let starter = self.member(tree.agents[parent].id) {
             let kind = outcome == .asked ? Passed.Kind.question : .report
@@ -622,7 +622,7 @@ final class Team {
                 work = nil
             }
             // One that ends without an answer to what it asked has no more use for it.
-            if ![.stopped, .failed].contains(outcome) { dropQuestions(of: member) }
+            if questionsLapse(outcome: outcome) { dropQuestions(of: member) }
             if var question {
                 if case .agent(let id) = question.question?.state.holder { question.question?.agent = name(of: id) }
                 member.chat.append(question)
@@ -637,23 +637,16 @@ final class Team {
             if !member.tasks.isEmpty, member.tasksPlace == nil { member.tasksPlace = member.chat.last?.id }
         }
         if isHeard, let starter = self.member(tree.agents[parent].id) {
-            if outcome == .flawed { words += "\n\nThe app's check: \(member.finding?.words ?? member.plain)" }
-            if outcome == .done, !member.eased.isEmpty { words += "\n\nThe app's check: \(member.eased)" }
-            if let question {
-                let isForPerson = question.question?.isWithPerson != false
-                words = [member.said, isForPerson ? question.questionInWords : ""].filter { !$0.isEmpty }.joined(separator: "\n\n")
-                words += isForPerson
-                    ? "\n\nThe person has the question before them, so do not repeat it, and do not answer it from what you think. When they have told you the answer, pass it on with answer_question."
-                    : "\n\n" + Self.request(question, of: member, because: "You may know the answer.")
+            let asked = question.map { question in
+                let isWithPerson = question.question?.isWithPerson != false
+                return EndingQuestion(
+                    words: isWithPerson ? question.questionInWords : Self.request(question, of: member, because: "You may know the answer."), isWithPerson: isWithPerson
+                )
             }
-            let end = outcome == .stopped && member.halt != nil ? "was stopped by the person before it finished. Leave its work until they ask for it" : outcome.words
-            if member.variant?.view != nil { words += "\n\n(From the app: This is in its own variant and not in your model. choose_variant takes it.)" }
-            starter.arrived.append(["type": "text", "text": .string("""
-            <report from="\(old.id)" title="\(member.title)">
-            This is from an agent, not from the person. It \(end).
-            \(words)
-            </report>
-            """)])
+            starter.arrived.append(["type": "text", "text": .string(agentReport(ended: EndedAgent(
+                number: old.id, title: member.title, said: member.said, outcome: outcome, isHalted: member.halt != nil,
+                fault: member.finding?.words ?? member.plain, eased: member.eased, question: asked, hasVariant: member.variant?.view != nil
+            )))])
         }
         // What nobody read before it ended is of no use to its next turn.
         member.arrived = []
@@ -667,12 +660,12 @@ final class Team {
 
     /// For the person, when an agent did not simply finish.
     private static func problem(_ outcome: Outcome, _ member: TeamMember) -> String? {
-        switch outcome {
-        case .done: member.eased.isEmpty ? nil : member.eased
-        case .asked, .stopped: nil
-        case .flawed: member.plain.isEmpty ? "One thing is still not right." : member.plain
+        switch endingTold(outcome: outcome, hasEased: !member.eased.isEmpty) {
+        case .nothing: nil
+        case .eased: member.eased
+        case .flaw: member.plain.isEmpty ? "One thing is still not right." : member.plain
         case .gaveUp: "The assistant could not get this right. Try describing it another way."
-        case .failed: "\(member.title.isEmpty ? "The assistant" : member.title) got no answer from its model. Try again."
+        case .noAnswer: "\(member.title.isEmpty ? "The assistant" : member.title) got no answer from its model. Try again."
         case .declined: "The assistant declined this request."
         }
     }
@@ -692,12 +685,13 @@ final class Team {
                 if agentsGoOn(isWritten: isWritten, hasNewer: isDirty) { giveWhatIsOwed() }
             }
             pumping = nil
-            if tree.phase != .running, !isAttended { onRest?() }
-            guard tree.phase != .running || !isAtWork(0) || isFree else { return }
+            let rests = runRests(phase: tree.phase, isAttended: isAttended, isMainAtWork: isAtWork(0), isMainFree: isFree, isAway: isAway)
+            if rests.isOver { onRest?() }
+            guard rests.letsGo else { return }
             let watching = watchers
             watchers = []
             for watcher in watching { watcher.resume() }
-            if tree.phase == .paused, !isAway, !isAttended || !isAtWork(0) { onHold?(cause) }
+            if rests.tellsWhy { onHold?(cause) }
         }
     }
 
@@ -909,8 +903,9 @@ final class Team {
         let hasAnswered = member.messages.contains { $0["role"]?.string == "assistant" && $0["content"]?.array?.contains { $0["type"]?.string != "text" } == true }
         if modelFailed(fault: fault) {
             app.models.rest(member.pick.model)
-            if app.models.choice(app.content.pack, in: app.about(project)) != member.pick.model, !hasAnswered { member.pick = pick(for: member) }
         }
+        let isChosen = app.models.choice(app.content.pack, in: app.about(project)) == member.pick.model
+        if getsAnotherModel(hasFailed: modelFailed(fault: fault), isChosen: isChosen, hasAnswered: hasAnswered) { member.pick = pick(for: member) }
         switch faultMeets(fault: fault, isAway: app.away.isAway, hasAnswered: hasAnswered) {
         case .one(let failure):
             member.failure = error
@@ -997,7 +992,7 @@ final class Team {
         guard let tool = AgentTool(rawValue: call.name) else { return keep(.failure("There is no tool named \(call.name)."), of: call, for: member) }
         let sees = app.models.canSee(member.pick.model)
         // Somebody may have begun or ended since it was told what it has.
-        guard [hasOthers, !hasOthers].contains(where: { AgentTool.offered(to: member.role, in: topology, sees: sees, others: $0, tests: app.tests != nil).contains(tool) }),
+        guard [hasOthers, !hasOthers].contains(where: { AgentTool.offered(to: member.role, in: topology, sees: sees, others: $0, tests: app.tests != nil, circuit: true).contains(tool) }),
               treeAllows(topology: topology, tree: tree, agent: seat, ticket: ticket, needs: toolNeeds(tool: tool.kind))
         else { return keep(.failure(Denial.notPermitted.words), of: call, for: member) }
         if tool == .createProject || tool == .openProject, tree.agents.dropFirst().contains(where: { $0.phase != .free && $0.phase != .resting }) {
@@ -1080,12 +1075,7 @@ final class Team {
     /// Start the idea from the version that the thread has read. The result is its name.
     private func beginVariant(for member: TeamMember, work: inout TurnWork) async -> String? {
         guard let document = session.document, document.id == project, let request = work.author?.request, !work.isStopped else { return nil }
-        let taken = Set(await document.past().views.compactMap { $0.name?.lowercased() })
-        var (name, count) = (member.title, 1)
-        while taken.contains(name.lowercased()) {
-            count += 1
-            name = "\(member.title) \(count)"
-        }
+        let name = freeName(name: member.title, taken: await document.past().views.compactMap(\.name))
         // After the app was closed it knows no version, but what it had read by itself.
         var known: Known?
         if work.version.isEmpty, let before = await document.page(in: work.view)?.read() {
@@ -1241,7 +1231,9 @@ final class Team {
                 return ToolResult(text: lines.isEmpty ? "There are none." : lines.joined(separator: "\n"))
             }
             guard let named, named !== member else { return .failure(Denial.noSuchAgent.words) }
-            guard member.id == 0 || reach(of: member).contains(where: { $0 === named }) || path(to: named).contains(where: { $0 === member }) else {
+            guard mayReadSession(
+                isItself: named === member, isMain: member.id == 0, mayWrite: reach(of: member).contains { $0 === named }, isBelow: path(to: named).contains { $0 === member }
+            ) else {
                 return .failure(Denial.notAllowed.words)
             }
             return ToolResult(text: transcript(of: named, last: input["last"]?.number.flatMap { Int(exactly: $0) }))
@@ -1249,7 +1241,7 @@ final class Team {
             guard let named else { return .failure(Denial.noSuchAgent.words) }
             guard sessions(of: member.id).contains(where: { $0 === named }) else { return .failure(Denial.notAllowed.words) }
             let title = (input["title"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !title.isEmpty, title.count <= 60 else { return .failure("Give a title of at most 60 characters.") }
+            guard isSessionTitle(letters: UInt32(clamping: title.count)) else { return .failure("Give a title of at most 60 characters.") }
             rename(named, to: title)
             return ToolResult(text: "Renamed.")
         case .stopAgent:
@@ -1309,7 +1301,7 @@ final class Team {
                 return .failure("You cannot pass that question there. Answer it, or leave out to, which gives it to the person.")
             }
             if let decider {
-                guard decider !== named, decider.role == .thread || decider.id == 0 else { return .failure(Denial.notAllowed.words) }
+                guard agentMayPassTo(isAsking: decider === named, isThread: decider.role == .thread, isMain: decider.id == 0) else { return .failure(Denial.notAllowed.words) }
                 guard decider.halt != .fresh else { return .failure(Self.halted(decider)) }
                 if decider.id == 0 { isReportAside = true }
                 let words = Self.request(entry, of: named, because: "“\(member.title)” thinks that you know the answer.")
@@ -1325,7 +1317,7 @@ final class Team {
                 guard let title = task["title"]?.string, !title.isEmpty else { return nil }
                 return SessionTask(title: String(title.prefix(80)), state: task["state"]?.string.flatMap(SessionTask.State.init(rawValue:)) ?? .open)
             }
-            guard !tasks.isEmpty, tasks.count <= SessionTask.limit else { return .failure("Give between 1 and \(SessionTask.limit) tasks, each with a title.") }
+            guard isTaskList(count: UInt32(clamping: tasks.count)) else { return .failure("Give between 1 and \(SessionTask.limit) tasks, each with a title.") }
             (member.tasks, member.tasksPlace) = (tasks, nil)
             return ToolResult(text: "Kept.")
         case .writeMemory, .readMemory:
@@ -1412,12 +1404,10 @@ final class Team {
 
     /// The newest of it in full, for a model on this device, which has no room for two more tools.
     var memoryInShort: JSONValue? {
-        var room = 1_200
-        // A long one leaves its place to those that fit.
+        var room: UInt32?
         let kept = memory.reversed().filter { entry in
-            let length = entry.title.count + entry.text.count
-            guard length <= room else { return false }
-            room -= length
+            guard let left = roomAfterEntry(room: room, letters: UInt32(clamping: entry.title.count + entry.text.count)) else { return false }
+            room = left
             return true
         }
         guard !kept.isEmpty else { return nil }
@@ -1478,9 +1468,7 @@ final class Team {
     /// The first words of a text that came without a title. It takes the place of no other entry.
     private func freeTitle(for text: String) -> String {
         let words = text.prefix { !$0.isNewline }.split(separator: " ").prefix(6).joined(separator: " ").prefix(60)
-        let title = words.isEmpty ? "Note" : String(words)
-        func isFree(_ title: String) -> Bool { !memory.contains { $0.title.lowercased() == title.lowercased() } }
-        return isFree(title) ? title : (2...).lazy.map { "\(title) \($0)" }.first(where: isFree) ?? title
+        return freeName(name: words.isEmpty ? "Note" : String(words), taken: memory.map(\.title))
     }
 
     /// Write down what an agent did. The coordinator's work belongs to the project's own conversation.
@@ -1525,11 +1513,9 @@ final class Team {
     // MARK: - Seats
 
     /// Workers that have finished stay to be looked at, but not for ever.
-    private static let mostWorkers = 60
-
     private func forgetOldWorkers() {
         let finished = members.filter { $0.role != .thread && $0.aside != nil }.sorted { $0.changedAt < $1.changedAt }
-        let old = Set(finished.dropLast(Self.mostWorkers).map(\.id))
+        let old = Set(finished.prefix(Int(oldestThatGo(list: .finished, count: UInt32(finished.count)))).map(\.id))
         if !old.isEmpty { members.removeAll { old.contains($0.id) } }
     }
 

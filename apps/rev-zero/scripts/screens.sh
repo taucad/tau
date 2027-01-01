@@ -55,6 +55,24 @@ keep_samples() {
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/sample-*.{jpg,png} "$out/samples/" || failed=1
 }
 
+# Whether a part of the catalogue has no picture. Code that only other parts read has nothing to show.
+undrawn() {
+  local sheet id
+  for sheet in content/parts/*/part.usda; do
+    id="$(basename "$(dirname "$sheet")")"
+    [[ -e "content/parts-pictures/$id.png" ]] || grep -q 'tau:part:made = "code"' "$sheet" || return 0
+  done
+  return 1
+}
+
+# The pictures of the parts that are drawn here, for content/parts-pictures.
+keep_part_pictures() {
+  mkdir -p "$out/parts-pictures"
+  for picture in "$(xcrun simctl get_app_container "$device" "$bundle" data)"/Documents/part-*.png; do
+    mv "$picture" "$out/parts-pictures/$(basename "$picture" | sed 's/^part-//')" || failed=1
+  done
+}
+
 device=
 shown=
 trap 'xcrun simctl shutdown "$device"' EXIT
@@ -189,6 +207,37 @@ said() {
         'real: again 0, beside things-2/phone/phone-6-1.usda'; do
         grep -Fq "$line" "$log" || { echo "real things: not said: $line"; return 1; }
       done
+      ;;
+    # The words have their size with them, and no word of a file or of a value is in what the person reads.
+    catalogue) grep -Eq '^parts: [1-9][0-9]+ in [1-9][0-9]* kinds, without a picture: ' "$log" ;;
+    parts-refused)
+      grep '^parts: ' "$log" || true
+      grep -Eq '^parts: M3 screw 12: .*M3.*12.*, there$' "$log" && grep -Eq '^parts: drawn: ([2-9]|[1-9][0-9])$' "$log" \
+        && grep -Eq '^parts: .*13.*\[.*set.*takeAway.*\]$' "$log" && ! grep -Eq '^parts: .*(\.usda|\.json|params|tau:)' "$log"
+      ;;
+    parts-newer) grep -Fxq 'parts: offered: ["Plain washer"], not built: [], updated: nothing' "$log" || { grep '^parts: ' "$log"; return 1; } ;;
+    parts-updated)
+      grep '^parts: ' "$log" || true
+      grep -Fxq 'parts: update: taken' "$log" && grep -Fxq 'parts: offered: [], not built: [], updated: Plain washer' "$log"
+      ;;
+    parts-update-undone)
+      grep '^parts: ' "$log" || true
+      [[ "$(grep -Fxc 'parts: offered: ["Plain washer"], not built: [], updated: nothing' "$log")" == 2 ]]
+      ;;
+    parts-projects | parts-theirs | parts-clash)
+      grep '^parts: ' "$log" || true
+      grep -Fxq 'parts: Foot: there' "$log" && grep -Fxq 'parts: theirs: Cable clip new, Foot held' "$log" && grep -Fxq 'parts: projects: Cable holder 2 parts' "$log" || return 1
+      [[ "$1" != parts-clash ]] || grep -Eq '^parts: clash: “Cable clip” needs .*\[Open “Cable holder”, opens\] \[Keep both, adds\]$' "$log" || return 1
+      ! grep -Eq '^parts: .*(\.usda|\.json|own/|sha256|tau:)' "$log"
+      ;;
+    parts-needed)
+      grep '^parts: ' "$log" || true
+      grep -Eq '^parts: needed: .*1 ISO 4762.*M3' "$log" && [[ "$(grep -Ec '^parts: .*, there$' "$log")" == 3 ]]
+      ;;
+    # Each piece of the coop is of a size that is sold, and its fittings are in the list too.
+    wood-needed)
+      grep '^wood: ' "$log" || true
+      grep -Eq '^wood: [1-9][0-9]* kinds of piece, buy [1-9].*, not sold: \[\]$' "$log" && grep -Eq '^wood: fittings [1-9]' "$log"
       ;;
     history) grep -Fxq 'history: 1 views, in main, look: false, steps: you taken back, Assistant, you, you' "$log" ;;
     history-look) grep -Fxq 'history: 1 views, in main, look: true, steps: you taken back, Assistant, you, you' "$log" ;;
@@ -820,6 +869,10 @@ if wants dark; then views dark checks checks-test checks-held checks-parts; fi
 # The steps of a model and its ideas.
 if wants phone; then views light history history-look history-picture history-ideas ideas-at-work compare compare-two compare-kept variants-at-work variants-made variants-chosen things things-open things-turning real-things real-things-page; fi
 if wants dark; then views dark history-look compare variants-at-work things things-open real-things-page; fi
+# The catalogue of parts: found by words, set, one that is refused beside others that are drawn, an update taken and undone, and
+# the list of what to buy. Then the parts of another project, and one that does not go with what is here.
+if wants phone; then views light catalogue catalogue-search part-sheet parts-refused parts-newer parts-updated parts-update-undone parts-needed parts-projects parts-theirs parts-clash wood wood-needed; fi
+if wants dark; then views dark catalogue part-sheet parts-refused parts-newer parts-needed parts-theirs parts-clash wood-needed; fi
 # Every kind of analysis against its known answer.
 if wants phone; then views light known-answers; fi
 if wants dark; then views dark known-answers; fi
@@ -873,7 +926,7 @@ if wants text; then
   views light welcome projects examples model composer models quick command away offer reply-parameters talk-working working-conversation working-typing working-waiting follow parameters parts alone-parts conversation settings settings-usage project-setup threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"
   views light settings-notifications
   views light things history-look history-ideas compare
-  views light real-things-page
+  views light real-things-page catalogue catalogue-search part-sheet parts-refused parts-newer parts-needed parts-clash wood-needed
   views light known-answers
   views light composer-pictures threads-asked threads-status threads-behind threads-messages threads-message threads-draft threads-pictures threads-forwarded threads-previous
   views light threads-writing threads-model
@@ -924,6 +977,13 @@ if wants use; then
   shoot samples light 1200 || failed=1
   keep_samples
   cat "$out/samples-light.log"
+  # Every part of the catalogue is added to a project, built, and drawn for its place in the list. That takes a while, so it is
+  # done when one of them has no picture yet. After a change of a part it is asked for by its name.
+  if undrawn; then
+    shoot part-pictures light 3600 || failed=1
+    keep_part_pictures
+    cat "$out/part-pictures-light.log"
+  fi
 fi
 if wants speed; then
   # The Speed page: a slider is moved, every example is timed, and the report is the one a person would share.
@@ -1071,7 +1131,7 @@ if wants ipad; then
   views light no-credit-coming no-credit-short no-credit-added no-credit-enough
   views light questions-open questions-answered questions-own
   views light projects-working list-tapped formatting formatting-wide
-  views light things things-open real-things real-things-page history-ideas compare
+  views light things things-open real-things real-things-page catalogue catalogue-search part-sheet parts-refused parts-updated parts-needed parts-projects parts-theirs parts-clash history-ideas compare
   views light analysis analysis-cut analysis-results analysis-live
   views light checks checks-part checks-test checks-parts
   views light bench bench-moving bench-over bench-choose
@@ -1104,6 +1164,7 @@ if [[ "$part" == named ]]; then
   done
   views light "${named[@]}"
   if [[ " ${named[*]} " == *" samples "* ]]; then keep_samples; fi
+  if [[ " ${named[*]} " == *" part-pictures "* ]]; then keep_part_pictures; fi
   views dark "${named[@]}"
   xcrun simctl ui "$device" content_size accessibility-extra-large
   prefix=large-text-

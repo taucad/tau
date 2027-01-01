@@ -16,12 +16,11 @@ nonisolated struct Forwarded: Codable, Hashable, Sendable {
 /// are written, and before there is a project.
 nonisolated struct SentPictures: Sendable {
     private var kept: [(entry: ChatEntry.ID, pictures: [Attachment])] = []
-    private static let limit = 6
 
     mutating func keep(_ pictures: [Attachment], of entry: ChatEntry.ID) {
         guard !pictures.isEmpty else { return }
         kept.append((entry, pictures))
-        kept.removeFirst(max(0, kept.count - Self.limit))
+        kept.removeFirst(Int(oldestThatGo(list: .sentPictures, count: UInt32(kept.count))))
     }
 
     subscript(entry: ChatEntry.ID) -> [Attachment] { kept.first { $0.entry == entry }?.pictures ?? [] }

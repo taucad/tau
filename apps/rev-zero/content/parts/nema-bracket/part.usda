@@ -1,0 +1,327 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string frame = "NEMA_17"
+    }
+    prepend variantSets = ["frame"]
+)
+{
+    custom string tau:part:name = "Angle bracket for a stepper motor"
+    custom string tau:part:summary = "The foot lies on Z = 0 and points to +X. The motor sits on the outer face of the plate at X = 0, and its shaft goes through along +X."
+    custom token tau:part:category = "actuators/mounts"
+    custom string[] tau:part:words = ["motor mount", "stepper bracket", "L bracket for NEMA 17", "motor bracket"]
+    custom string tau:part:designation = "Stepper bracket {frame}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:dimensions = ["All sizes: the drawings of one maker, Pololu 2257, 2266 and 2258. The part claims to match nothing else", "The holes and the opening meet the NEMA flange"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:frame (
+        doc = "Frame"
+    )
+    custom double tau:part:params:wide (
+        doc = "Width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:high (
+        doc = "Height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:foot (
+        doc = "Length of the foot"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:t (
+        doc = "Thickness"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:outer (
+        doc = "Outer radius of the bend"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:axis (
+        doc = "Height of the motor's axis in the middle of its slots"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:spacing (
+        doc = "Distance of the motor holes"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hole (
+        doc = "Motor holes"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:play (
+        doc = "How far the motor can be moved up and down"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:opening (
+        doc = "Opening for the pilot"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:cut (
+        doc = "Cut corners"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "frame" = {
+        "NEMA_14" {
+            custom string tau:part:params:frame = "NEMA 14"
+            custom double tau:part:params:wide = 35
+            custom double tau:part:params:high = 43
+            custom double tau:part:params:foot = 28
+            custom double tau:part:params:t = 2
+            custom double tau:part:params:outer = 4
+            custom double tau:part:params:axis = 24.4
+            custom double tau:part:params:spacing = 26
+            custom double tau:part:params:hole = 3.2
+            custom double tau:part:params:play = 2
+            custom double tau:part:params:opening = 26
+            custom double tau:part:params:cut = 3
+            rel material:binding = </Part/Aluminium>
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, 13, 37.4)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, -13, 37.4)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Hole_3"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, -13, 11.4)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Hole_4"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, 13, 11.4)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Motor"
+            {
+                custom token tau:mate:kind = "face"
+                double3 xformOp:translate = (0, 0, 24.4)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+        }
+        "NEMA_17" {
+            custom string tau:part:params:frame = "NEMA 17"
+            custom double tau:part:params:wide = 41.3
+            custom double tau:part:params:high = 51
+            custom double tau:part:params:foot = 35
+            custom double tau:part:params:t = 3
+            custom double tau:part:params:outer = 3
+            custom double tau:part:params:axis = 29.4
+            custom double tau:part:params:spacing = 31
+            custom double tau:part:params:hole = 3.2
+            custom double tau:part:params:play = 2
+            custom double tau:part:params:opening = 32
+            custom double tau:part:params:cut = 4
+            rel material:binding = </Part/Aluminium>
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, 15.5, 44.9)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, -15.5, 44.9)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Hole_3"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, -15.5, 13.9)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Hole_4"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, 15.5, 13.9)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Motor"
+            {
+                custom token tau:mate:kind = "face"
+                double3 xformOp:translate = (0, 0, 29.4)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+        }
+        "NEMA_23" {
+            custom string tau:part:params:frame = "NEMA 23"
+            custom double tau:part:params:wide = 65
+            custom double tau:part:params:high = 68
+            custom double tau:part:params:foot = 68
+            custom double tau:part:params:t = 3
+            custom double tau:part:params:outer = 5
+            custom double tau:part:params:axis = 39
+            custom double tau:part:params:spacing = 47.1
+            custom double tau:part:params:hole = 5.5
+            custom double tau:part:params:play = 0
+            custom double tau:part:params:opening = 38.1
+            custom double tau:part:params:cut = 6
+            rel material:binding = </Part/Steel>
+
+            def Xform "Hole_1"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, 23.55, 62.55)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Hole_2"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, -23.55, 62.55)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Hole_3"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, -23.55, 15.45)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Hole_4"
+            {
+                custom token tau:mate:kind = "hole"
+                custom string tau:mate:size = "{hole}"
+                double3 xformOp:translate = (0, 23.55, 15.45)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+
+            def Xform "Motor"
+            {
+                custom token tau:mate:kind = "face"
+                double3 xformOp:translate = (0, 0, 39)
+                float xformOp:rotateY = -90
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+            }
+        }
+    }
+
+    def Material "Aluminium"
+    {
+        custom string tau:material:id = "aluminium-6061-t6"
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+}

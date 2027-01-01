@@ -155,8 +155,15 @@ final class ModelCatalog {
     ///
     /// The open project's own choice comes first, then the one in the settings, then Auto.
     func choice(_ pack: ContentPack, in project: Project?) -> String? {
-        if project?.model == Self.auto { return nil }
-        return [project?.model, chosen].compactMap(\.self).first { Self.isOnDevice($0) || absence(of: $0, pack) == nil }
+        func made(_ id: String?) -> MadeChoice {
+            guard let id else { return .nothing }
+            return id == Self.auto ? .auto : .model(isOnDevice: Self.isOnDevice(id), canAnswer: absence(of: id, pack) == nil)
+        }
+        return switch whoseChoice(project: made(project?.model), settings: made(chosen)) {
+        case .project: project?.model
+        case .settings: chosen
+        case .auto: nil
+        }
     }
 
     /// What a project keeps when Auto, or the usual effort, was chosen for it alone.
@@ -195,7 +202,9 @@ final class ModelCatalog {
     func pick(for role: AgentRole, startedBy starter: AgentRole, in topology: Topology, asked: TeamRecord.Asked = .init(), _ pack: ContentPack, in project: Project?) -> ModelPick {
         let usual = pick(for: .standard, pack, in: project, at: pack.roles?[role.name]?.effort)
         // One that is named goes nowhere the person did not allow, and never replaces a model on this device.
-        let named = asked.model.flatMap { !isPrivate(pack, in: project) && !Self.isOnDevice($0) && mayReceive($0) && trouble(with: $0, pack) == nil ? $0 : nil }
+        let named = asked.model.flatMap { id in
+            mayBeNamed(isPrivate: isPrivate(pack, in: project), isOnDevice: Self.isOnDevice(id), isAllowed: mayReceive(id), canAnswer: trouble(with: id, pack) == nil) ? id : nil
+        }
         let model = named ?? usual.model
         let thinks = named.map { effort(in: pack, for: $0, of: project, route: pack.roles?[role.name]?.effort) } ?? usual.effort
         let level = effortLevel(topology: topology, starter: starter.rawValue, role: role.rawValue, asked: asked.effort.flatMap(Effort.init(rawValue:))?.step, usual: thinks.step)
@@ -268,15 +277,14 @@ final class ModelCatalog {
     /// How hard this model is asked to think: the person's choice for the project, the one in the settings, then the
     /// route's, then the pack's. A model that does not accept it gets the most below it.
     func effort(in pack: ContentPack, for id: String, of project: Project?, route: String? = nil) -> Effort {
-        let picked: Effort? = project?.effort.map(Effort.init(rawValue:)) ?? chosenEffort
-        return accepted(picked ?? route.flatMap(Effort.init(rawValue:)) ?? usualEffort(pack), by: id, pack)
+        // A word that this app does not know, such as “usual”, leaves it to the work.
+        let said = project?.effort.map { word in Effort(rawValue: word).map { SaidEffort.level(step: $0.step) } ?? .usual } ?? .nothing
+        let wanted = wantedEffort(project: said, settings: chosenEffort?.step, route: route.flatMap(Effort.init(rawValue:))?.step, usual: usualEffort(pack).step)
+        return accepted(Effort(step: wanted), by: id, pack)
     }
 
     private func accepted(_ wanted: Effort, by id: String, _ pack: ContentPack) -> Effort {
-        let levels = levels(of: id)
-        // Before the first list arrives, every model takes the usual one.
-        guard !levels.isEmpty else { return min(wanted, usualEffort(pack)) }
-        return levels.last { $0 <= wanted } ?? levels.first ?? wanted
+        Effort(step: acceptedEffort(wanted: wanted.step, takes: Data(levels(of: id).map(\.step)), usual: usualEffort(pack).step))
     }
 
     func choose(_ effort: Effort, usual: ContentPack) { chosenEffort = effort == usualEffort(usual) ? nil : effort }
@@ -308,6 +316,7 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
     case resin = "resin-printing"
     case sheetMetal = "sheet-metal"
     case machining = "cnc-machining"
+    case woodworking
 
     /// A project may come from a newer app that knows more of them.
     init(from decoder: any Decoder) throws {
@@ -324,6 +333,7 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         case .resin: .resin
         case .sheetMetal: .sheetMetal
         case .machining: .machining
+        case .woodworking: .woodworking
         }
     }
 
@@ -334,6 +344,7 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         case .resin: "Resin printing"
         case .sheetMetal: "Sheet metal"
         case .machining: "CNC machining"
+        case .woodworking: "Woodworking"
         }
     }
 
@@ -344,6 +355,7 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         case .resin: "Fine detail, with drains and room for supports"
         case .sheetMetal: "Cut from one sheet and bent, with its flat pattern"
         case .machining: "Cut from a block, where a cutter can reach"
+        case .woodworking: "Timber and fittings from the shop, with a cut list"
         }
     }
 
@@ -354,6 +366,7 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         case .resin: "drop"
         case .sheetMetal: "angle"
         case .machining: "cube"
+        case .woodworking: "hammer"
         }
     }
 
@@ -365,6 +378,7 @@ nonisolated enum DesignGoal: String, CaseIterable, Codable, Identifiable, Sendab
         case .resin: "Models here are designed for resin printing: liquid resin hardened by light."
         case .sheetMetal: "Models here are designed for sheet metal: cut from flat sheet and bent."
         case .machining: "Models here are designed for CNC machining: cut from a block or a bar."
+        case .woodworking: "Models here are designed for woodworking: timber and plywood in the sizes that shops sell, sawn and joined with standard fittings."
         }
     }
 }

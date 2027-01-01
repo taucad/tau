@@ -1,0 +1,484 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string holds = "2_x_AA"
+    }
+    prepend variantSets = "holds"
+)
+{
+    custom string tau:part:name = "Battery holder"
+    custom string tau:part:summary = "Holder for round cells side by side, or for one coin cell. It lies on Z = 0 with the cells along X, and is loaded from above."
+    custom token tau:part:category = "power/holders"
+    custom string[] tau:part:words = ["battery box", "cell holder", "battery case", "AA holder", "18650 holder", "coin cell holder", "CR2032 holder", "battery clip"]
+    custom string tau:part:designation = "Battery holder, {holds}, {mount}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the wires", "the turns of the springs", "the holes for screws and rivets", "polarity marks"]
+    custom string[] tau:part:dimensions = ["AA and AAA: Keystone 2460 to 2482 and their versions with pins, open and side by side", "18650: Keystone 1042, 1043, 1048 and 1049", "CR2032: MPD BU2032SM-G and BU2032-1", "Generic: the walls inside, the contacts, and pins of 0.8", "The weight of the CR2032 holders is the maker's; the others are worked out: polypropylene at 0.905, nylon at 1.18 and steel at 7.9 g/cm3, springs as three tenths of their cones"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:holds (
+        doc = "Cells it holds"
+    )
+    custom string tau:part:params:mount (
+        doc = "How it is connected"
+    )
+    custom double tau:part:params:cells (
+        doc = "Number of cells"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:length (
+        doc = "Length"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:width (
+        doc = "Width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:height (
+        doc = "Height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:inside (
+        doc = "Length of the room for a cell"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:along (
+        doc = "Between the pins along the holder; where both are at one end, twice their distance from the middle"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:across (
+        doc = "Between two pins at one end, or between the pegs of an 18650 holder"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:diameter (
+        doc = "Diameter of the cell"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:long (
+        doc = "Length of the cell, or its height for a coin cell"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:tail (
+        doc = "Length of the pins below the board"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:tabs (
+        doc = "Length over the tabs"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "holds" = {
+        "1_x_AAA" (
+            variants = {
+                string mount = "wires"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:holds = "1 x AAA"
+            custom double tau:part:params:cells = 1
+            custom double tau:part:params:diameter = 10.5
+            custom double tau:part:params:long = 44.5
+            custom double tau:part:params:length = 50
+            custom double tau:part:params:width = 13
+            custom double tau:part:params:height = 12.7
+            custom double tau:part:params:inside = 46
+            custom double tau:part:params:along = 44.7
+            custom double tau:part:params:across = 0
+            variantSet "mount" = {
+                "wires" {
+                    custom string tau:part:params:mount = "wires"
+                    custom double tau:part:params:tail = 0
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0029
+                }
+                "pins" {
+                    custom string tau:part:params:mount = "pins"
+                    custom double tau:part:params:tail = 15
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.003
+                }
+            }
+        }
+        "2_x_AAA" (
+            variants = {
+                string mount = "wires"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:holds = "2 x AAA"
+            custom double tau:part:params:cells = 2
+            custom double tau:part:params:diameter = 10.5
+            custom double tau:part:params:long = 44.5
+            custom double tau:part:params:length = 53
+            custom double tau:part:params:width = 24.6
+            custom double tau:part:params:height = 13
+            custom double tau:part:params:inside = 49
+            custom double tau:part:params:along = 48
+            custom double tau:part:params:across = 12.7
+            variantSet "mount" = {
+                "wires" {
+                    custom string tau:part:params:mount = "wires"
+                    custom double tau:part:params:tail = 0
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0054
+                }
+                "pins" {
+                    custom string tau:part:params:mount = "pins"
+                    custom double tau:part:params:tail = 12.7
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0055
+                }
+            }
+        }
+        "3_x_AAA" (
+            variants = {
+                string mount = "wires"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:holds = "3 x AAA"
+            custom double tau:part:params:cells = 3
+            custom double tau:part:params:diameter = 10.5
+            custom double tau:part:params:long = 44.5
+            custom double tau:part:params:length = 52.7
+            custom double tau:part:params:width = 37.5
+            custom double tau:part:params:height = 13
+            custom double tau:part:params:inside = 48.7
+            custom double tau:part:params:along = 47.7
+            custom double tau:part:params:across = 12.7
+            variantSet "mount" = {
+                "wires" {
+                    custom string tau:part:params:mount = "wires"
+                    custom double tau:part:params:tail = 0
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0085
+                }
+                "pins" {
+                    custom string tau:part:params:mount = "pins"
+                    custom double tau:part:params:tail = 12.7
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0086
+                }
+            }
+        }
+        "4_x_AAA" (
+            variants = {
+                string mount = "wires"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:holds = "4 x AAA"
+            custom double tau:part:params:cells = 4
+            custom double tau:part:params:diameter = 10.5
+            custom double tau:part:params:long = 44.5
+            custom double tau:part:params:length = 53
+            custom double tau:part:params:width = 50.3
+            custom double tau:part:params:height = 13
+            custom double tau:part:params:inside = 49
+            custom double tau:part:params:along = 48
+            custom double tau:part:params:across = 12.7
+            variantSet "mount" = {
+                "wires" {
+                    custom string tau:part:params:mount = "wires"
+                    custom double tau:part:params:tail = 0
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0116
+                }
+                "pins" {
+                    custom string tau:part:params:mount = "pins"
+                    custom double tau:part:params:tail = 12.7
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0117
+                }
+            }
+        }
+        "1_x_AA" (
+            variants = {
+                string mount = "wires"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:holds = "1 x AA"
+            custom double tau:part:params:cells = 1
+            custom double tau:part:params:diameter = 14.5
+            custom double tau:part:params:long = 50.5
+            custom double tau:part:params:length = 57
+            custom double tau:part:params:width = 16.9
+            custom double tau:part:params:height = 13.9
+            custom double tau:part:params:inside = 53
+            custom double tau:part:params:along = 52
+            custom double tau:part:params:across = 0
+            variantSet "mount" = {
+                "wires" {
+                    custom string tau:part:params:mount = "wires"
+                    custom double tau:part:params:tail = 0
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0045
+                }
+                "pins" {
+                    custom string tau:part:params:mount = "pins"
+                    custom double tau:part:params:tail = 12.7
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0046
+                }
+            }
+        }
+        "2_x_AA" (
+            variants = {
+                string mount = "wires"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:holds = "2 x AA"
+            custom double tau:part:params:cells = 2
+            custom double tau:part:params:diameter = 14.5
+            custom double tau:part:params:long = 50.5
+            custom double tau:part:params:length = 59.5
+            custom double tau:part:params:width = 32.9
+            custom double tau:part:params:height = 16
+            custom double tau:part:params:inside = 55.5
+            custom double tau:part:params:along = 54.5
+            custom double tau:part:params:across = 15
+            variantSet "mount" = {
+                "wires" {
+                    custom string tau:part:params:mount = "wires"
+                    custom double tau:part:params:tail = 0
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0094
+                }
+                "pins" {
+                    custom string tau:part:params:mount = "pins"
+                    custom double tau:part:params:tail = 12.7
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0095
+                }
+            }
+        }
+        "3_x_AA" (
+            variants = {
+                string mount = "wires"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:holds = "3 x AA"
+            custom double tau:part:params:cells = 3
+            custom double tau:part:params:diameter = 14.5
+            custom double tau:part:params:long = 50.5
+            custom double tau:part:params:length = 58
+            custom double tau:part:params:width = 48.3
+            custom double tau:part:params:height = 17
+            custom double tau:part:params:inside = 54
+            custom double tau:part:params:along = 53
+            custom double tau:part:params:across = 12.7
+            variantSet "mount" = {
+                "wires" {
+                    custom string tau:part:params:mount = "wires"
+                    custom double tau:part:params:tail = 0
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0131
+                }
+                "pins" {
+                    custom string tau:part:params:mount = "pins"
+                    custom double tau:part:params:tail = 12.7
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0132
+                }
+            }
+        }
+        "4_x_AA" (
+            variants = {
+                string mount = "wires"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:holds = "4 x AA"
+            custom double tau:part:params:cells = 4
+            custom double tau:part:params:diameter = 14.5
+            custom double tau:part:params:long = 50.5
+            custom double tau:part:params:length = 58
+            custom double tau:part:params:width = 63
+            custom double tau:part:params:height = 16
+            custom double tau:part:params:inside = 54
+            custom double tau:part:params:along = 53
+            custom double tau:part:params:across = 12.7
+            variantSet "mount" = {
+                "wires" {
+                    custom string tau:part:params:mount = "wires"
+                    custom double tau:part:params:tail = 0
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0158
+                }
+                "pins" {
+                    custom string tau:part:params:mount = "pins"
+                    custom double tau:part:params:tail = 12.7
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0159
+                }
+            }
+        }
+        "1_x_18650" (
+            variants = {
+                string mount = "pins"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:holds = "1 x 18650"
+            custom double tau:part:params:cells = 1
+            custom double tau:part:params:diameter = 18.6
+            custom double tau:part:params:long = 65.25
+            custom double tau:part:params:length = 77.1
+            custom double tau:part:params:width = 20.7
+            custom double tau:part:params:height = 14.86
+            custom double tau:part:params:inside = 68.9
+            custom double tau:part:params:along = 71.6
+            custom double tau:part:params:across = 16
+            variantSet "mount" = {
+                "pins" {
+                    custom string tau:part:params:mount = "pins"
+                    custom double tau:part:params:tail = 3.6
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0107
+                }
+                "surface_mount" {
+                    custom string tau:part:params:mount = "surface mount"
+                    custom double tau:part:params:tail = 0
+                    custom double tau:part:params:tabs = 86
+                    float physics:mass = 0.0108
+                }
+            }
+        }
+        "2_x_18650" (
+            variants = {
+                string mount = "pins"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:holds = "2 x 18650"
+            custom double tau:part:params:cells = 2
+            custom double tau:part:params:diameter = 18.6
+            custom double tau:part:params:long = 65.25
+            custom double tau:part:params:length = 77.1
+            custom double tau:part:params:width = 39.8
+            custom double tau:part:params:height = 14.86
+            custom double tau:part:params:inside = 68.9
+            custom double tau:part:params:along = 71.6
+            custom double tau:part:params:across = 35
+            variantSet "mount" = {
+                "pins" {
+                    custom string tau:part:params:mount = "pins"
+                    custom double tau:part:params:tail = 3.6
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.0191
+                }
+                "surface_mount" {
+                    custom string tau:part:params:mount = "surface mount"
+                    custom double tau:part:params:tail = 0
+                    custom double tau:part:params:tabs = 86
+                    float physics:mass = 0.0194
+                }
+            }
+        }
+        "1_x_CR2032" (
+            variants = {
+                string mount = "pins"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:holds = "1 x CR2032"
+            custom double tau:part:params:cells = 1
+            custom double tau:part:params:diameter = 20
+            custom double tau:part:params:long = 3.2
+            custom double tau:part:params:length = 28.6
+            custom double tau:part:params:width = 16
+            custom double tau:part:params:height = 5.2
+            custom double tau:part:params:inside = 20.4
+            custom double tau:part:params:along = 26.9
+            custom double tau:part:params:across = 2.54
+            variantSet "mount" = {
+                "pins" {
+                    custom string tau:part:params:mount = "pins"
+                    custom double tau:part:params:tail = 3.3
+                    custom double tau:part:params:tabs = 0
+                    float physics:mass = 0.00106
+                }
+                "surface_mount" {
+                    custom string tau:part:params:mount = "surface mount"
+                    custom double tau:part:params:tail = 0
+                    custom double tau:part:params:tabs = 31.6
+                    float physics:mass = 0.00105
+                }
+            }
+        }
+    }
+
+    def Xform "Board"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+}

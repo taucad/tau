@@ -3,7 +3,7 @@
 //! Nothing here decides how it goes on or what may be said of it: [`crate::protocol::attempt`] does. This asks the solver,
 //! measures how far everything went, and writes it down.
 
-use std::f64::consts::PI;
+use std::f64::consts::{PI, TAU};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -13,8 +13,8 @@ use crate::kernel::Stop;
 use crate::matrix::Matrix;
 use crate::physics::{Grip, Hand};
 use crate::protocol::{
-    ATTEMPT_PUT, ATTEMPT_WHOLE, AttemptEnd, AttemptEvent, AttemptKind, AttemptStage, AttemptState, AttemptWay, attempt_begins, attempt_step,
-    attempt_way,
+    ATTEMPT_PUT, ATTEMPT_SLOWEST, ATTEMPT_WHOLE, AttemptEnd, AttemptEvent, AttemptKind, AttemptStage, AttemptState, AttemptWay, attempt_begins, attempt_is_there,
+    attempt_step, attempt_way,
 };
 use crate::reads::Recorder;
 use crate::usd;
@@ -37,6 +37,10 @@ const FOOT: f64 = 1e-3;
 const THROWN: f64 = 1.0;
 /// Lines about things that went, and about what each weighs.
 const LINES: usize = 12;
+/// Frames in a second.
+const FRAMES: f64 = 60.0;
+/// How many moments of a servo's way are told.
+const MOMENTS: usize = 6;
 /// What went further than so many times the size of all things is left out of the picture, or nothing would be seen in it.
 const NEARBY: f64 = 1.5;
 
@@ -55,12 +59,14 @@ pub enum AttemptSide {
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct AttemptAsk {
     pub kind: AttemptKind,
-    /// For a pull, the thing or the part of one, by the name that people call it.
+    /// For a pull, the thing or the part of one, by the name that people call it. For a drive, the value of the program.
     pub part: Option<String>,
     /// Which side of the ground goes down, or which way it is pulled.
     pub towards: AttemptSide,
-    /// Degrees or newtons to go up to.
+    /// Degrees or newtons to go up to, or the number that a value goes to.
     pub most: f64,
+    /// How long a value takes to go there. The others have their own time.
+    pub seconds: f64,
 }
 
 /// How it ended.
@@ -102,6 +108,11 @@ struct Work {
     names: Vec<String>,
     /// The body that is pulled.
     pulled: Option<usize>,
+    /// What a value turns, and the number that the value begins at.
+    turns: Vec<Turns>,
+    from: f64,
+    /// The most that each servo of the trial has pushed with since the value began to move, in newton metres.
+    pushed: Vec<f64>,
     /// Where all bodies were when this stage began.
     began: Vec<Pose>,
     /// How far the one that went furthest has gone since then: metres, and radians.
@@ -115,6 +126,18 @@ struct Work {
     /// Why the solver gave up.
     lost: Option<String>,
     unsure: Vec<String>,
+}
+
+/// A servo that a value turns.
+struct Turns {
+    /// Its joint in the world, what the file calls it, and where the program sends it in the end, in radians.
+    joint: usize,
+    name: String,
+    to: f64,
+    /// Where it is, counted on over whole turns.
+    now: f64,
+    /// Where it was in each frame since the value began to move.
+    went: Vec<f64>,
 }
 
 /// `hole_diameter` and `holeDiameter` both read "Hole diameter", as everywhere in the app.
@@ -139,6 +162,18 @@ pub(super) fn number(value: f64) -> String {
     let text = format!("{value:.digits$}");
     let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { &text };
     if text == "-0" { "0".to_owned() } else { text.to_owned() }
+}
+
+impl Turns {
+    /// Its way in a few moments.
+    fn told(&self) -> Option<String> {
+        let last = self.went.len().checked_sub(1)?;
+        let moment = |of: usize| {
+            let frame = last * of / (MOMENTS - 1);
+            format!("{}° at {} s", number(self.went[frame].to_degrees()), number(frame as f64 / FRAMES))
+        };
+        Some(format!("{} on its way: {}.", self.name, (0..MOMENTS).map(moment).collect::<Vec<_>>().join(", ")))
+    }
 }
 
 impl AttemptSide {
@@ -292,7 +327,12 @@ impl Attempt {
     /// Read what is drawn and stand it up. `instances` are all parts of the drawing.
     #[uniffi::constructor]
     pub fn new(files: Vec<ProjectFile>, things: Vec<TrialThing>, instances: Vec<Instance>, ask: AttemptAsk) -> Result<Self, EngineError> {
-        if !(ask.most.is_finite() && ask.most > 0.0) {
+        if ask.kind == AttemptKind::Drive {
+            let longest = f64::from(ATTEMPT_SLOWEST) / FRAMES;
+            if !(ask.most.is_finite() && (0.0..=longest).contains(&ask.seconds)) {
+                return Err(wrong(format!("Say where the value goes, as a number, and in how many seconds, from 0 to {}", number(longest))));
+            }
+        } else if !(ask.most.is_finite() && ask.most > 0.0) {
             return Err(wrong("Say how far to go, as a number above 0"));
         }
         if ask.kind == AttemptKind::Tilt && matches!(ask.towards, AttemptSide::Up | AttemptSide::Down) {
@@ -316,16 +356,34 @@ impl Attempt {
             // Among them what is hollow and could not be cut into pieces.
             let (unsure, skins) = (read.problems, read.finer);
             let run = TrialRun::of(&read.world, read.parts, read.cords, read.skins, read.things, read.boards)?.run.into_inner().unwrap_or_else(PoisonError::into_inner);
+            let (mut turns, mut from) = (Vec::new(), 0.0);
+            if ask.kind == AttemptKind::Drive {
+                let name = ask.part.as_deref().unwrap_or_default();
+                let ([least, most], at) = run.boards.value(name).map_err(wrong)?;
+                if !(least..=most).contains(&ask.most) {
+                    return Err(wrong(format!("“{name}” goes from {} to {}", number(least), number(most))));
+                }
+                from = at;
+                let servos = run.boards.servos();
+                turns = run.boards.sends(name, ask.most).into_iter().map(|(at, servo, to)| {
+                    let joint = read.world.servos[servo].joint;
+                    Turns { joint, name: servos[at].name.clone(), to, now: read.world.joints[joint].position, went: Vec::new() }
+                }).collect();
+            }
+            let pushed = vec![0.0; run.boards.servos().len()];
             let began = run.bodies.iter().map(|body| body.start).collect();
             let places = instances.iter().flat_map(|instance| &instance.transform).flat_map(|value| value.to_le_bytes()).collect();
             let work = Work {
                 run,
-                state: attempt_begins(ask.kind),
+                state: attempt_begins(ask.kind, (ask.seconds * FRAMES).round() as u32),
                 ask,
                 world: read.world,
                 instances,
                 names,
                 pulled,
+                turns,
+                from,
+                pushed,
                 began,
                 furthest: (0.0, 0.0),
                 settled: 0.0,
@@ -417,7 +475,8 @@ impl Work {
         let before = self.state.stage;
         // A finger may move again, so a part that is held is never at rest for the person's trial. This hand only pulls.
         let is_still = self.run.frame.time - self.run.moved >= STILL;
-        self.state = attempt_step(self.state, AttemptEvent::Frame { way, is_still });
+        let is_there = self.turn(before != AttemptStage::Settling);
+        self.state = attempt_step(self.state, AttemptEvent::Frame { way, is_still, is_there });
         if before == AttemptStage::Settling && self.state.stage != before {
             self.settled = self.run.frame.time;
             if self.state.stage == AttemptStage::Loading {
@@ -426,7 +485,30 @@ impl Work {
         }
     }
 
-    /// Leans the ground, or pulls.
+    /// Notes where each servo is that the value turns, and with `is_told` also its way. Gives whether there is one and all are
+    /// where they are sent.
+    fn turn(&mut self, is_told: bool) -> bool {
+        let gone = |body: Option<usize>| body.map_or(Pose::HERE, |body| self.run.gone(body));
+        for turns in &mut self.turns {
+            let joint = &self.world.joints[turns.joint];
+            let [w, x, y, z] = gone(joint.carrier).inverse().after(&gone(Some(joint.body))).turn;
+            let along = x * joint.axis[0] + y * joint.axis[1] + z * joint.axis[2];
+            let at = joint.position + 2.0 * along.atan2(w);
+            // It never goes half way round in a frame, so the nearest of its turns is the one.
+            turns.now = at + TAU * ((turns.now - at) / TAU).round();
+            if is_told {
+                turns.went.push(turns.now);
+            }
+        }
+        if is_told {
+            for (at, pushed) in self.pushed.iter_mut().enumerate() {
+                *pushed = pushed.max(self.run.boards.push(at, &self.run.frame));
+            }
+        }
+        !self.turns.is_empty() && self.turns.iter().all(|turns| attempt_is_there(turns.now - turns.to))
+    }
+
+    /// Leans the ground, or pulls, or moves the value as a person moves its slider.
     fn press(&mut self) {
         if !matches!(self.state.stage, AttemptStage::Loading | AttemptStage::Watching) {
             return;
@@ -448,6 +530,11 @@ impl Work {
                 let to = std::array::from_fn(|i| from[i] + side[i] * if is_loading { FAR } else { ON });
                 let grip = Grip::Body { body: moving.index, at };
                 self.run.simulation.hold(Some(Hand { grip, to, stiffness: STIFFNESS, most: load }));
+            }
+            (AttemptKind::Drive, _) => {
+                let share = f64::from(self.state.frames) / f64::from(self.state.loads);
+                let to = if self.state.load == ATTEMPT_WHOLE { self.ask.most } else { self.from + share * (self.ask.most - self.from) };
+                self.run.boards.slide(self.ask.part.as_deref().unwrap_or_default(), to);
             }
             _ => {}
         }
@@ -480,7 +567,7 @@ impl Work {
     /// and what was not looked at.
     fn report(&self, end: AttemptEnd) -> String {
         let load = |share| match self.ask.kind {
-            AttemptKind::Stand => String::new(),
+            AttemptKind::Stand | AttemptKind::Drive => String::new(),
             AttemptKind::Tilt => format!("{}° {}", number(self.load(share)), self.ask.towards.word()),
             AttemptKind::Pull => {
                 let name = self.pulled.map(|body| format!("“{}”", self.names[body])).unwrap_or_default();
@@ -492,7 +579,11 @@ impl Work {
         let came = |more: &str| if way < 0.05 && turn < 0.05 { if self.run.softs.is_empty() { "nothing moved" } else { "nothing stiff moved" }.to_owned() } else { format!("nothing {more} {} mm or {}°", number(way), number(turn)) };
         let far = format!("something went further from where it was put than {} mm or {}°", number(ATTEMPT_PUT.0 / MILLIMETRE), number(ATTEMPT_PUT.1.to_degrees()));
         let mut lines = vec![match (end, self.ask.kind) {
-            (AttemptEnd::Stays, AttemptKind::Stand) => {
+            (AttemptEnd::Arrives { after }, _) => format!("IT ARRIVES: {}. {}, and is there since {} s after the value began to move.", self.moved(), self.ended(), number(f64::from(after) / FRAMES)),
+            (AttemptEnd::Short, _) if self.turns.is_empty() => format!("NOTHING TURNS: {}, and no servo follows it.", self.moved()),
+            (AttemptEnd::Short, _) => format!("IT DOES NOT ARRIVE: {}. {}, and came no nearer.", self.moved(), self.ended()),
+            // A value never ends so, which is proved.
+            (AttemptEnd::Stays, AttemptKind::Stand | AttemptKind::Drive) => {
                 format!("IT STAYS: {} s after it was let go, {}.", number(self.settled), came("is further from where it was put than"))
             }
             (AttemptEnd::Stays, AttemptKind::Tilt) => format!("IT STAYS up to the {} that were asked for: {}.", load(ATTEMPT_WHOLE), came("moved more than")),
@@ -517,11 +608,27 @@ impl Work {
                 lines.push("Something was thrown far away. That happens when things begin inside each other: leave a little air between them.".to_owned());
             }
         }
+        if self.ask.kind == AttemptKind::Drive {
+            lines.extend(self.turns.iter().filter_map(Turns::told));
+            lines.extend(self.run.boards.supplies(&self.pushed).into_iter().map(|said| format!("SUPPLY: {said}")));
+        }
         lines.extend(self.weights());
-        lines.extend(self.run.boards.said().map(|said| format!("SERVOS that a program moves, with what it begins with: {said}")));
+        lines.extend(self.run.boards.said().filter(|_| self.ask.kind != AttemptKind::Drive).map(|said| format!("SERVOS that a program moves, with what it begins with: {said}")));
         lines.extend(self.unsure.iter().map(|problem| format!("NOT CHECKED: {problem}")));
         lines.push("It is a simulation and an estimate, no promise. Nothing in the model was changed.".to_owned());
         lines.join("\n")
+    }
+
+    /// What was done to the value.
+    fn moved(&self) -> String {
+        let name = self.ask.part.as_deref().unwrap_or_default();
+        format!("“{name}” went from {} to {} in {} s", number(self.from), number(self.ask.most), number(f64::from(self.state.loads) / FRAMES))
+    }
+
+    /// Where the servos are now, and where they were sent.
+    fn ended(&self) -> String {
+        let one = |turns: &Turns| format!("{} stands at {}° and was sent to {}°", turns.name, number(turns.now.to_degrees()), number(turns.to.to_degrees()));
+        self.turns.iter().map(one).collect::<Vec<_>>().join(", ")
     }
 
     /// How far soft parts went. Nothing is decided by it: a cloth is right to fall and a shelf is not.

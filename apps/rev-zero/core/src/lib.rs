@@ -34,6 +34,7 @@ mod cubes;
 pub mod electric;
 /// Circuits as parts, pins and what joins them (D988).
 pub mod electronics;
+mod ending;
 mod engine;
 // Wishes are only read from scripts.
 #[cfg_attr(not(feature = "replicad"), allow(dead_code))]
@@ -139,6 +140,7 @@ mod verify;
 mod version;
 mod ways;
 mod weigh;
+mod wood;
 pub mod warehouse;
 mod wire;
 pub mod world;
@@ -167,7 +169,7 @@ pub use kernel::ShapeKey;
 pub use second::{SecondOpinion, TwiceMade};
 pub use landings::*;
 pub use libraries::library_reference;
-pub use listing::ListedPart;
+pub use listing::{ListedPart, NeededPackage, NeededPart, NeededParts};
 pub use measure::*;
 pub use mesh::PartMesh;
 pub use morph::{Passage, trace_passage};
@@ -176,7 +178,7 @@ pub use outline::{OutlineArgument, OutlineKind, OutlineNode};
 pub use parts::DisplayMode;
 pub use preview_picture::*;
 pub use protocol::*;
-pub use reads::{library_file, model_path};
+pub use reads::{library_file, model_path, model_path_in};
 #[cfg(feature = "replicad")]
 pub use replicad::surface_moves;
 pub use refusal::*;
@@ -206,6 +208,7 @@ pub use verify::*;
 pub use version::*;
 pub use ways::*;
 pub use weigh::*;
+pub use wood::*;
 pub use wire::*;
 
 uniffi::setup_scaffolding!();

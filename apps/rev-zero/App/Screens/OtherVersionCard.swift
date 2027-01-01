@@ -9,6 +9,8 @@ struct OtherVersionCard: View {
     @Environment(AppModel.self) private var app
     @State private var pictures: (shown: UIImage?, other: UIImage?)?
     @State private var isAway = false
+    /// The parts that it is about.
+    @State private var parts: [PartsAsked] = []
 
     var body: some View {
         if !isAway {
@@ -25,6 +27,7 @@ struct OtherVersionCard: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Decide later")
                 }
+                if !parts.isEmpty { about }
                 HStack(spacing: Theme.gap) {
                     choice("Keep this", pictures?.shown) { choose(other: false) }
                     choice("Use the other", pictures?.other) { choose(other: true) }
@@ -40,9 +43,25 @@ struct OtherVersionCard: View {
             .padding(.horizontal, Theme.pad)
             .padding(.bottom, 8)
             .transition(.opacity)
-            .task(id: question.version) { pictures = await app.pictures(of: question, in: document) }
+            .task(id: question.version) {
+                parts = await document.partQuestions(of: question)
+                pictures = await app.pictures(of: question, in: document)
+            }
             .onAppear { AccessibilityNotification.Announcement("This was also changed somewhere else.").post() }
         }
+    }
+
+    /// A picture does not show that a screw is of another state, so these are named, with what would be left without its part.
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("Both have other states of \(parts.map { "“\($0.title)”" }.formatted(.list(type: .and))).").styled(.detail)
+            ForEach(parts, id: \.self) { asked in
+                if let mine = asked.mine { Text("If you keep this: \(mine)").styled(.detail) }
+                if let theirs = asked.theirs { Text("If you use the other: \(theirs)").styled(.detail) }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.trailing, Theme.pad)
     }
 
     private func choice(_ title: String, _ picture: UIImage?, action: @escaping () -> Void) -> some View {

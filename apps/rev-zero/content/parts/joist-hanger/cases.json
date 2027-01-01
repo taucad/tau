@@ -1,0 +1,181 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project. The first three are for timber of 45 mm in New Zealand and Australia, the next two for British timber and the last three for a 2x4, a 2x6 and a 2x8.",
+  "sources": [
+    {
+      "name": "Lumberlok, joist hangers, at Bunnings",
+      "kind": "distributor",
+      "address": "https://www.bunnings.co.nz/lumberlok-joist-hanger-47x90mm-zinc-galvanised-jh4790_p0330644",
+      "read": "2026-12-31",
+      "note": "The shop has the sizes; the rest is from the maker's sheet of 10/2011: 47 x 90, 47 x 120 and 47 x 190, of 0.91 mm steel, with 3, 5 and 9 nails in each of four flanges. The bearing is not on the sheet"
+    },
+    {
+      "name": "TIMCO, building metalwork, mini timber hangers 44THM and 47THM",
+      "kind": "maker's data sheet",
+      "address": "https://timco.co.uk/Content/Images/uploaded/Technical%20Data/Technical%20Data%20Sheets/Builders%20Metal%20Work/tds-bmw.pdf",
+      "read": "2026-12-31",
+      "note": "44 and 47 wide, legs of 68 and 67, bearing 50"
+    },
+    {
+      "name": "Simpson Strong-Tie, LUS24, LUS26 and LUS28",
+      "kind": "maker's table",
+      "address": "https://strongtie.com/facemounthangersssl_solidsawnlumberconnector/lus_hanger/p/lus",
+      "read": "2026-12-31",
+      "note": "1 9/16 in wide, 3 1/8, 4 3/4 and 6 5/8 in high, bearing 1 3/4 in, 18 gauge"
+    }
+  ],
+  "limits": {
+    "class": "made",
+    "first_build_ms": 1000,
+    "build_again_ms": 100,
+    "mesh_ms": 400,
+    "triangles": 24000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "47 x 90"
+      },
+      "designation": "Joist hanger 47 x 90, galvanised steel",
+      "size": [112.82, 50.0, 90.91],
+      "solids": 1,
+      "volume": {
+        "from": 13761.7703,
+        "to": 14183.049,
+        "why": "Seat 48.82 x 50 x 0.91 = 2221.31; two sides, 50 deep up to a quarter of the height and then sloping to 27.5 = 6807.94; two flanges of 32 x 90 less a corner of 10 x 10 / 2 each = 5150.60; less 12 holes of 4 = 137.22. Together 14042.62 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Inside 47, height 90 above the seat, sheet 0.91, flanges of 32"
+    },
+    {
+      "set": {
+        "size": "47 x 120"
+      },
+      "designation": "Joist hanger 47 x 120, galvanised steel",
+      "size": [112.82, 50.0, 120.91],
+      "solids": 1,
+      "volume": {
+        "from": 17608.299,
+        "to": 18147.3286,
+        "why": "Seat 48.82 x 50 x 0.91 = 2221.31; two sides, 50 deep up to a quarter of the height and then sloping to 27.5 = 9077.25; two flanges of 32 x 120 less a corner of 10 x 10 / 2 each = 6897.80; less 20 holes of 4 = 228.71. Together 17967.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Inside 47, height 120 above the seat, sheet 0.91, flanges of 32"
+    },
+    {
+      "set": {
+        "size": "47 x 190"
+      },
+      "designation": "Joist hanger 47 x 190, galvanised steel",
+      "size": [112.82, 50.0, 190.91],
+      "solids": 1,
+      "volume": {
+        "from": 26613.4172,
+        "to": 27428.1137,
+        "why": "Seat 48.82 x 50 x 0.91 = 2221.31; two sides, 50 deep up to a quarter of the height and then sloping to 27.5 = 14372.31; two flanges of 32 x 190 less a corner of 10 x 10 / 2 each = 10974.60; less 36 holes of 4 = 411.67. Together 27156.55 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Inside 47, height 190 above the seat, sheet 0.91, flanges of 32"
+    },
+    {
+      "set": {
+        "size": "44 x 68"
+      },
+      "designation": "Joist hanger 44 x 68, galvanised steel",
+      "size": [109.8, 50.0, 68.9],
+      "solids": 1,
+      "volume": {
+        "from": 10622.5465,
+        "to": 10947.7265,
+        "why": "Seat 45.8 x 50 x 0.9 = 2061.00; two sides, 50 deep up to a quarter of the height and then sloping to 27.5 = 5087.25; two flanges of 32 x 68 less a corner of 10 x 10 / 2 each = 3826.80; less 12 holes of 4 = 135.72. Together 10839.33 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Inside 44, height 68 above the seat, sheet 0.9, flanges of 32"
+    },
+    {
+      "set": {
+        "size": "47 x 67"
+      },
+      "designation": "Joist hanger 47 x 67, galvanised steel",
+      "size": [112.8, 50.0, 67.9],
+      "solids": 1,
+      "volume": {
+        "from": 10625.0823,
+        "to": 10950.3399,
+        "why": "Seat 48.8 x 50 x 0.9 = 2196.00; two sides, 50 deep up to a quarter of the height and then sloping to 27.5 = 5012.44; two flanges of 32 x 67 less a corner of 10 x 10 / 2 each = 3769.20; less 12 holes of 4 = 135.72. Together 10841.92 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Inside 47, height 67 above the seat, sheet 0.9, flanges of 32"
+    },
+    {
+      "set": {
+        "size": "39.7 x 79.4"
+      },
+      "designation": "Joist hanger 39.7 x 79.4, galvanised steel",
+      "size": [106.1, 44.5, 80.6],
+      "solids": 1,
+      "volume": {
+        "from": 14851.2692,
+        "to": 15305.8999,
+        "why": "Seat 42.1 x 44.5 x 1.2 = 2248.14; two sides, 44.5 deep up to a quarter of the height and then sloping to 24.475 = 7048.93; two flanges of 32 x 79.4 less a corner of 10 x 10 / 2 each = 5977.92; less 8 holes of 4 = 120.64. Together 15154.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Inside 39.7, height 79.4 above the seat, sheet 1.2, flanges of 32"
+    },
+    {
+      "set": {
+        "size": "39.7 x 120.7"
+      },
+      "designation": "Joist hanger 39.7 x 120.7, galvanised steel",
+      "size": [106.1, 44.5, 121.9],
+      "solids": 1,
+      "volume": {
+        "from": 21552.853,
+        "to": 22212.6342,
+        "why": "Seat 42.1 x 44.5 x 1.2 = 2248.14; two sides, 44.5 deep up to a quarter of the height and then sloping to 24.475 = 10715.44; two flanges of 32 x 120.7 less a corner of 10 x 10 / 2 each = 9149.76; less 8 holes of 4 = 120.64. Together 21992.71 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Inside 39.7, height 120.7 above the seat, sheet 1.2, flanges of 32"
+    },
+    {
+      "set": {
+        "size": "39.7 x 168.3"
+      },
+      "designation": "Joist hanger 39.7 x 168.3, galvanised steel",
+      "size": [106.1, 44.5, 169.5],
+      "solids": 1,
+      "volume": {
+        "from": 29217.6,
+        "to": 30112.0163,
+        "why": "Seat 42.1 x 44.5 x 1.2 = 2248.14; two sides, 44.5 deep up to a quarter of the height and then sloping to 24.475 = 14941.25; two flanges of 32 x 168.3 less a corner of 10 x 10 / 2 each = 12805.44; less 12 holes of 4 = 180.96. Together 29813.88 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Inside 39.7, height 168.3 above the seat, sheet 1.2, flanges of 32"
+    },
+    {
+      "set": {
+        "size": "60 x 90"
+      },
+      "refused": ["notAmong size"],
+      "from": "The tables have no such hanger"
+    }
+  ]
+}

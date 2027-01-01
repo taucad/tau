@@ -365,27 +365,17 @@ fn a_join_makes_one_of_two() {
     assert!((after[one] == after[other]) == (before[one] == before[other] || (is_in(one) && is_in(other))));
 }
 
-/// Volts are counted from a source's minus in the ground net, and from no other metal than every such minus is of.
+/// Volts are counted from a minus of a source on the net, from one on a board's ground where there is one, and from the first of
+/// those. A net is refused exactly when it has no minus. For a net of up to four pins.
 #[kani::proof]
 #[kani::unwind(6)]
-fn the_ground_is_one_metal() {
+fn the_ground_is_a_minus_of_its_net() {
     let net: [u32; 4] = std::array::from_fn(|_| crate::any_below(5) as u32);
     let count = crate::any_below(5);
-    let metals: [u32; 5] = kani::any();
-    let minus: [bool; 5] = kani::any();
-    let is_one = |at: usize| at < count && minus[net[at] as usize];
-    let any = crate::any_below(4);
-    match ground_of(&net[..count], &metals, |pin| minus[pin as usize]) {
-        Ok(ground) => {
-            assert!((0..4).any(|at| is_one(at) && net[at] == ground));
-            assert!(!is_one(any) || metals[net[any] as usize] == metals[ground as usize]);
-        }
-        Err(NoGround::NoMinus) => assert!(!is_one(any)),
-        Err(NoGround::TwoMetals([first, second])) => {
-            assert!(metals[first as usize] != metals[second as usize]);
-            assert!((0..4).any(|at| is_one(at) && net[at] == first) && (0..4).any(|at| is_one(at) && net[at] == second));
-        }
-    }
+    let (minus, board): ([bool; 5], [bool; 5]) = (kani::any(), kani::any());
+    let first = |is_right: &dyn Fn(usize) -> bool| (0..count).map(|at| net[at]).find(|pin| is_right(*pin as usize));
+    let best = first(&|pin| minus[pin] && board[pin]).or(first(&|pin| minus[pin]));
+    assert!(ground_of(&net[..count], |pin| minus[pin as usize], |pin| board[pin as usize]) == best);
 }
 
 /// A program drives a pin of its own part alone, by the chip's number, and a wave always has a length.

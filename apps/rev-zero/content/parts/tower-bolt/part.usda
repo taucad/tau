@@ -1,0 +1,174 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string size = "100"
+    }
+    prepend variantSets = ["size"]
+)
+{
+    custom string tau:part:name = "Tower bolt"
+    custom string tau:part:summary = "Bolt that slides by hand and shuts a door, a gate or a hatch, drawn shut. The backs of plate and keep lie on Z = 0, the plate begins at X = 0 and the bolt slides along X into the keep. It is centred on Y."
+    custom token tau:part:category = "hardware/latches"
+    custom string[] tau:part:words = ["tower bolt", "barrel bolt", "slide bolt", "door bolt", "gate bolt", "shed bolt", "latch"]
+    custom string tau:part:designation = "Tower bolt {size} mm, galvanised steel"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["ridges pressed into the plate"]
+    custom string[] tau:part:dimensions = ["Maker's table: the length, the diameter and the throw of the bolt, the plate and the keep, and the number of holes", "Generic: the thickness of the plate, the loops, the knob and the places of the holes"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:size (
+        doc = "Length of the bolt in mm"
+    )
+    custom double tau:part:params:rod (
+        doc = "Length of the bolt"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:d (
+        doc = "Diameter of the bolt"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:reach (
+        doc = "How far it goes beyond the plate"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:plate (
+        doc = "Length of the plate"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:wide (
+        doc = "Width of the plate"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:keep (
+        doc = "Width of the keep, across the bolt"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:keep_wide (
+        doc = "Length of the keep, along the bolt"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom int tau:part:params:holes (
+        doc = "Holes in the plate"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "75" {
+            custom string tau:part:params:size = "75"
+            custom double tau:part:params:rod = 75
+            custom double tau:part:params:d = 10
+            custom double tau:part:params:reach = 20
+            custom double tau:part:params:plate = 95
+            custom double tau:part:params:wide = 38
+            custom double tau:part:params:keep = 39
+            custom double tau:part:params:keep_wide = 25
+            custom int tau:part:params:holes = 4
+        }
+        "100" {
+            custom string tau:part:params:size = "100"
+            custom double tau:part:params:rod = 100
+            custom double tau:part:params:d = 10
+            custom double tau:part:params:reach = 25
+            custom double tau:part:params:plate = 118
+            custom double tau:part:params:wide = 38
+            custom double tau:part:params:keep = 39
+            custom double tau:part:params:keep_wide = 25
+            custom int tau:part:params:holes = 6
+        }
+        "150" {
+            custom string tau:part:params:size = "150"
+            custom double tau:part:params:rod = 150
+            custom double tau:part:params:d = 10
+            custom double tau:part:params:reach = 25
+            custom double tau:part:params:plate = 165
+            custom double tau:part:params:wide = 38
+            custom double tau:part:params:keep = 46
+            custom double tau:part:params:keep_wide = 33
+            custom int tau:part:params:holes = 8
+        }
+        "200" {
+            custom string tau:part:params:size = "200"
+            custom double tau:part:params:rod = 200
+            custom double tau:part:params:d = 12
+            custom double tau:part:params:reach = 35
+            custom double tau:part:params:plate = 225
+            custom double tau:part:params:wide = 45
+            custom double tau:part:params:keep = 46
+            custom double tau:part:params:keep_wide = 33
+            custom int tau:part:params:holes = 8
+        }
+        "250" {
+            custom string tau:part:params:size = "250"
+            custom double tau:part:params:rod = 250
+            custom double tau:part:params:d = 12
+            custom double tau:part:params:reach = 35
+            custom double tau:part:params:plate = 276
+            custom double tau:part:params:wide = 45
+            custom double tau:part:params:keep = 46
+            custom double tau:part:params:keep_wide = 33
+            custom int tau:part:params:holes = 8
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Xform "Back"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

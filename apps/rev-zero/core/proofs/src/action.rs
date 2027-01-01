@@ -56,13 +56,14 @@ fn what_is_offered_can_be_done() {
         Act::Room => assert!(facts.device.sees_room && (facts.has_model || facts.is_in_room)),
         Act::Checks => assert!(facts.device.checks && facts.has_model && !facts.is_in_room),
         Act::Fit | Act::Lines | Act::Grid => assert!(facts.has_model && !facts.is_in_room),
+        Act::Catalogue => assert!(facts.has_model && !facts.is_in_room && !facts.is_fixed),
         Act::Whole => assert!(facts.is_apart),
         Act::Gravity => assert!(facts.has_model && !facts.is_in_room && !facts.is_apart && !facts.is_fixed && !facts.is_falling),
         // Only one of the two is on the model at a time.
         Act::Check => {
             assert!(!facts.device.checks && facts.has_model && facts.has_studies && !facts.is_in_room && !facts.is_apart && !facts.is_fixed && !facts.is_falling && !facts.is_checking)
         }
-        Act::Rename | Act::ProjectSettings | Act::Conversation | Act::History | Act::Parts => assert!(facts.has_project),
+        Act::ProjectSettings | Act::Conversation | Act::History | Act::Parts => assert!(facts.has_project),
         Act::Photos | Act::Files => assert!(facts.pictures_left > 0),
         Act::Dictate => assert!(facts.device.hears && !facts.is_hearing),
         Act::Talk => assert!(facts.device.hears && facts.has_voice && !facts.is_hearing),

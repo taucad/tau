@@ -1,0 +1,80 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string angled = "false"
+    }
+    prepend variantSets = "angled"
+)
+{
+    custom string tau:part:name = "JST XH header"
+    custom string tau:part:summary = "Shrouded header with a pitch of 2.5 mm. It lies on the board at Z = 0; pin 1 is at the origin and the row runs along +X. With side entry it opens towards -Y."
+    custom token tau:part:category = "electronics/connectors"
+    custom string[] tau:part:words = ["JST connector", "XH connector", "balance plug", "2.5 mm connector"]
+    custom string tau:part:maker = "JST"
+    custom string tau:part:designation = "{entry}{pins}B-XH-A"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the kinks of the posts", "the lettering", "the contacts inside the plug"]
+    custom string[] tau:part:dimensions = ["JST, XH connector, headers B2B-XH-A to B12B-XH-A and S2B-XH-A to S12B-XH-A: length, depth, height, post, its length and its place", "DigiKey and Arrow, B4B-XH-A and S4B-XH-A: height and length of the post", "The cavity follows from JST's plug XHP and the mounted height; the slots and the length of the posts inside are measured in JST's drawing", "The weight is worked out as if all were nylon"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Nylon>
+
+    custom bool tau:part:params:angled (
+        doc = "Side entry"
+    )
+    custom int tau:part:params:pins = 4 (
+        doc = "Pins"
+        customData = {
+            dictionary tau = {
+                double least = 2
+                double most = 12
+            }
+        }
+    )
+    custom string tau:part:params:entry (
+        doc = "The first letter of the part number"
+        customData = {
+            dictionary tau = {
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "angled" = {
+        "false" {
+            custom bool tau:part:params:angled = false
+            custom string tau:part:params:entry = "B"
+        }
+        "true" {
+            custom bool tau:part:params:angled = true
+            custom string tau:part:params:entry = "S"
+        }
+    }
+
+    def Material "Nylon"
+    {
+        custom string tau:material:id = "nylon-6"
+    }
+
+    def Xform "Seat"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Pin_1"
+    {
+        custom token tau:mate:kind = "axis"
+        custom string tau:mate:size = "0.64"
+    }
+}

@@ -1,0 +1,306 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string mount = "plate"
+    }
+    prepend variantSets = "mount"
+)
+{
+    custom string tau:part:name = "Swivel caster"
+    custom string tau:part:summary = "Trailing wheel in a fork that turns. The wheel stands on Z = 0, the fork turns round Z and the mounting face is on top."
+    custom token tau:part:category = "hardware/casters"
+    custom string[] tau:part:words = ["castor", "swivel wheel", "trolley wheel", "furniture castor"]
+    custom string[] tau:part:standard = ["EN 12530", "EN 12528"]
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "envelope"
+    custom string[] tau:part:omits = ["the bearings", "the hollow of the pressed parts", "helical thread"]
+    custom string[] tau:part:dimensions = ["Wheels of 25, 32 and 38 mm: TENTE, series 1430", "Wheels of 50, 75 and 100 mm: Blickle, series LPA-TPA with a plate and LRA-TPA with a threaded pin M10", "TENTE, series 1470: 50 and 75 mm, within 1 mm of the height", "Sheets, fork and swivel head are drawn around these and are the model's own"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:mount (
+        doc = "How it is fixed"
+    )
+    custom string tau:part:params:wheel (
+        doc = "Diameter of the wheel, in millimetres"
+    )
+    custom double tau:part:params:diameter (
+        doc = "Diameter of the wheel"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:width (
+        doc = "Width of the wheel"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:height (
+        doc = "Height from the floor to the mounting face"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:offset (
+        doc = "From the swivel axis to the axle"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:head (
+        doc = "Diameter of the swivel head"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:long (
+        doc = "Length of the plate"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:wide (
+        doc = "Width of the plate"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:holeX (
+        doc = "Holes apart along the plate, to the middle of a slot"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:holeY (
+        doc = "Holes apart across the plate, to the middle of a slot"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:hole (
+        doc = "Diameter of a hole"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:slot (
+        doc = "What a slot adds to the spacing; 0 is a round hole"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "mount" = {
+        "plate" (
+            variants = {
+                string wheel = "50"
+            }
+            prepend variantSets = "wheel"
+        ) {
+            custom string tau:part:params:mount = "plate"
+            custom string tau:part:designation = "Swivel caster {wheel}, plate {long} x {wide}"
+            variantSet "wheel" = {
+                "25" {
+                    custom string tau:part:params:wheel = "25"
+                    custom double tau:part:params:diameter = 25
+                    custom double tau:part:params:width = 12
+                    custom double tau:part:params:height = 36
+                    custom double tau:part:params:offset = 9
+                    custom double tau:part:params:head = 24.5
+                    custom double tau:part:params:long = 35
+                    custom double tau:part:params:wide = 30
+                    custom double tau:part:params:holeX = 28
+                    custom double tau:part:params:holeY = 23
+                    custom double tau:part:params:hole = 4.2
+                    custom double tau:part:params:slot = 0
+                    float physics:mass = 0.03
+                }
+                "32" {
+                    custom string tau:part:params:wheel = "32"
+                    custom double tau:part:params:diameter = 32
+                    custom double tau:part:params:width = 14
+                    custom double tau:part:params:height = 42.5
+                    custom double tau:part:params:offset = 11
+                    custom double tau:part:params:head = 26.5
+                    custom double tau:part:params:long = 38
+                    custom double tau:part:params:wide = 32
+                    custom double tau:part:params:holeX = 30
+                    custom double tau:part:params:holeY = 24
+                    custom double tau:part:params:hole = 4.2
+                    custom double tau:part:params:slot = 0
+                    float physics:mass = 0.046
+                }
+                "38" {
+                    custom string tau:part:params:wheel = "38"
+                    custom double tau:part:params:diameter = 38
+                    custom double tau:part:params:width = 16
+                    custom double tau:part:params:height = 50.5
+                    custom double tau:part:params:offset = 13
+                    custom double tau:part:params:head = 32
+                    custom double tau:part:params:long = 46
+                    custom double tau:part:params:wide = 38
+                    custom double tau:part:params:holeX = 36
+                    custom double tau:part:params:holeY = 28
+                    custom double tau:part:params:hole = 5.3
+                    custom double tau:part:params:slot = 0
+                    float physics:mass = 0.071
+                }
+                "50" {
+                    custom string tau:part:params:wheel = "50"
+                    custom double tau:part:params:diameter = 50
+                    custom double tau:part:params:width = 19
+                    custom double tau:part:params:height = 71
+                    custom double tau:part:params:offset = 23
+                    custom double tau:part:params:head = 43
+                    custom double tau:part:params:long = 60
+                    custom double tau:part:params:wide = 60
+                    custom double tau:part:params:holeX = 43
+                    custom double tau:part:params:holeY = 43
+                    custom double tau:part:params:hole = 6.2
+                    custom double tau:part:params:slot = 5
+                    float physics:mass = 0.2
+                }
+                "75" {
+                    custom string tau:part:params:wheel = "75"
+                    custom double tau:part:params:diameter = 75
+                    custom double tau:part:params:width = 25
+                    custom double tau:part:params:height = 100
+                    custom double tau:part:params:offset = 29
+                    custom double tau:part:params:head = 43
+                    custom double tau:part:params:long = 60
+                    custom double tau:part:params:wide = 60
+                    custom double tau:part:params:holeX = 43
+                    custom double tau:part:params:holeY = 43
+                    custom double tau:part:params:hole = 6.2
+                    custom double tau:part:params:slot = 5
+                    float physics:mass = 0.3
+                }
+                "100" {
+                    custom string tau:part:params:wheel = "100"
+                    custom double tau:part:params:diameter = 100
+                    custom double tau:part:params:width = 25
+                    custom double tau:part:params:height = 123
+                    custom double tau:part:params:offset = 33
+                    custom double tau:part:params:head = 43
+                    custom double tau:part:params:long = 60
+                    custom double tau:part:params:wide = 60
+                    custom double tau:part:params:holeX = 43
+                    custom double tau:part:params:holeY = 43
+                    custom double tau:part:params:hole = 6.2
+                    custom double tau:part:params:slot = 5
+                    float physics:mass = 0.4
+                }
+            }
+        }
+        "stem" (
+            variants = {
+                string wheel = "50"
+            }
+            prepend variantSets = "wheel"
+        ) {
+            custom string tau:part:params:mount = "stem"
+            custom string tau:part:designation = "Swivel caster {wheel}, threaded pin M10 x 30"
+            variantSet "wheel" = {
+                "50" {
+                    custom string tau:part:params:wheel = "50"
+                    custom double tau:part:params:diameter = 50
+                    custom double tau:part:params:width = 19
+                    custom double tau:part:params:height = 69
+                    custom double tau:part:params:offset = 23
+                    custom double tau:part:params:head = 43
+                    custom double tau:part:params:long = 60
+                    custom double tau:part:params:wide = 60
+                    custom double tau:part:params:holeX = 43
+                    custom double tau:part:params:holeY = 43
+                    custom double tau:part:params:hole = 6.2
+                    custom double tau:part:params:slot = 5
+                    float physics:mass = 0.1
+                }
+                "75" {
+                    custom string tau:part:params:wheel = "75"
+                    custom double tau:part:params:diameter = 75
+                    custom double tau:part:params:width = 25
+                    custom double tau:part:params:height = 98
+                    custom double tau:part:params:offset = 29
+                    custom double tau:part:params:head = 43
+                    custom double tau:part:params:long = 60
+                    custom double tau:part:params:wide = 60
+                    custom double tau:part:params:holeX = 43
+                    custom double tau:part:params:holeY = 43
+                    custom double tau:part:params:hole = 6.2
+                    custom double tau:part:params:slot = 5
+                    float physics:mass = 0.2
+                }
+                "100" {
+                    custom string tau:part:params:wheel = "100"
+                    custom double tau:part:params:diameter = 100
+                    custom double tau:part:params:width = 25
+                    custom double tau:part:params:height = 121
+                    custom double tau:part:params:offset = 33
+                    custom double tau:part:params:head = 43
+                    custom double tau:part:params:long = 60
+                    custom double tau:part:params:wide = 60
+                    custom double tau:part:params:holeX = 43
+                    custom double tau:part:params:holeY = 43
+                    custom double tau:part:params:hole = 6.2
+                    custom double tau:part:params:slot = 5
+                    float physics:mass = 0.3
+                }
+            }
+        }
+    }
+
+    def Xform "Floor"
+    {
+        custom token tau:mate:kind = "face"
+    }
+
+    def Xform "Swivel"
+    {
+        custom token tau:mate:kind = "axis"
+    }
+}

@@ -25,6 +25,13 @@ pub fn demand(quick: u32, demanding: u32) -> Demand {
     }
 }
 
+/// Whether Auto works on this with a team. One ordinary object is made fastest by one assistant with all the tools: somebody
+/// else would have to be told of it first, and would report back.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn wants_team(demand: Demand) -> bool {
+    demand == Demand::Demanding
+}
+
 /// A model that could answer. Their order is the order of preference.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Record))]
@@ -73,4 +80,81 @@ pub fn route(chosen: bool, named: bool, ready: bool) -> Route {
         (true, _, false) => Route::Nowhere,
         (false, _, _) => Route::Tau,
     }
+}
+
+/// What was chosen in one place, in a project or in the settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum MadeChoice {
+    Nothing,
+    /// Auto, for this place alone.
+    Auto,
+    Model { is_on_device: bool, can_answer: bool },
+}
+
+/// Whose choice of a model holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum WhoseChoice {
+    Project,
+    Settings,
+    Auto,
+}
+
+/// A choice that cannot answer gives way, so nobody is left on a model that is gone. One on this device stays: whoever
+/// picked it was told that nothing leaves the device.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn whose_choice(project: MadeChoice, settings: MadeChoice) -> WhoseChoice {
+    let holds = |choice| matches!(choice, MadeChoice::Model { is_on_device, can_answer } if is_on_device || can_answer);
+    if project == MadeChoice::Auto {
+        WhoseChoice::Auto
+    } else if holds(project) {
+        WhoseChoice::Project
+    } else if holds(settings) {
+        WhoseChoice::Settings
+    } else {
+        WhoseChoice::Auto
+    }
+}
+
+/// Whether an agent may have the model that another one named for it. `is_private`: the person chose a model on this device.
+/// `is_allowed`: its company may get requests.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn may_be_named(is_private: bool, is_on_device: bool, is_allowed: bool, can_answer: bool) -> bool {
+    !is_private && !is_on_device && is_allowed && can_answer
+}
+
+/// How hard a project asks its model to think.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(kani), derive(uniffi::Enum))]
+pub enum SaidEffort {
+    Nothing,
+    /// As the work needs, whatever the settings say.
+    Usual,
+    Level { step: u8 },
+}
+
+/// How hard a model is to think, in steps above the least. The person comes first, then the kind of work, then what is
+/// `usual`.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn wanted_effort(project: SaidEffort, settings: Option<u8>, route: Option<u8>, usual: u8) -> u8 {
+    let picked = match project {
+        SaidEffort::Level { step } => Some(step),
+        SaidEffort::Usual => None,
+        SaidEffort::Nothing => settings,
+    };
+    picked.or(route).unwrap_or(usual)
+}
+
+/// The most that a model takes and that is not above what is wanted, or else its least. While nobody knows what it takes,
+/// it gets no more than the usual, which every model takes.
+pub fn accepted_effort(wanted: u8, takes: &[u8], usual: u8) -> u8 {
+    let below = takes.iter().copied().filter(|step| *step <= wanted).max();
+    below.or_else(|| takes.iter().copied().min()).unwrap_or(wanted.min(usual))
+}
+
+#[cfg(not(kani))]
+#[uniffi::export(name = "accepted_effort")]
+fn accepted_effort_exported(wanted: u8, takes: Vec<u8>, usual: u8) -> u8 {
+    accepted_effort(wanted, &takes, usual)
 }

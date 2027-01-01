@@ -312,6 +312,7 @@ impl<'a> Board<'a> {
     fn add(&mut self, name: &str, node: Node, transform: Matrix, [r, g, b]: [f32; 3], material: &str) {
         self.parts.push(Part {
             name: Some(format!("{ROOT}{name}").into()),
+            within: None,
             recipe: Arc::new(Subtree::new(node, Arc::clone(self.kept))),
             transform,
             color: Some([r, g, b, 1.0]),
@@ -320,6 +321,7 @@ impl<'a> Board<'a> {
             made_of: materials::material(material).map(MadeOf::from),
             // A board and what is on it are ordered.
             made: Some(PartWay::Bought),
+            given: None,
             span: None,
         });
     }

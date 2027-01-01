@@ -16,9 +16,10 @@ use crate::contact::Contacts;
 use crate::common::{Common, Shared};
 use crate::protocol::{found_share, made_share};
 use crate::kernel::{Input, Kernel, Plan, Stop};
-use crate::protocol::{FileOwner, StartKind, file_owner, names_model_file, start_kind};
+use crate::protocol::{FileOwner, StartKind, file_owner, names_model_file, part_may_write, start_kind};
 use crate::reuse;
 use crate::source::ParameterOverride;
+use crate::warehouse::store::keeps_out;
 
 /// SHA-256 of a file's bytes.
 pub(crate) type Digest = [u8; 32];
@@ -60,6 +61,19 @@ pub fn model_path(path: String) -> Option<String> {
     resolve(&path, "").filter(|path| names_model_file(path.as_bytes()))
 }
 
+/// The same for a project whose files lie in `folder`, where a link could lead into a copied part or out of the project.
+/// Nothing is written through one.
+#[uniffi::export]
+pub fn model_path_in(path: String, folder: String) -> Option<String> {
+    let path = model_path(path)?;
+    let steps: Vec<&str> = path.split('/').collect();
+    let is_link = |count: usize| {
+        let place = std::path::Path::new(&folder).join(steps[..count].join("/"));
+        std::fs::symlink_metadata(place).is_ok_and(|about| about.is_symlink())
+    };
+    part_may_write(path.as_bytes(), is_link).then_some(path)
+}
+
 /// Whether the model reads a file of a project's folder. All others are the app's, Tau's or somebody else's.
 #[uniffi::export]
 pub fn is_model_file(path: String) -> bool {
@@ -87,6 +101,7 @@ pub(crate) fn surface(path: &str) -> Option<&'static [u8]> {
         "surfaces/terrazzo.jpg" => Some(include_bytes!("../surfaces/terrazzo.jpg")),
         "workshop/sheet-metal.ts" => Some(include_bytes!("../workshop/sheet-metal.ts")),
         "workshop/hardware.ts" => Some(include_bytes!("../workshop/hardware.ts")),
+        "workshop/timber.ts" => Some(crate::wood::script()),
         "workshop/materials.ts" => Some(crate::materials::workshop::script()),
         _ => crate::electronics::library::file(path),
     }
@@ -106,16 +121,18 @@ pub fn library_files() -> Vec<String> {
     LIBRARY.map(str::to_owned).to_vec()
 }
 
-const LIBRARY: [&str; 9] = [
+const LIBRARY: [&str; 11] = [
     "surfaces/materials.usda",
     "workshop/sheet-metal.ts",
     "workshop/hardware.ts",
     "workshop/materials.ts",
+    "workshop/timber.ts",
     "electronics/breadboard-830.usda",
     "electronics/pico-wh.usda",
     "electronics/sg90.usda",
     "electronics/jumper.usda",
     "electronics/usb-host.usda",
+    "electronics/supply-5v.usda",
 ];
 
 /// The files of the open project. Each is digested once, when it is set.
@@ -203,6 +220,16 @@ impl Files for Recorder {
 
     fn is_whole(&self) -> bool {
         self.files.is_whole()
+    }
+}
+
+/// Whether a build may take this file, if it is one of a part that was copied into the project.
+fn sound(path: &str, files: &Recorder) -> Result<(), EngineError> {
+    let digest = |path: &str| files.digest(path).map(crate::protocol::PartHash);
+    let read = |path: &str| files.read(path).map(|bytes| bytes.to_vec());
+    match keeps_out(path, &digest, &read) {
+        Some(reason) => Err(EngineError::Geometry { reason }),
+        None => Ok(()),
     }
 }
 
@@ -338,8 +365,19 @@ impl Planner {
         let recorder = Recorder::new(files);
         let input = Input { path, files: &recorder, overrides, planner: self };
         // What was read for it is known also when a kernel panics, so mending one of those files is a change.
-        let plan = catch_unwind(AssertUnwindSafe(|| stop.check().and_then(|()| self.kernel(path)?.plan(&input, stop))));
-        let plan = plan.unwrap_or_else(|panic| Err(panicked(panic.as_ref()))).map(Arc::new);
+        let plan = catch_unwind(AssertUnwindSafe(|| {
+            stop.check()?;
+            sound(path, &recorder)?;
+            self.kernel(path)?.plan(&input, stop)
+        }));
+        let mut plan = plan.unwrap_or_else(|panic| Err(panicked(panic.as_ref()))).map(Arc::new);
+        // A script has what it imports in itself. An assembly has models of its own for its parts, and each is asked for alone.
+        if !path.to_ascii_lowercase().ends_with(".usda") {
+            let imported = recorder.reads();
+            if let Err(error) = imported.paths().try_for_each(|path| sound(path, &recorder)) {
+                plan = Err(error);
+            }
+        }
         let reads = Arc::new(recorder.reads());
         let mut memo = lock(&self.memo);
         memo.planned += 1;

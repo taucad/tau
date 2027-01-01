@@ -26,7 +26,7 @@ final class Links {
             do {
                 guard let account = app?.account else { return }
                 let version = switch link.host {
-                case .gitHub: try await Self.find(link, token: token, by: app?.flags.contains(.github) == true ? app?.gitHubProjects : nil)
+                case .gitHub: try await Self.find(link, token: token, by: Self.ways(app)) { try await Self.read(link, token: $0) }
                 case .tau: try await Self.read(link, from: TauCloud(account: account))
                 }
                 try Task.checkCancellation()
@@ -50,14 +50,26 @@ final class Links {
     /// Until what was asked for is open, or has failed.
     func settled() async { await reading?.value }
 
+    /// The project at a link, for the parts of its own that it has. Nothing of it is opened.
+    func parts(of link: VersionLink, in app: AppModel) async throws -> TheirParts {
+        switch link.host {
+        case .gitHub: try await Self.find(link, token: token, by: Self.ways(app)) { try await TheirParts(on: link, token: $0) }
+        case .tau: try await TheirParts(of: link, from: TauCloud(account: app.account))
+        }
+    }
+
+    private static func ways(_ app: AppModel?) -> GitHubProjects? { app?.flags.contains(.github) == true ? app?.gitHubProjects : nil }
+
     /// As anybody may first, and then with each of the person's own accounts, for a repository that not everybody may see.
     /// GitHub decides who that is: the link alone opens nothing.
-    private static func find(_ link: VersionLink, token: GitHubVersion.Token?, by projects: GitHubProjects?) async throws -> LinkedProject {
+    private static func find<Found: Sendable>(
+        _ link: VersionLink, token: GitHubVersion.Token?, by projects: GitHubProjects?, _ read: (GitHubVersion.Token?) async throws -> Found
+    ) async throws -> Found {
         do {
-            return try await read(link, token: token)
+            return try await read(token)
         } catch let refusal where isClosed(refusal) {
             for way in await projects?.ways(into: link.repository) ?? [] {
-                do { return try await read(link, token: way) } catch where isClosed(error) || error is AccountError { continue }
+                do { return try await read(way) } catch where isClosed(error) || error is AccountError { continue }
             }
             throw refusal
         }
@@ -121,4 +133,91 @@ final class Links {
 nonisolated struct LinkedProject: Sendable {
     var project: Project
     var files: [ProjectFile]
+}
+
+// MARK: - Parts of another project
+
+/// Where a person takes parts from beside the catalogue.
+nonisolated enum PartsOrigin: Hashable, Sendable {
+    /// Another project on this device.
+    case project(UUID)
+    case link(VersionLink)
+}
+
+/// A project on this device that has parts of its own, with how many in words.
+struct ProjectWithParts: Identifiable {
+    let project: Project
+    let parts: String
+    var id: UUID { project.id }
+}
+
+/// The parts of another project, and the way to fetch those that are chosen. What to ask for is the core's (`PartsSource`).
+nonisolated struct TheirParts: Sendable {
+    let source: PartsSource
+    /// What that project is called.
+    let name: String
+    /// The project on this device that it is.
+    var project: UUID?
+    /// Where its files are fetched from as they are needed. The others have all of them at once.
+    private var place: GitHubVersion?
+
+    /// Whether every file is here, so that what the core says of its parts is all there is to say.
+    var isWhole: Bool { place == nil }
+
+    init(_ source: PartsSource, of project: Project) { (self.source, name, self.project) = (source, project.name, project.id) }
+
+    /// On GitHub.
+    @concurrent init(on link: VersionLink, token: GitHubVersion.Token?) async throws {
+        let place = try await GitHubVersion.find(link.repository, token: token)
+        name = Self.name(of: link) ?? place.address.name
+        source = try PartsSource(link: link, name: name)
+        self.place = place
+        try await fetch()
+    }
+
+    /// In Tau, which answers with all of them.
+    @concurrent init(of link: VersionLink, from cloud: TauCloud) async throws {
+        let answer = try await cloud.request(
+            "v1/projects/\(link.repository)/git/versions/\(link.version)", method: "GET", query: [URLQueryItem(name: "folder", value: partsFolder(link: link))],
+            accepts: "application/x-tau-git-objects"
+        )
+        guard let answer else { throw PlaceError.unknown }
+        name = Self.name(of: link) ?? "Shared project"
+        source = try PartsSource.whole(link: link, name: name, answer: answer)
+    }
+
+    private static func name(of link: VersionLink) -> String? { link.folder.split(separator: "/").last.map(String.init) }
+
+    /// Fetch the files of these parts and of what they need, unless they are here.
+    @concurrent func fetch(_ parts: [String]) async throws {
+        guard !isWhole, !parts.isEmpty else { return }
+        source.choose(parts: parts)
+        try await fetch()
+    }
+
+    @concurrent private func fetch() async throws {
+        while let place, let request = source.request() {
+            let answer = try await place.answer(to: request)
+            try Task.checkCancellation()
+            try source.receive(answer: answer)
+        }
+    }
+
+    /// Why there is nothing to see, for the person.
+    static func words(for error: any Error, at origin: PartsOrigin) -> String {
+        partsLostSaid(lost: lost(error, at: origin))
+    }
+
+    private static func lost(_ error: any Error, at origin: PartsOrigin) -> PartsLost {
+        guard case .link(let link) = origin else { return .unreadable }
+        return switch error {
+        case AccountError.signedOut: .signedOut
+        case PlaceError.unknown, PlaceError.deleted: .notInTau
+        case LinkError.busy: .busy
+        case LinkError.missing, VersionError.Missing, VersionError.NoFolder: link.host == .tau ? .notInTau : .notOnGitHub
+        case VersionError.TooLarge: .tooLarge
+        case is VersionError: .damaged
+        default: .unreachable
+        }
+    }
 }

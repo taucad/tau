@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 use crate::bulk::Bulk;
 use crate::claims::exactly::{self, Skin};
 use crate::claims::{CheckedClaim, Claim, ClaimAnswer, Slider};
-use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture};
+use crate::engine::{EngineError, ExportFormat, Finish, GivenMass, Handle, Picture};
 use crate::contact::Looked;
 use crate::inspect::{Depth, MAXIMUM_TRIANGLES, Measured};
 use crate::materials::MadeOf;
@@ -32,7 +32,8 @@ use crate::parts::DisplayMode;
 use crate::reads::{Files, Planner, Recorder};
 use crate::second::SecondOpinion;
 use crate::source::{Parameter, ParameterOverride};
-use crate::values::ModelFacts;
+use crate::values::{ModelFacts, RuleNow};
+use crate::warehouse::datasheet::Used;
 
 /// Names one shape for good: the same on every launch and every device.
 ///
@@ -185,6 +186,12 @@ pub(crate) trait Kernel: Send + Sync {
         Ok(ModelFacts::default())
     }
 
+    /// The rules in the text, for the values in force and before anything is built. One that goes by what the finished model
+    /// measures is not among them.
+    fn rules(&self, input: &Input<'_>) -> Result<Vec<RuleNow>, EngineError> {
+        Ok(self.facts(input)?.rules)
+    }
+
     /// Run the program and say what the model is made of. Must stop by itself: a generated
     /// program can loop forever.
     fn plan(&self, input: &Input<'_>, stop: &Stop) -> Result<Plan, EngineError>;
@@ -290,6 +297,8 @@ pub(crate) struct Plan {
     /// Parts that could not be planned and are missing from the model.
     pub errors: Vec<String>,
     pub echoes: Vec<String>,
+    /// Every use of a part from the warehouse, also of those that are not built (D731). `used_at` finds the one of a part.
+    pub used: Vec<Arc<Used>>,
     /// Its circuits, each as a text: a board as Circuit JSON, and what an assembly wires together as USD (`electronics/open.rs`).
     pub circuits: Vec<String>,
 }
@@ -300,6 +309,8 @@ pub(crate) struct Plan {
 pub(crate) struct Part {
     /// Where it is in an assembly, such as `/HeatExchanger/Core`.
     pub name: Option<Arc<str>>,
+    /// What its own file calls it, where an assembly takes all of that file as one part.
+    pub within: Option<Arc<str>>,
     pub recipe: Arc<dyn Recipe>,
     pub transform: Matrix,
     pub color: Option<[f32; 4]>,
@@ -309,6 +320,8 @@ pub(crate) struct Part {
     pub made_of: Option<MadeOf>,
     /// How the model says it is made. `None` when it does not.
     pub made: Option<PartWay>,
+    /// The mass that the file gives for it, alone or with others.
+    pub given: Option<GivenMass>,
     /// Byte range, in the entry file, of the outermost statement that made the part.
     pub span: Option<(u32, u32)>,
 }

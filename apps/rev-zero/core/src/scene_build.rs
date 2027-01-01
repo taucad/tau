@@ -21,7 +21,7 @@ use sha2::{Digest as _, Sha256};
 use crate::claims::{self, CheckedClaim, Claim};
 use crate::codec::{Reader, Writer};
 use crate::engine::{
-    EngineError, ExportFormat, Finish as PartFinish, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack,
+    EngineError, ExportFormat, Finish as PartFinish, GivenMass, Handle, MAXIMUM_PARTS, Picture as PartPicture, on_deep_stack,
     planner,
 };
 use crate::inspect::{self, Depth, Expectation, Inspection};
@@ -29,18 +29,20 @@ use crate::kernel::{Identity, Input, KeyHasher, Plan, Shape as BuiltShape, Shape
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::protocol::scene::*;
-use crate::protocol::{PartWay, storage_budget};
+use crate::protocol::{PartValue, PartWay, storage_budget};
 use crate::ways::Ways;
 use crate::reads::{Digest, Files, Planner, Recorder, surface};
 use crate::scene_draw::picture_path;
 use crate::saved::{
-    color_in, finish_in, finish_out, handle_in, handle_out, made_in, made_out, mode_in, mode_out, picture_in, picture_out,
+    color_in, finish_in, finish_out, given_in, given_out, handle_in, handle_out, made_in, made_out, mode_in, mode_out, picture_in, picture_out,
 };
 use crate::source::{Parameter, ParameterOverride};
 use crate::values::ModelFacts;
 use crate::store::{Kind, Store};
 use crate::second::SecondOpinion;
+use crate::warehouse::datasheet::{Card, Fault, Held, Supply, Trouble as OfPart, Used};
 use crate::weigh::{self, Weighing};
+use crate::wood::{self, TimberList};
 use crate::usd::{Exported, ItemPrims, Material, Pictured, live, package_scene, prims};
 
 /// Facts that are kept about one key. Undo of a change to a file that many read finds the older one.
@@ -106,6 +108,8 @@ pub struct ModelPart {
     pub material: Option<&'static str>,
     /// How the model says it is made.
     pub made: Option<PartWay>,
+    /// The mass that the file gives for it, alone or with others.
+    pub given: Option<GivenMass>,
     /// Where it is in an assembly.
     pub name: Option<Arc<str>>,
     /// The bytes of the statement that made it, in the model's own file.
@@ -124,6 +128,8 @@ pub struct Model {
     /// The parts that could not be worked out and are missing.
     pub errors: Vec<String>,
     pub echoes: Vec<String>,
+    /// Every use of a part from the warehouse, as in the plan.
+    pub used: Vec<Arc<Used>>,
     /// Its circuits, each as a text: a board as Circuit JSON, and what an assembly wires together as USD (`electronics/open.rs`).
     pub circuits: Vec<String>,
 }
@@ -159,6 +165,7 @@ impl Model {
             mode: part.mode,
             material: part.made_of.as_ref().and_then(|made_of| made_of.id),
             made: part.made,
+            given: part.given.clone(),
             name: part.name.clone(),
             span: part.span,
         });
@@ -170,6 +177,7 @@ impl Model {
             warnings: plan.warnings.clone(),
             errors: plan.errors.clone(),
             echoes: plan.echoes.clone(),
+            used: plan.used.clone(),
             circuits: plan.circuits.clone(),
         })
     }
@@ -183,6 +191,7 @@ impl Model {
             mode_out(w, part.mode);
             w.option(&part.material, |w, id| w.bytes(id.as_bytes()));
             made_out(w, part.made);
+            given_out(w, part.given.as_ref());
             w.option(&part.name, |w, name| w.bytes(name.as_bytes()));
             w.option(&part.span, |w, (start, end)| {
                 w.u32(*start);
@@ -195,12 +204,13 @@ impl Model {
         w.texts(&self.warnings);
         w.texts(&self.errors);
         w.texts(&self.echoes);
+        w.list(&self.used, |w, used| used_out(w, used));
         w.texts(&self.circuits);
     }
 
     fn decode(r: &mut Reader<'_>) -> Option<Model> {
         Some(Model {
-            parts: r.list(126, |r| {
+            parts: r.list(127, |r| {
                 Some(ModelPart {
                     shape: ShapeKey(r.array()?),
                     place: matrix_in(r)?,
@@ -209,6 +219,7 @@ impl Model {
                     mode: mode_in(r)?,
                     material: r.option(Reader::text)?.and_then(|id| crate::materials::known_id(&id)),
                     made: made_in(r)?,
+                    given: given_in(r)?,
                     name: r.option(Reader::text)?.map(Arc::from),
                     span: r.option(|r| Some((r.u32()?, r.u32()?)))?,
                 })
@@ -219,9 +230,93 @@ impl Model {
             warnings: r.texts()?,
             errors: r.texts()?,
             echoes: r.texts()?,
+            used: r.list(119, |r| used_in(r).map(Arc::new))?,
             circuits: r.texts()?,
         })
     }
+}
+
+fn value_out(w: &mut Writer, value: &PartValue<String>) {
+    match value {
+        PartValue::Nothing => w.u8(0),
+        PartValue::Number(ticks) => {
+            w.u8(1);
+            w.u64(ticks.cast_unsigned());
+        }
+        PartValue::Flag(flag) => w.u8(2 + u8::from(*flag)),
+        PartValue::Text(text) => {
+            w.u8(4);
+            w.bytes(text.as_bytes());
+        }
+    }
+}
+
+fn value_in(r: &mut Reader<'_>) -> Option<PartValue<String>> {
+    Some(match r.u8()? {
+        0 => PartValue::Nothing,
+        1 => PartValue::Number(r.u64()?.cast_signed()),
+        flag @ (2 | 3) => PartValue::Flag(flag == 3),
+        4 => PartValue::Text(r.text()?),
+        _ => return None,
+    })
+}
+
+fn values_out(w: &mut Writer, values: &[(String, PartValue<String>)]) {
+    w.list(values, |w, (name, value)| {
+        w.bytes(name.as_bytes());
+        value_out(w, value);
+    });
+}
+
+fn values_in(r: &mut Reader<'_>) -> Option<Vec<(String, PartValue<String>)>> {
+    r.list(9, |r| Some((r.text()?, value_in(r)?)))
+}
+
+fn word_out(w: &mut Writer, word: &Option<String>) {
+    w.option(word, |w, word| w.bytes(word.as_bytes()));
+}
+
+fn used_out(w: &mut Writer, used: &Used) {
+    let Used { name, part, supply, chosen, resolved, faults, mass, made, card } = used;
+    [name, part, made].into_iter().for_each(|text| w.bytes(text.as_bytes()));
+    values_out(w, &supply.picks);
+    values_out(w, &supply.values);
+    pairs_out(w, &supply.follows);
+    word_out(w, &supply.made);
+    pairs_out(w, &supply.lines);
+    values_out(w, chosen);
+    w.list(resolved, |w, held| {
+        w.bytes(held.name.as_bytes());
+        value_out(w, &held.value);
+        word_out(w, &held.unit);
+    });
+    w.list(faults, |w, fault| [fault.kind.word(), &fault.about, &fault.told, &fault.said].into_iter().for_each(|text| w.bytes(text.as_bytes())));
+    w.option(mass, |w, mass| w.f64(*mass));
+    [&card.name, &card.category].into_iter().for_each(|text| w.bytes(text.as_bytes()));
+    w.texts(&card.standard);
+    [&card.designation, &card.maker, &card.mpn, &card.licence, &card.author].into_iter().for_each(|word| word_out(w, word));
+    pairs_out(w, &card.lines);
+}
+
+fn used_in(r: &mut Reader<'_>) -> Option<Used> {
+    let (name, part, made) = (r.text()?, r.text()?, r.text()?);
+    let supply = Supply { picks: values_in(r)?, values: values_in(r)?, follows: pairs_in(r)?, made: r.option(Reader::text)?, lines: pairs_in(r)? };
+    let chosen = values_in(r)?;
+    let resolved = r.list(10, |r| Some(Held { name: r.text()?, value: value_in(r)?, unit: r.option(Reader::text)? }))?;
+    let faults = r.list(32, |r| Some(Fault { kind: OfPart::named(&r.text()?)?, about: r.text()?, told: r.text()?, said: r.text()? }))?;
+    let mass = r.option(Reader::f64)?;
+    let card = Card {
+        name: r.text()?,
+        category: r.text()?,
+        standard: r.texts()?,
+        designation: r.option(Reader::text)?,
+        maker: r.option(Reader::text)?,
+        mpn: r.option(Reader::text)?,
+        licence: r.option(Reader::text)?,
+        author: r.option(Reader::text)?,
+        lines: pairs_in(r)?,
+    };
+    Some(Used { name, part, supply, chosen, resolved, faults, mass, made, card })
 }
 
 fn matrix_out(w: &mut Writer, matrix: &Matrix) {
@@ -927,6 +1022,23 @@ impl SceneEngine {
         weighed
     }
 
+    /// The timber of an item's model ([`crate::Engine::timber`]).
+    pub fn timber(&self, reading: &Arc<dyn Reading>, item: Item, ways: &Ways) -> Result<Option<TimberList>, EngineError> {
+        let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
+        let Some(Body::Item(look)) = looked.as_ref().and_then(|looked| looked.value.body.as_deref()) else {
+            return Err(EngineError::Internal { reason: TOO_DEEP.to_owned() });
+        };
+        if let Err(reason) = &look.model {
+            return Err(EngineError::Geometry { reason: reason.clone() });
+        }
+        let list = self.reads_files(reading, |files| {
+            let plan = self.planner.plan_within(&look.file, &look.values, files, &self.stop)?;
+            wood::list(&plan, self.store.as_ref(), ways, &self.stop)
+        });
+        self.planner.end_build();
+        list
+    }
+
     /// The volumes of an item's parts by two kernels ([`SecondOpinion`]).
     pub fn second_opinion(&self, reading: &Arc<dyn Reading>, item: Item) -> Result<SecondOpinion, EngineError> {
         let looked = look(self, &Version { engine: self, reading }, &Key::Item(item));
@@ -990,7 +1102,7 @@ impl SceneEngine {
 
     /// Names the facts about a key: one project's, made by this build of the app.
     fn key_of(&self, key: &Key) -> ShapeKey {
-        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "3" });
+        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "4" });
         for kernel in self.planner.kernels.iter() {
             let identity = kernel.identity();
             (identity.id, identity.version).hash(&mut hasher);

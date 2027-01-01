@@ -66,6 +66,61 @@ pub fn link_parts(text: &[u8], host: LinkHost, digits: usize) -> Option<LinkPart
     Some(LinkParts { repository: &text[..dot], version, folder })
 }
 
+/// What of the same text says which project it is, whatever the version: what stands before the version's dot, and the folder with
+/// the dot before it. The parts of a project are one library under all its versions, so its library is named by this.
+pub fn link_source(text: &[u8], host: LinkHost, digits: usize) -> Option<(&[u8], &[u8])> {
+    let parts = link_parts(text, host, digits)?;
+    let end = parts.repository.len();
+    Some((&text[..end], &text[end + 1 + digits..]))
+}
+
+/// The number of a library that is a project, for parts that are taken from one version of it.
+///
+/// It is how many versions there are up to that one, itself among them. A later version has all of an earlier one behind it and
+/// itself, so its number is higher. An answer from Tau has no version but the one asked for, so nothing can be `counted`. The
+/// person asked for exactly that one, so it goes in after `held`, the highest number that the project has from this library.
+pub fn link_number(counted: Option<u64>, held: Option<u64>) -> u64 {
+    match (counted, held) {
+        (Some(count), _) => count,
+        (None, Some(held)) => held.saturating_add(1),
+        (None, None) => 1,
+    }
+}
+
+/// Whether another project's copy of a part from the app's library can be what it says. `there` is the number in its line, `here`
+/// the number of this app's library, and `is_same` whether that has the part at the same pin.
+///
+/// One number is one state of the library, so a copy that says this one and differs was made by somebody else. Of a state that
+/// this app does not have nothing can be said.
+pub fn link_copy_ok(there: u64, here: Option<u64>, is_same: bool) -> bool {
+    is_same || here != Some(there)
+}
+
+/// What brings a part and a project together that hold two states of another part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkUpdate {
+    /// Take the other part from there too.
+    Together,
+    /// Update it there, and take the part again.
+    There,
+    /// Update it here first, with what keeps it as it is.
+    Here,
+}
+
+/// How a clash is settled: by an update, and whether by an own copy of what is here as well. `there` and `here` are the numbers of
+/// the two states, `goes_together` says that taking both would be carried out, and `is_needed` that a part from a library needs the
+/// state that is here. An own copy does not help that one.
+pub fn link_remedies(there: u64, here: u64, goes_together: bool, is_needed: bool) -> (LinkUpdate, bool) {
+    let update = if there <= here {
+        LinkUpdate::There
+    } else if goes_together {
+        LinkUpdate::Together
+    } else {
+        LinkUpdate::Here
+    };
+    (update, !is_needed)
+}
+
 /// How long Tau's id of a project is: `proj_` and 21 letters or digits.
 pub const PROJECT_BYTES: usize = 26;
 

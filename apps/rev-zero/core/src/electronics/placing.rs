@@ -5,7 +5,7 @@
 //! of the circuit that has one.
 
 use super::circuit::{By, Circuit, Join, Kind, Sets};
-use super::wiring::{Hole, is_covered, is_free, nearest, seat, shift};
+use super::wiring::{NoEnd, end_for, is_covered, seat, shift};
 
 pub type Places = [Option<[f64; 3]>];
 
@@ -47,29 +47,47 @@ pub fn put_part(circuit: &Circuit, places: &Places, pin: u32, hole: u32) -> Opti
     Some((by, seat_moved(circuit, places, part(pin), part(hole), by)))
 }
 
-/// Where the two ends of a wire go to join two pins: for each a free hole of its strip that no part lies over, the nearest
-/// to where the other goes, or the pin itself when it is no hole and nothing is in it. `None` when there is no room.
-pub fn holes_for_wire(circuit: &Circuit, sets: &Sets, places: &Places, a: u32, b: u32) -> Option<[u32; 2]> {
-    let start = hole_for(circuit, sets, places, a, b, None)?;
-    Some([start, hole_for(circuit, sets, places, b, start, Some(start))?])
+/// Where the two ends of a wire go to join two pins, each as near as can be to where the other goes. The error is the pin that
+/// has no room for one, and why.
+pub fn holes_for_wire(circuit: &Circuit, sets: &Sets, places: &Places, a: u32, b: u32) -> Result<[u32; 2], (u32, NoEnd)> {
+    let lying = lying(circuit, places);
+    let start = hole_for(circuit, sets, places, &lying, a, b, None).map_err(|why| (a, why))?;
+    let end = hole_for(circuit, sets, places, &lying, b, start, Some(start)).map_err(|why| (b, why))?;
+    Ok([start, end])
 }
 
-fn hole_for(circuit: &Circuit, sets: &Sets, places: &Places, to: u32, towards: u32, taken: Option<u32>) -> Option<u32> {
+/// A part that lies on a board, with the places of the holes that it is in: it lies over what is between them.
+struct Lies {
+    part: u32,
+    board: u32,
+    holes: Vec<[f64; 3]>,
+}
+
+/// Every part but a wire that is in a board.
+fn lying(circuit: &Circuit, places: &Places) -> Vec<Lies> {
     let part = |pin: u32| circuit.pins[pin as usize].part;
-    // The holes that each part but a wire is in: it lies over what is between them.
-    let mut lying: Vec<(u32, u32, Vec<[f64; 3]>)> = Vec::new();
+    let mut lying: Vec<Lies> = Vec::new();
     for [pin, hole] in circuit.joins.iter().filter(|join| join.by == By::Seat).map(|join| super::wiring::put_in(circuit, join)) {
         let is_board = circuit.parts[part(hole) as usize].kind == Kind::Breadboard;
         let (true, Some(at)) = (is_board && circuit.parts[part(pin) as usize].kind != Kind::Wire, places[hole as usize]) else { continue };
-        match lying.iter_mut().find(|(one, board, _)| *one == part(pin) && *board == part(hole)) {
-            Some((_, _, holes)) => holes.push(at),
-            None => lying.push((part(pin), part(hole), vec![at])),
+        match lying.iter_mut().find(|one| one.part == part(pin) && one.board == part(hole)) {
+            Some(one) => one.holes.push(at),
+            None => lying.push(Lies { part: part(pin), board: part(hole), holes: vec![at] }),
         }
     }
-    let free: Vec<Hole> = (0..circuit.pins.len() as u32)
-        .filter(|pin| Some(*pin) != taken && is_free(circuit, &sets.metal, to, *pin))
-        .filter_map(|pin| Some(Hole { pin, at: places[pin as usize]? }))
-        .filter(|hole| !lying.iter().any(|(_, board, holes)| *board == part(hole.pin) && is_covered(hole.at, holes)))
-        .collect();
-    nearest(&free, places[towards as usize].or(places[to as usize])?)
+    lying
+}
+
+fn hole_for(circuit: &Circuit, sets: &Sets, places: &Places, lying: &[Lies], to: u32, towards: u32, used: Option<u32>) -> Result<u32, NoEnd> {
+    let towards = places[towards as usize].or(places[to as usize]);
+    let is_under = |pin: u32| {
+        let board = circuit.pins[pin as usize].part;
+        places[pin as usize].is_some_and(|at| lying.iter().any(|one| one.board == board && is_covered(at, &one.holes)))
+    };
+    // Along the rows and the columns. A pin whose place nobody knows is taken last.
+    let far = |pin: u32| match (places[pin as usize], towards) {
+        (Some(at), Some(towards)) => shift(at, towards).iter().map(|way| way.abs()).sum(),
+        _ => f64::INFINITY,
+    };
+    end_for(circuit, &sets.metal, to, used, is_under, far)
 }

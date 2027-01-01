@@ -1,0 +1,199 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "HIWIN, MG series, catalogue GW-11-5-EN-2207-K, tables 3.79 and 3.81",
+      "kind": "maker's catalogue",
+      "address": "https://damencnc.com/userdata/file/3455-3_HIWIN_MGN_and_MGW_Product_Catalog_2023.pdf",
+      "read": "2026-12-31",
+      "note": "WR, HR, D, h, d, P, the least distance of the first hole (E min), the greatest length and the weight for each metre. Rails without a wish for the ends are made the same from both"
+    },
+    {
+      "name": "HIWIN, MG Series 2025, dimensions of MGN-C and MGN-H",
+      "kind": "maker's catalogue of another region",
+      "address": "https://s3.amazonaws.com/www.motionusa.com/hiwin/2025/MG%20Series-2025.pdf",
+      "read": "2026-12-31",
+      "note": "WR, HR, D, h, d, P: all equal. It has no least distance; its usual one is 5, 7.5, 10 and 15. Both catalogues are the maker's, and the sizes are those of one maker"
+    }
+  ],
+  "limits": {
+    "class": "many",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 700,
+    "triangles": 26000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536,
+    "why": "A rail of 1,000 mm has up to 50 stepped holes. The app meshes a full circle in 60 pieces, so each hole has 480 triangles; 24,468 were measured. A rail of 100 is well inside the class."
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "MGN7",
+        "length": 50
+      },
+      "designation": "MGN7 rail x 50",
+      "size": [50, 7, 4.8],
+      "solids": 1,
+      "volume": {
+        "from": 1397.197,
+        "to": 1439.9683,
+        "why": "Section 7 x 4.8 less two half rounds of 0.875 and two chamfers of 0.3 = 31.10 mm2, times 50; less 3 holes of 43.17 each; together 1425.71 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "WR 7, HR 4.8, P 15, D 4.2, h 2.3, d 2.4, the first hole at least 5 from the end: 3 holes, the first at 10. At 600 this is 0.22 kg/m, and the catalogue says 0.22"
+    },
+    {
+      "set": {
+        "size": "MGN7",
+        "length": 600
+      },
+      "designation": "MGN7 rail x 600",
+      "size": [600, 7, 4.8],
+      "solids": 1,
+      "volume": {
+        "from": 16597.1179,
+        "to": 17105.1929,
+        "why": "Section 7 x 4.8 less two half rounds of 0.875 and two chamfers of 0.3 = 31.10 mm2, times 600; less 40 holes of 43.17 each; together 16935.83 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "WR 7, HR 4.8, P 15, D 4.2, h 2.3, d 2.4, the first hole at least 5 from the end: 40 holes, the first at 7.5. At 600 this is 0.22 kg/m, and the catalogue says 0.22"
+    },
+    {
+      "set": {
+        "size": "MGN9",
+        "length": 50
+      },
+      "designation": "MGN9 rail x 50",
+      "size": [50, 9, 6.5],
+      "solids": 1,
+      "volume": {
+        "from": 2291.4609,
+        "to": 2361.6077,
+        "why": "Section 9 x 6.5 less two half rounds of 1.125 and two chamfers of 0.3 = 54.43 mm2, times 50; less 3 holes of 127.82 each; together 2338.23 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "WR 9, HR 6.5, P 20, D 6, h 3.5, d 3.5, the first hole at least 5 from the end: 3 holes, the first at 5. At 1000 this is 0.38 kg/m, and the catalogue says 0.38"
+    },
+    {
+      "set": {
+        "size": "MGN9",
+        "length": 1000
+      },
+      "designation": "MGN9 rail x 1000",
+      "size": [1000, 9, 6.5],
+      "solids": 1,
+      "volume": {
+        "from": 47081.8894,
+        "to": 48523.1717,
+        "why": "Section 9 x 6.5 less two half rounds of 1.125 and two chamfers of 0.3 = 54.43 mm2, times 1000; less 50 holes of 127.82 each; together 48042.74 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "WR 9, HR 6.5, P 20, D 6, h 3.5, d 3.5, the first hole at least 5 from the end: 50 holes, the first at 10. At 1000 this is 0.38 kg/m, and the catalogue says 0.38"
+    },
+    {
+      "set": {
+        "size": "MGN12",
+        "length": 50
+      },
+      "designation": "MGN12 rail x 50",
+      "size": [50, 12, 8],
+      "solids": 1,
+      "volume": {
+        "from": 4037.8489,
+        "to": 4161.4565,
+        "why": "Section 12 x 8 less two half rounds of 1.5 and two chamfers of 0.3 = 88.84 mm2, times 50; less 2 holes of 160.91 each; together 4120.25 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "WR 12, HR 8, P 25, D 6, h 4.5, d 3.5, the first hole at least 5 from the end: 2 holes, the first at 12.5. At 1000 this is 0.65 kg/m, and the catalogue says 0.65"
+    },
+    {
+      "set": {
+        "size": "MGN12",
+        "length": 1000
+      },
+      "designation": "MGN12 rail x 1000",
+      "size": [1000, 12, 8],
+      "solids": 1,
+      "volume": {
+        "from": 80756.977,
+        "to": 83229.1294,
+        "why": "Section 12 x 8 less two half rounds of 1.5 and two chamfers of 0.3 = 88.84 mm2, times 1000; less 40 holes of 160.91 each; together 82405.08 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "WR 12, HR 8, P 25, D 6, h 4.5, d 3.5, the first hole at least 5 from the end: 40 holes, the first at 12.5. At 1000 this is 0.65 kg/m, and the catalogue says 0.65"
+    },
+    {
+      "set": {
+        "size": "MGN15",
+        "length": 50
+      },
+      "designation": "MGN15 rail x 50",
+      "size": [50, 15, 10],
+      "solids": 1,
+      "volume": {
+        "from": 6627.8539,
+        "to": 6830.7474,
+        "why": "Section 15 x 10 less two half rounds of 1.875 and two chamfers of 0.3 = 138.87 mm2, times 50; less 1 holes of 180.15 each; together 6763.12 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "WR 15, HR 10, P 40, D 6, h 4.5, d 3.5, the first hole at least 6 from the end: 1 holes, the first at 25. At 1000 this is 1.05 kg/m, and the catalogue says 1.06"
+    },
+    {
+      "set": {
+        "size": "MGN15",
+        "length": 1000
+      },
+      "designation": "MGN15 rail x 1000",
+      "size": [1000, 15, 10],
+      "solids": 1,
+      "volume": {
+        "from": 131674.3393,
+        "to": 135705.1864,
+        "why": "Section 15 x 10 less two half rounds of 1.875 and two chamfers of 0.3 = 138.87 mm2, times 1000; less 25 holes of 180.15 each; together 134361.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "WR 15, HR 10, P 40, D 6, h 4.5, d 3.5, the first hole at least 6 from the end: 25 holes, the first at 20. At 1000 this is 1.05 kg/m, and the catalogue says 1.06"
+    },
+    {
+      "set": {
+        "size": "MGN7",
+        "length": 1000
+      },
+      "refused": ["above length"],
+      "from": "The catalogue: the longest MGN7 rail is 600"
+    },
+    {
+      "set": {
+        "size": "MGN12",
+        "length": 40
+      },
+      "refused": ["below length"],
+      "from": "The datasheet: the least length here is 50"
+    },
+    {
+      "set": {
+        "size": "MGN20"
+      },
+      "refused": ["notAmong size"],
+      "from": "The catalogue: the series ends at 15"
+    }
+  ]
+}

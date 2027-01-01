@@ -62,8 +62,6 @@ pub enum Why {
     SecondProgram,
     #[error("no source has its minus on this net, so it cannot be the ground")]
     NoMinus,
-    #[error("“{0}” and “{1}” are the minus of two sources and do not touch, so this net is no one ground")]
-    TwoGrounds(String, String),
     #[error("{}", no_channel(*.why, .pin))]
     Channel { why: NoChannel, pin: String },
     #[error("its pulse can be from {} to {} ms, and “{actuator}” takes {} to {} ms. Give its value a least and a most", ms(.width[0]), ms(.width[1]), ms(.takes[0]), ms(.takes[1]))]

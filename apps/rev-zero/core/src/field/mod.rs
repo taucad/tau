@@ -60,6 +60,7 @@ impl Kernel for Fields {
         let solid = Solid::new(program)?;
         let part = Part {
             name: None,
+            within: None,
             recipe: Arc::new(solid),
             transform: Matrix::IDENTITY,
             color: row.map(|row| row.look.shown()),
@@ -67,6 +68,7 @@ impl Kernel for Fields {
             mode: DisplayMode::Solid,
             made_of: row.map(MadeOf::from),
             made,
+            given: None,
             span: None,
         };
         Ok(Plan { parts: vec![part], warnings, ..Plan::default() })

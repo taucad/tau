@@ -6,20 +6,21 @@ A circuit is a kind of model like any other: parts and what joins them, tests th
 
 Each package writes its own section and no other.
 
-| Package | Makes                                                             | Numbers      |
-| ------- | ----------------------------------------------------------------- | ------------ |
-| ELC-W17 | The types, the laws of each part, the table of a program          | D988 to D989 |
-| ELC-W1  | What touches what, wired as meant, islands, what is plugged where | D900 to D904 |
-| ELC-W2  | Circuits in USD, and a program as its table                       | D905 to D909 |
-| ELC-W3  | The parts that come with the app, and the worked example          | D910 to D914 |
-| ELC-W4  | The rules of wiring                                               | D915 to D919 |
-| ELC-W5  | Circuits worked out at rest                                       | D920 to D927 |
-| ELC-W6  | The words of a circuit in Lean                                    | D930 to D934 |
-| ELC-W7  | A trial in which a program moves a servo                          | D935 to D939 |
-| ELC-W8  | The link between the app and a board                              | D940 to D949 |
-| ELC-W9  | The firmware of the Pico W                                        | D950 to D954 |
-| ELC-W10 | The bench in the app: when a board may move, and its panel        | D955 to D965 |
-| ELC-W18 | The tests of a circuit in the checklist                           | D990 to D994 |
+| Package | Makes                                                              | Numbers      |
+| ------- | ------------------------------------------------------------------ | ------------ |
+| ELC-W17 | The types, the laws of each part, the table of a program           | D988 to D989 |
+| ELC-W1  | What touches what, wired as meant, islands, what is plugged where  | D900 to D904 |
+| ELC-W2  | Circuits in USD, and a program as its table                        | D905 to D909 |
+| ELC-W3  | The parts that come with the app, and the worked example           | D910 to D914 |
+| ELC-W4  | The rules of wiring                                                | D915 to D919 |
+| ELC-W5  | Circuits worked out at rest                                        | D920 to D927 |
+| ELC-W6  | The words of a circuit in Lean                                     | D930 to D934 |
+| ELC-W7  | A trial in which a program moves a servo                           | D935 to D939 |
+| ELC-W8  | The link between the app and a board                               | D940 to D949 |
+| ELC-W9  | The firmware of the Pico W                                         | D950 to D954 |
+| ELC-W10 | The bench in the app: when a board may move, and its panel         | D955 to D965 |
+| ELC-W11 | The assistant's tools for circuits, and the assistant at the bench | D966 to D969 |
+| ELC-W18 | The tests of a circuit in the checklist                            | D990 to D994 |
 
 ## The ground (ELC-W17)
 
@@ -139,7 +140,7 @@ A number's `source` and `assumed` come from the attribute, else from its pin, el
 
 Which pin stands over which hole is not decided here. The caller gives the function, and a pin that names its own seat keeps it. A net or a seat that names a pin of a part that only a script knows keeps the prim and the name.
 
-Proved with Kani (`core/proofs/src/electronics_usd.rs`): the versions, the ranges, the laws of each kind, regulator, servo, pins, a net's role, that one join makes one of exactly two sets, the ground, and the channels. Products of two numbers are asked of a few numbers, not of all: the tolerance, torque times speed, and ohms times the limit.
+Proved with Kani (`core/proofs/src/electronics_usd.rs`): the versions, the ranges, the laws of each kind, regulator, servo, pins, a net's role, that one join makes one of exactly two sets, the ground (D967), and the channels. Products of two numbers are asked of a few numbers, not of all: the tolerance, torque times speed, and ohms times the limit.
 
 Not proved: that the reader takes the right attribute for a number. The example holds its parts, pins and joins against the design's.
 
@@ -159,7 +160,7 @@ Not proved: the same for every product and every quotient, which Kani does not f
 
 ## The parts that come with the app (ELC-W3)
 
-`content/electronics` has a breadboard with 830 holes, a Pico WH, an SG90 servo, a jumper and a USB port. `content/examples/servo-on-a-pico` is made of them. `core/examples/electronics_library.rs` opens it as the app does and holds the result against `electronics_library.txt`, which lists where every number is from.
+`content/electronics` has a breadboard with 830 holes, a Pico WH, an SG90 servo, a jumper, a USB port and a supply of 5 V of its own (D967). `content/examples/servo-on-a-pico` is made of them. `core/examples/electronics_library.rs` opens it as the app does and holds the result against `electronics_library.txt`, which lists where every number is from.
 
 ### D910: Every project has the parts in its folder `electronics`
 
@@ -631,6 +632,87 @@ One mistake was put in for each condition and one for "Stop", and Kani found eac
 - That `electronics/bench.rs` does what the rule answers. It was read, and `core/examples/electronics_link.rs` plays it against the board's side of the link.
 - What Swift does by itself: that every way of covering the project is in `isProjectCovered`, that the beats come often enough, that the system tells the app in time that it leaves the screen.
 - Everything about the system and a board: whether the picker shows the drive `RPI-RP2` and writes to it, how large a packet the radio grants, whether a write is answered in time for the next tick.
+
+## The assistant's tools for circuits (ELC-W11)
+
+### D966: The core chooses the hole and writes the wire, and the file is read again before it counts
+
+`connect_pins` takes the texts of a project, the path of its start file and two pins as a person says them, such as `Pico GP15` and `Servo SIG`. It gives back the start file with one jumper more or less, or one sentence that says why not. A finger that goes from pin to pin is to call the same function.
+
+- A pin that sits in the breadboard gets a hole of its metal that is free and under no part, the nearest to the other end (D903). That may be the strip of another of the Pico's ground pins, since these are one metal inside it. The answer names the hole. A pin that touches no hole takes the end itself. A hole that is named is that hole or a refusal.
+- A name that fits two places which are not one metal is refused, with the places. `Pico GND` is all its grounds and is clear.
+- The wire's colour and name follow from the pins that are on its two metals: red for power, brown for ground, orange for a signal.
+- The nets are left alone. The answer says what is not as they mean and which rules have not passed.
+
+The text is changed where the wire goes and nowhere else, because USD's own writer drops comments and lays the file out anew. `core/src/usd/text.rs` only looks for the braces. What keeps this right is what comes after: the new text goes through the reader of every circuit, and unless it is the old circuit but for that one wire, nothing is handed out.
+
+A wire that is written in another file than the start file is refused. A value that the person set on a slider and that no file has is not read.
+
+### D967: The ground net may have the minus of two sources
+
+A servo on a supply of its own, with the grounds joined by a jumper, was said to be "not known" for `survives`. That is no longer so since D916. What stopped such a bench was the reader. It refused a ground net with the minus of two sources on two metals, and a jumper always makes two, since it has ohms.
+
+Volts can be counted from any one metal. So the reader takes a minus of the net that is on the ground of a board which runs a program, or else the first. No rule of wiring changed. Two grounds that nothing joins now can be read, and are told as not as meant, which arms nothing.
+
+`electronics/supply-5v.usda` is that supply. No product is chosen, so each of its numbers is assumed. It gives 4.9 to 5.1 V behind 0.05 ohms, and a servo that stalls on it gets 4.83 V, of the 4.8 V that it needs. **A supply that may sag by 5 percent, as many labels allow, would fail that test**, so the one that is bought has to be measured.
+
+### What is proved, and what is not
+
+Proved with Kani (`core/proofs/src/wiring.rs`, `core/proofs/src/electronics_usd.rs`):
+
+- An end goes to the metal of its pin, where nothing is and nothing lies over, and to the pin itself only when that is a named hole or loose. No free place is nearer. It is refused exactly when there is none, with the true reason. For four pins of two parts and one join.
+- A name means a pin only when all that fit best are one metal. For three that fit.
+- A wire is between two pins exactly when its ends are on their metals. For four pins.
+- The ground is a minus of its net, one on a board's ground where there is one. For a net of up to four pins.
+
+Held by the example `electronics_connect`: each wire of the worked example out and in again gives the same nets, rules and tests, and no comment is lost. The refusals. The servo on its own supply, where the two tests that failed on the port pass.
+
+Not proved: how a person's words are held against names, and that a part which is wider than its pins covers more holes than those between them. The model has no outline of a part for that.
+
+## The assistant at the bench (ELC-W11)
+
+### D968: The assistant tries a program in a trial, and on the desk it may only set and stop
+
+`try_model` has a fourth kind, `drive`. It lets the circuit's program run, sends one of its values to a number over some seconds, and says what came of it: which servos turned, where each stands and was sent, how long it took, and what the supply gave. "It arrives" is said only when every servo that the value turns was seen within 2 degrees of its place and still, and within 10 seconds. One that nothing feeds, or that no program reaches, is said by name.
+
+The tool `bench` does what the panel does, through the same link:
+
+| Word      | What it does                                                                                        |
+| --------- | --------------------------------------------------------------------------------------------------- |
+| `status`  | Says how the board, its firmware, the wiring and the confirmed list stand, and what is needed first |
+| `set`     | Moves a value as its slider does, only while the person lets the board move. Else it is refused     |
+| `stop`    | Stops the board. Nothing refuses it                                                                 |
+| `install` | Opens the sheet, when the person asks. The person does the rest                                     |
+
+There is no word that lets a board move, confirms the list or finishes an install, and the core has none either: `assistant` in `core/src/protocol/bench.rs` knows a value and "stop". Whether a value may go is worked out from all that `may_move` asks at that moment, not from what the panel shows.
+
+A value that is set goes no faster than the program states. The board does not say where a servo stands, so the result tells the assistant to ask the person what they see.
+
+### D969: What a circuit costs is paid where there is one
+
+`look_up_part` is always offered, with a short summary. `connect_pins`, `bench` and the guide `electronics` of the content pack come with the first file of the project that has a circuit. Tools and guide stand before the conversation, so what the provider kept of a request is lost once at that moment, and not again.
+
+Whoever begins a circuit needs the guide before there is one. So it comes with the first answer of `look_up_part` in a turn, as long as the project has no circuit.
+
+The guide has a whole circuit in it: a servo on a Pico with a supply of its own. `electronics_trial` takes it out of the pack as it is, makes the four wires that the guide names with `connect_pins`, and asks that it is wired as meant, that every rule passes, and that its program brings the servo to 180 degrees.
+
+An app from before reads the same pack. It asks for guides by the names of its own tools, so it never meets this one. The solo assistant now gets the guides of the tools that it has; before, it got those of all tools.
+
+### Proved, for the assistant
+
+With Kani (`core/proofs/src/{attempt,bench,agents,routing}.rs`):
+
+- "Arrives" is said only after a frame in which all were at their place and still, and with the time since the value began to move. An attempt ends whatever is seen.
+- Whatever the assistant asks, no word begins by it, no list is confirmed and no condition counts as met that was not. A value goes only where a board may move. "Stop" always ends the word.
+- Only the one that talks with the person has `bench`, and only who may change the model has `connect_pins`.
+- The bench is shown only where the project has a circuit.
+
+One mistake was put in, a value that is always let through, and Kani found it.
+
+### Not proved, for the assistant
+
+- What Swift does: that a tool is offered where there is a circuit, and that the sheet opens over the panel. It was read and not compiled on the machine where it was written.
+- That a model does as the guide says. No real turn was run.
 
 ## The tests of a circuit (ELC-W18)
 

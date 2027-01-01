@@ -38,6 +38,8 @@ struct TurnWork {
     var isOnlyReading = false
     /// Whether nobody else is at work, so that the newest change of all is the one that is meant.
     var isAlone = false
+    /// It was told in this turn how a circuit is written.
+    var knowsCircuits = false
     /// The texts of the model as it knows them. `nil` until it was shown all that there is to show.
     var texts: [String: String]?
     /// The files that it was only told the names of, because they are long or show nothing.
@@ -46,7 +48,6 @@ struct TurnWork {
     private(set) var draft: ModelDraft?
     /// Counts the drafts, so that each is looked at like a change: a turn never ends quietly on one.
     private(set) var drafts = 0
-    private static let mostKept = 50
 
     mutating func keep(_ draft: ModelDraft) { (self.draft, drafts) = (draft, drafts + 1) }
 
@@ -141,7 +142,9 @@ struct TurnWork {
         guard seen != nil else { return }
         // What somebody has changed again since then it has not seen.
         for (name, last) in page.now.versions where last == landing { seen?[name] = last }
-        if let inverse { own = own.suffix(Self.mostKept - 1) + [ModelDocument.OwnChange(on: page, at: next, undoneBy: inverse)] }
+        guard let inverse else { return }
+        own.append(ModelDocument.OwnChange(on: page, at: next, undoneBy: inverse))
+        own.removeFirst(Int(oldestThatGo(list: .ownChanges, count: UInt32(own.count))))
     }
 
     /// What still holds of what it said.

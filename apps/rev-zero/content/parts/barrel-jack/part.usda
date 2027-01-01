@@ -1,0 +1,346 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["PhysicsMassAPI"]
+    variants = {
+        string size = "5_5_x_2_1"
+    }
+    prepend variantSets = "size"
+)
+{
+    custom string tau:part:name = "DC barrel jack"
+    custom string tau:part:summary = "Socket for the round plug of a power supply. On the board it stands on Z = 0 with its opening at X = 0, facing -X. In a panel the panel's front is X = 0 and the axis of the thread is X."
+    custom token tau:part:category = "electronics/connectors"
+    custom string[] tau:part:words = ["DC jack", "power jack", "power socket", "DC socket", "wall adapter socket"]
+    custom string[] tau:part:standard = ["IEC 60130-10"]
+    custom string tau:part:designation = "DC barrel jack {size}, {mount}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:omits = ["the spring contact inside", "the notches in the front", "thread", "small shapes of the terminals"]
+    custom string[] tau:part:dimensions = ["IEC 60130-10: the plugs, by outside and inside diameter", "On the board, 5.5 mm: Same Sky PJ-102A and PJ-102B, mechanical drawings, and Arrow's listing", "On the board, 3.5 mm: Same Sky PJ-007, mechanical drawing, and DigiKey's listing", "In a panel: DC-022B as Switch Electronics draws it, with Maplin's cut-out", "The weight is worked out: the housing solid of PBT at 1.31 g/cm3 and the metal at 8.5 g/cm3"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:size (
+        doc = "Plug it takes, outside by inside"
+    )
+    custom string tau:part:params:mount (
+        doc = "How it is mounted"
+    )
+    custom double tau:part:params:length (
+        doc = "Length without what stands out behind"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:width (
+        doc = "Width, or the flange in a panel"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:height (
+        doc = "Height, or the flange in a panel"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:axis (
+        doc = "Height of the axis of the plug"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:bore (
+        doc = "Bore"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:depth (
+        doc = "How deep the bore is"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:pin (
+        doc = "Centre pin"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:front (
+        doc = "Length of the square front, or the flange's thickness"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:waist (
+        doc = "Width behind the front, or the thread"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:back (
+        doc = "Height behind the front, or the nut across flats"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:crown (
+        doc = "Radius of the top edges behind the front"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:first (
+        doc = "Middle terminal, from the front"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:second (
+        doc = "Rear terminal, from the front"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:third (
+        doc = "Side terminal, from the front"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:aside (
+        doc = "Side terminal, from the middle"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:tail (
+        doc = "Length of the terminals"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "size" = {
+        "5_5_x_2_1" (
+            variants = {
+                string mount = "on_the_board"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:size = "5.5 x 2.1"
+            variantSet "mount" = {
+                "on_the_board" {
+                    custom string tau:part:params:mount = "on the board"
+                    custom double tau:part:params:length = 14.4
+                    custom double tau:part:params:width = 9
+                    custom double tau:part:params:height = 11
+                    custom double tau:part:params:axis = 6.5
+                    custom double tau:part:params:bore = 6.4
+                    custom double tau:part:params:depth = 9.5
+                    custom double tau:part:params:pin = 2
+                    custom double tau:part:params:front = 3.5
+                    custom double tau:part:params:waist = 8
+                    custom double tau:part:params:back = 10.5
+                    custom double tau:part:params:crown = 3.9
+                    custom double tau:part:params:first = 7.7
+                    custom double tau:part:params:second = 13.7
+                    custom double tau:part:params:third = 10.7
+                    custom double tau:part:params:aside = 4.7
+                    custom double tau:part:params:tail = 3.5
+                    float physics:mass = 0.0014
+
+                    def Xform "Board"
+                    {
+                        custom token tau:mate:kind = "seat"
+                    }
+                }
+                "in_a_panel" {
+                    custom string tau:part:params:mount = "in a panel"
+                    custom double tau:part:params:length = 13.8
+                    custom double tau:part:params:width = 14
+                    custom double tau:part:params:height = 14
+                    custom double tau:part:params:axis = 2
+                    custom double tau:part:params:bore = 6.3
+                    custom double tau:part:params:depth = 9.5
+                    custom double tau:part:params:pin = 2
+                    custom double tau:part:params:front = 2
+                    custom double tau:part:params:waist = 12
+                    custom double tau:part:params:back = 15
+                    custom double tau:part:params:crown = 0
+                    custom double tau:part:params:first = 0
+                    custom double tau:part:params:second = 0
+                    custom double tau:part:params:third = 0
+                    custom double tau:part:params:aside = 0
+                    custom double tau:part:params:tail = 4.5
+                    float physics:mass = 0.0035
+
+                    def Xform "Panel"
+                    {
+                        custom token tau:mate:kind = "hole"
+                        custom string tau:mate:size = "12"
+                        double3 xformOp:rotateXYZ = (0, 90, 0)
+                        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+                    }
+                }
+            }
+        }
+        "5_5_x_2_5" (
+            variants = {
+                string mount = "on_the_board"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:size = "5.5 x 2.5"
+            variantSet "mount" = {
+                "on_the_board" {
+                    custom string tau:part:params:mount = "on the board"
+                    custom double tau:part:params:length = 14.4
+                    custom double tau:part:params:width = 9
+                    custom double tau:part:params:height = 11
+                    custom double tau:part:params:axis = 6.5
+                    custom double tau:part:params:bore = 6.4
+                    custom double tau:part:params:depth = 9.5
+                    custom double tau:part:params:pin = 2.5
+                    custom double tau:part:params:front = 3.5
+                    custom double tau:part:params:waist = 8
+                    custom double tau:part:params:back = 10.5
+                    custom double tau:part:params:crown = 3.9
+                    custom double tau:part:params:first = 7.7
+                    custom double tau:part:params:second = 13.7
+                    custom double tau:part:params:third = 10.7
+                    custom double tau:part:params:aside = 4.7
+                    custom double tau:part:params:tail = 3.5
+                    float physics:mass = 0.0015
+
+                    def Xform "Board"
+                    {
+                        custom token tau:mate:kind = "seat"
+                    }
+                }
+                "in_a_panel" {
+                    custom string tau:part:params:mount = "in a panel"
+                    custom double tau:part:params:length = 13.8
+                    custom double tau:part:params:width = 14
+                    custom double tau:part:params:height = 14
+                    custom double tau:part:params:axis = 2
+                    custom double tau:part:params:bore = 6.3
+                    custom double tau:part:params:depth = 9.5
+                    custom double tau:part:params:pin = 2.5
+                    custom double tau:part:params:front = 2
+                    custom double tau:part:params:waist = 12
+                    custom double tau:part:params:back = 15
+                    custom double tau:part:params:crown = 0
+                    custom double tau:part:params:first = 0
+                    custom double tau:part:params:second = 0
+                    custom double tau:part:params:third = 0
+                    custom double tau:part:params:aside = 0
+                    custom double tau:part:params:tail = 4.5
+                    float physics:mass = 0.0036
+
+                    def Xform "Panel"
+                    {
+                        custom token tau:mate:kind = "hole"
+                        custom string tau:mate:size = "12"
+                        double3 xformOp:rotateXYZ = (0, 90, 0)
+                        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+                    }
+                }
+            }
+        }
+        "3_5_x_1_35" (
+            variants = {
+                string mount = "on_the_board"
+            }
+            prepend variantSets = "mount"
+        ) {
+            custom string tau:part:params:size = "3.5 x 1.35"
+            variantSet "mount" = {
+                "on_the_board" {
+                    custom string tau:part:params:mount = "on the board"
+                    custom double tau:part:params:length = 11.1
+                    custom double tau:part:params:width = 5
+                    custom double tau:part:params:height = 7.4
+                    custom double tau:part:params:axis = 4.7
+                    custom double tau:part:params:bore = 4.2
+                    custom double tau:part:params:depth = 6.2
+                    custom double tau:part:params:pin = 1.3
+                    custom double tau:part:params:front = 7.4
+                    custom double tau:part:params:waist = 5
+                    custom double tau:part:params:back = 6
+                    custom double tau:part:params:crown = 0.3
+                    custom double tau:part:params:first = 6
+                    custom double tau:part:params:second = 10.9
+                    custom double tau:part:params:third = 8.3
+                    custom double tau:part:params:aside = 2.8
+                    custom double tau:part:params:tail = 3
+                    float physics:mass = 0.0005
+
+                    def Xform "Board"
+                    {
+                        custom token tau:mate:kind = "seat"
+                    }
+                }
+            }
+        }
+    }
+}

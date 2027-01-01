@@ -1,0 +1,183 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Electronic Design, on extruded heatsinks",
+      "kind": "article",
+      "address": "https://www.electronicdesign.com/technologies/eda/thermal-management/article/21192167/",
+      "read": "2026-12-31",
+      "note": "How high a fin can be for the air beside it. It sets no size here: the part is generic and its sizes are the user's own"
+    }
+  ],
+  "limits": {
+    "class": "toothed",
+    "first_build_ms": 500,
+    "build_again_ms": 150,
+    "mesh_ms": 300,
+    "triangles": 16000,
+    "kept_bytes": 8000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "width": 40,
+        "depth": 40,
+        "height": 20,
+        "fins": 10,
+        "fin": 1.2,
+        "base": 4
+      },
+      "designation": "Heatsink 40 x 40 x 20, 10 fins",
+      "size": [40, 40, 20],
+      "solids": 1,
+      "volume": {
+        "from": 13923.9032,
+        "to": 14205.1942,
+        "why": "Base 40 x 40 x 4, and 10 fins of 1.2 x 16 x 40 less 0.4292 x 0.3^2 x 40 for the two round edges of each tip; together it = 14064.5 mm3. The band is 1 % each way for the small rounds."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Width, depth and height are asked for as they are"
+    },
+    {
+      "set": {
+        "width": 8,
+        "depth": 8,
+        "height": 4,
+        "fins": 3,
+        "fin": 0.5,
+        "base": 1
+      },
+      "designation": "Heatsink 8 x 8 x 4, 3 fins",
+      "size": [8, 8, 4],
+      "solids": 1,
+      "volume": {
+        "from": 98.8407,
+        "to": 100.8374,
+        "why": "Base 8 x 8 x 1, and 3 fins of 0.5 x 3 x 8 less 0.4292 x 0.125^2 x 8 for the two round edges of each tip; together it = 99.839 mm3. The band is 1 % each way for the small rounds."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Width, depth and height are asked for as they are"
+    },
+    {
+      "set": {
+        "width": 120,
+        "depth": 120,
+        "height": 50,
+        "fins": 30,
+        "fin": 1.5,
+        "base": 8
+      },
+      "designation": "Heatsink 120 x 120 x 50, 30 fins",
+      "size": [120, 120, 50],
+      "solids": 1,
+      "volume": {
+        "from": 338364.8885,
+        "to": 345200.5428,
+        "why": "Base 120 x 120 x 8, and 30 fins of 1.5 x 42 x 120 less 0.4292 x 0.375^2 x 120 for the two round edges of each tip; together it = 341783 mm3. The band is 1 % each way for the small rounds."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Width, depth and height are asked for as they are"
+    },
+    {
+      "set": {
+        "width": 60,
+        "depth": 120,
+        "height": 30,
+        "fins": 10,
+        "fin": 3,
+        "base": 5
+      },
+      "designation": "Heatsink 60 x 120 x 30, 10 fins",
+      "size": [60, 120, 30],
+      "solids": 1,
+      "volume": {
+        "from": 124453.1846,
+        "to": 126967.3904,
+        "why": "Base 60 x 120 x 5, and 10 fins of 3 x 25 x 120 less 0.4292 x 0.75^2 x 120 for the two round edges of each tip; together it = 125710 mm3. The band is 1 % each way for the small rounds."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Width, depth and height are asked for as they are"
+    },
+    {
+      "set": {
+        "width": 20,
+        "depth": 30,
+        "height": 10,
+        "fins": 30,
+        "fin": 0.5,
+        "base": 2
+      },
+      "designation": "Heatsink 20 x 30 x 10, 30 fins",
+      "size": [20, 30, 10],
+      "solids": 1,
+      "volume": {
+        "from": 4746.0247,
+        "to": 4841.904,
+        "why": "Base 20 x 30 x 2, and 30 fins of 0.5 x 8 x 30 less 0.4292 x 0.125^2 x 30 for the two round edges of each tip; together it = 4793.96 mm3. The band is 1 % each way for the small rounds."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Width, depth and height are asked for as they are"
+    },
+    {
+      "set": {
+        "fins": 2
+      },
+      "refused": ["below fins"],
+      "from": "The datasheet: at least three fins"
+    },
+    {
+      "set": {
+        "fins": 31
+      },
+      "refused": ["above fins"],
+      "from": "The datasheet: at most thirty fins"
+    },
+    {
+      "set": {
+        "fins": 4.5
+      },
+      "refused": ["offStep fins"],
+      "from": "A fin is whole"
+    },
+    {
+      "set": {
+        "width": 7
+      },
+      "refused": ["below width"],
+      "from": "The datasheet: at least 8 mm"
+    },
+    {
+      "set": {
+        "height": 51
+      },
+      "refused": ["above height"],
+      "from": "The datasheet: at most 50 mm"
+    },
+    {
+      "set": {
+        "fin": 0.4
+      },
+      "refused": ["below fin"],
+      "from": "The datasheet: at least 0.5 mm"
+    },
+    {
+      "set": {
+        "base": 9
+      },
+      "refused": ["above base"],
+      "from": "The datasheet: at most 8 mm"
+    }
+  ]
+}

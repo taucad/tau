@@ -16,7 +16,7 @@ use crate::protocol::units::ModelUnit;
 use crate::reads::Files as _;
 use crate::source::{self, Parameter, ParameterChoice, ParameterControl, ParameterOverride};
 use crate::terms;
-use crate::values::ModelFacts;
+use crate::values::{ModelFacts, RuleNow};
 
 /// What came of the last models whose text asks for something to be measured, the newest first. The scene builds and the
 /// panel asks, and each has a kernel of its own, so this belongs to neither.
@@ -209,6 +209,13 @@ pub(crate) fn facts(input: &Input<'_>) -> Result<ModelFacts, EngineError> {
     let (values, sought, made) = in_force(input, &text, &facts, &sizes);
     let known = made.map_or_else(|| facts.clone(), |made| facts::measured(&facts, &made));
     Ok(facts::told(facts::now(&known, &sizes, &values), &sought, &sizes))
+}
+
+/// The rules that the text alone answers.
+pub(crate) fn rules(input: &Input<'_>) -> Result<Vec<RuleNow>, EngineError> {
+    let text = input.text()?;
+    let (facts, sizes) = (said(&text), every(&text));
+    Ok(facts::now(&facts, &sizes, &facts::solved(&facts, &sizes, input.overrides).0).rules)
 }
 
 pub(crate) fn controls(input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {

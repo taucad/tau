@@ -17,20 +17,23 @@ pub enum PartWay {
     SheetMetal,
     /// Cut from a block or a bar.
     Machining,
+    /// Sawn from timber or a sheet.
+    Woodworking,
     /// Taken from a shelf as it is.
     Bought,
 }
 
-pub const PART_WAYS: [PartWay; 5] = [PartWay::Printing, PartWay::Resin, PartWay::SheetMetal, PartWay::Machining, PartWay::Bought];
+pub const PART_WAYS: [PartWay; 6] = [PartWay::Printing, PartWay::Resin, PartWay::SheetMetal, PartWay::Machining, PartWay::Woodworking, PartWay::Bought];
 
 impl PartWay {
-    /// As models and projects write it. The first four are the names that designs have too.
+    /// As models and projects write it. All but the last are the names that designs have too.
     pub fn word(self) -> &'static str {
         match self {
             Self::Printing => "3d-printing",
             Self::Resin => "resin-printing",
             Self::SheetMetal => "sheet-metal",
             Self::Machining => "cnc-machining",
+            Self::Woodworking => "woodworking",
             Self::Bought => "bought",
         }
     }
@@ -48,6 +51,7 @@ pub fn way_of_design(design: Design) -> Option<PartWay> {
         Design::Resin => Some(PartWay::Resin),
         Design::SheetMetal => Some(PartWay::SheetMetal),
         Design::Machining => Some(PartWay::Machining),
+        Design::Woodworking => Some(PartWay::Woodworking),
     }
 }
 
@@ -59,6 +63,7 @@ pub fn design_of_way(way: Option<PartWay>) -> Design {
         Some(PartWay::Resin) => Design::Resin,
         Some(PartWay::SheetMetal) => Design::SheetMetal,
         Some(PartWay::Machining) => Design::Machining,
+        Some(PartWay::Woodworking) => Design::Woodworking,
     }
 }
 

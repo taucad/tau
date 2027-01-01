@@ -1,0 +1,195 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string section = "4x4"
+        string form = "A"
+    }
+    prepend variantSets = ["section", "form"]
+)
+{
+    custom string tau:part:name = "Parallel key"
+    custom string tau:part:summary = "Key for a shaft and its hub, high form. It lies on Z = 0 with its length along X, centred."
+    custom token tau:part:category = "fasteners/keys"
+    custom string[] tau:part:words = ["shaft key", "feather key", "machine key", "keyway key", "ISO 773"]
+    custom string[] tau:part:standard = ["DIN 6885-1"]
+    custom string tau:part:designation = "DIN 6885 - {form} {section} x {length}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "detailed"
+    custom string[] tau:part:dimensions = ["DIN 6885-1, table 1: b and h at their nominal, and the lengths of each section", "ISO/R 773, table of keys: the chamfer, drawn at its least"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+    rel material:binding = </Part/Steel>
+
+    custom string tau:part:params:section (
+        doc = "Width by height"
+    )
+    custom string tau:part:params:form (
+        doc = "Ends: A round, B straight"
+    )
+    custom double tau:part:params:length (
+        doc = "Length over all"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                double[] choices = [6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 32, 36, 40, 45, 50, 56, 63, 70, 80, 90, 100, 110]
+            }
+        }
+    )
+    custom double tau:part:params:b (
+        doc = "Width"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:h (
+        doc = "Height"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:c (
+        doc = "Chamfer"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "section" = {
+        "2x2" {
+            custom string tau:part:params:section = "2x2"
+            custom double tau:part:params:b = 2
+            custom double tau:part:params:h = 2
+            custom double tau:part:params:c = 0.16
+            custom double tau:part:params:length = 10 (
+                customData = {
+                    dictionary tau = {
+                        double least = 6
+                        double most = 20
+                    }
+                }
+            )
+        }
+        "3x3" {
+            custom string tau:part:params:section = "3x3"
+            custom double tau:part:params:b = 3
+            custom double tau:part:params:h = 3
+            custom double tau:part:params:c = 0.16
+            custom double tau:part:params:length = 12 (
+                customData = {
+                    dictionary tau = {
+                        double least = 6
+                        double most = 36
+                    }
+                }
+            )
+        }
+        "4x4" {
+            custom string tau:part:params:section = "4x4"
+            custom double tau:part:params:b = 4
+            custom double tau:part:params:h = 4
+            custom double tau:part:params:c = 0.16
+            custom double tau:part:params:length = 16 (
+                customData = {
+                    dictionary tau = {
+                        double least = 8
+                        double most = 45
+                    }
+                }
+            )
+        }
+        "5x5" {
+            custom string tau:part:params:section = "5x5"
+            custom double tau:part:params:b = 5
+            custom double tau:part:params:h = 5
+            custom double tau:part:params:c = 0.25
+            custom double tau:part:params:length = 20 (
+                customData = {
+                    dictionary tau = {
+                        double least = 10
+                        double most = 56
+                    }
+                }
+            )
+        }
+        "6x6" {
+            custom string tau:part:params:section = "6x6"
+            custom double tau:part:params:b = 6
+            custom double tau:part:params:h = 6
+            custom double tau:part:params:c = 0.25
+            custom double tau:part:params:length = 25 (
+                customData = {
+                    dictionary tau = {
+                        double least = 14
+                        double most = 70
+                    }
+                }
+            )
+        }
+        "8x7" {
+            custom string tau:part:params:section = "8x7"
+            custom double tau:part:params:b = 8
+            custom double tau:part:params:h = 7
+            custom double tau:part:params:c = 0.25
+            custom double tau:part:params:length = 32 (
+                customData = {
+                    dictionary tau = {
+                        double least = 18
+                        double most = 90
+                    }
+                }
+            )
+        }
+        "10x8" {
+            custom string tau:part:params:section = "10x8"
+            custom double tau:part:params:b = 10
+            custom double tau:part:params:h = 8
+            custom double tau:part:params:c = 0.4
+            custom double tau:part:params:length = 40 (
+                customData = {
+                    dictionary tau = {
+                        double least = 22
+                        double most = 110
+                    }
+                }
+            )
+        }
+    }
+
+    variantSet "form" = {
+        "A" {
+            custom string tau:part:params:form = "A"
+        }
+        "B" {
+            custom string tau:part:params:form = "B"
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s355"
+    }
+
+    def Xform "Under"
+    {
+        custom token tau:mate:kind = "face"
+    }
+}

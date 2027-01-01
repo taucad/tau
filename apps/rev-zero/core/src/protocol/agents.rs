@@ -401,6 +401,10 @@ pub enum ToolKind {
     SetInstructions,
     ReadModel,
     LookUpLibrary,
+    /// Parts that are bought or made to a standard, and what there is to buy for the model.
+    FindPart,
+    /// The parts of circuits that come with the app, with their pins and their limits.
+    LookUpPart,
     /// Sizes and findings in words, for every model, also one that cannot see.
     MeasureModel,
     /// Prove or refuse what is said about the model.
@@ -420,6 +424,8 @@ pub enum ToolKind {
     WriteAssembly,
     EditModel,
     SetParameters,
+    /// Put a wire of a circuit in, or take one out.
+    ConnectPins,
     /// Let something stand beside another thing.
     PlaceBeside,
     /// Give a thing in the scene a name or a finish, or take it away.
@@ -434,6 +440,8 @@ pub enum ToolKind {
     WriteReport,
     /// Show a report to everybody who has a link, or to nobody any more.
     ShareReport,
+    /// The board on the person's desk: how it stands, a value while the person allows it, and stop.
+    Bench,
     StartAgent,
     MessageAgent,
     ListAgents,
@@ -460,13 +468,14 @@ pub enum ToolKind {
 pub fn tool_needs(tool: ToolKind) -> u16 {
     match tool {
         ToolKind::CreateProject | ToolKind::OpenProject => MAY_STEER,
-        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::MeasureModel | ToolKind::CheckClaims | ToolKind::TryModel | ToolKind::CheckModel | ToolKind::AskModel | ToolKind::RunChecks => MAY_READ,
+        ToolKind::ReadModel | ToolKind::LookUpLibrary | ToolKind::FindPart | ToolKind::LookUpPart | ToolKind::MeasureModel | ToolKind::CheckClaims | ToolKind::TryModel | ToolKind::CheckModel | ToolKind::AskModel | ToolKind::RunChecks => MAY_READ,
         ToolKind::LookAtModel => MAY_LOOK,
         ToolKind::WriteModel
         | ToolKind::WriteExactModel
         | ToolKind::WriteAssembly
         | ToolKind::EditModel
         | ToolKind::SetParameters
+        | ToolKind::ConnectPins
         | ToolKind::PlaceBeside
         | ToolKind::ChangeThing
         | ToolKind::History
@@ -487,6 +496,7 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
         | ToolKind::SetInstructions
         | ToolKind::WriteReport
         | ToolKind::ShareReport
+        | ToolKind::Bench
         | ToolKind::SwitchModel => MAY_NOTE,
     }
 }
@@ -501,7 +511,8 @@ pub fn tool_needs(tool: ToolKind) -> u16 {
 /// - The coordinator of a team leaves the change of the model to the others ([`HANDED_ON`]).
 /// - One that is not allowed to change the model finds out and reports ([`only_explores`]), so it changes nothing at all.
 /// - Going to another project takes this one away from everybody, so only the coordinator does it. Only one the person can
-///   write to asks them. Only the coordinator shows a report to others or takes it back, because it hears what the person wants.
+///   write to asks them. Only the coordinator shows a report to others or takes it back, and
+///   only it reaches the board on the person's desk, because it hears what the person wants.
 /// - A model that cannot see gets no pictures, and still measures. The host gives a model on the device a list of its own.
 /// - Only one that is alone goes back in the history and turns to another idea: beside others the newest step may be
 ///   somebody else's, and they all work on the idea that is open. The others take back what they changed themselves.
@@ -543,7 +554,7 @@ pub fn offers(rules: &Rules, role: u8, sees: bool, others: bool, tool: ToolKind)
             | ToolKind::SetInstructions
             | ToolKind::WriteReport => !only_explores(this),
             // Only the one the person talks to hears whether they want that.
-            ToolKind::ShareReport => role == 0 && !only_explores(this),
+            ToolKind::ShareReport | ToolKind::Bench => role == 0 && !only_explores(this),
             ToolKind::History => is_alone,
             ToolKind::Undo => !is_alone,
             ToolKind::ChooseVariant => !only_explores(this) && (starts_threads(rules, this) || (role == 0 && others)),

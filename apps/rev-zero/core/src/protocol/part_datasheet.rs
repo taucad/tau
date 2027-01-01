@@ -3,7 +3,6 @@
 //! The statements for any size are in `specs/warehouse-lean/Warehouse.lean`, `Datasheet.lean` and `Nested.lean`; what is
 //! here has the same cases in the same order (docs/decisions/warehouse.md, D710 to D717). `T` is a name or a text. The app
 //! has strings there, and the proofs have letters.
-#![allow(dead_code)] // Until parts are read on the stage.
 
 use super::PartWay;
 use super::units::{ModelUnit, converted, TICKS};

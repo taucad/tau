@@ -25,6 +25,57 @@ fn a_link_is_its_parts() {
     assert!(digit.is_ascii_digit() || (b'a'..=b'f').contains(&digit));
 }
 
+/// Two links have the same source exactly when they name the same repository and the same folder, whatever their versions. So a
+/// project's library keeps its name when the project gets a new version, and no two projects share one.
+#[kani::proof]
+#[kani::unwind(10)]
+fn a_source_is_a_link_without_its_version() {
+    const DIGITS: usize = 2;
+    let (one, two): ([u8; 7], [u8; 7]) = (kani::any(), kani::any());
+    let (one, two) = (&one[..any_below(8)], &two[..any_below(8)]);
+    let (Some(first), Some(second)) = (link_parts(one, LinkHost::GitHub, DIGITS), link_parts(two, LinkHost::GitHub, DIGITS)) else { return };
+    let (Some(source), Some(other)) = (link_source(one, LinkHost::GitHub, DIGITS), link_source(two, LinkHost::GitHub, DIGITS)) else { panic!() };
+    assert!((source == other) == (first.repository == second.repository && first.folder == second.folder));
+    // One text, too: the first piece has no dot, and the second begins with one or is empty.
+    assert!(source.0.iter().all(|byte| *byte != b'.') && source.1.first().is_none_or(|byte| *byte == b'.'));
+}
+
+/// A number that was counted is taken as it is, so a version with more behind it is later. Without a count the version asked for
+/// is later than all that is held, until the numbers end.
+#[kani::proof]
+fn a_version_asked_for_goes_in() {
+    let (counted, held): (Option<u64>, Option<u64>) = (kani::any(), kani::any());
+    let number = link_number(counted, held);
+    match (counted, held) {
+        (Some(count), _) => assert!(number == count),
+        (None, Some(held)) => assert!(number > held || held == u64::MAX),
+        (None, None) => assert!(number > 0),
+    }
+}
+
+/// Two copies with this app's number have this app's content, or are not taken. Any other state can come in.
+#[kani::proof]
+fn a_state_of_the_library_has_one_content() {
+    let (there, here, is_same): (u64, Option<u64>, bool) = (kani::any(), kani::any(), kani::any());
+    let is_taken = link_copy_ok(there, here, is_same);
+    assert!(is_taken || here == Some(there));
+    assert!(!is_taken || is_same || here != Some(there));
+}
+
+/// Nothing that is offered goes back or is known to fail: both are taken only when that would be carried out and is later, what is
+/// later here is never updated here, and no own copy is offered where a part from a library needs what is here.
+#[kani::proof]
+fn a_way_out_leads_out() {
+    let (there, here, goes_together, is_needed) = (kani::any(), kani::any(), kani::any(), kani::any());
+    let (update, own) = link_remedies(there, here, goes_together, is_needed);
+    match update {
+        LinkUpdate::Together => assert!(goes_together && there > here),
+        LinkUpdate::There => assert!(there <= here),
+        LinkUpdate::Here => assert!(!goes_together && there > here),
+    }
+    assert!(own != is_needed);
+}
+
 /// The same for a project kept in Tau, whose id has one length and no letter that means something in a link.
 #[kani::proof]
 #[kani::unwind(36)]

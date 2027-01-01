@@ -1,0 +1,1445 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "ISO 2795 and ISO 4379 (the standards followed; not bought, not copied)",
+      "kind": "standard"
+    },
+    {
+      "name": "ISO 2795:1986, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/7783/e6ca0a3ccdb94774b53ffb9dfa2990e1/ISO-2795-1986.pdf",
+      "read": "2026-12-31",
+      "note": "Bore, outside, flange, lengths and chamfer"
+    },
+    {
+      "name": "ISO 2795:1975, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/2265/cd77e873f5fc4e2a9c8e0ee48b96200f/ISO-2795-1975.pdf",
+      "read": "2026-12-31"
+    },
+    {
+      "name": "ISO 2795:2014, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/63628/1366daadbd954e5cbb597474dc182af7/ISO-2795-2014.pdf",
+      "read": "2026-12-31"
+    },
+    {
+      "name": "ISO 4379:1993, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/10265/46b854248ed14ceaaeec8a8937f3ba2e/ISO-4379-1993.pdf",
+      "read": "2026-12-31",
+      "note": "Table 2: the flanged bushes; how a bush is designated"
+    },
+    {
+      "name": "ISO 4379:2018, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/75584/47805f3148794c38b030fc1793d01ff6/ISO-4379-2018.pdf",
+      "read": "2026-12-31",
+      "note": "Table 1: the plain bushes"
+    },
+    {
+      "name": "ISO 4379:1978, the pages shown before buying",
+      "kind": "standard's preview",
+      "address": "https://cdn.standards.iteh.ai/samples/10264/cd77912392d640d088520c27d57d378d/ISO-4379-1978.pdf",
+      "read": "2026-12-31"
+    },
+    {
+      "name": "SKF PSMF 101608 A51, at Acorn",
+      "kind": "distributor's page",
+      "address": "https://acorn-ind.co.uk/p/psmf101608a51-skf",
+      "read": "2026-12-31",
+      "note": "Sintered with a flange, 10 x 16: flange 22, length 8: equal"
+    },
+    {
+      "name": "What this means",
+      "kind": "note",
+      "note": "Only the flanged sintered 10 x 16 was checked against a maker. All other sizes rest on editions of the standard, which are not independent of each other. Where the length is chosen from a list, one length is checked for each size: the shortest and the longest in turn"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "style": "sintered",
+        "size": "3x6",
+        "length": 3
+      },
+      "designation": "ISO 2795 3x6x3",
+      "size": [6, 6, 3],
+      "solids": 1,
+      "volume": {
+        "from": 59.8511,
+        "to": 61.6833,
+        "why": "Tube pi/4 x (6^2 - 3^2) x 3 = 63.62; less four chamfers of 0.3 = 2.54; together 61.07 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 3 x 6, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "3x5",
+        "length": 4
+      },
+      "designation": "ISO 2795 3x5x4",
+      "size": [5, 5, 4],
+      "solids": 1,
+      "volume": {
+        "from": 48.275,
+        "to": 49.7528,
+        "why": "Tube pi/4 x (5^2 - 3^2) x 4 = 50.27; less four chamfers of 0.2 = 1.01; together 49.26 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 3 x 5, chamfer 0.2, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "4x8",
+        "length": 3
+      },
+      "designation": "ISO 2795 4x8x3",
+      "size": [8, 8, 3],
+      "solids": 1,
+      "volume": {
+        "from": 107.5103,
+        "to": 110.8015,
+        "why": "Tube pi/4 x (8^2 - 4^2) x 3 = 113.10; less four chamfers of 0.3 = 3.39; together 109.70 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 4 x 8, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "4x7",
+        "length": 6
+      },
+      "designation": "ISO 2795 4x7x6",
+      "size": [7, 7, 6],
+      "solids": 1,
+      "volume": {
+        "from": 149.3507,
+        "to": 153.9226,
+        "why": "Tube pi/4 x (7^2 - 4^2) x 6 = 155.51; less four chamfers of 0.3 = 3.11; together 152.40 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 4 x 7, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "5x9",
+        "length": 4
+      },
+      "designation": "ISO 2795 5x9x4",
+      "size": [9, 9, 4],
+      "solids": 1,
+      "volume": {
+        "from": 168.5314,
+        "to": 173.6905,
+        "why": "Tube pi/4 x (9^2 - 5^2) x 4 = 175.93; less four chamfers of 0.3 = 3.96; together 171.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 5 x 9, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "5x8",
+        "length": 8
+      },
+      "designation": "ISO 2795 5x8x8",
+      "size": [8, 8, 8],
+      "solids": 1,
+      "volume": {
+        "from": 236.5412,
+        "to": 243.7822,
+        "why": "Tube pi/4 x (8^2 - 5^2) x 8 = 245.04; less four chamfers of 0.3 = 3.68; together 241.37 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 5 x 8, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "6x10",
+        "length": 4
+      },
+      "designation": "ISO 2795 6x10x4",
+      "size": [10, 10, 4],
+      "solids": 1,
+      "volume": {
+        "from": 192.6073,
+        "to": 198.5034,
+        "why": "Tube pi/4 x (10^2 - 6^2) x 4 = 201.06; less four chamfers of 0.3 = 4.52; together 196.54 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 6 x 10, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "6x9",
+        "length": 10
+      },
+      "designation": "ISO 2795 6x9x10",
+      "size": [9, 9, 10],
+      "solids": 1,
+      "volume": {
+        "from": 342.2043,
+        "to": 352.6799,
+        "why": "Tube pi/4 x (9^2 - 6^2) x 10 = 353.43; less four chamfers of 0.3 = 4.24; together 349.19 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 6 x 9, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "8x12",
+        "length": 6
+      },
+      "designation": "ISO 2795 8x12x6",
+      "size": [12, 12, 6],
+      "solids": 1,
+      "volume": {
+        "from": 363.9095,
+        "to": 375.0496,
+        "why": "Tube pi/4 x (12^2 - 8^2) x 6 = 376.99; less four chamfers of 0.3 = 5.65; together 371.34 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 8 x 12, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "8x11",
+        "length": 12
+      },
+      "designation": "ISO 2795 8x11x12",
+      "size": [11, 11, 12],
+      "solids": 1,
+      "volume": {
+        "from": 521.2034,
+        "to": 537.1586,
+        "why": "Tube pi/4 x (11^2 - 8^2) x 12 = 537.21; less four chamfers of 0.3 = 5.37; together 531.84 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 8 x 11, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "10x16",
+        "length": 8
+      },
+      "designation": "ISO 2795 10x16x8",
+      "size": [16, 16, 8],
+      "solids": 1,
+      "volume": {
+        "from": 947.7657,
+        "to": 976.779,
+        "why": "Tube pi/4 x (16^2 - 10^2) x 8 = 980.18; less four chamfers of 0.4 = 13.07; together 967.11 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 10 x 16, chamfer 0.4, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "10x14",
+        "length": 16
+      },
+      "designation": "ISO 2795 10x14x16",
+      "size": [14, 14, 16],
+      "solids": 1,
+      "volume": {
+        "from": 1175.594,
+        "to": 1211.5816,
+        "why": "Tube pi/4 x (14^2 - 10^2) x 16 = 1206.37; less four chamfers of 0.3 = 6.79; together 1199.59 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 10 x 14, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "12x18",
+        "length": 8
+      },
+      "designation": "ISO 2795 12x18x8",
+      "size": [18, 18, 8],
+      "solids": 1,
+      "volume": {
+        "from": 1093.5758,
+        "to": 1127.0526,
+        "why": "Tube pi/4 x (18^2 - 12^2) x 8 = 1130.97; less four chamfers of 0.4 = 15.08; together 1115.89 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 12 x 18, chamfer 0.4, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "12x16",
+        "length": 20
+      },
+      "designation": "ISO 2795 12x16x20",
+      "size": [16, 16, 20],
+      "solids": 1,
+      "volume": {
+        "from": 1716.3476,
+        "to": 1768.8888,
+        "why": "Tube pi/4 x (16^2 - 12^2) x 20 = 1759.29; less four chamfers of 0.3 = 7.92; together 1751.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 12 x 16, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "15x21",
+        "length": 10
+      },
+      "designation": "ISO 2795 15x21x10",
+      "size": [21, 21, 10],
+      "solids": 1,
+      "volume": {
+        "from": 1644.7972,
+        "to": 1695.1481,
+        "why": "Tube pi/4 x (21^2 - 15^2) x 10 = 1696.46; less four chamfers of 0.4 = 18.10; together 1678.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 15 x 21, chamfer 0.4, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "15x19",
+        "length": 25
+      },
+      "designation": "ISO 2795 15x19x25",
+      "size": [19, 19, 25],
+      "solids": 1,
+      "volume": {
+        "from": 2607.5257,
+        "to": 2687.3479,
+        "why": "Tube pi/4 x (19^2 - 15^2) x 25 = 2670.35; less four chamfers of 0.3 = 9.61; together 2660.74 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 15 x 19, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "16x22",
+        "length": 12
+      },
+      "designation": "ISO 2795 16x22x12",
+      "size": [22, 22, 12],
+      "solids": 1,
+      "volume": {
+        "from": 2087.1535,
+        "to": 2151.046,
+        "why": "Tube pi/4 x (22^2 - 16^2) x 12 = 2148.85; less four chamfers of 0.4 = 19.10; together 2129.75 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 16 x 22, chamfer 0.4, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "16x20",
+        "length": 25
+      },
+      "designation": "ISO 2795 16x20x25",
+      "size": [20, 20, 25],
+      "solids": 1,
+      "volume": {
+        "from": 2760.9095,
+        "to": 2845.4272,
+        "why": "Tube pi/4 x (20^2 - 16^2) x 25 = 2827.43; less four chamfers of 0.3 = 10.18; together 2817.25 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 16 x 20, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "20x26",
+        "length": 15
+      },
+      "designation": "ISO 2795 20x26x15",
+      "size": [26, 26, 15],
+      "solids": 1,
+      "volume": {
+        "from": 3163.8577,
+        "to": 3260.7105,
+        "why": "Tube pi/4 x (26^2 - 20^2) x 15 = 3251.55; less four chamfers of 0.4 = 23.12; together 3228.43 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 20 x 26, chamfer 0.4, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "20x25",
+        "length": 25
+      },
+      "designation": "ISO 2795 20x25x25",
+      "size": [25, 25, 25],
+      "solids": 1,
+      "volume": {
+        "from": 4307.3403,
+        "to": 4439.1977,
+        "why": "Tube pi/4 x (25^2 - 20^2) x 25 = 4417.86; less four chamfers of 0.4 = 22.62; together 4395.25 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795: 20 x 25, chamfer 0.4, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "3x6",
+        "length": 4
+      },
+      "designation": "ISO 2795 flanged 3x6x4",
+      "size": [9, 9, 4],
+      "solids": 1,
+      "volume": {
+        "from": 132.1712,
+        "to": 136.2173,
+        "why": "Tube pi/4 x (6^2 - 3^2) x 4 = 84.82; plus the flange pi/4 x (9^2 - 6^2) x 1.5 = 53.01; less four chamfers of 0.3 = 2.97; together 134.87 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 3 x 6, flange 9 x 1.5, chamfer 0.3, only length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "4x8",
+        "length": 6
+      },
+      "designation": "ISO 2795 flanged 4x8x6",
+      "size": [12, 12, 6],
+      "solids": 1,
+      "volume": {
+        "from": 340.942,
+        "to": 351.379,
+        "why": "Tube pi/4 x (8^2 - 4^2) x 6 = 226.19; plus the flange pi/4 x (12^2 - 8^2) x 2 = 125.66; less four chamfers of 0.3 = 3.96; together 347.90 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 4 x 8, flange 12 x 2, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "5x9",
+        "length": 4
+      },
+      "designation": "ISO 2795 flanged 5x9x4",
+      "size": [13, 13, 4],
+      "solids": 1,
+      "volume": {
+        "from": 303.4427,
+        "to": 312.7317,
+        "why": "Tube pi/4 x (9^2 - 5^2) x 4 = 175.93; plus the flange pi/4 x (13^2 - 9^2) x 2 = 138.23; less four chamfers of 0.3 = 4.52; together 309.64 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 5 x 9, flange 13 x 2, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "6x10",
+        "length": 10
+      },
+      "designation": "ISO 2795 flanged 6x10x10",
+      "size": [14, 14, 10],
+      "solids": 1,
+      "volume": {
+        "from": 635.3947,
+        "to": 654.8455,
+        "why": "Tube pi/4 x (10^2 - 6^2) x 10 = 502.65; plus the flange pi/4 x (14^2 - 10^2) x 2 = 150.80; less four chamfers of 0.3 = 5.09; together 648.36 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 6 x 10, flange 14 x 2, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "8x12",
+        "length": 6
+      },
+      "designation": "ISO 2795 flanged 8x12x6",
+      "size": [16, 16, 6],
+      "solids": 1,
+      "volume": {
+        "from": 535.766,
+        "to": 552.167,
+        "why": "Tube pi/4 x (12^2 - 8^2) x 6 = 376.99; plus the flange pi/4 x (16^2 - 12^2) x 2 = 175.93; less four chamfers of 0.3 = 6.22; together 546.70 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 8 x 12, flange 16 x 2, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "10x16",
+        "length": 16
+      },
+      "designation": "ISO 2795 flanged 10x16x16",
+      "size": [22, 22, 16],
+      "solids": 1,
+      "volume": {
+        "from": 2433.3294,
+        "to": 2507.8191,
+        "why": "Tube pi/4 x (16^2 - 10^2) x 16 = 1960.35; plus the flange pi/4 x (22^2 - 16^2) x 3 = 537.21; less four chamfers of 0.4 = 14.58; together 2482.99 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 10 x 16, flange 22 x 3, chamfer 0.4, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "10x14",
+        "length": 8
+      },
+      "designation": "ISO 2795 flanged 10x14x8",
+      "size": [18, 18, 8],
+      "solids": 1,
+      "volume": {
+        "from": 780.9585,
+        "to": 804.8654,
+        "why": "Tube pi/4 x (14^2 - 10^2) x 8 = 603.19; plus the flange pi/4 x (18^2 - 14^2) x 2 = 201.06; less four chamfers of 0.3 = 7.35; together 796.90 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 10 x 14, flange 18 x 2, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "12x18",
+        "length": 20
+      },
+      "designation": "ISO 2795 flanged 12x18x20",
+      "size": [24, 24, 20],
+      "solids": 1,
+      "volume": {
+        "from": 3336.5147,
+        "to": 3438.6529,
+        "why": "Tube pi/4 x (18^2 - 12^2) x 20 = 2827.43; plus the flange pi/4 x (24^2 - 18^2) x 3 = 593.76; less four chamfers of 0.4 = 16.59; together 3404.61 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 12 x 18, flange 24 x 3, chamfer 0.4, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "12x16",
+        "length": 8
+      },
+      "designation": "ISO 2795 flanged 12x16x8",
+      "size": [20, 20, 8],
+      "solids": 1,
+      "volume": {
+        "from": 903.0005,
+        "to": 930.6434,
+        "why": "Tube pi/4 x (16^2 - 12^2) x 8 = 703.72; plus the flange pi/4 x (20^2 - 16^2) x 2 = 226.19; less four chamfers of 0.3 = 8.48; together 921.43 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 12 x 16, flange 20 x 2, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "15x21",
+        "length": 25
+      },
+      "designation": "ISO 2795 flanged 15x21x25",
+      "size": [27, 27, 25],
+      "solids": 1,
+      "volume": {
+        "from": 4802.1279,
+        "to": 4949.1319,
+        "why": "Tube pi/4 x (21^2 - 15^2) x 25 = 4241.15; plus the flange pi/4 x (27^2 - 21^2) x 3 = 678.58; less four chamfers of 0.4 = 19.60; together 4900.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 15 x 21, flange 27 x 3, chamfer 0.4, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "15x19",
+        "length": 10
+      },
+      "designation": "ISO 2795 flanged 15x19x10",
+      "size": [23, 23, 10],
+      "solids": 1,
+      "volume": {
+        "from": 1295.4194,
+        "to": 1335.0751,
+        "why": "Tube pi/4 x (19^2 - 15^2) x 10 = 1068.14; plus the flange pi/4 x (23^2 - 19^2) x 2 = 263.89; less four chamfers of 0.3 = 10.18; together 1321.86 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 15 x 19, flange 23 x 2, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "16x22",
+        "length": 25
+      },
+      "designation": "ISO 2795 flanged 16x22x25",
+      "size": [28, 28, 25],
+      "solids": 1,
+      "volume": {
+        "from": 5059.7587,
+        "to": 5214.6492,
+        "why": "Tube pi/4 x (22^2 - 16^2) x 25 = 4476.77; plus the flange pi/4 x (28^2 - 22^2) x 3 = 706.86; less four chamfers of 0.4 = 20.61; together 5163.02 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 16 x 22, flange 28 x 3, chamfer 0.4, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "16x20",
+        "length": 12
+      },
+      "designation": "ISO 2795 flanged 16x20x12",
+      "size": [24, 24, 12],
+      "solids": 1,
+      "volume": {
+        "from": 1590.4263,
+        "to": 1639.1128,
+        "why": "Tube pi/4 x (20^2 - 16^2) x 12 = 1357.17; plus the flange pi/4 x (24^2 - 20^2) x 2 = 276.46; less four chamfers of 0.3 = 10.74; together 1622.88 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 16 x 20, flange 24 x 2, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "20x26",
+        "length": 30
+      },
+      "designation": "ISO 2795 flanged 20x26x30",
+      "size": [32, 32, 30],
+      "solids": 1,
+      "volume": {
+        "from": 7152.4539,
+        "to": 7371.4066,
+        "why": "Tube pi/4 x (26^2 - 20^2) x 30 = 6503.10; plus the flange pi/4 x (32^2 - 26^2) x 3 = 819.96; less four chamfers of 0.4 = 24.63; together 7298.42 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 20 x 26, flange 32 x 3, chamfer 0.4, longest length"
+    },
+    {
+      "set": {
+        "style": "sintered flanged",
+        "size": "20x25",
+        "length": 15
+      },
+      "designation": "ISO 2795 flanged 20x25x15",
+      "size": [30, 30, 15],
+      "solids": 1,
+      "volume": {
+        "from": 3103.4679,
+        "to": 3198.472,
+        "why": "Tube pi/4 x (25^2 - 20^2) x 15 = 2650.72; plus the flange pi/4 x (30^2 - 25^2) x 2.5 = 539.96; less four chamfers of 0.4 = 23.88; together 3166.80 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 2795 flanged: 20 x 25, flange 30 x 2.5, chamfer 0.4, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "6x8",
+        "length": 10
+      },
+      "designation": "ISO 4379-C 6x8x10",
+      "size": [8, 8, 10],
+      "solids": 1,
+      "volume": {
+        "from": 211.634,
+        "to": 218.1126,
+        "why": "Tube pi/4 x (8^2 - 6^2) x 10 = 219.91; less four chamfers of 0.3 = 3.96; together 215.95 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 6 x 8, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "6x10",
+        "length": 6
+      },
+      "designation": "ISO 4379-C 6x10x6",
+      "size": [10, 10, 6],
+      "solids": 1,
+      "volume": {
+        "from": 291.1276,
+        "to": 300.0397,
+        "why": "Tube pi/4 x (10^2 - 6^2) x 6 = 301.59; less four chamfers of 0.3 = 4.52; together 297.07 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 6 x 10, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "6x12",
+        "length": 10
+      },
+      "designation": "ISO 4379-C 6x12x10",
+      "size": [12, 12, 10],
+      "solids": 1,
+      "volume": {
+        "from": 826.2778,
+        "to": 851.572,
+        "why": "Tube pi/4 x (12^2 - 6^2) x 10 = 848.23; less four chamfers of 0.3 = 5.09; together 843.14 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 6 x 12, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "8x10",
+        "length": 6
+      },
+      "designation": "ISO 4379-C 8x10x6",
+      "size": [10, 10, 6],
+      "solids": 1,
+      "volume": {
+        "from": 161.2655,
+        "to": 166.2022,
+        "why": "Tube pi/4 x (10^2 - 8^2) x 6 = 169.65; less four chamfers of 0.3 = 5.09; together 164.56 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 8 x 10, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "8x12",
+        "length": 10
+      },
+      "designation": "ISO 4379-C 8x12x10",
+      "size": [12, 12, 10],
+      "solids": 1,
+      "volume": {
+        "from": 610.2104,
+        "to": 628.8903,
+        "why": "Tube pi/4 x (12^2 - 8^2) x 10 = 628.32; less four chamfers of 0.3 = 5.65; together 622.66 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 8 x 12, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "8x14",
+        "length": 6
+      },
+      "designation": "ISO 4379-C 8x14x6",
+      "size": [14, 14, 6],
+      "solids": 1,
+      "volume": {
+        "from": 603.4987,
+        "to": 621.9731,
+        "why": "Tube pi/4 x (14^2 - 8^2) x 6 = 622.04; less four chamfers of 0.3 = 6.22; together 615.81 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 8 x 14, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "10x12",
+        "length": 10
+      },
+      "designation": "ISO 4379-C 10x12x10",
+      "size": [12, 12, 10],
+      "solids": 1,
+      "volume": {
+        "from": 332.5677,
+        "to": 342.7484,
+        "why": "Tube pi/4 x (12^2 - 10^2) x 10 = 345.58; less four chamfers of 0.3 = 6.22; together 339.35 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 10 x 12, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "10x14",
+        "length": 6
+      },
+      "designation": "ISO 4379-C 10x14x6",
+      "size": [14, 14, 6],
+      "solids": 1,
+      "volume": {
+        "from": 436.6914,
+        "to": 450.0595,
+        "why": "Tube pi/4 x (14^2 - 10^2) x 6 = 452.39; less four chamfers of 0.3 = 6.79; together 445.60 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 10 x 14, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "10x16",
+        "length": 10
+      },
+      "designation": "ISO 4379-C 10x16x10",
+      "size": [16, 16, 10],
+      "solids": 1,
+      "volume": {
+        "from": 1193.5124,
+        "to": 1230.0485,
+        "why": "Tube pi/4 x (16^2 - 10^2) x 10 = 1225.22; less four chamfers of 0.3 = 7.35; together 1217.87 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 10 x 16, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "12x14",
+        "length": 10
+      },
+      "designation": "ISO 4379-C 12x14x10",
+      "size": [14, 14, 10],
+      "solids": 1,
+      "volume": {
+        "from": 393.0346,
+        "to": 405.0663,
+        "why": "Tube pi/4 x (14^2 - 12^2) x 10 = 408.41; less four chamfers of 0.3 = 7.35; together 401.06 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 12 x 14, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "12x16",
+        "length": 20
+      },
+      "designation": "ISO 4379-C 12x16x20",
+      "size": [16, 16, 20],
+      "solids": 1,
+      "volume": {
+        "from": 1702.5547,
+        "to": 1754.6737,
+        "why": "Tube pi/4 x (16^2 - 12^2) x 20 = 1759.29; less four chamfers of 0.5 = 21.99; together 1737.30 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 12 x 16, chamfer 0.5, longest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "12x18",
+        "length": 10
+      },
+      "designation": "ISO 4379-C 12x18x10",
+      "size": [18, 18, 10],
+      "solids": 1,
+      "volume": {
+        "from": 1362.3517,
+        "to": 1404.0563,
+        "why": "Tube pi/4 x (18^2 - 12^2) x 10 = 1413.72; less four chamfers of 0.5 = 23.56; together 1390.15 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 12 x 18, chamfer 0.5, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "15x17",
+        "length": 20
+      },
+      "designation": "ISO 4379-C 15x17x20",
+      "size": [17, 17, 20],
+      "solids": 1,
+      "volume": {
+        "from": 976.3366,
+        "to": 1006.2245,
+        "why": "Tube pi/4 x (17^2 - 15^2) x 20 = 1005.31; less four chamfers of 0.3 = 9.05; together 996.26 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 15 x 17, chamfer 0.3, longest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "15x19",
+        "length": 10
+      },
+      "designation": "ISO 4379-C 15x19x10",
+      "size": [19, 19, 10],
+      "solids": 1,
+      "volume": {
+        "from": 1020.6092,
+        "to": 1051.8523,
+        "why": "Tube pi/4 x (19^2 - 15^2) x 10 = 1068.14; less four chamfers of 0.5 = 26.70; together 1041.44 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 15 x 19, chamfer 0.5, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "15x21",
+        "length": 20
+      },
+      "designation": "ISO 4379-C 15x21x20",
+      "size": [21, 21, 20],
+      "solids": 1,
+      "volume": {
+        "from": 3297.3528,
+        "to": 3398.2922,
+        "why": "Tube pi/4 x (21^2 - 15^2) x 20 = 3392.92; less four chamfers of 0.5 = 28.27; together 3364.65 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 15 x 21, chamfer 0.5, longest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "16x18",
+        "length": 12
+      },
+      "designation": "ISO 4379-C 16x18x12",
+      "size": [18, 18, 12],
+      "solids": 1,
+      "volume": {
+        "from": 618.6462,
+        "to": 637.5843,
+        "why": "Tube pi/4 x (18^2 - 16^2) x 12 = 640.88; less four chamfers of 0.3 = 9.61; together 631.27 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 16 x 18, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "16x20",
+        "length": 20
+      },
+      "designation": "ISO 4379-C 16x20x20",
+      "size": [20, 20, 20],
+      "solids": 1,
+      "volume": {
+        "from": 2188.9989,
+        "to": 2256.0091,
+        "why": "Tube pi/4 x (20^2 - 16^2) x 20 = 2261.95; less four chamfers of 0.5 = 28.27; together 2233.67 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 16 x 20, chamfer 0.5, longest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "16x22",
+        "length": 12
+      },
+      "designation": "ISO 4379-C 16x22x12",
+      "size": [22, 22, 12],
+      "solids": 1,
+      "volume": {
+        "from": 2076.6242,
+        "to": 2140.1943,
+        "why": "Tube pi/4 x (22^2 - 16^2) x 12 = 2148.85; less four chamfers of 0.5 = 29.85; together 2119.00 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 16 x 22, chamfer 0.5, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "20x23",
+        "length": 30
+      },
+      "designation": "ISO 4379-C 20x23x30",
+      "size": [23, 23, 30],
+      "solids": 1,
+      "volume": {
+        "from": 2945.6044,
+        "to": 3035.776,
+        "why": "Tube pi/4 x (23^2 - 20^2) x 30 = 3039.49; less four chamfers of 0.5 = 33.77; together 3005.72 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 20 x 23, chamfer 0.5, longest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "20x24",
+        "length": 15
+      },
+      "designation": "ISO 4379-C 20x24x15",
+      "size": [24, 24, 15],
+      "solids": 1,
+      "volume": {
+        "from": 1998.1158,
+        "to": 2059.2826,
+        "why": "Tube pi/4 x (24^2 - 20^2) x 15 = 2073.45; less four chamfers of 0.5 = 34.56; together 2038.89 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 20 x 24, chamfer 0.5, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "20x26",
+        "length": 30
+      },
+      "designation": "ISO 4379-C 20x26x30",
+      "size": [26, 26, 30],
+      "solids": 1,
+      "volume": {
+        "from": 6337.6291,
+        "to": 6531.6382,
+        "why": "Tube pi/4 x (26^2 - 20^2) x 30 = 6503.10; less four chamfers of 0.5 = 36.13; together 6466.97 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-C: 20 x 26, chamfer 0.5, longest length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "6x8",
+        "length": 10
+      },
+      "designation": "ISO 4379-F 6x8x10",
+      "size": [10, 10, 10],
+      "solids": 1,
+      "volume": {
+        "from": 239.0658,
+        "to": 246.3841,
+        "why": "Tube pi/4 x (8^2 - 6^2) x 10 = 219.91; plus the flange pi/4 x (10^2 - 8^2) x 1 = 28.27; less four chamfers of 0.3 = 4.24; together 243.94 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 6 x 8, flange 10 x 1, chamfer 0.3, only length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "6x12",
+        "length": 10
+      },
+      "designation": "ISO 4379-F 6x12x10",
+      "size": [14, 14, 10],
+      "solids": 1,
+      "volume": {
+        "from": 946.0724,
+        "to": 975.0338,
+        "why": "Tube pi/4 x (12^2 - 6^2) x 10 = 848.23; plus the flange pi/4 x (14^2 - 12^2) x 3 = 122.52; less four chamfers of 0.3 = 5.37; together 965.38 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 6 x 12, flange 14 x 3, chamfer 0.3, only length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "8x10",
+        "length": 10
+      },
+      "designation": "ISO 4379-F 8x10x10",
+      "size": [12, 12, 10],
+      "solids": 1,
+      "volume": {
+        "from": 305.6902,
+        "to": 315.048,
+        "why": "Tube pi/4 x (10^2 - 8^2) x 10 = 282.74; plus the flange pi/4 x (12^2 - 10^2) x 1 = 34.56; less four chamfers of 0.3 = 5.37; together 311.93 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 8 x 10, flange 12 x 1, chamfer 0.3, only length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "8x14",
+        "length": 10
+      },
+      "designation": "ISO 4379-F 8x14x10",
+      "size": [18, 18, 10],
+      "solids": 1,
+      "volume": {
+        "from": 1304.902,
+        "to": 1344.848,
+        "why": "Tube pi/4 x (14^2 - 8^2) x 10 = 1036.73; plus the flange pi/4 x (18^2 - 14^2) x 3 = 301.59; less four chamfers of 0.3 = 6.79; together 1331.53 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 8 x 14, flange 18 x 3, chamfer 0.3, only length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "10x12",
+        "length": 10
+      },
+      "designation": "ISO 4379-F 10x12x10",
+      "size": [14, 14, 10],
+      "solids": 1,
+      "volume": {
+        "from": 372.3145,
+        "to": 383.7119,
+        "why": "Tube pi/4 x (12^2 - 10^2) x 10 = 345.58; plus the flange pi/4 x (14^2 - 12^2) x 1 = 40.84; less four chamfers of 0.3 = 6.50; together 379.91 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 10 x 12, flange 14 x 1, chamfer 0.3, only length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "10x16",
+        "length": 10
+      },
+      "designation": "ISO 4379-F 10x16x10",
+      "size": [20, 20, 10],
+      "solids": 1,
+      "volume": {
+        "from": 1525.4644,
+        "to": 1572.1623,
+        "why": "Tube pi/4 x (16^2 - 10^2) x 10 = 1225.22; plus the flange pi/4 x (20^2 - 16^2) x 3 = 339.29; less four chamfers of 0.3 = 7.92; together 1556.60 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 10 x 16, flange 20 x 3, chamfer 0.3, only length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "12x14",
+        "length": 10
+      },
+      "designation": "ISO 4379-F 12x14x10",
+      "size": [16, 16, 10],
+      "solids": 1,
+      "volume": {
+        "from": 438.9389,
+        "to": 452.3758,
+        "why": "Tube pi/4 x (14^2 - 12^2) x 10 = 408.41; plus the flange pi/4 x (16^2 - 14^2) x 1 = 47.12; less four chamfers of 0.3 = 7.63; together 447.90 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 12 x 14, flange 16 x 1, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "12x18",
+        "length": 20
+      },
+      "designation": "ISO 4379-F 12x18x20",
+      "size": [22, 22, 20],
+      "solids": 1,
+      "volume": {
+        "from": 3115.7059,
+        "to": 3211.0847,
+        "why": "Tube pi/4 x (18^2 - 12^2) x 20 = 2827.43; plus the flange pi/4 x (22^2 - 18^2) x 3 = 376.99; less four chamfers of 0.5 = 25.13; together 3179.29 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 12 x 18, flange 22 x 3, chamfer 0.5, longest length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "15x17",
+        "length": 10
+      },
+      "designation": "ISO 4379-F 15x17x10",
+      "size": [19, 19, 10],
+      "solids": 1,
+      "volume": {
+        "from": 538.8755,
+        "to": 555.3717,
+        "why": "Tube pi/4 x (17^2 - 15^2) x 10 = 502.65; plus the flange pi/4 x (19^2 - 17^2) x 1 = 56.55; less four chamfers of 0.3 = 9.33; together 549.87 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 15 x 17, flange 19 x 1, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "15x21",
+        "length": 20
+      },
+      "designation": "ISO 4379-F 15x21x20",
+      "size": [27, 27, 20],
+      "solids": 1,
+      "volume": {
+        "from": 3960.0561,
+        "to": 4081.2823,
+        "why": "Tube pi/4 x (21^2 - 15^2) x 20 = 3392.92; plus the flange pi/4 x (27^2 - 21^2) x 3 = 678.58; less four chamfers of 0.5 = 30.63; together 4040.87 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 15 x 21, flange 27 x 3, chamfer 0.5, longest length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "16x18",
+        "length": 12
+      },
+      "designation": "ISO 4379-F 16x18x12",
+      "size": [20, 20, 12],
+      "solids": 1,
+      "volume": {
+        "from": 676.8656,
+        "to": 697.5859,
+        "why": "Tube pi/4 x (18^2 - 16^2) x 12 = 640.88; plus the flange pi/4 x (20^2 - 18^2) x 1 = 59.69; less four chamfers of 0.3 = 9.90; together 690.68 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 16 x 18, flange 20 x 1, chamfer 0.3, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "16x22",
+        "length": 20
+      },
+      "designation": "ISO 4379-F 16x22x20",
+      "size": [28, 28, 20],
+      "solids": 1,
+      "volume": {
+        "from": 4170.9512,
+        "to": 4298.6334,
+        "why": "Tube pi/4 x (22^2 - 16^2) x 20 = 3581.42; plus the flange pi/4 x (28^2 - 22^2) x 3 = 706.86; less four chamfers of 0.5 = 32.20; together 4256.07 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 16 x 22, flange 28 x 3, chamfer 0.5, longest length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "20x23",
+        "length": 15
+      },
+      "designation": "ISO 4379-F 20x23x15",
+      "size": [26, 26, 15],
+      "solids": 1,
+      "volume": {
+        "from": 1624.816,
+        "to": 1674.5553,
+        "why": "Tube pi/4 x (23^2 - 20^2) x 15 = 1519.75; plus the flange pi/4 x (26^2 - 23^2) x 1.5 = 173.18; less four chamfers of 0.5 = 34.95; together 1657.98 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 20 x 23, flange 26 x 1.5, chamfer 0.5, shortest length"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "20x26",
+        "length": 30
+      },
+      "designation": "ISO 4379-F 20x26x30",
+      "size": [32, 32, 30],
+      "solids": 1,
+      "volume": {
+        "from": 7138.8766,
+        "to": 7357.4136,
+        "why": "Tube pi/4 x (26^2 - 20^2) x 30 = 6503.10; plus the flange pi/4 x (32^2 - 26^2) x 3 = 819.96; less four chamfers of 0.5 = 38.48; together 7284.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "ISO 4379-F: 20 x 26, flange 32 x 3, chamfer 0.5, longest length"
+    },
+    {
+      "set": {
+        "style": "solid",
+        "size": "5x9"
+      },
+      "refused": ["notAmong size"],
+      "from": "ISO 4379 begins at a bore of 6"
+    },
+    {
+      "set": {
+        "style": "solid flanged",
+        "size": "8x12"
+      },
+      "refused": ["notAmong size"],
+      "from": "ISO 4379 has a flanged bush of 8 with 10 and 14 outside, and not with 12"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "8x12",
+        "length": 10
+      },
+      "refused": ["notAmong length"],
+      "from": "ISO 2795 has 8 x 12 with 6, 8 and 12"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "20x25",
+        "length": 30
+      },
+      "refused": ["notAmong length"],
+      "from": "The thin bush of 20 has no length of 30"
+    },
+    {
+      "set": {
+        "style": "sintered",
+        "size": "8x12",
+        "D": 14
+      },
+      "refused": ["notFree D"],
+      "from": "The datasheet: the outside is fixed by the size"
+    }
+  ]
+}

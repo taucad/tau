@@ -1,12 +1,13 @@
 use crate::protocol::*;
 
 pub fn any_design() -> Design {
-    match kani::any::<u8>() % 5 {
+    match kani::any::<u8>() % 6 {
         0 => Design::Realistic,
         1 => Design::Printing,
         2 => Design::Resin,
         3 => Design::SheetMetal,
-        _ => Design::Machining,
+        4 => Design::Machining,
+        _ => Design::Woodworking,
     }
 }
 

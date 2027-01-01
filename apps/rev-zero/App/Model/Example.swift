@@ -63,6 +63,9 @@ nonisolated struct Example: Identifiable, Hashable, Sendable {
             Example("bench-vise", "Bench vise", "wrench.and.screwdriver", "Many parts and a real thread", is: "a vice for a workbench", entry: "main.ts"),
             Example("v8-engine", "V8 engine", "engine.combustion", "The heaviest one. Give it a while", is: "a car engine", entry: "main.ts"),
         ]),
+        Group(name: "From the shop", detail: "Timber, sheets and fittings in the sizes that shops sell.", examples: [
+            Example("chicken-coop", "Chicken coop", "bird", "Its cut list says what to buy", is: "a house and a run for a few hens", entry: "chicken-coop.usda"),
+        ]),
         Group(name: "Plain solids", detail: "Built from simple shapes, joined and cut.", examples: [
             Example("gears-and-screws", "Gears and screws", "gearshape.2", "Made with a library of standard parts", is: "standard gears and screws", entry: "main.scad"),
             Example("fluted-vase", "Fluted vase", "camera.macro", "One seamless surface", is: "a vase with grooves", entry: "main.scad"),

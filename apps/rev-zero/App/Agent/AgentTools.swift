@@ -47,6 +47,7 @@ enum AgentTool: String, CaseIterable {
     case editModel = "edit_model"
     case placeBeside = "place_beside"
     case changeThing = "change_thing"
+    case findPart = "find_part"
     case lookUpLibrary = "look_up_library"
     case setParameters = "set_parameters"
     case readModel = "read_model"
@@ -65,6 +66,10 @@ enum AgentTool: String, CaseIterable {
     case setInstructions = "set_instructions"
     case writeReport = "write_report"
     case shareReport = "share_report"
+    case lookUpPart = "look_up_part"
+    /// This and the next only where a file has a circuit: see `offered`.
+    case connectPins = "connect_pins"
+    case bench
     /// For models on the device only: see `definitions(for:document:)`.
     case writeFeatures = "write_features"
 
@@ -80,6 +85,7 @@ enum AgentTool: String, CaseIterable {
         case .placeBeside: "Putting it in its place"
         case .changeThing: "Changing something in the scene"
         case .editModel: "Changing the model"
+        case .findPart: "Looking through the parts"
         case .lookUpLibrary: "Looking up how to make it"
         case .setParameters: "Adjusting sizes"
         case .readModel: "Reading the model"
@@ -98,6 +104,9 @@ enum AgentTool: String, CaseIterable {
         case .setInstructions: "Writing that down"
         case .writeReport: "Writing a report"
         case .shareReport: "Changing who can see the report"
+        case .lookUpPart: "Looking up a part"
+        case .connectPins: "Wiring it"
+        case .bench: "Going to the bench"
         }
     }
 
@@ -111,8 +120,9 @@ enum AgentTool: String, CaseIterable {
         case .writeExactModel: "Write the open project's whole model as exact shapes, in TypeScript with Replicad, and build it. It replaces whatever single model the project had. Use edit_model for anything smaller. A second kernel, SolidGrad, can build the same text, for testing: only when the person asks for a kernel by name, make the first line `// @kernel solidgrad` or `// @kernel replicad`, in an assembly in the .ts file of each part. With edit_model that line changes the kernel of the open model. Otherwise leave it as it is, or out, and the app puts in what the person chose in the settings. The result is the same as for write_model."
         case .writeAssembly: "Write the open project as an OpenUSD assembly of several models, each in a file of its own, and build it. It turns a single model into an assembly, and later adds, replaces or removes whole files; anything not named stays as it is. Use edit_model for smaller changes. The result is the same as for write_model."
         case .editModel: "Change part of the open model by exact text replacement, then build it. Every `find` must occur exactly once in the current text of its file. Edits apply in order and all together, or not at all. The result is the same as for write_model."
-        case .placeBeside: "Put another thing beside the open model, or beside anything else in the scene: a candlestick next to the dollhouse. The app builds it, measures both and works out a free place, so you need no coordinates, and the first model's files stay as they are. Give `file` and `text` for a new thing, written around its own origin; give `real_thing` instead for one the app has at its real size and weight, such as a phone to try in its case or on its stand; leave all three out to move a thing that is there. Use write_assembly instead for the parts of one object. The result says where it stands, with a picture."
+        case .placeBeside: "Put another thing beside the open model, or beside anything else in the scene: a candlestick next to the dollhouse. The app builds it, measures both and works out a free place, so you need no coordinates, and the first model's files stay as they are. Give `file` and `text` for a new thing, written around its own origin; give `part` instead, with what it is `set` to, for one that find_part found, such as a screw, a bearing or a board; give `real_thing` instead for one the app has at its real size and weight, such as a phone to try in its case or on its stand; leave all of them out to move a thing that is there. Use write_assembly instead for the parts of one object. The result says where it stands, with a picture."
         case .changeThing: "Give a whole thing in the scene one colour or finish, another name, or take it away: the candlestick in brass. Its file is not changed. To colour only a part of a thing, change its text with edit_model."
+        case .findPart: "Look in the library of parts that are bought or follow a standard: screws, nuts, washers, bearings, motors, profiles, boards, connectors, batteries and more. With `query` it gives the parts that answer, each with its name for the other tools, what can be chosen and where other things meet it. With `part` it gives all about that one under the choices in `set`: every size with its ends, its weight, its suppliers, and `usda`, the text that places it in an assembly, or what does not fit. With `needed` it lists what there is to buy and to make for the open model, and for parts of timber the cut list and the boards and sheets to buy. Its boards and servos are bodies without pins: for one that is wired, powered or programmed, use look_up_part. It changes nothing."
         case .lookUpLibrary: "Read how to use a module or function of the BOSL2 library, or find the ones that fit a word or two, such as “gear” or “threaded rod”. It works at once and changes nothing."
         case .setParameters: "Set values of the open model's existing parameters, exactly as if the person had moved the sliders. Prefer it whenever a parameter already covers the request."
         case .readModel: "Read the open model's current text, parameter values and build result, or one file: of an assembly, or of those that come with every project, such as workshop/hardware.ts, to see how to use them."
@@ -125,12 +135,15 @@ enum AgentTool: String, CaseIterable {
         case .runChecks: Self.runChecksSummary
         case .history: "The steps of the open model and its ideas. An idea is a copy under a name of its own, in which you change what you like while the model it was started from stays as it is. Start one for each when the person wants several versions to compare or wants to try something, and otherwise change the model itself. What you do next lands in the idea you are in, which is also what the person sees, so say in your answer which one that is. Use an idea or put one away only when the person chose. `list` says what there is and changes nothing. To take back the last change, list the steps and go back to the one before it."
         case .undo: "Take back the last change to the model that you made yourself. It is refused when somebody has changed the same since."
-        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project, its reports, or compare: the main model and every open idea side by side, where the person can keep one. With `pull` it also turns physics on in the view of the model and pulls a part there for them, as they would with a finger, and says what moved: “pull the index flexor with 5 newtons”. Use try_model instead when only you need the numbers."
+        case .show: "Take the person to a view: the model, its parameters, its parts, the conversation, the room (augmented reality), the list of their projects, the app's settings, the settings of the open project, its reports, the bench, where a circuit meets the board on their desk, or compare: the main model and every open idea side by side, where the person can keep one. With `pull` it also turns physics on in the view of the model and pulls a part there for them, as they would with a finger, and says what moved: “pull the index flexor with 5 newtons”. Use try_model instead when only you need the numbers."
         case .setAppearance: "Make the app light, dark, or follow the phone."
         case .setChoices: "Change how the app works, only when the person asks for it: the kernel new models are made with, what models are designed for (in the open project, or in every new one when none is open), the model that answers from their next request on and how hard it thinks (in the open project, or in every project when none is open), and whether the viewer draws lines on the model's edges and a grid under it."
         case .setInstructions: "Write down what the person wants you to keep in mind from now on, only when they ask you to remember something or to always do it. It replaces the instructions for that place, which you have been given if there are any, so repeat what should stay. An empty text clears them."
         case .writeReport: "Write findings down as a report that stays in the project: a page with pictures that the person can go through, and a PDF to keep, print or hand to a shop. Use it when they ask for a report, a summary to keep, instructions for making something, or drawings and data for somebody else. Measure and look first, so that every number in it is one you were told, with its unit, and say what was not checked. The app takes the pictures from the model as it is now, makes the files, lays the pages out and never cuts a line, a table row or a picture. In your answer name the report as a link, [its title](#report/its-name), which opens it."
         case .shareReport: "Let anyone who has the link see a report as it is now, or take the link back for good. A report is private until then. Only when the person asks for a link or wants others to see it, never by yourself. The result has the link; give it to them as it is."
+        case .lookUpPart: Self.lookUpPartSummary
+        case .connectPins: Self.connectPinsSummary
+        case .bench: Self.benchSummary
         case .writeFeatures: "Make or remake the whole model from a list of solids and cuts, and build it. The result reports its size and problems."
         }
     }
@@ -182,6 +195,8 @@ enum AgentTool: String, CaseIterable {
                 "file": ["type": "string", "description": "For a new thing: the path of its model, such as candlestick.scad, ending in .scad, .field, .ts or .usda. The file of a thing that is there makes another one like it."],
                 "text": ["type": "string", "description": "The complete text of a new file."],
                 "real_thing": ["type": "string", "enum": .array(RealThing.all.map { .string($0.id) }), "description": .string("A real thing the app has, instead of a file and a text. Take it rather than draw one: \(RealThing.brief).")],
+                "part": ["type": "string", "description": "A part from the library or one of the project's own, as find_part names it, such as rev0/iso-4762, instead of a file and a text."],
+                "set": ["type": "object", "description": "With part: what it is set to, by the names that find_part gives, such as {\"thread\": \"M4\", \"length\": 16}. What is left out is as the part has it. A value that the part does not come in is refused, and nothing is placed."],
                 "beside": ["type": "string", "description": "The name of the thing it stands beside. Leave out for the model the project starts with."],
                 "side": ["type": "string", "enum": .array(SceneSide.words.map { .string($0.word) }), "description": "Which side of that thing, as seen from the front, which faces -Y."],
                 "gap": ["type": "number", "description": "Millimetres between the two."],
@@ -196,6 +211,18 @@ enum AgentTool: String, CaseIterable {
                 "metalness": share, "roughness": share,
                 "values": ["type": "array", "items": object(["name": ["type": "string"], "value": ["type": "string"]], required: ["name", "value"]), "description": "Parameters of this thing alone, as set_parameters takes them. Others that show the same file keep theirs."],
                 "take_away": ["type": "boolean", "description": "Take it out of the scene. Its file stays in the project."],
+            ], required: [])
+        case .findPart:
+            return object([
+                "query": ["type": "string", "description": "What is wanted, in words of the trade, with its size: M3 socket head screw, 608 bearing, NEMA 17 motor. Not how the person said it."],
+                "category": ["type": "string", "description": "With query: only this kind, such as fasteners or fasteners/screws."],
+                "standard": ["type": "string", "description": "With query: only parts of this standard, such as ISO 4762."],
+                "limit": ["type": "integer", "minimum": 1, "maximum": 10, "description": "With query: how many at most. 5 when left out."],
+                "part": ["type": "string", "description": "In place of query: one part by its name, such as rev0/iso-4762."],
+                "set": ["type": "object", "description": "With part: choices and values by their names, such as {\"thread\": \"M4\", \"length\": 16}."],
+                "follows": ["type": "object", "description": "With part, for the text of an assembly: a formula for each value that goes with other sizes, such as {\"length\": \"plate + 8\"}. Its names are values of the prims that the part will stand in."],
+                "name": ["type": "string", "description": "With part: what the prim is to be called in that text, in letters, digits and _."],
+                "needed": ["type": "boolean", "description": "In place of all others: the list of what to buy and to make for the open model."],
             ], required: [])
         case .lookUpLibrary:
             return object(["query": ["type": "string", "description": "An exact name, such as screw_hole, for its arguments, or one or two words to search for."]], required: ["query"])
@@ -222,6 +249,9 @@ enum AgentTool: String, CaseIterable {
                 "expecting": ["type": "string", "description": "What this picture shows if the model is right."],
             ], required: ["expecting"])
         case .tryModel: return Self.tryInput
+        case .lookUpPart: return Self.lookUpPartInput
+        case .connectPins: return Self.connectPinsInput
+        case .bench: return Self.benchInput
         case .checkModel: return Self.checkInput
         case .askModel: return Self.askInput
         case .runChecks: return Self.runChecksInput
@@ -239,7 +269,7 @@ enum AgentTool: String, CaseIterable {
             return object([
                 "kernel": ["type": "string", "enum": .array(Kernel.allCases.map { .string($0.rawValue) })],
                 "exact_kernel": ["type": "string", "enum": .array(Maker.all.map { .string($0.word) }), "description": "Which kernel builds new models of exact shapes from now on. For one model only, name the kernel in its first line instead."],
-                "design": ["type": "string", "enum": .array(DesignGoal.allCases.map { .string($0.rawValue) }), "description": "What models are designed for: like the real product, for a 3D printer that lays plastic, for one that hardens resin, cut and bent from sheet metal, or cut from a block by a CNC machine."],
+                "design": ["type": "string", "enum": .array(DesignGoal.allCases.map { .string($0.rawValue) }), "description": "What models are designed for: like the real product, for a 3D printer that lays plastic, for one that hardens resin, cut and bent from sheet metal, cut from a block by a CNC machine, or sawn from timber that shops sell."],
                 "part": ["type": "string", "description": "With made: a part from the list of parts."],
                 "made": ["type": "string", "enum": .array(PartWay.all.map { .string(partWayWord(way: $0)) } + ["as-stated"]), "description": "How the person wants that part made, when that is not how the project is designed. It holds over what the model says. as-stated takes it back. For your own design, write it in the model instead."],
                 "model": ["type": "string", "description": "The model's name, such as GPT-6.2 Sol, or Auto, which picks a model for each request."],
@@ -458,6 +488,7 @@ extension AppModel {
             case .noRoom: return .failure("This \(ThisDevice.name) cannot show a model in the room. An iPhone or an iPad can.")
             case .nothingToCompare: return .failure("There is nothing to compare: no idea is open beside the main model.")
             case .noProject: return .failure("Open or create a project first.")
+            case .noCircuit: return .failure("There is no circuit in this project.")
             case nil: break
             }
             if destination == .model, let document {
@@ -525,12 +556,17 @@ extension AppModel {
             return ToolResult(text: "Written down.")
         case .lookUpLibrary:
             return ToolResult(text: await reference(for: input["query"]?.string ?? ""))
+        case .lookUpPart:
+            let found = await partReference(for: input["query"]?.string ?? "")
+            return ToolResult(text: [found, session.circuitGuide(for: &work)].compactMap(\.self).joined(separator: "\n\n"))
         case .writeFeatures: return await writeFeatures(input, work: &work, in: session)
         default: break
         }
 
         if session.document == nil { await session.placed() }
         guard let document = session.document else { return .failure("No project is open. Create or open one first.") }
+        // Before anything that waits for the model, because "stop" waits for nothing.
+        if tool == .bench { return await useBench(input, of: document, work: work, in: session) }
         let (former, began) = (work.view, work.base)
         guard let page = await page(for: &work, of: document) else { return .failure("The project was closed.") }
         let now = await page.read()
@@ -585,6 +621,7 @@ extension AppModel {
             }
         case .checkClaims: return await checkClaims(input, on: page)
         case .placeBeside: return await place(input, in: document, on: page, now, work: &work)
+        case .findPart: return await findPart(input, in: document, on: page, now)
         case .changeThing: return await changeThing(input, on: page, now, work: &work)
         case .history: return await goThroughHistory(input, in: document, now, work: &work)
         case .undo: return await takeBack(in: document, on: page, work: &work)
@@ -605,6 +642,8 @@ extension AppModel {
         }
         let change: SceneChange?
         var (reads, unknown): ([SceneThing], [String]) = ([], [])
+        /// Where a wire went, or was.
+        var said: String?
         if tool == .setParameters {
             var values: [String: String] = [:]
             for value in input["values"]?.array ?? [] {
@@ -635,9 +674,17 @@ extension AppModel {
         } else {
             let next: (files: [String: String], start: String)
             // What did not build is not in the model, and a correction of it is about that text.
-            switch rewritten(tool == .editModel ? work.draft?.over(now) ?? now : now, by: tool, input) {
-            case .success(let files): next = files
-            case .failure(let refusal): return .failure(refusal.words)
+            let model = tool == .editModel || tool == .connectPins ? work.draft?.over(now) ?? now : now
+            if tool == .connectPins {
+                let wire = await wired(model.files, from: model.project.start, input)
+                guard let text = wire.text else { return .failure(wire.said) }
+                said = wire.said
+                next = (model.files.merging([model.project.start: text]) { $1 }, model.project.start)
+            } else {
+                switch rewritten(model, by: tool, input) {
+                case .success(let files): next = files
+                case .failure(let refusal): return .failure(refusal.words)
+                }
             }
             if let seen = work.seen, !now.takes(next.files, seen: seen) {
                 return await refused("the person or another agent changed what this writes after you read it", on: page, work: &work)
@@ -659,7 +706,9 @@ extension AppModel {
             work.look = expect["look"]?.string ?? ""
         }
         var result = await report(on: page, work: &work, withSource: false)
-        guard !result.failed else { return result }
+        if let said { result.text = "\(said)\n\(result.text)" }
+        // Whether a wire is right is said by the rules and not by a picture.
+        guard !result.failed, tool != .connectPins else { return result }
         if let before = now.build?.instances, before == page.now.build?.instances {
             result.text += "\nNothing visible changed: every shape, place and colour is the same as before."
         } else if tool != .setParameters, !work.isBrief, let seen = await look(at: page, for: work.author, expecting: work.look) {
@@ -691,7 +740,17 @@ extension AppModel {
     func write(
         _ change: SceneChange, reads: [SceneThing] = [], after now: ModelPage.Reading, on page: ModelPage, work: inout TurnWork
     ) async -> ToolResult? {
-        let answer = await page.write(change, at: now.version, reads: reads, by: work.author, while: { [work] in !work.isStopped })
+        // The first file to name a part brings it. What was written stays apart from that, for the draft and for what takes it back.
+        var (whole, reads) = (change, reads)
+        switch await page.withParts(change, after: now) {
+        case .change(let joined, let read): (whole, reads) = (joined, reads + read)
+        case .refused(let refusal):
+            let why = "\(refusal.told). Nothing was changed. Search with find_part for a part that there is."
+            if !change.files.isEmpty { work.keep(ModelDraft(change, over: now, why: why)) }
+            return .failure(why)
+        case nil: break
+        }
+        let answer = await page.write(whole, at: now.version, reads: reads, by: work.author, while: { [work] in !work.isStopped })
         if answer == nil, work.isStopped { return .failure(AgentTool.stopped) }
         if case .outOfDate = answer { return await refused("the model was changed at this moment", on: page, work: &work) }
         if case .worse = answer, let why = answer.refusal {
@@ -908,7 +967,14 @@ extension AppModel {
         let there = now.thing(called: name)
         let placing: ScenePlacing.Thing
         var brought = SceneChange(files: [], start: nil, values: [], items: [])
-        if let wanted = input["real_thing"]?.string, !wanted.isEmpty {
+        if input["part"]?.string?.isEmpty == false {
+            guard there == nil else { return .failure("There is a “\(name)” already. Leave out part to move it, use change_thing to set it to something else, or give the new one another name.") }
+            // What comes with it is no text of the model that anybody has to have read.
+            switch await part(from: input, called: name, on: page, now) {
+            case .success(let thing): placing = thing
+            case .failure(let refusal): return .failure(refusal.words)
+            }
+        } else if let wanted = input["real_thing"]?.string, !wanted.isEmpty {
             guard there == nil else { return .failure("There is a “\(name)” already. Leave out real_thing to move it, or give the new one another name.") }
             guard let thing = RealThing.with(id: wanted), let copies = await thing.copies(for: now.files) else { return .failure("There is no real thing “\(wanted)”. Nothing was changed.") }
             brought.files = copies.files
@@ -940,7 +1006,7 @@ extension AppModel {
         case .done(let proposal, let answer):
             work.landed(answer, brought, on: proposal.version, of: page, undoneBy: .of(proposal.item, proposal.former))
             // What lands in an idea that nobody looks at moves no camera.
-            if input["real_thing"] != nil, page.view == document.view { await document.showAll() }
+            if input["real_thing"] != nil || input["part"] != nil, page.view == document.view { await document.showAll() }
             var result = await report(on: page, work: &work, withSource: !work.hasSeenAll(of: page.now))
             let name = there.map(now.title) ?? name
             let measures = proposal.size.map(writtenNumber).joined(separator: " × ")
@@ -1125,6 +1191,7 @@ extension AppModel {
         let isWhole = withSource && !work.isBrief
         work.read(now, whole: withSource || work.isBrief)
         var result = ToolResult(text: now.summary(isWhole ? .source : .values), failed: now.failure != nil)
+        for fault in await page.partFaults(in: now) { result.text += "\nPROBLEM with a part, which is not built until it is put right: \(fault)" }
         guard !result.failed, !now.isEmpty else { return result }
         do {
             let ways = ways(in: now.project)
@@ -1275,7 +1342,9 @@ extension ModelInWords {
             lines += build.degradations.map { "PROBLEM, the shape on screen is wrong: \($0)" }
             lines += build.warnings.prefix(10).map { "Warning: \($0)" }
         } else if isEmpty || build != nil {
-            lines.append("The model is empty.")
+            // Where every part is wrong nothing is drawn, and that is no empty model.
+            let wrong = (build?.degradations ?? []).map { "PROBLEM, this is not in the model: \($0)" }
+            lines += wrong.isEmpty ? ["The model is empty."] : wrong
         } else {
             lines.append("It is still being built.")
         }
@@ -1431,6 +1500,7 @@ nonisolated enum AssemblyError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noAssembly: "The project is not an assembly yet, so `assembly` is needed: the USDA text that places the parts."
+        case .badPath(let path) where isPartsCopy(path: path): "\(path) belongs to a part from the library, which nobody changes in a project. To set the part, write its choices and values where it is placed: see find_part. A part of the project's own lies in parts/own/, in a folder with its name."
         case .badPath(let path): "“\(path)” cannot be a file here. Use letters, digits, - and _, with the ending .scad, .field, .ts or .usda, and give its text."
         case .cannotRemove(let path): "“\(path)” cannot be removed: it is not there, or the model starts in it."
         }
@@ -1474,4 +1544,66 @@ extension AppModel {
             return .failure("\(message(for: error))\nThis is about the script. The model was not touched.")
         }
     }
+}
+
+/// The parts of the library as the assistant reaches them. Every answer is the core's (`core/src/warehouse/door.rs`), and what is
+/// said in it is for the assistant, with the names that a person never reads.
+extension AppModel {
+    /// Search the parts, tell all about one, or list what there is to buy and to make for the open model.
+    func findPart(_ input: JSONValue, in document: ModelDocument, on page: ModelPage, _ now: ModelPage.Reading) async -> ToolResult {
+        guard input["needed"]?.bool == true else {
+            guard case .object(var asked) = input else { return .failure("Give a query, or name one part.") }
+            asked["needed"] = nil
+            return switch await page.findPart(JSONValue.object(asked).text, in: now) {
+            case .found(let json): ToolResult(text: json)
+            case .refused(let told): .failure(told)
+            }
+        }
+        await document.settled()
+        guard page.view == document.view, let build = document.finished(now.version) else {
+            return .failure("The list goes by the model on the person's screen, and that is not finished or is not the one that you work on. Ask again later.")
+        }
+        let needed = await page.neededParts(build.parts, for: ways(in: now.project))
+        let leftOut = needed.leftOut.isEmpty ? "" : "\nNOT IN THE LIST, because something is wrong with them: \(needed.leftOut.joined(separator: ", "))."
+        let timber = await page.timber(now, for: ways(in: now.project))
+        let wood = timber.map { "\nTIMBER for the parts that are sawn, in sizes sold in \($0.market), in millimetres, with 3 mm lost at each cut:\n\($0.json)" } ?? ""
+        return ToolResult(text: needed.json + leftOut + wood)
+    }
+
+    /// The choices and values of `place_beside` as a new thing that shows the part. The copies that the project lacks go with it.
+    func part(from input: JSONValue, called name: String, on page: ModelPage, _ now: ModelPage.Reading) async -> Result<ScenePlacing.Thing, NotWritten> {
+        var asked: [String: JSONValue] = [:]
+        for field in ["part", "set", "follows"] { asked[field] = input[field] }
+        return switch await page.part(toPlace: JSONValue.object(asked).text, in: now) {
+        case .ready(let path, let files, let values): .success(.new(name: name, path: path, files: files, traits: values.map { .value(value: $0) }))
+        case .refused(let told): .failure(.init(words: "\(told)\nNothing was changed."))
+        }
+    }
+}
+
+extension ModelPage {
+    func findPart(_ input: String, in reading: Reading) async -> PartsTold { await stage.findPart(input, in: reading.version) }
+
+    func part(toPlace input: String, in reading: Reading) async -> PartsReady { await stage.part(toPlace: input, in: reading.version) }
+
+    /// The change with the parts that it is the first to name, or why there are none. `nil` when the reading is of a version that is gone.
+    func withParts(_ change: SceneChange, after reading: Reading) async -> PartsPlanned? { await stage.withParts(change, in: reading.version) }
+
+    /// What is wrong with the copies of parts that a version has, by the names that the assistant has for them.
+    func partFaults(in reading: Reading) async -> [String] { await stage.partFaults(in: reading.version) }
+
+    func neededParts(_ parts: [ListedPart], for ways: Ways) async -> NeededParts { await stage.neededParts(parts, for: ways) }
+}
+
+extension SceneKeeper {
+    func findPart(_ input: String, in version: String) -> PartsTold { host.findPart(version: version, input: input) }
+
+    func part(toPlace input: String, in version: String) -> PartsReady { host.partToPlace(version: version, input: input) }
+
+    func withParts(_ change: SceneChange, in version: String) -> PartsPlanned? { host.changeWithParts(version: version, change: change) }
+
+    func partFaults(in version: String) -> [String] { host.partFaults(version: version).map(\.told) }
+
+    /// Of what is on the screen. `parts` is what its build lists.
+    func neededParts(_ parts: [ListedPart], for ways: Ways) -> NeededParts { host.neededParts(name: Self.surface, parts: parts, ways: ways) }
 }

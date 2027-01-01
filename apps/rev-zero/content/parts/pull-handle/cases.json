@@ -1,0 +1,173 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "Hettich, bar handle Salvia, 128 mm",
+      "kind": "maker's page",
+      "address": "https://shop.hettich.com/cu_EN/ProDecor-handle-collection/NEW-MODERN-style-world/Bar-handle-Salvia%2C-drill-hole-spacing-128-mm%2C-L-188-mm%2C-H-35-mm%2C-%C3%B8-12-mm%2C-brushed-stainless-steel/p/9071005",
+      "read": "2026-12-31",
+      "note": "Centres 128, length 188, height 35, bar 12, thread 8 deep. Its other sizes are 60 longer than their centres as well: 96 and 158 (with a bar of 14, so 62), 192 and 252, 256 and 316"
+    },
+    {
+      "name": "Wayfair, Handle Home T-bar handles",
+      "kind": "shop",
+      "address": "https://www.wayfair.co.uk/home-improvement/pdp/handle-home-polished-chrome-t-bar-handles-hbdl1101.html",
+      "read": "2026-12-31",
+      "note": "Length 188 at centres of 128 and 220 at 160; bar 12"
+    },
+    {
+      "name": "Ironmongery Direct, Alexander & Wilks 12 mm T-bar handle",
+      "kind": "shop",
+      "address": "https://ironmongerydirect.co.uk/product/alexander-&-wilks-brunel-12mm-knurled-t-bar-cabinet-pull-handle-192mm-centres-pvd-satin-brass-486540",
+      "read": "2026-12-31",
+      "note": "Centres 192, bar 12, M4 screws. Other makers add 50 and not 60"
+    },
+    {
+      "name": "The posts",
+      "kind": "generic",
+      "note": "No source gives their diameter: 2 less than the bar is the model's own"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "centres": 64,
+        "diameter": 8,
+        "height": 25
+      },
+      "designation": "Bar handle 64 x 8 x 25",
+      "size": [124, 8, 25],
+      "solids": 1,
+      "volume": {
+        "from": 6864.3636,
+        "to": 7074.4972,
+        "why": "Bar pi x 4^2 x 124 with its ends broken by 0.5 = 6226.90; two posts of radius 3 from 0 to the bar, each 489.31 (up to the axis at 21, less what is in the bar already, summed over its width); less two holes pi x 2^2 x 8 = 201.06; together 7004.45 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 64 + 60, bar 8, height 25"
+    },
+    {
+      "set": {
+        "centres": 96,
+        "diameter": 12,
+        "height": 35
+      },
+      "designation": "Bar handle 96 x 12 x 35",
+      "size": [156, 12, 35],
+      "solids": 1,
+      "volume": {
+        "from": 20714.2736,
+        "to": 21348.384,
+        "why": "Bar pi x 6^2 x 156 with its ends broken by 0.5 = 17634.02; two posts of radius 5 from 0 to the bar, each 1852.03 (up to the axis at 29, less what is in the bar already, summed over its width); less two holes pi x 2^2 x 8 = 201.06; together 21137.01 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 96 + 60, bar 12, height 35"
+    },
+    {
+      "set": {
+        "centres": 128,
+        "diameter": 12,
+        "height": 35
+      },
+      "designation": "Bar handle 128 x 12 x 35",
+      "size": [188, 12, 35],
+      "solids": 1,
+      "volume": {
+        "from": 24261.006,
+        "to": 25003.6899,
+        "why": "Bar pi x 6^2 x 188 with its ends broken by 0.5 = 21253.14; two posts of radius 5 from 0 to the bar, each 1852.03 (up to the axis at 29, less what is in the bar already, summed over its width); less two holes pi x 2^2 x 8 = 201.06; together 24756.13 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 128 + 60, bar 12, height 35"
+    },
+    {
+      "set": {
+        "centres": 160,
+        "diameter": 12,
+        "height": 35
+      },
+      "designation": "Bar handle 160 x 12 x 35",
+      "size": [220, 12, 35],
+      "solids": 1,
+      "volume": {
+        "from": 27807.7385,
+        "to": 28658.9958,
+        "why": "Bar pi x 6^2 x 220 with its ends broken by 0.5 = 24872.25; two posts of radius 5 from 0 to the bar, each 1852.03 (up to the axis at 29, less what is in the bar already, summed over its width); less two holes pi x 2^2 x 8 = 201.06; together 28375.24 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 160 + 60, bar 12, height 35"
+    },
+    {
+      "set": {
+        "centres": 192,
+        "diameter": 16,
+        "height": 50
+      },
+      "designation": "Bar handle 192 x 16 x 50",
+      "size": [252, 16, 50],
+      "solids": 1,
+      "volume": {
+        "from": 59965.1318,
+        "to": 61800.7991,
+        "why": "Bar pi x 8^2 x 252 with its ends broken by 0.5 = 50655.30; two posts of radius 7 from 0 to the bar, each 5367.34 (up to the axis at 42, less what is in the bar already, summed over its width); less two holes pi x 2^2 x 8 = 201.06; together 61188.91 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "Length 192 + 60, bar 16, height 50"
+    },
+    {
+      "set": {
+        "centres": 100
+      },
+      "refused": ["notAmong centres"],
+      "from": "The datasheet: 100 is none of the spacings"
+    },
+    {
+      "set": {
+        "diameter": 20
+      },
+      "refused": ["above diameter"],
+      "from": "The datasheet: up to 16"
+    },
+    {
+      "set": {
+        "diameter": 7
+      },
+      "refused": ["below diameter"],
+      "from": "The datasheet: from 8"
+    },
+    {
+      "set": {
+        "height": 20
+      },
+      "refused": ["below height"],
+      "from": "The datasheet: from 25"
+    },
+    {
+      "set": {
+        "height": 51
+      },
+      "refused": ["above height"],
+      "from": "The datasheet: up to 50"
+    }
+  ]
+}

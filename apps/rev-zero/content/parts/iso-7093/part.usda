@@ -1,0 +1,155 @@
+#usda 1.0
+(
+    defaultPrim = "Part"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+def Xform "Part" (
+    kind = "component"
+    payload = @./model.ts@
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    variants = {
+        string thread = "M3"
+        string material = "200_HV"
+    }
+    prepend variantSets = ["thread", "material"]
+)
+{
+    custom string tau:part:name = "Large plain washer"
+    custom string tau:part:summary = "Flat washer of the large series, three times as wide as its thread. It lies on Z = 0, centred on Z."
+    custom token tau:part:category = "fasteners/washers"
+    custom string[] tau:part:words = ["fender washer", "penny washer", "mudguard washer", "repair washer", "large washer", "DIN 9021"]
+    custom string[] tau:part:standard = ["ISO 7093-1"]
+    custom string tau:part:designation = "ISO 7093-1 - {thread} - {material}"
+    custom token tau:part:made = "bought"
+    custom token tau:part:fidelity = "exact"
+    custom string[] tau:part:dimensions = ["ISO 7093-1, table of dimensions: d1, d2, h, each at its nominal. DIN 9021, which it replaced, has the same sizes but for M5, which was 1.2 thick"]
+    custom string tau:part:licence = "Apache-2.0"
+    custom string tau:part:author = "Rev0"
+    custom string tau:part:version = "1"
+
+    custom string tau:part:params:thread (
+        doc = "The thread it goes with"
+    )
+    custom string tau:part:params:material (
+        doc = "Hardness class or stainless grade"
+    )
+    custom double tau:part:params:d1 (
+        doc = "Hole"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:d2 (
+        doc = "Outside diameter"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+    custom double tau:part:params:h (
+        doc = "Thickness"
+        customData = {
+            dictionary tau = {
+                string unit = "mm"
+                string role = "fixed"
+            }
+        }
+    )
+
+    variantSet "thread" = {
+        "M3" {
+            custom string tau:part:params:thread = "M3"
+            custom double tau:part:params:d1 = 3.2
+            custom double tau:part:params:d2 = 9
+            custom double tau:part:params:h = 0.8
+        }
+        "M4" {
+            custom string tau:part:params:thread = "M4"
+            custom double tau:part:params:d1 = 4.3
+            custom double tau:part:params:d2 = 12
+            custom double tau:part:params:h = 1
+        }
+        "M5" {
+            custom string tau:part:params:thread = "M5"
+            custom double tau:part:params:d1 = 5.3
+            custom double tau:part:params:d2 = 15
+            custom double tau:part:params:h = 1
+        }
+        "M6" {
+            custom string tau:part:params:thread = "M6"
+            custom double tau:part:params:d1 = 6.4
+            custom double tau:part:params:d2 = 18
+            custom double tau:part:params:h = 1.6
+        }
+        "M8" {
+            custom string tau:part:params:thread = "M8"
+            custom double tau:part:params:d1 = 8.4
+            custom double tau:part:params:d2 = 24
+            custom double tau:part:params:h = 2
+        }
+        "M10" {
+            custom string tau:part:params:thread = "M10"
+            custom double tau:part:params:d1 = 10.5
+            custom double tau:part:params:d2 = 30
+            custom double tau:part:params:h = 2.5
+        }
+        "M12" {
+            custom string tau:part:params:thread = "M12"
+            custom double tau:part:params:d1 = 13
+            custom double tau:part:params:d2 = 37
+            custom double tau:part:params:h = 3
+        }
+    }
+
+    variantSet "material" = {
+        "200_HV" {
+            custom string tau:part:params:material = "200 HV"
+            rel material:binding = </Part/Steel>
+        }
+        "300_HV" {
+            custom string tau:part:params:material = "300 HV"
+            rel material:binding = </Part/Steel>
+        }
+        "A2" {
+            custom string tau:part:params:material = "A2"
+            rel material:binding = </Part/Stainless_A2>
+        }
+        "A4" {
+            custom string tau:part:params:material = "A4"
+            rel material:binding = </Part/Stainless_A4>
+        }
+    }
+
+    def Material "Steel"
+    {
+        custom string tau:material:id = "steel-s235"
+    }
+
+    def Material "Stainless_A2"
+    {
+        custom string tau:material:id = "stainless-304"
+    }
+
+    def Material "Stainless_A4"
+    {
+        custom string tau:material:id = "stainless-316"
+    }
+
+    def Xform "Under"
+    {
+        custom token tau:mate:kind = "seat"
+    }
+
+    def Xform "Hole"
+    {
+        custom token tau:mate:kind = "hole"
+        custom string tau:mate:size = "{d1}"
+    }
+}

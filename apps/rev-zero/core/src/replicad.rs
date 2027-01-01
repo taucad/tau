@@ -30,11 +30,11 @@ use crate::reads::Files as _;
 use crate::scripted::{self, Maker, failed};
 use crate::second::Volume;
 use crate::source::Parameter;
-use crate::values::ModelFacts;
+use crate::values::{ModelFacts, RuleNow};
 use crate::ways::unknown_way;
 use crate::protocol::{FaceStray, PartWay, SURE};
 
-const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2, mended 1" };
+const IDENTITY: Identity = Identity { id: "replicad", version: "OpenCascade 8.0.2, mended 3" };
 
 /// How closely triangles follow the true surface.
 #[derive(Clone, Copy)]
@@ -316,6 +316,10 @@ impl Kernel for Replicad {
         scripted::facts(input)
     }
 
+    fn rules(&self, input: &Input<'_>) -> Result<Vec<RuleNow>, EngineError> {
+        scripted::rules(input)
+    }
+
     fn controls(&self, input: &Input<'_>) -> Result<Vec<Parameter>, EngineError> {
         scripted::controls(input)
     }
@@ -338,6 +342,7 @@ impl Kernel for Replicad {
                 hasher.write_u64(fineness.stray.to_bits());
                 Part {
                     name: name.clone(),
+                    within: None,
                     transform: placed_at(&piece),
                     recipe: Arc::new(Solid {
                         key: hasher.key(),
@@ -352,6 +357,7 @@ impl Kernel for Replicad {
                     mode: DisplayMode::Solid,
                     made_of: made_of.clone(),
                     made,
+                    given: None,
                     span: None,
                 }
             }));

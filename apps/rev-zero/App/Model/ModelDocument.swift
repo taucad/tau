@@ -136,6 +136,13 @@ final class ModelDocument: Identifiable, ModelInWords {
     private(set) var landings = 0
     /// The things that show an older shape than their file has, or none.
     private(set) var older: Set<String> = []
+    /// The parts that are not built, and those that the catalogue has newer. Read when the project opens and after each build.
+    private(set) var partsState = PartsState()
+    /// What was updated last, while nothing else was changed since.
+    private var updated: (title: String, version: String)?
+    @ObservationIgnored private var readingParts: Task<Void, Never>?
+    /// Why the last part was not taken.
+    @ObservationIgnored private var refusedPart: String?
     /// Versions that messages name and that the scene does not have.
     private var missing: Set<String> = []
     @ObservationIgnored private var isShown = false
@@ -268,6 +275,7 @@ final class ModelDocument: Identifiable, ModelInWords {
     func open() {
         // The app may have ended before it recorded the last changes, and a project from before versions has none.
         keeper.recordSoon()
+        readParts()
         if !isEmpty { show() }
     }
 
@@ -600,8 +608,8 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     /// Take an idea into the one it was started from, and show that when the idea was in front. In a conflict nothing is done.
     @discardableResult
-    func use(_ view: String, regardless: Bool = false) async -> SceneAnswer? {
-        let answer = await step(.adopt(regardless: regardless, by: nil), in: view)
+    func use(_ view: String, regardless: Bool = false, parts: [PartsChoice] = []) async -> SceneAnswer? {
+        let answer = await step(.adopt(regardless: regardless, by: nil, parts: parts), in: view)
         if self.view == view, isFixed { await goOn() }
         return answer
     }
@@ -687,6 +695,9 @@ final class ModelDocument: Identifiable, ModelInWords {
             case .nowhere(let spot): return .nowhere(spot)
             case .taken: return .taken
             case .impossible: return .impossible
+            case .refused(let words):
+                refusedPart = words
+                return .impossible
             case .found(let proposal):
                 guard isWanted() else {
                     await stage.drop(proposal)
@@ -780,19 +791,25 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     /// It stands right of the last thing, or behind it when there is no room. Returns why it does not.
     private func add(named name: String, path: String, files: [ProjectFile], traits: [SceneTrait]) async -> String? {
+        await add(named: name) { .new(name: $0, path: path, files: files, traits: traits) }
+    }
+
+    /// `thing` gets the name that nothing here has yet.
+    private func add(named name: String, _ thing: (String) -> ScenePlacing.Thing) async -> String? {
         guard !isFixed, let last = items.last else { return "There is nothing here yet. Say what you want to make." }
         endGesture()
         let names = Set(items.map { title(of: $0).lowercased() })
         let own = ([name] + (2..<100).map { "\(name) \($0)" }).first { !names.contains($0.lowercased()) } ?? name
+        refusedPart = nil
         for side in [SceneSide.right, .behind, .left, .front] {
-            switch await place(ScenePlacing(thing: .new(name: own, path: path, files: files, traits: traits), beside: last.item, side: side, gap: 20)) {
+            switch await place(ScenePlacing(thing: thing(own), beside: last.item, side: side, gap: 20)) {
             case .done:
                 save()
                 return nil
             case .nowhere(.tooNarrow): continue
             case .nowhere(.noBox(_, let trouble)): return trouble ?? "There is nothing solid in it."
             case .taken: return Self.taken
-            case .nowhere, .held, .impossible, .notWanted: return "It could not be added. Try again."
+            case .nowhere, .held, .impossible, .notWanted: return refusedPart ?? "It could not be added. Try again."
             }
         }
         return "There is no room beside “\(title(of: last))”."
@@ -804,6 +821,142 @@ final class ModelDocument: Identifiable, ModelInWords {
         if let problem = await add(named: thing.name, path: copies.path, files: copies.files, traits: []) { return problem }
         await showAll()
         return nil
+    }
+
+    // MARK: - Parts of the catalogue
+
+    /// One of a part with what was chosen for it. Returns why it does not stand there.
+    func add(_ part: PartsPick) async -> String? {
+        if let problem = await add(named: part.title, { .part(name: $0, part: part.part, values: part.values) }) { return problem }
+        await showAll()
+        return nil
+    }
+
+    // MARK: - Parts of other projects
+
+    func goods(of source: PartsSource) async -> PartsGoods? {
+        await answered()
+        return await stage.goods(of: source, in: view)
+    }
+
+    /// Take a part from another project and place it. Returns what stands in the way.
+    func add(_ theirs: PartsBringing, named name: String) async -> PartsClash? {
+        await answered()
+        if let clash = await stage.clash(theirs, in: view) { return clash }
+        return await added(await add(named: name) { .part(name: $0, part: theirs.part, values: [], theirs: theirs) })
+    }
+
+    /// One more of a part that is here already, as it is here.
+    func add(held part: String, named name: String) async -> PartsClash? {
+        await added(await add(named: name, path: partsPlace(part: part), files: [], traits: []))
+    }
+
+    private func added(_ problem: String?) async -> PartsClash? {
+        if let problem { return PartsClash(words: problem, ways: []) }
+        await showAll()
+        return nil
+    }
+
+    /// Take a part that is here as the other project has it now, and place nothing. Returns what stands in the way.
+    func update(_ theirs: PartsBringing) async -> PartsClash? {
+        await answered()
+        if let clash = await stage.clash(theirs, in: view) { return clash }
+        return await change { [stage, view] in await stage.plan(theirs, in: view) }.map { PartsClash(words: $0, ways: []) }
+    }
+
+    private func readParts() {
+        readingParts?.cancel()
+        readingParts = Task { [weak self, stage] in
+            let found = await stage.parts()
+            if !Task.isCancelled { self?.settle(\.partsState, at: found) }
+        }
+    }
+
+    /// What was updated last, while Undo takes back just that.
+    var updatedPart: String? { updated.flatMap { $0.version == version && canUndo && !isFixed ? $0.title : nil } }
+
+    /// Take the newer state of a part that the catalogue offers. Returns why it was not taken.
+    func update(_ offer: PartsOffer) async -> String? {
+        if let problem = await change(.take(parts: offer.parts)) { return problem }
+        await caughtUp()
+        updated = (offer.title, version)
+        return nil
+    }
+
+    /// Do what the person chose about a part that is not built. Returns why it was not done.
+    func putRight(_ trouble: PartsTrouble, by remedy: PartRemedy) async -> String? {
+        switch remedy {
+        case .putBack: return await change(.putBack(part: trouble.part, saved: await keeper.copies(of: trouble.part)))
+        case .makeYours: return await change(.makeYours(part: trouble.part, things: trouble.things, prims: trouble.prims))
+        case .take: return await change(.take(parts: trouble.takes))
+        case .takeAway:
+            guard let item = thing(of: trouble) else { return nil }
+            await change(item, [.there(is: false)])
+            return nil
+        // It is set on a page of its own.
+        case .set: return nil
+        }
+    }
+
+    /// The thing in the scene that is this part.
+    func thing(of trouble: PartsTrouble) -> SceneItem? { items.first { trouble.things.contains($0.item) } }
+
+    /// Set a thing that is a part to what was chosen for it, and to nothing else.
+    func set(_ item: SceneItem, to part: PartsPick) async -> String? {
+        let gone = item.values.filter { old in !part.values.contains { $0.name == old.name } }
+        let traits = part.values.map { SceneValue(name: $0.name, literal: $0.literal) } + gone.map { SceneValue(name: $0.name, literal: nil) }
+        switch await change(item, traits.map { .value(value: $0) }) {
+        case .landed, .unchanged: return nil
+        case .done, .started, .closed, .conflict, .outOfDate, .held, .refused, .untested, .worse, nil: return Self.notDone
+        }
+    }
+
+    private static let notDone = "That could not be done. Try again."
+
+    /// Change the parts of the project as one step, once it was built with that and nothing lost its shape.
+    private func change(_ wish: PartsWish) async -> String? { await change { [stage, view] in await stage.plan(wish, in: view) } }
+
+    private func change(by plan: () async -> PartsPlan) async -> String? {
+        guard !isFixed else { return Self.notDone }
+        endGesture()
+        // Something can land while it is built.
+        for _ in 0..<3 {
+            await answered()
+            switch await plan() {
+            case .refused(let words): return words
+            case .ready(let proposal):
+                switch await ask(.propose(proposal, by: nil)).value {
+                case .landed, .unchanged:
+                    save()
+                    return nil
+                case .outOfDate, .untested: continue
+                case .done, .started, .closed, .conflict, .held, .refused, .worse, nil: return Self.notDone
+                }
+            }
+        }
+        return Self.notDone
+    }
+
+    /// What the person has to choose about parts before an idea can be used.
+    func partQuestions(in view: String) async -> [PartsAsked] {
+        await answered()
+        return await stage.partQuestions(in: view)
+    }
+
+    /// What another device's version asks about parts, in words.
+    func partQuestions(of question: OtherVersion) async -> [PartsAsked] { await stage.said(question.parts) }
+
+    /// What there is to buy and to make for the model as it is now.
+    func needed(for ways: Ways) async -> NeededParts? {
+        await settled()
+        guard let build else { return nil }
+        return await stage.needed(build.parts, for: ways)
+    }
+
+    /// What the model's pieces of wood are cut from, and what to buy for them.
+    func timber(for ways: Ways) async -> TimberList? {
+        await settled()
+        return isEmpty || failure != nil ? nil : (try? await engine.timber(source: source, overrides: overrideList, ways: ways)) ?? nil
     }
 
     /// The view moves back until everything in the scene can be seen, because something new stands at its edge.
@@ -1174,6 +1327,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         for continuation in finished { continuation.resume() }
         saveGeometry()
         rest()
+        readParts()
     }
 
     /// Everything in the scene as one file, once it is built.

@@ -20,6 +20,9 @@ pub(crate) const NAMES: &[(&str, &str)] = &[
     ("glass", "glass"),
     ("oak", "oak"),
     ("walnut", "walnut"),
+    ("pine", "pine-radiata"),
+    ("plywood", "plywood-pine"),
+    ("cedar", "cedar"),
 ];
 
 const HEAD: &str = "// What things are made of. Every project has this file, and it is written from the app's table of materials.

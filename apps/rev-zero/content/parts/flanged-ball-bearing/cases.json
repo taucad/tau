@@ -1,0 +1,275 @@
+{
+  "schema": 2,
+  "about": "What this part must measure. Every expected number is worked out by hand from the tables named under sources, never by running the model. A number is used only where two of them agree, or its source says that it has one alone. This file lies beside the package in the library and is not part of it: it is not pinned and not copied into a project.",
+  "sources": [
+    {
+      "name": "NSK, F688 and F688ZZ",
+      "kind": "maker's datasheet",
+      "address": "https://www.nsk.com/in-en/engineering/f688azz1mc3-apn.html",
+      "read": "2026-12-31",
+      "note": "8 x 16 x 5 with shields, flange 18 x 1.1; its page f688amc3 for the open one: 8 x 16 x 4, flange 18 x 1. The pages f623mc3, f623zzmc3, f624mc3, f624zzmc3, f625mc5, f625zzmc3, f608mc3 and f608zzmc3 at the same address give the others"
+    },
+    {
+      "name": "SMB Bearings, F688",
+      "kind": "distributor's datasheet",
+      "address": "https://www.smbbearings.com/firebrick/ckeditor/plugins/upload/Uploads/Documents/bearingpdfs/F688-flanged-miniature-bearing-8x16x4mm.pdf",
+      "read": "2026-12-31",
+      "note": "8 x 16 x 4, flange 18 x 1, edge 0.2"
+    },
+    {
+      "name": "SMB Bearings, F688ZZ",
+      "kind": "distributor's datasheet",
+      "address": "https://www.smbbearings.com/firebrick/ckeditor/plugins/upload/Uploads/Documents/bearingpdfs/F688ZZ-flanged-miniature-bearing-8x16x5mm.pdf",
+      "read": "2026-12-31",
+      "note": "8 x 16 x 5, flange 18 x 1.1, edge 0.2"
+    },
+    {
+      "name": "SMB Bearings, F623",
+      "kind": "distributor's datasheet",
+      "address": "https://www.smbbearings.com/firebrick/ckeditor/plugins/upload/Uploads/Documents/bearingpdfs/F623-flanged-miniature-bearing-3x10x4mm.pdf",
+      "read": "2026-12-31",
+      "note": "3 x 10 x 4, flange 11.5 x 1, edge 0.15"
+    },
+    {
+      "name": "SMB Bearings, F624ZZ",
+      "kind": "distributor's datasheet",
+      "address": "https://www.smbbearings.com/firebrick/ckeditor/plugins/upload/Uploads/Documents/bearingpdfs/F624ZZ-flanged-miniature-bearing-4x13x5mm.pdf",
+      "read": "2026-12-31",
+      "note": "4 x 13 x 5, flange 15 x 1, edge 0.2"
+    },
+    {
+      "name": "SMB Bearings, F625ZZ",
+      "kind": "distributor's datasheet",
+      "address": "https://www.smbbearings.com/firebrick/ckeditor/plugins/upload/Uploads/Documents/bearingpdfs/F625ZZ-flanged-miniature-bearing-5x16x5mm.pdf",
+      "read": "2026-12-31",
+      "note": "5 x 16 x 5, flange 18 x 1, edge 0.3"
+    },
+    {
+      "name": "SMB Bearings, F608ZZ",
+      "kind": "distributor's datasheet",
+      "address": "https://www.smbbearings.com/firebrick/ckeditor/plugins/upload/Uploads/Documents/bearingpdfs/F608ZZ-flanged-miniature-bearing-8x22x7mm.pdf",
+      "read": "2026-12-31",
+      "note": "8 x 22 x 7, flange 25 x 1.5, edge 0.3"
+    },
+    {
+      "name": "What the two say together",
+      "kind": "note",
+      "note": "They agree on every size. The races and the ring between them are a simple stand-in, not the maker's: a race takes three tenths of the wall, the balls six tenths of the width and shields nine tenths"
+    }
+  ],
+  "limits": {
+    "class": "plain",
+    "first_build_ms": 500,
+    "build_again_ms": 100,
+    "mesh_ms": 100,
+    "triangles": 4000,
+    "kept_bytes": 2000000,
+    "package_bytes": 65536
+  },
+  "cases": [
+    {
+      "set": {
+        "size": "F623",
+        "closure": "open"
+      },
+      "designation": "F623",
+      "size": [11.5, 11.5, 4],
+      "solids": 3,
+      "volume": {
+        "from": 260.163,
+        "to": 268.1272,
+        "why": "Two races 4 wide, each three tenths of the wall = 171.53; the flange beyond the outside pi/4 x (11.5^2 - 10^2) x 1 = 25.33; the ring between 2.4 wide = 68.61; together 265.47 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "NSK and SMB: 3 x 10 x 4, flange 11.5 x 1, edge 0.15"
+    },
+    {
+      "set": {
+        "size": "F623",
+        "closure": "ZZ"
+      },
+      "designation": "F623ZZ",
+      "size": [11.5, 11.5, 4],
+      "solids": 3,
+      "volume": {
+        "from": 293.7831,
+        "to": 302.7764,
+        "why": "Two races 4 wide, each three tenths of the wall = 171.53; the flange beyond the outside pi/4 x (11.5^2 - 10^2) x 1 = 25.33; the ring between 3.6 wide = 102.92; together 299.78 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "NSK and SMB: 3 x 10 x 4, flange 11.5 x 1, edge 0.15"
+    },
+    {
+      "set": {
+        "size": "F624",
+        "closure": "open"
+      },
+      "designation": "F624",
+      "size": [15, 15, 5],
+      "solids": 3,
+      "volume": {
+        "from": 537.7056,
+        "to": 554.1659,
+        "why": "Two races 5 wide, each three tenths of the wall = 360.50; the flange beyond the outside pi/4 x (15^2 - 13^2) x 1 = 43.98; the ring between 3 wide = 144.20; together 548.68 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "NSK and SMB: 4 x 13 x 5, flange 15 x 1, edge 0.2"
+    },
+    {
+      "set": {
+        "size": "F624",
+        "closure": "ZZ"
+      },
+      "designation": "F624ZZ",
+      "size": [15, 15, 5],
+      "solids": 3,
+      "volume": {
+        "from": 608.3631,
+        "to": 626.9865,
+        "why": "Two races 5 wide, each three tenths of the wall = 360.50; the flange beyond the outside pi/4 x (15^2 - 13^2) x 1 = 43.98; the ring between 4.5 wide = 216.30; together 620.78 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "NSK and SMB: 4 x 13 x 5, flange 15 x 1, edge 0.2"
+    },
+    {
+      "set": {
+        "size": "F625",
+        "closure": "open"
+      },
+      "designation": "F625",
+      "size": [18, 18, 5],
+      "solids": 3,
+      "volume": {
+        "from": 799.0924,
+        "to": 823.5544,
+        "why": "Two races 5 wide, each three tenths of the wall = 544.28; the flange beyond the outside pi/4 x (18^2 - 16^2) x 1 = 53.41; the ring between 3 wide = 217.71; together 815.40 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "NSK and SMB: 5 x 16 x 5, flange 18 x 1, edge 0.3"
+    },
+    {
+      "set": {
+        "size": "F625",
+        "closure": "ZZ"
+      },
+      "designation": "F625ZZ",
+      "size": [18, 18, 5],
+      "solids": 3,
+      "volume": {
+        "from": 905.7714,
+        "to": 933.4991,
+        "why": "Two races 5 wide, each three tenths of the wall = 544.28; the flange beyond the outside pi/4 x (18^2 - 16^2) x 1 = 53.41; the ring between 4.5 wide = 326.57; together 924.26 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "NSK and SMB: 5 x 16 x 5, flange 18 x 1, edge 0.3"
+    },
+    {
+      "set": {
+        "size": "F688",
+        "closure": "open"
+      },
+      "designation": "F688",
+      "size": [18, 18, 4],
+      "solids": 3,
+      "volume": {
+        "from": 548.8815,
+        "to": 565.684,
+        "why": "Two races 4 wide, each three tenths of the wall = 361.91; the flange beyond the outside pi/4 x (18^2 - 16^2) x 1 = 53.41; the ring between 2.4 wide = 144.76; together 560.08 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "NSK and SMB: 8 x 16 x 4, flange 18 x 1, edge 0.2"
+    },
+    {
+      "set": {
+        "size": "F688",
+        "closure": "ZZ"
+      },
+      "designation": "F688ZZ",
+      "size": [18, 18, 5],
+      "solids": 3,
+      "volume": {
+        "from": 766.9193,
+        "to": 790.3964,
+        "why": "Two races 5 wide, each three tenths of the wall = 452.39; the flange beyond the outside pi/4 x (18^2 - 16^2) x 1.1 = 58.75; the ring between 4.5 wide = 271.43; together 782.57 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "NSK and SMB: 8 x 16 x 5, flange 18 x 1.1, edge 0.2"
+    },
+    {
+      "set": {
+        "size": "F608",
+        "closure": "open"
+      },
+      "designation": "F608",
+      "size": [25, 25, 7],
+      "solids": 3,
+      "volume": {
+        "from": 2063.6164,
+        "to": 2126.7883,
+        "why": "Two races 7 wide, each three tenths of the wall = 1385.44; the flange beyond the outside pi/4 x (25^2 - 22^2) x 1.5 = 166.11; the ring between 4.2 wide = 554.18; together 2105.73 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "NSK and SMB: 8 x 22 x 7, flange 25 x 1.5, edge 0.3"
+    },
+    {
+      "set": {
+        "size": "F608",
+        "closure": "ZZ"
+      },
+      "designation": "F608ZZ",
+      "size": [25, 25, 7],
+      "solids": 3,
+      "volume": {
+        "from": 2335.1631,
+        "to": 2406.6477,
+        "why": "Two races 7 wide, each three tenths of the wall = 1385.44; the flange beyond the outside pi/4 x (25^2 - 22^2) x 1.5 = 166.11; the ring between 6.3 wide = 831.27; together 2382.82 mm3. The band is 2 % below for round surfaces meshed from inside, and 1 % above."
+      },
+      "tolerance": {
+        "size": 0.02
+      },
+      "from": "NSK and SMB: 8 x 22 x 7, flange 25 x 1.5, edge 0.3"
+    },
+    {
+      "set": {
+        "size": "F626"
+      },
+      "refused": ["notAmong size"],
+      "from": "The datasheet has five numbers, and F626 is none of them"
+    },
+    {
+      "set": {
+        "size": "F608",
+        "closure": "2RS"
+      },
+      "refused": ["notAmong closure"],
+      "from": "The datasheet has the closures open and ZZ"
+    },
+    {
+      "set": {
+        "size": "F688",
+        "closure": "ZZ",
+        "B": 4
+      },
+      "refused": ["notFree B"],
+      "from": "The datasheet: the width is fixed by number and closure; F688 is 4 wide when open and 5 with shields"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! How area changes along lines where faces touch while they shift across them.
 //!
 //! Faces that part at once along a line change area faster than any rate. If they only
@@ -55,7 +56,7 @@ impl Work<'_> {
     fn along_line(&self, sheets: &[Sheet], line: &Line) -> Result<Vec<f64>> {
         let Line { on, wall, curve } = line;
         let a = self.shape(*on);
-        let path = Bound { curve, a, b: wall };
+        let path = Bound::new(curve, a, wall);
         let range = (0.0, curve.length());
         // Faces end where the line meets their edges.
         let edge = Edge {

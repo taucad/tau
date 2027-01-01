@@ -1433,7 +1433,7 @@ impl Surface<f64> {
     pub(crate) fn upright(&self, u: f64, v: f64) -> P {
         match self.freeform() {
             Some((_, tree)) => tree.normal(u, v),
-            None => self.normal_motion(u, v).n,
+            None => self.framed_motion(u, v, false).n,
         }
     }
 
@@ -1558,6 +1558,41 @@ impl Surface<f64> {
         Motion { p, su, sv, rates }
     }
 
+    /// Visit the position derivatives in the same order as `motion`. Measuring
+    /// normal speed needs neither the tangents nor their mixed derivatives.
+    pub(crate) fn position_rates(&self, u: f64, v: f64, mut visit: impl FnMut(usize, P)) {
+        if let Some((net, _)) = self.freeform() {
+            for (i, [w, _, _]) in net.grid.weights(u, v) {
+                for k in 0..3 {
+                    visit(3 * i + k, axis(k, w));
+                }
+            }
+            return;
+        }
+        type J = Jet<f64, 3>;
+        let [a, b, c] = [
+            J::variable(self.a, 0),
+            J::variable(self.b, 1),
+            J::variable(self.c, 2),
+        ];
+        let p = shape(self.kind, [&a, &b, &c], J::cst(u), J::cst(v));
+        for k in 0..3 {
+            visit(k, axis(k, 1.0));
+        }
+        for (i, component) in p.iter().enumerate() {
+            for k in 0..3 {
+                visit(3 * (i + 1) + k, axis(k, component.v));
+            }
+        }
+        for k in 0..3 {
+            visit(12 + k, self.in_frame(p.map(|x| x.d[k])));
+        }
+    }
+
+    fn in_frame(&self, [i, j, k]: P) -> P {
+        std::array::from_fn(|m| self.x[m] * i + self.y[m] * j + self.z[m] * k)
+    }
+
     pub fn motion(&self, u: f64, v: f64) -> Motion {
         if let Some((n, _)) = self.freeform() {
             let mut out = Motion {
@@ -1574,17 +1609,27 @@ impl Surface<f64> {
                 out.su = along(&out.su, wu, pole);
                 out.sv = along(&out.sv, wv, pole);
                 for k in 0..3 {
-                    let axis = |w: f64| std::array::from_fn(|m| if m == k { w } else { 0.0 });
                     out.rates.push(Rate {
                         param: 3 * i + k,
-                        p: axis(w),
-                        su: axis(wu),
-                        sv: axis(wv),
+                        p: axis(k, w),
+                        su: axis(k, wu),
+                        sv: axis(k, wv),
                     });
                 }
             }
             return out;
         }
+        self.frame_motion(u, v, 0..FRAME)
+    }
+
+    /// Motion of a framed surface for a subset of its parameters.
+    pub(crate) fn frame_motion(
+        &self,
+        u: f64,
+        v: f64,
+        params: impl ExactSizeIterator<Item = usize>,
+    ) -> Motion {
+        debug_assert!(self.net.is_none());
         type Inner = Jet<f64, 3>;
         let size = [(self.a, 0), (self.b, 1), (self.c, 2)];
         let [a, b, c] = size.map(|(x, k)| Jet::<Inner, 2>::from_inner(Inner::variable(x, k)));
@@ -1594,13 +1639,9 @@ impl Surface<f64> {
             Jet::variable(Inner::cst(u), 0),
             Jet::variable(Inner::cst(v), 1),
         );
-        let turned = |f: &dyn Fn(usize) -> f64| -> P {
-            let (i, j, k) = (f(0), f(1), f(2));
-            std::array::from_fn(|m| self.x[m] * i + self.y[m] * j + self.z[m] * k)
-        };
-        let axis = |k: usize, w: f64| std::array::from_fn(|m| if m == k { w } else { 0.0 });
-        let mut rates = Vec::with_capacity(FRAME);
-        for k in 0..FRAME {
+        let turned = |f: &dyn Fn(usize) -> f64| self.in_frame([f(0), f(1), f(2)]);
+        let mut rates = Vec::with_capacity(params.len());
+        for k in params {
             // The position is linear in the origin and in each axis.
             let [p, su, sv] = match k {
                 0..=2 => [axis(k, 1.0), [0.0; 3], [0.0; 3]],
@@ -1630,6 +1671,10 @@ impl Surface<f64> {
     }
 }
 
+fn axis(k: usize, w: f64) -> P {
+    std::array::from_fn(|m| if m == k { w } else { 0.0 })
+}
+
 /// How a unit normal changes with position and with each surface parameter.
 pub(crate) struct NormalMotion {
     pub n: P,
@@ -1641,11 +1686,19 @@ pub(crate) struct NormalMotion {
 impl Surface<f64> {
     /// The unit normal at a parameter and its derivatives.
     pub(crate) fn normal_motion(&self, u: f64, v: f64) -> NormalMotion {
+        self.normal_derivatives(u, v, true)
+    }
+
+    /// The normal and its derivatives along the surface, without parameter rates.
+    pub(crate) fn normal_field(&self, u: f64, v: f64) -> NormalMotion {
+        self.normal_derivatives(u, v, false)
+    }
+
+    fn normal_derivatives(&self, u: f64, v: f64, parameters: bool) -> NormalMotion {
         let zero = [0.0; 3];
-        let axis = |k: usize, w: f64| std::array::from_fn(|m| if m == k { w } else { 0.0 });
         if let Some((net, tree)) = self.freeform() {
             if let Some(end) = tree.ends().find(|e| e.v == v) {
-                return self.tip_motion(u, end.way);
+                return self.tip_motion(u, end.way, parameters);
             }
             let weights = net.grid.weights2(u, v);
             let mut s = [zero; 6];
@@ -1663,9 +1716,11 @@ impl Surface<f64> {
                 scale(&along(&d, -dot(&n, &d), &n), &(1.0 / size))
             };
             let mut rates = Vec::new();
-            for (i, w) in &weights {
-                for k in 0..3 {
-                    rates.push((3 * i + k, turn(&axis(k, w[1]), &axis(k, w[2]))));
+            if parameters {
+                for (i, w) in &weights {
+                    for k in 0..3 {
+                        rates.push((3 * i + k, turn(&axis(k, w[1]), &axis(k, w[2]))));
+                    }
                 }
             }
             return NormalMotion {
@@ -1675,13 +1730,13 @@ impl Surface<f64> {
                 rates,
             };
         }
-        self.framed_motion(u, v)
+        self.framed_motion(u, v, parameters)
     }
 
     /// `normal_motion` where a freeform surface runs to a point, for the `v` that lies in
     /// the direction `way` from there. The tangent along `u` is zero, and the
     /// normal follows from how it starts to grow.
-    fn tip_motion(&self, u: f64, way: f64) -> NormalMotion {
+    fn tip_motion(&self, u: f64, way: f64, parameters: bool) -> NormalMotion {
         let (net, tree) = self
             .freeform()
             .expect("only a freeform surface has such an end");
@@ -1701,14 +1756,17 @@ impl Surface<f64> {
             let d = add(&cross(du, &sv), &cross(&grows, dv));
             scale(&along(&d, -dot(&n, &d), &n), &(1.0 / size))
         };
-        let axis = |k: usize, w: f64| std::array::from_fn(|m| if m == k { w } else { 0.0 });
-        let rates = (weights.iter())
-            .flat_map(|(i, w)| (0..3).map(move |k| (3 * i + k, k, *w)))
-            .map(|(p, k, w)| (p, turn(&axis(k, way * w[4]), &axis(k, w[2]))))
-            .collect();
+        let rates = if parameters {
+            (weights.iter())
+                .flat_map(|(i, w)| (0..3).map(move |k| (3 * i + k, k, *w)))
+                .map(|(p, k, w)| (p, turn(&axis(k, way * w[4]), &axis(k, w[2]))))
+                .collect()
+        } else {
+            Vec::new()
+        };
         // It changes along the surface as it does a little further on.
         let all = net.grid.breaks(1);
-        let beside = self.normal_motion(u, v + way * 1e-6 * (all[all.len() - 1] - all[0]));
+        let beside = self.normal_field(u, v + way * 1e-6 * (all[all.len() - 1] - all[0]));
         NormalMotion {
             n,
             nu: beside.nu,
@@ -1717,8 +1775,7 @@ impl Surface<f64> {
         }
     }
 
-    fn framed_motion(&self, u: f64, v: f64) -> NormalMotion {
-        let axis = |k: usize, w: f64| std::array::from_fn(|m| if m == k { w } else { 0.0 });
+    fn framed_motion(&self, u: f64, v: f64, parameters: bool) -> NormalMotion {
         let (su, cu) = u.sin_cos();
         // Components along x, y and z, then their rates in u, v and b.
         let zero3 = [0.0; 3];
@@ -1736,7 +1793,9 @@ impl Surface<f64> {
                 let side = sv / (a * a + c * c).sqrt();
                 let n = [cu * cv + su * side * c, su * cv - cu * side * c, side * a];
                 let rate = |k: usize| -> P { n.map(|x| x.d[k]) };
-                bends = vec![(12, rate(2)), (14, rate(3))];
+                if parameters {
+                    bends = vec![(12, rate(2)), (14, rate(3))];
+                }
                 [n.map(|x| x.v), rate(0), rate(1), zero3]
             }
             Kind::Plane => [[0.0, 0.0, 1.0], zero3, zero3, zero3],
@@ -1766,11 +1825,13 @@ impl Surface<f64> {
             std::array::from_fn(|m| c[0] * self.x[m] + c[1] * self.y[m] + c[2] * self.z[m])
         };
         let mut rates = Vec::new();
-        for (i, w) in c.iter().enumerate() {
-            rates.extend((0..3).map(|k| (3 * (i + 1) + k, axis(k, *w))));
+        if parameters {
+            for (i, w) in c.iter().enumerate() {
+                rates.extend((0..3).map(|k| (3 * (i + 1) + k, axis(k, *w))));
+            }
+            rates.push((13, mix(&db)));
+            rates.extend(bends.iter().map(|(k, d)| (*k, mix(d))));
         }
-        rates.push((13, mix(&db)));
-        rates.extend(bends.iter().map(|(k, d)| (*k, mix(d))));
         NormalMotion {
             n: mix(&c),
             nu: mix(&du),
@@ -1791,6 +1852,52 @@ impl<const N: usize> Jet<Jet<f64, N>, 2> {
         Jet {
             v,
             d: [Jet::cst(0.0); 2],
+        }
+    }
+}
+
+#[test]
+fn partial_motion_matches_full_motion() {
+    let frame = [
+        2.0, -1.0, 0.5, 0.6, 0.8, 0.0, -0.8, 0.6, 0.0, 0.0, 0.0, 1.0, 2.0, 0.4, 0.3,
+    ];
+    let kinds = [
+        Kind::Plane,
+        Kind::Cylinder,
+        Kind::Cone,
+        Kind::Sphere,
+        Kind::Torus,
+        Kind::Helix,
+    ];
+    let grid = Grid::uniform([1, 1], [2, 2]);
+    let poles = vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [1., 1., 0.2]];
+    let spline = Surface::spline(Arc::new(grid), poles).value();
+    let framed = kinds.map(|kind| Surface::from_frame(kind, frame));
+    let bits = |p: P| p.map(f64::to_bits);
+    for s in framed.iter().chain([&spline]) {
+        for (u, v) in [(0., 0.), (0.37, 0.61), (1., 1.)] {
+            let full = s.motion(u, v);
+            let expected: Vec<_> = full.rates.iter().map(|r| (r.param, bits(r.p))).collect();
+            let mut found = Vec::new();
+            s.position_rates(u, v, |i, p| found.push((i, bits(p))));
+            assert_eq!(found, expected, "{:?} at ({u}, {v})", s.kind);
+            let all = s.normal_motion(u, v);
+            let field = s.normal_field(u, v);
+            assert!(field.rates.is_empty());
+            assert_eq!(
+                [field.n, field.nu, field.nv].map(bits),
+                [all.n, all.nu, all.nv].map(bits)
+            );
+            if s.net.is_none() {
+                let subset = s.frame_motion(u, v, [1, 7, 12, 14].into_iter());
+                for r in subset.rates {
+                    let other = &full.rates[r.param];
+                    assert_eq!(
+                        [r.p, r.su, r.sv].map(bits),
+                        [other.p, other.su, other.sv].map(bits)
+                    );
+                }
+            }
         }
     }
 }

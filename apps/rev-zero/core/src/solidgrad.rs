@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use openrscad_geom::Mesh;
 use rev_zero_replicad::{Error, Program, Scripts};
-use rev_zero_solidgrad::{Session, Shape as Solid};
+use rev_zero_solidgrad::{Session, Shape as Solid, Stopped, stopping};
 use serde_json::Value;
 
 use crate::claims::exactly::Skin;
@@ -30,7 +30,7 @@ use crate::second::Volume;
 use crate::source::Parameter;
 use crate::values::{ModelFacts, RuleNow};
 
-const IDENTITY: Identity = Identity { id: "solidgrad", version: "SolidGrad 0.11.0, 3d8de71" };
+const IDENTITY: Identity = Identity { id: "solidgrad", version: "SolidGrad 0.11.0, 81c6c22, Rev0 1" };
 
 pub(crate) struct SolidGrad {
     scripts: Scripts,
@@ -82,7 +82,7 @@ fn placed_at(solid: &Solid) -> Matrix {
 
 /// Triangles where the solid is.
 fn mesh(solid: &Solid, fineness: Fineness) -> Result<Mesh, EngineError> {
-    let made = solid.mesh(solid.pieces(fineness.stray, fineness.turn)).map_err(failed)?;
+    let made = solid.mesh(fineness.stray, fineness.turn).map_err(failed)?;
     Ok(Mesh { verts: made.points, tris: made.triangles })
 }
 
@@ -97,12 +97,20 @@ fn append(all: &mut Mesh, solid: &Solid, Mesh { verts, tris }: &Mesh) {
     }));
 }
 
+/// The same for the kernel, which also asks it within a step.
+fn stopped(stop: &Stop) -> Stopped {
+    let stop = stop.clone();
+    Arc::new(move || stop.check().is_err())
+}
+
 /// Side by side in one mesh.
 fn together(solids: &[Arc<Solid>], fineness: Fineness, stop: &Stop) -> Result<Mesh, EngineError> {
     let mut all = Mesh { verts: Vec::new(), tris: Vec::new() };
     for solid in solids {
         stop.check()?;
-        append(&mut all, solid, &mesh(solid, fineness)?);
+        let made = stopping(stopped(stop), || mesh(solid, fineness));
+        stop.check()?;
+        append(&mut all, solid, &made?);
     }
     Ok(all)
 }
@@ -139,8 +147,13 @@ impl SolidGrad {
     }
 
     fn build(&self, program: &Program, values: &str, stop: &Stop) -> Result<Model, Error> {
-        self.session.begin();
-        let (parts, echoes) = self.scripts.run(program, values, &|| stop.check().is_err())?;
+        self.session.begin(stopped(stop));
+        let ran = self.scripts.run(program, values, &|| stop.check().is_err());
+        // The script may have told of a step that gave up as if it were a fault of the model.
+        if stop.check().is_err() {
+            return Err(Error::Stopped);
+        }
+        let (parts, echoes) = ran?;
         let (mut warnings, echoes) = told(echoes);
         let lost = || Error::Failed("The parts of the model were lost".to_owned());
         let parts: Vec<Value> = serde_json::from_str(&parts).map_err(|_| lost())?;
@@ -227,7 +240,7 @@ impl Model {
     /// For all the parts together, as with Replicad.
     fn fineness(&self) -> Fineness {
         let (mut low, mut high_) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-        for [from, to] in self.solids().iter().map(|solid| solid.bounds()) {
+        for [from, to] in self.solids().iter().map(|solid| solid.around()) {
             for axis in 0..3 {
                 low[axis] = low[axis].min(from[axis]);
                 high_[axis] = high_[axis].max(to[axis]);

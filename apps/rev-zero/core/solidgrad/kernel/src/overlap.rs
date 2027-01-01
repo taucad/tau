@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! Tells whether an outline runs into itself on its way along a path.
 //!
 //! Two stretches of the way are apart if the outline halfway along one is further from
@@ -8,9 +9,15 @@
 
 use crate::error::{Error, Result};
 use crate::path::{Station, Track, Way};
+use crate::stop;
 use crate::vec3::{add, along, cross, dist, dot, norm, scale, sub, unit, P};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 type Outline = Vec<Vec<[f64; 2]>>;
+/// What is known of a stretch, by the bits of its two ends.
+type Known<T> = RefCell<HashMap<[u64; 2], T>>;
 
 /// Stretches are not divided below this share of the whole.
 const SHORT: f64 = 1e-5;
@@ -27,6 +34,9 @@ struct Ride<'a> {
     /// The axes at the end of a closed path, each by those at its start. A twist can
     /// bring the outline back turned onto itself.
     back: [[f64; 2]; 2],
+    /// Every stretch is compared with many others, and looks the same to each.
+    middles: Known<Rc<Middle>>,
+    folds: Known<bool>,
 }
 
 /// A stretch from `from` to `to`, counted in layers.
@@ -34,6 +44,12 @@ struct Ride<'a> {
 struct Part {
     from: f64,
     to: f64,
+}
+
+impl Part {
+    fn key(self) -> [u64; 2] {
+        [self.from, self.to].map(f64::to_bits)
+    }
 }
 
 /// The outline at the middle of a stretch.
@@ -108,7 +124,16 @@ impl Ride<'_> {
         p.from + (p.to - p.from) * (1e-6 + share * (1.0 - 2e-6))
     }
 
-    fn middle(&self, p: Part) -> Middle {
+    fn middle(&self, p: Part) -> Rc<Middle> {
+        if let Some(known) = self.middles.borrow().get(&p.key()) {
+            return Rc::clone(known);
+        }
+        let made = Rc::new(self.make_middle(p));
+        self.middles.borrow_mut().insert(p.key(), Rc::clone(&made));
+        made
+    }
+
+    fn make_middle(&self, p: Part) -> Middle {
         let station = self.station(self.at(p, 0.5));
         let mut moves: f64 = 0.0;
         for k in [0.0, 0.25, 0.75, 1.0] {
@@ -128,6 +153,15 @@ impl Ride<'_> {
 
     /// Whether the outline cannot meet itself within a stretch.
     fn unfolds(&self, p: Part) -> bool {
+        if let Some(known) = self.folds.borrow().get(&p.key()) {
+            return *known;
+        }
+        let found = self.look_for_folds(p);
+        self.folds.borrow_mut().insert(p.key(), found);
+        found
+    }
+
+    fn look_for_folds(&self, p: Part) -> bool {
         let mid = self.station(self.at(p, 0.5));
         let (x, z) = (unit(&mid.x), unit(&cross(&mid.x, &mid.y)));
         let y = cross(&z, &x);
@@ -293,6 +327,7 @@ impl Ride<'_> {
             Err(Error::Touching { what, at })
         };
         while let Some(p) = alone.pop() {
+            stop::check()?;
             if self.unfolds(p) {
                 continue;
             }
@@ -305,6 +340,7 @@ impl Ride<'_> {
         }
         let mut count = 0;
         while let Some((a, b)) = pairs.pop() {
+            stop::check()?;
             count += 1;
             if count > 200_000 {
                 return refuse(a);
@@ -312,6 +348,10 @@ impl Ride<'_> {
             let (m, k) = (self.middle(a), self.middle(b));
             let gap = dist(&m.station.o, &k.station.o) - m.radius - k.radius;
             if gap > m.moves + k.moves || self.mitred(a, b) || self.joined(a, b) {
+                continue;
+            }
+            let far = m.moves + k.moves;
+            if self.between(&m, &k, false) > far {
                 continue;
             }
             // Both together, if they lie next to each other.
@@ -334,16 +374,10 @@ impl Ride<'_> {
             if near {
                 continue;
             }
-            let tiny = (a.to - a.from).max(b.to - b.from) < SHORT * whole;
-            let far = m.moves + k.moves;
-            let mut free = self.between(&m, &k, false) > far;
-            if !free && far < 0.05 * self.reach {
-                free = self.between(&m, &k, true) > far;
-            }
-            if free {
+            if far < 0.05 * self.reach && self.between(&m, &k, true) > far {
                 continue;
             }
-            if tiny {
+            if (a.to - a.from).max(b.to - b.from) < SHORT * whole {
                 return refuse(a);
             }
             // Divide the one that moves more.
@@ -386,6 +420,8 @@ pub(crate) fn check(
         slack: [sag(96.0), sag(24.0)],
         reach,
         closed,
+        middles: Known::default(),
+        folds: Known::default(),
     }
     .check()
 }

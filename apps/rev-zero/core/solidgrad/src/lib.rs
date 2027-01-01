@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use solidgrad_kernel::{Placement, Solid, Var};
+pub use solidgrad_kernel::{Stopped, stopping};
 
 /// Three rows of a matrix. The fourth is 0, 0, 0, 1.
 pub type Placed = [[f64; 4]; 3];
@@ -58,21 +59,16 @@ impl Shape {
         Arc::clone(self.here.get_or_init(make))
     }
 
-    /// The outer surface where the shape was made, with this many straight pieces to a circle.
-    pub fn mesh(&self, pieces: usize) -> Result<Mesh, String> {
-        let mesh = quietly(|| self.base.mesh(pieces).map_err(|error| error.to_string()))?;
+    /// The outer surface where the shape was made. No triangle strays from it by more than `stray` mm, and neighbours turn
+    /// by no more than `turn` radians. Each surface gets what its own size needs, so a small rounding on a large part does not
+    /// get as many triangles as the part.
+    pub fn mesh(&self, stray: f64, turn: f64) -> Result<Mesh, String> {
+        let each: Vec<usize> = describe::radii(&self.base).into_iter().map(|radius| pieces(radius, stray, turn)).collect();
+        let most = each.iter().copied().max().unwrap_or(pieces(0.0, stray, turn));
+        let made = quietly(|| self.base.mesh_each(most, &each).map_err(|error| error.to_string()));
+        // Where surfaces nearly touch, their triangles may only fit together if all are as fine.
+        let mesh = made.or_else(|_| quietly(|| self.base.mesh(most).map_err(|error| error.to_string())))?;
         Ok(Mesh { points: mesh.positions, triangles: mesh.triangles })
-    }
-
-    /// How many straight pieces a circle needs, so that none strays by more than `stray` mm or turns by more than `turn`
-    /// radians.
-    #[must_use]
-    pub fn pieces(&self, stray: f64, turn: f64) -> usize {
-        let largest = describe::largest_radius(&self.base);
-        let share = (stray / largest.max(1e-9)).clamp(0.0, 1.0);
-        let by_stray = std::f64::consts::PI / (1.0 - share).acos().max(1e-3);
-        let by_turn = std::f64::consts::TAU / turn;
-        by_stray.max(by_turn).ceil().clamp(12.0, 180.0) as usize
     }
 
     /// Whether its place turns it inside out.
@@ -81,11 +77,15 @@ impl Shape {
         placement(&self.placed).mirror
     }
 
-    /// The corners of the box around it, where it is.
-    pub fn bounds(&self) -> [[f64; 3]; 2] {
-        let solid = self.solid();
-        let tight = quietly(|| describe::bounds(&solid));
-        tight.unwrap_or([solid.bounds.lo, solid.bounds.hi])
+    /// The corners of a box that holds it where it is. It may be somewhat larger than it has to be: this is asked for every
+    /// copy after every move of a slider, and the smallest box takes longer to find than most shapes take to make.
+    #[must_use]
+    pub fn around(&self) -> [[f64; 3]; 2] {
+        let (low, high) = (self.base.bounds.lo, self.base.bounds.hi);
+        let end = |row: &[f64; 4], pick: fn(f64, f64) -> f64| {
+            (0..3).map(|axis| pick(row[axis] * low[axis], row[axis] * high[axis])).sum::<f64>() + row[3]
+        };
+        [self.placed.each_ref().map(|row| end(row, f64::min)), self.placed.each_ref().map(|row| end(row, f64::max))]
     }
 
     /// Volume in mm³.
@@ -105,6 +105,14 @@ impl Shape {
     pub fn step(&self) -> Result<String, String> {
         quietly(|| self.solid().to_step().map_err(|error| error.to_string()))
     }
+}
+
+/// How many straight pieces a circle needs, so that none strays by more than `stray` mm or turns by more than `turn` radians.
+fn pieces(radius: f64, stray: f64, turn: f64) -> usize {
+    let share = (stray / radius.max(1e-9)).clamp(0.0, 1.0);
+    let by_stray = std::f64::consts::PI / (1.0 - share).acos().max(1e-3);
+    let by_turn = std::f64::consts::TAU / turn;
+    by_stray.max(by_turn).ceil().clamp(12.0, 180.0) as usize
 }
 
 fn placement(placed: &Placed) -> Placement {
@@ -161,6 +169,8 @@ pub struct Session {
     kept: Mutex<Kept>,
     /// By the word that the script side has for them.
     spent: Mutex<HashMap<String, Spent>>,
+    /// Says that nobody waits for this run any more.
+    stopped: Mutex<Option<Stopped>>,
     /// How many rates each step works out beside its shape.
     rates: usize,
 }
@@ -189,12 +199,19 @@ impl Session {
         all.longest = all.longest.max(took);
     }
 
+    fn stopped(&self) -> Stopped {
+        let stopped = self.stopped.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        stopped.unwrap_or_else(|| Arc::new(|| false))
+    }
+
     fn kept(&self) -> MutexGuard<'_, Kept> {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A new run of a model begins. Lets go of what the last two did not use.
-    pub fn begin(&self) {
+    /// A new run of a model begins. Lets go of what the last two did not use. Once `stopped` says that nobody waits for it, a
+    /// step gives up half way.
+    pub fn begin(&self, stopped: Stopped) {
+        *self.stopped.lock().unwrap_or_else(PoisonError::into_inner) = Some(stopped);
         let mut kept = self.kept();
         kept.run += 1;
         let run = kept.run;
@@ -219,14 +236,14 @@ impl Session {
         let began = Instant::now();
         let (mut kind, mut is_made) = (String::new(), true);
         read::carry(self.rates);
-        let answer = quietly(|| {
+        let answer = stopping(self.stopped(), || quietly(|| {
             let step: Value = serde_json::from_str(asked).map_err(|error| error.to_string())?;
             step["op"].as_str().unwrap_or_default().clone_into(&mut kind);
             match describe::answer(self, &step) {
                 Some(answer) => answer,
                 None => self.make(asked, &step, &mut is_made).map(Value::String),
             }
-        });
+        }));
         self.count(&kind, is_made, began.elapsed());
         match answer {
             Ok(value) => json!({ "ok": value }),
@@ -259,6 +276,10 @@ impl Session {
         }
         // The names of the shapes that go in are part of the step, so its name says all of them.
         let made = quietly(|| steps::make(self, step, name(asked))).map(Arc::new);
+        // What a step came to that gave up says nothing about the next time it is asked for.
+        if self.stopped()() {
+            return made.and(Err("Nobody waits for this any more".to_owned()));
+        }
         let mut kept = self.kept();
         let run = kept.run;
         kept.shapes.insert(title.clone(), (made.clone(), run));

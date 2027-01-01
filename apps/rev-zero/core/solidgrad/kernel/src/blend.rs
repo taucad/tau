@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! Rolling-ball fillets and chamfers.
 //!
 //! The centre of a ball that rolls along an edge and touches both faces moves
@@ -8,9 +9,9 @@
 
 use crate::ball;
 use crate::boolean::{boolean, Op};
-use crate::curve::{meet, settle, Curve, Junction, Sample};
+use crate::curve::{meet, settle, Curve, Feet, Junction, Sample};
 use crate::error::{Error, Result};
-use crate::intersect::{intersect_where, junction, Near};
+use crate::intersect::{between, intersect_where, junction, Near};
 use crate::law::Law;
 use crate::measure::{gauss, slopes};
 use crate::primitive::{face, record, CURVE_TOL};
@@ -18,6 +19,8 @@ use crate::scalar::{Real, Var};
 use crate::sketch::{direction, extrude, Frame, Side};
 use crate::solid::{Coedge, Edge, Face, Solid, SurfaceRecord, Vertex};
 use crate::spline::Grid;
+use crate::spread;
+use crate::stop;
 use crate::surface::{u_rate, Kind, Surface, IDENTITY};
 use crate::vec3::{add, along, cross, dist, dot, norm, scale, solve3, sub, unit, Bounds, P, V3};
 use std::cell::RefCell;
@@ -267,20 +270,26 @@ impl Path {
             on,
             marks: vec![0.0],
         };
+        let mut feet = None;
         for i in 1..out.curve.nodes.len() {
             let (a, b) = (out.curve.nodes[i - 1].t, out.curve.nodes[i].t);
-            let next = out.marks[i - 1] + out.length_between(a, b)?;
+            let next = out.marks[i - 1] + out.length_between(a, b, 8, &mut feet)?;
             out.marks.push(next);
         }
         Ok(out)
     }
-    fn length_between(&self, a: f64, b: f64) -> Result<f64> {
+    /// The length from `a` to `b`, by `count` points. The closest points at the last one
+    /// are left in `feet`.
+    fn length_between(&self, a: f64, b: f64, count: usize, feet: &mut Feet) -> Result<f64> {
         let half = 0.5 * (b - a);
         let mut sum = 0.0;
-        for (x, w) in gauss(8) {
-            sum += w * half * self.eval(a + half * (1.0 + x))?.speed;
+        for (x, w) in gauss(count) {
+            sum += w * half * self.eval_next(a + half * (1.0 + x), feet)?.speed;
         }
         Ok(sum)
+    }
+    fn eval_next(&self, t: f64, feet: &mut Feet) -> Result<Sample> {
+        self.curve.eval_next(&self.on[0], &self.on[1], t, feet)
     }
     fn eval(&self, t: f64) -> Result<Sample> {
         self.curve.eval(&self.on[0], &self.on[1], t)
@@ -301,15 +310,21 @@ impl Path {
         let (a, b) = (self.curve.nodes[i].t, self.curve.nodes[i + 1].t);
         let share = (s - self.marks[i]) / (self.marks[i + 1] - self.marks[i]);
         let mut t = a + share * (b - a);
+        let mut feet = None;
+        // The length up to where the last step started. What a short step adds to it takes
+        // few points.
+        let (mut from, mut length, mut count) = (a, self.marks[i], 8);
         for _ in 0..6 {
-            let off = self.marks[i] + self.length_between(a, t)? - s;
-            let step = off / self.eval(t)?.speed;
+            length += self.length_between(from, t, count, &mut feet)?;
+            let step = (length - s) / self.eval_next(t, &mut feet)?.speed;
+            from = t;
             t -= step;
             if step.abs() < 1e-13 * total {
                 break;
             }
+            count = if step.abs() < 1e-2 * (b - a) { 3 } else { 8 };
         }
-        self.eval(t)
+        self.eval_next(t, &mut feet)
     }
     /// The length at which the curve passes nearest to a point.
     fn nearest(&self, p: &P) -> Result<f64> {
@@ -1838,11 +1853,15 @@ impl Rail<'_> {
         }
         // Points of the surface keep their share of its length, so that their
         // rates are those of the surface that is made for other parameters.
-        let sliding = self.sliding()?;
+        let sliding = match self.count {
+            0 => None,
+            _ => Some(self.sliding()?),
+        };
         let slid = |s: f64| -> Result<Section> {
             let x = self.path.at(s)?;
             let mut rates = self.sideways(&x)?;
-            for (r, by) in rates.iter_mut().zip(sliding.at(s)) {
+            let by = sliding.iter().flat_map(|sliding| sliding.at(s));
+            for (r, by) in rates.iter_mut().zip(by) {
                 *r = along(r, by, &x.tangent);
             }
             self.section_at(s, &x, &rates)
@@ -1854,6 +1873,7 @@ impl Rail<'_> {
             let grid = Grid::along(DEGREE, &knots, self.closed, [rise, tall]);
             let nodes = grid.nodes(0);
             for u in &nodes {
+                stop::check()?;
                 if let Entry::Vacant(e) = known.entry(u.to_bits()) {
                     e.insert(slid(at(*u))?);
                 }
@@ -2701,6 +2721,7 @@ fn stage(solid: &Solid, edges: &[usize], shapes: &[&Shape], feature: &str) -> Re
     };
     // Surfaces of each rail: the blend, then a fence on each side.
     let mut made: Vec<([usize; 3], f64, Bounds)> = Vec::new();
+    let mut spans = Vec::new();
     for (i, r) in rails.iter().enumerate() {
         let mut span = r.core;
         if !r.closed {
@@ -2713,7 +2734,11 @@ fn stage(solid: &Solid, edges: &[usize], shapes: &[&Shape], feature: &str) -> Re
             }
             span = (all[0][0].min(all[0][1]), all[1][0].max(all[1][1]));
         }
-        let m = r.surfaces(span.0, span.1)?;
+        spans.push((r, span));
+    }
+    let surfaces = spread::each(&spans, |(r, span)| r.surfaces(span.0, span.1));
+    for (i, (r, m)) in rails.iter().zip(surfaces).enumerate() {
+        let m = m?;
         let name = match edges.get(i) {
             Some(e) => solid.edge_name(*e),
             None => {
@@ -2988,6 +3013,25 @@ fn stage(solid: &Solid, edges: &[usize], shapes: &[&Shape], feature: &str) -> Re
     let mut run_outs = Vec::new();
     let mut inserts: HashMap<(usize, usize, usize), Vec<Coedge>> = HashMap::new();
     let mut extra_faces: Vec<Face> = Vec::new();
+    // Where the blend of one edge meets that of the next. All of them are looked for at once.
+    let mut meetings = Vec::new();
+    for (v, around) in corners.iter().enumerate() {
+        let here = ends_at(around);
+        let skip = points[v] || cross_plane.contains_key(&v) || knots.contains_key(&v);
+        if let (false, [(i, end), (j, _)]) = (skip, &here[..]) {
+            let side = uneven.get(&v).map_or(0, |u| (u[0].0 != *i) as usize);
+            let (r, end) = [(i, end), (j, &here[1].1)][side];
+            let ends = [0, 1].map(|k| tips.get(&(*r, k, *end)).copied());
+            if let [Some(p), Some(q)] = ends {
+                let room = made[*i].2.union(&made[*j].2);
+                meetings.push((v, [made[*i].0[0], made[*j].0[0]], [p, q], room));
+            }
+        }
+    }
+    let joints = spread::each(&meetings, |(_, pair, ends, room)| {
+        joint(&out, *pair, *ends, room, size)
+    });
+    let mut joints: HashMap<usize, _> = meetings.iter().map(|m| m.0).zip(joints).collect();
     for (v, around) in corners.iter().enumerate() {
         let at = solid.vertices[v].p;
         let here = ends_at(around);
@@ -3101,8 +3145,9 @@ fn stage(solid: &Solid, edges: &[usize], shapes: &[&Shape], feature: &str) -> Re
                     let c = arc(&out, here[0], on)?;
                     push(&mut out, on, pair, c, ends)
                 } else {
-                    let room = made[i].2.union(&made[j].2);
-                    let (on, c, range) = joint(&out, pair, ends, &room, size)?;
+                    let found = joints.remove(&v);
+                    let (on, c, range) =
+                        found.ok_or(Error::Inconsistent("a corner was lost"))??;
                     let cap = push(&mut out, on, pair, c, ends);
                     out.edges[cap.edge].range = range;
                     cap
@@ -3578,22 +3623,20 @@ pub(crate) fn joint(
         let within = used && dist(c, &middle) < 0.75 * len + r;
         Ok(if within { Near::More } else { Near::Nothing })
     };
-    let search = |pad: f64| {
+    let around = |pad: f64| {
         let mut near = Bounds::empty();
         near.include(&p, pad * len);
         near.include(&q, pad * len);
-        let near = near.overlap(room, 0.2 * len).unwrap_or(near);
+        near.overlap(room, 0.2 * len).unwrap_or(near)
+    };
+    let search = |pad: f64| {
+        let near = around(pad);
         intersect_where(a, b, &near, size, CURVE_TOL * size, vec![], matters)
     };
-    // The surfaces may touch at a place beside the curve that is asked for.
-    let (curves, _) = match search(0.6) {
-        Err(Error::Tangent { .. }) => search(0.3)?,
-        found => found?,
-    };
-    for curve in curves {
+    let part = |curve: Curve| -> Result<Option<([usize; 2], Curve, (f64, f64))>> {
         let place = |x: &P| curve.nearest(a, b, x, 1e-7 * size);
         let (Some((s, _)), Some((t, _))) = (place(&p)?, place(&q)?) else {
-            continue;
+            return Ok(None);
         };
         let (curve, s, t) = if s <= t && !curve.closed || s < t && t - s < 0.5 * curve.length() {
             (curve, s, t)
@@ -3610,7 +3653,29 @@ pub(crate) fn joint(
             }
             (curve, s, t)
         };
-        return Ok((on, curve, (s, t)));
+        Ok(Some((on, curve, (s, t))))
+    };
+    // Mostly the curve can be followed from one end to the other. It is the one that is
+    // asked for if it stays as close to both as that one has to.
+    let direct = between(a, b, [p, q], &around(0.6), size, CURVE_TOL * size);
+    let close = |c: &Curve, (s, t): (f64, f64)| {
+        t - s < 1.5 * len
+            && (c.nodes.iter()).all(|n| n.t < s || n.t > t || dist(&n.p, &middle) < 0.75 * len)
+    };
+    if let Some(Ok(Some(found))) = direct.map(part) {
+        if close(&found.1, found.2) {
+            return Ok(found);
+        }
+    }
+    // The surfaces may touch at a place beside the curve that is asked for.
+    let (curves, _) = match search(0.6) {
+        Err(Error::Tangent { .. }) => search(0.3)?,
+        found => found?,
+    };
+    for curve in curves {
+        if let Some(found) = part(curve)? {
+            return Ok(found);
+        }
     }
     Err(lost)
 }

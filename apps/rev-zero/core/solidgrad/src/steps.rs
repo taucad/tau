@@ -14,6 +14,7 @@ fn because(what: &str) -> impl Fn(kernel::Error) -> String {
         kernel::Error::Tangent { at } => format!("SolidGrad could not {what}: two surfaces only just touch{}", near(at)),
         kernel::Error::Touching { what: part, at } => format!("SolidGrad could not {what}: {part} only just touches{}", near(at)),
         kernel::Error::Inconsistent(why) | kernel::Error::InvalidInput(why) => format!("SolidGrad could not {what}: {why}"),
+        kernel::Error::Stopped => format!("SolidGrad gave up before it could {what}"),
     }
 }
 

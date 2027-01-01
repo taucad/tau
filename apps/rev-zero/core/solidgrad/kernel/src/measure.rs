@@ -84,6 +84,18 @@ impl Measure {
 
 /// Gauss-Legendre nodes and weights on `[-1, 1]`.
 pub(crate) fn gauss(n: usize) -> Vec<(f64, f64)> {
+    // Orders through 24 cover the integration rules used by the kernel.
+    // A spline can request an arbitrary degree, so keep the cache bounded.
+    use std::sync::OnceLock;
+    type Rule = OnceLock<Vec<(f64, f64)>>;
+    static RULES: [Rule; 25] = [const { OnceLock::new() }; 25];
+    match RULES.get(n) {
+        Some(slot) => slot.get_or_init(|| make_rule(n)).clone(),
+        None => make_rule(n),
+    }
+}
+
+fn make_rule(n: usize) -> Vec<(f64, f64)> {
     (0..n)
         .map(|i| {
             let mut x = (std::f64::consts::PI * (i as f64 + 0.75) / (n as f64 + 0.5)).cos();
@@ -111,10 +123,11 @@ pub(crate) fn slopes(rule: &[(f64, f64)]) -> Vec<Vec<f64>> {
     let x: Vec<f64> = rule.iter().map(|r| r.0).collect();
     let n = x.len();
     let bary = |i: usize| -> f64 { (0..n).filter(|&k| k != i).map(|k| x[i] - x[k]).product() };
+    let products: Vec<_> = (0..n).map(bary).collect();
     let mut out = vec![vec![0.0; n]; n];
     for i in 0..n {
         for j in (0..n).filter(|&j| j != i) {
-            out[i][j] = bary(i) / bary(j) / (x[i] - x[j]);
+            out[i][j] = products[i] / products[j] / (x[i] - x[j]);
             out[i][i] -= out[i][j];
         }
     }
@@ -149,6 +162,13 @@ pub(crate) fn strip(breaks: &[f64], a: f64, b: f64) -> Vec<f64> {
     out
 }
 
+/// Surface parameters whose adjoints may be read after integration.
+enum Parameters {
+    Fixed,
+    Frame(Vec<usize>),
+    All,
+}
+
 pub(crate) struct Sums {
     /// Moments are taken about this fixed point, near the solid, so that they
     /// lose no digits when the solid is far from the origin.
@@ -157,7 +177,7 @@ pub(crate) struct Sums {
     /// The sum of the outward area vectors, which is zero for closed faces.
     open: [Total; 3],
     /// Which surfaces move with a design parameter. The others need no adjoint.
-    moves: Vec<bool>,
+    moves: Vec<Parameters>,
     /// Per surface, per surface parameter. Area gained as edges slide is apart.
     pub adjoint: Vec<Vec<Row>>,
     /// Area gained as each edge slides, per parameter of its two surfaces.
@@ -190,6 +210,7 @@ impl Sums {
             strip(&lines, a, b)
         });
         let along = gauss(12);
+        let across = gauss(s.v_order());
         for u in us.windows(2) {
             // Half a radian for surfaces that are round themselves.
             let least = if s.net.is_some() { f64::INFINITY } else { 0.5 };
@@ -200,7 +221,7 @@ impl Sums {
                     let u = u[0] + half * (2.0 * i as f64 + 1.0 + x);
                     for v in vs.windows(2) {
                         let reach = 0.5 * (v[1] - v[0]);
-                        for (y, wy) in gauss(s.v_order()) {
+                        for &(y, wy) in &across {
                             let v = v[0] + reach * (1.0 + y);
                             self.add_point(face, s, sense, u, v, weight * wx * half * wy * reach);
                         }
@@ -212,9 +233,10 @@ impl Sums {
 
     /// `Surface::motion`, without rates where nobody asks for them.
     fn motion(&self, face: usize, s: &Surface, u: f64, v: f64) -> Motion {
-        match self.moves[face] {
-            true => s.motion(u, v),
-            false => s.still(u, v),
+        match &self.moves[face] {
+            Parameters::Fixed => s.still(u, v),
+            Parameters::Frame(indices) => s.frame_motion(u, v, indices.iter().copied()),
+            Parameters::All => s.motion(u, v),
         }
     }
 
@@ -278,8 +300,22 @@ impl Solid {
         let _fit = fit::from(&[self]);
         // Faces that part can take others along, whose own numbers stay as they are.
         let moves = |s: &SurfaceRecord| {
-            let mut rates = (0..s.source.size()).flat_map(|i| &s.source.param(i).d);
-            !self.kinks.is_empty() || rates.any(|d| *d != 0.0)
+            let indices = 0..s.source.size();
+            let mut rates = indices.clone().flat_map(|i| &s.source.param(i).d);
+            if !self.kinks.is_empty() {
+                Parameters::All
+            } else if !rates.any(|d| *d != 0.0) {
+                Parameters::Fixed
+            } else if self.history.is_some() || s.shape.net.is_some() {
+                // A contact check may move the whole solid. Splines already
+                // restrict the rates to poles with local support.
+                Parameters::All
+            } else {
+                // Only finish() consumes these rows. Keep explicit zero rates
+                // too, so non-finite contributions propagate as before.
+                let needed = indices.filter(|&i| !s.source.param(i).d.is_empty());
+                Parameters::Frame(needed.collect())
+            }
         };
         let moves = self.surfaces.iter().map(moves).collect();
         let mut sums = Sums {
@@ -413,7 +449,8 @@ impl Solid {
         sums: &mut Sums,
     ) {
         let on = self.edges[edge].on;
-        if ![face, on[0], on[1]].iter().any(|s| sums.moves[*s]) {
+        let fixed = |s: usize| matches!(sums.moves[s], Parameters::Fixed);
+        if [face, on[0], on[1]].into_iter().all(fixed) {
             return;
         }
         let n = self.surfaces[face].shape.project(p).normal;
@@ -431,11 +468,16 @@ impl Solid {
         let (x, y) = (dot(&out, &a), dot(&out, &b));
         let share = [(x - c * y) / det, (y - c * x) / det];
         for i in 0..2 {
-            let motion = sums.motion(on[i], &self.surfaces[on[i]].shape, feet[i].u, feet[i].v);
-            for r in &motion.rates {
-                let swept = dot(&feet[i].normal, &r.p);
-                sums.slides[edge][i][r.param] += ds * share[i] * swept;
+            if fixed(on[i]) {
+                continue;
             }
+            let q = feet[i];
+            self.surfaces[on[i]]
+                .shape
+                .position_rates(q.u, q.v, |param, dp| {
+                    let swept = dot(&q.normal, &dp);
+                    sums.slides[edge][i][param] += ds * share[i] * swept;
+                });
         }
     }
 
@@ -570,5 +612,16 @@ impl Sums {
             out[5 + k] = g[5 + k] - c[j] * g[2 + i] - c[i] * g[2 + j] + c[i] * c[j] * g[0];
         }
         out
+    }
+}
+
+#[test]
+fn quadrature_retains_orders_above_the_cache_bound() {
+    for n in [2, 4, 8, 10, 12, 24, 29] {
+        let rule = gauss(n);
+        assert_eq!(rule, make_rule(n));
+        let power = 2 * n as i32 - 2;
+        let integral: f64 = rule.iter().map(|(x, w)| w * x.powi(power)).sum();
+        assert!((integral - 2.0 / (power + 1) as f64).abs() < 1e-13);
     }
 }

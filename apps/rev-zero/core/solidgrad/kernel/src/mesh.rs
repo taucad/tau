@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! Triangle meshes with exact rates.
 //!
 //! Every mesh point follows a rule that depends smoothly on the shape. Corners
@@ -13,9 +14,11 @@ use crate::measure::{gauss, slopes};
 use crate::patch::{way, Corner, Loop, Patch, Way};
 use crate::scalar::Var;
 use crate::solid::{Edge, Face, Solid, SurfaceRecord};
+use crate::stop;
 use crate::surface::{Kind, Surface};
 use crate::tape::{Tape, Terms, Terms3};
 use crate::vec3::{add, along, cross, dist, dot, norm, scale, sub, P};
+use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -195,8 +198,10 @@ struct Leg {
 
 struct Builder<'a> {
     solid: &'a Solid,
-    /// Largest turn of a direction across a mesh edge.
-    step: f64,
+    /// Largest turn of a direction across a mesh edge, for each surface.
+    steps: Vec<f64>,
+    /// Whether nothing on the solid changes with a parameter, so that no rates are needed.
+    still: bool,
     /// How many times more points each edge gets.
     plan: &'a Plan,
     /// The layout to follow, or else one is chosen.
@@ -343,6 +348,12 @@ fn halved(count: usize, turned: &[(f64, f64)], step: f64) -> Vec<f64> {
 impl Solid {
     /// A closed mesh in which a full circle has at least `segments` sides.
     pub fn mesh(&self, segments: usize) -> Result<Mesh> {
+        self.mesh_each(segments, &[])
+    }
+
+    /// A closed mesh in which a full circle on each surface has at least as many sides as
+    /// `each` says, and never more than `segments`. Edges follow the finer of their two sides.
+    pub fn mesh_each(&self, segments: usize, each: &[usize]) -> Result<Mesh> {
         let mut last = Error::InvalidInput("a circle needs at least three sides");
         if segments < 3 {
             return Err(last);
@@ -356,7 +367,7 @@ impl Solid {
         };
         loop {
             let mut failed = Vec::new();
-            match self.mesh_at(segments, &plan, None, &mut failed) {
+            match self.mesh_at(segments, each, &plan, None, &mut failed) {
                 Err(e @ Error::Inconsistent(_)) => last = e,
                 Err(e) => return Err(e),
                 Ok(mesh) => {
@@ -396,7 +407,7 @@ impl Solid {
             let most = around.iter().map(|&e| finer[e]).max().unwrap_or(FINEST);
             // Finer edges do not help a face that is itself too coarse.
             if segments < COARSE && (around.is_empty() || most >= 4) {
-                return self.mesh(2 * segments);
+                return self.mesh_each(2 * segments, &[]);
             }
             if most >= FINEST {
                 break;
@@ -689,7 +700,7 @@ impl Solid {
             split: HashSet::new(),
             beside: HashMap::new(),
         };
-        self.mesh_at(3, &plan, Some(&other.layout), &mut vec![])
+        self.mesh_at(3, &[], &plan, Some(&other.layout), &mut vec![])
     }
 
     /// Pairs of points that more than two triangles join. Where a wall is much
@@ -726,6 +737,7 @@ impl Solid {
     fn mesh_at(
         &self,
         segments: usize,
+        each: &[usize],
         plan: &Plan,
         like: Option<&Layout>,
         failed: &mut Vec<usize>,
@@ -742,13 +754,19 @@ impl Solid {
             );
         }
         let vertices = live.len();
+        let still = self.parameters() == 0;
         live.resize(vertices + 3 * self.vertices.len(), true);
-        let step = TAU / segments as f64;
-        let ruler = |s: &SurfaceRecord| [0, 1].map(|k| Ruler::new(&s.shape, k, step));
+        let sides = |s: usize| each.get(s).map_or(segments, |n| (*n).clamp(3, segments));
+        let steps: Vec<f64> = (0..self.surfaces.len())
+            .map(|s| TAU / sides(s) as f64)
+            .collect();
+        let ruler =
+            |(s, step): (&SurfaceRecord, &f64)| [0, 1].map(|k| Ruler::new(&s.shape, k, *step));
         let mut b = Builder {
             solid: self,
-            step,
-            rulers: self.surfaces.iter().map(ruler).collect(),
+            rulers: self.surfaces.iter().zip(&steps).map(ruler).collect(),
+            steps,
+            still,
             plan,
             like,
             shares: vec![],
@@ -1034,6 +1052,10 @@ impl Builder<'_> {
             Ok(([x.tangent, a.normal, b.normal], places, x.p))
         };
         let rulers = e.between.map(|s| &self.rulers[s]);
+        let [one, two] = e.between.map(|s| self.steps[s]);
+        let step = one.min(two);
+        // A turn counts by how much of what its surface allows it takes up.
+        let share = [1.0, step / one, step / two];
         let mut lengths = Vec::new();
         let (mut total, mut fastest): (f64, f64) = (0.0, 0.0);
         // How far the edge has turned at some distances along it.
@@ -1049,7 +1071,7 @@ impl Builder<'_> {
             while let Some((to, depth)) = todo.pop() {
                 let next = look(w[0] + to * (w[1] - w[0]))?;
                 let mut turn = (0..3)
-                    .map(|i| angle(&last.0[i], &next.0[i]))
+                    .map(|i| share[i] * angle(&last.0[i], &next.0[i]))
                     .fold(0.0, f64::max);
                 if turn > 0.5 && depth < 30 {
                     todo.extend([(to, depth + 1), (0.5 * (from + to), depth + 1)]);
@@ -1057,7 +1079,7 @@ impl Builder<'_> {
                 }
                 for (i, k) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
                     let gap = rulers[i][k].gap(last.1[i][k], next.1[i][k]);
-                    turn = turn.max(self.step * gap);
+                    turn = turn.max(step * gap);
                 }
                 total += turn;
                 turned.push((start + to * part, total));
@@ -1077,8 +1099,8 @@ impl Builder<'_> {
                 let finer = self.plan.finer[self.shares.len()];
                 // An edge that needs exactly a whole number of parts must not
                 // get one more through rounding.
-                let count = (turn / self.step - 0.1).ceil().max(least) as usize * finer;
-                let shares = halved(count, &turned, self.step / finer as f64);
+                let count = (turn / step - 0.1).ceil().max(least) as usize * finer;
+                let shares = halved(count, &turned, step / finer as f64);
                 self.beside(shares, |t| {
                     let (from, to) = e.range;
                     let round = e.ends.is_none();
@@ -1125,6 +1147,21 @@ impl Builder<'_> {
             return Ok(Run {
                 points: e.ends.unwrap().to_vec(),
             });
+        }
+
+        if self.still {
+            let (first, last) = match e.ends {
+                Some([a, b]) => (Some(a), Some(b)),
+                None => (None, None),
+            };
+            let mut points = Vec::with_capacity(count + 1);
+            points.extend(first);
+            for t in &marks[points.len()..count] {
+                let p = solid.sample(&e, *t)?.p;
+                points.push(self.point(p, &Terms3::default()));
+            }
+            points.push(last.unwrap_or(points[0]));
+            return Ok(Run { points });
         }
 
         // Rates. Points move with the surfaces across the edge. Along it they
@@ -1353,7 +1390,7 @@ impl Builder<'_> {
                     };
                     let from = uv[a][0];
                     let to = past(next, from);
-                    let step = self.step / self.finest(f) as f64;
+                    let step = self.steps[f.surface] / self.finest(f) as f64;
                     let count = match known {
                         Some(b) => b.1[fans.len()],
                         None => {
@@ -1414,20 +1451,19 @@ impl Builder<'_> {
             }
             Some(_) => return Err(Error::Inconsistent("a face changed its kind")),
             None => {
-                let step = self.step / self.finest(f) as f64;
+                let step = self.steps[f.surface] / self.finest(f) as f64;
                 let around = |axis: usize| {
                     let count = (TAU / step).ceil().max(3.0) as usize;
                     self.rulers[f.surface][axis].parts(0.0, TAU, count)
                 };
                 let (chart, walks) = lay_out(&s, f.sense, &mut uv, rims, &ends, &around)?;
-                let (middles, tris) =
-                    self.divide(&s, &self.rulers[f.surface], &uv, &points, &chart, walks)?;
+                let (middles, tris) = self.divide(&s, f.surface, &uv, &points, &chart, walks)?;
                 (chart, middles, tris)
             }
         };
         let begins = firsts.iter().map(|&i| uv[i]).collect();
         let mut places: Vec<[u32; 2]> = Vec::new();
-        if s.kind != Kind::Plane {
+        if s.kind != Kind::Plane && !self.still {
             for i in 0..edge_nodes {
                 let here = match tips.contains_key(&i) {
                     true => [0; 2],
@@ -1443,6 +1479,13 @@ impl Builder<'_> {
         }
         for (i, e) in chart.extra.iter().enumerate() {
             let q = uv[edge_nodes + i];
+            if self.still {
+                points.push(match e.twin == i {
+                    true => self.point(s.point(q[0], q[1]), &Terms3::default()),
+                    false => points[edge_nodes + e.twin],
+                });
+                continue;
+            }
             let mut slide = Vec::new();
             if e.tip {
                 slide = self.tip_slide(f.surface);
@@ -1462,6 +1505,10 @@ impl Builder<'_> {
         }
         let inner = edge_nodes + chart.extra.len();
         for (m, q) in middles.iter().zip(&uv[inner..]) {
+            if self.still {
+                points.push(self.point(s.point(q[0], q[1]), &Terms3::default()));
+                continue;
+            }
             let [a, b] = m.map(|c| places[c.node]);
             let here = [0, 1].map(|k| self.tape.push(&[(a[k], 0.5), (b[k], 0.5)]));
             places.push(here);
@@ -1470,6 +1517,13 @@ impl Builder<'_> {
         }
         let first = self.normals.len();
         for (i, q) in uv.iter().enumerate() {
+            if self.still {
+                let n = s.normal_field(q[0], q[1]).n;
+                self.normals.push(scale(&n, &f.sense));
+                let at = self.tape.push3(&Terms3::default());
+                self.normal_rates.push(at);
+                continue;
+            }
             let m = s.normal_motion(q[0], q[1]);
             let rate = [0, 1, 2].map(|k| {
                 let mut out = Vec::new();
@@ -1560,7 +1614,7 @@ impl Builder<'_> {
     fn divide(
         &self,
         s: &Surface,
-        rulers: &[Ruler; 2],
+        surface: usize,
         uv: &[[f64; 2]],
         points: &[usize],
         chart: &Chart,
@@ -1578,7 +1632,7 @@ impl Builder<'_> {
             let tip = (0..2).any(|i| tips[i] && ends[i] == Some(q[1]));
             let q = [q[0], if tip { 0.5 * (q[1] + middle) } else { q[1] }];
             let (su, sv) = s.tangents(q[0], q[1]);
-            let m = s.normal_motion(q[0], q[1]);
+            let m = s.normal_field(q[0], q[1]);
             for (k, (t, turn)) in [(su, m.nu), (sv, m.nv)].iter().enumerate() {
                 size[k] += norm(t) / n;
                 bend[k] += norm(turn) / n;
@@ -1589,7 +1643,7 @@ impl Builder<'_> {
             let at = || uv.iter().map(|q| q[k]);
             size[k] * (at().fold(f64::MIN, f64::max) - at().fold(f64::MAX, f64::min))
         };
-        let slight = 0.1 * self.step / wide(0).max(wide(1));
+        let slight = 0.1 * self.steps[surface] / wide(0).max(wide(1));
         let curved = [0, 1].map(|k| bend[k] / size[k] + slight);
         let most = curved[0].max(curved[1]);
         size = [0, 1].map(|k| size[k] * (curved[k] / most).max(0.25));
@@ -1604,7 +1658,7 @@ impl Builder<'_> {
         let middles = if s.kind == Kind::Plane {
             vec![]
         } else {
-            self.refine(s, rulers, chart, &mut patch, uv.to_vec(), points)?
+            self.refine(s, surface, chart, &mut patch, uv.to_vec(), points)?
         };
         let tris = patch.tris.iter().map(|t| t.map(|c| c.node)).collect();
         Ok((middles, tris))
@@ -1640,7 +1694,7 @@ impl Builder<'_> {
             .map(|x| dist(&x.0, &nodes[0].0))
             .fold(0.0, f64::max);
         // At a tip the tangents vanish, but the normal of each side does not.
-        let normal = |q: &[f64; 2]| s.normal_motion(q[0], q[1]).n;
+        let normal = |q: &[f64; 2]| s.normal_field(q[0], q[1]).n;
         let most = nodes.iter().map(|x| norm(&x.1)).fold(0.0, f64::max);
         let regular = nodes.iter().position(|x| norm(&x.1) > 0.5 * most);
         let way_up = regular.map_or(1.0, |i| dot(&nodes[i].1, &normal(&uv[i])).signum());
@@ -1673,12 +1727,13 @@ impl Builder<'_> {
     fn refine(
         &self,
         s: &Surface,
-        rulers: &[Ruler; 2],
+        surface: usize,
         chart: &Chart,
         patch: &mut Patch,
         mut uv: Vec<[f64; 2]>,
         points: &[usize],
     ) -> Result<Vec<[Corner; 2]>> {
+        let (step, rulers) = (self.steps[surface], &self.rulers[surface]);
         let barred = |a: Corner, b: Corner| {
             let ends = [a.node.min(b.node), a.node.max(b.node)].map(|n| points.get(n));
             let [Some(&p), Some(&q)] = ends else {
@@ -1687,22 +1742,33 @@ impl Builder<'_> {
             self.plan.split.contains(&[p.min(q), p.max(q)])
         };
         let place = |uv: &[[f64; 2]], c: Corner| chart.lapped(uv[c.node], c.lap);
+        // Every node is the end of several edges, and the middle of a long one becomes a node.
+        let normals: RefCell<HashMap<[u64; 2], P>> = RefCell::default();
+        let upright = |q: [f64; 2]| {
+            let key = q.map(f64::to_bits);
+            if let Some(known) = normals.borrow().get(&key) {
+                return *known;
+            }
+            let new = s.upright(q[0], q[1]);
+            normals.borrow_mut().insert(key, new);
+            new
+        };
         // How many times too long an edge is.
         let excess = |a: [f64; 2], b: [f64; 2]| -> f64 {
             if s.kind == Kind::Spline {
                 let mid = [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])];
-                let [a3, m3, b3] = [a, mid, b].map(|q| s.upright(q[0], q[1]));
+                let [a3, m3, b3] = [a, mid, b].map(upright);
                 let turn = angle(&a3, &m3) + angle(&m3, &b3);
                 let [a, b] = [a, b].map(|q| [0, 1].map(|k| rulers[k].at(q[k])));
                 let wide = (a[0] - b[0]).abs().max((a[1] - b[1]).abs());
-                return (turn / self.step).max(wide);
+                return (turn / step).max(wide);
             }
             if s.is_tube() {
                 // A helix turns less per radian the steeper it climbs.
                 let bend = s.a / s.a.hypot(s.c);
-                return (bend * (a[0] - b[0]).abs()).max((a[1] - b[1]).abs()) / self.step;
+                return (bend * (a[0] - b[0]).abs()).max((a[1] - b[1]).abs()) / step;
             }
-            (a[0] - b[0]).abs() * if s.kind == Kind::Cone { s.b.cos() } else { 1.0 } / self.step
+            (a[0] - b[0]).abs() * if s.kind == Kind::Cone { s.b.cos() } else { 1.0 } / step
         };
         // The rims are fixed here. Halving the edges beside a side that is too
         // long would never end: the new points would jump between one and two
@@ -1724,6 +1790,7 @@ impl Builder<'_> {
         let mut rounds = 30;
         let mut most = 2_000_000;
         while uv.len() < most {
+            stop::check()?;
             for e in patch.news() {
                 let [a, b] = [(e.0, 0), (e.1, e.2)].map(|(node, lap)| Corner { node, lap });
                 let mut long = excess(place(&uv, a), place(&uv, b));
@@ -1792,7 +1859,7 @@ impl Builder<'_> {
                 tris.clone()
             }
             Some(_) => return Err(Error::Inconsistent("a face changed its kind")),
-            None => self.scatter(&s, self.step / self.finest(f) as f64, &mut dirs, &sides)?,
+            None => self.scatter(&s, self.steps[f.surface], self.finest(f), &mut dirs, &sides)?,
         };
         points.resize(dirs.len(), usize::MAX);
         let first = self.normals.len();
@@ -1898,16 +1965,18 @@ impl Builder<'_> {
     fn scatter(
         &self,
         s: &Surface,
-        near: f64,
+        step: f64,
+        finest: usize,
         dirs: &mut Vec<P>,
         sides: &[(usize, usize)],
     ) -> Result<Vec<[usize; 3]>> {
+        let near = step / finest as f64;
         let edge_nodes = dirs.len();
         // Between poles that lie further apart than on a ball, points lie closer.
         let far = s.pole().map(|pole| pole / FRAC_PI_2);
         let poles = far.map_or(vec![], |_| vec![[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]);
-        let even = crate::ball::spread(self.step / far.unwrap_or(1.0).max(1.0));
-        let off = |q: &P| poles.is_empty() || norm(&[q[0], q[1], 0.0]) > 0.5 * self.step;
+        let even = crate::ball::spread(step / far.unwrap_or(1.0).max(1.0));
+        let off = |q: &P| poles.is_empty() || norm(&[q[0], q[1], 0.0]) > 0.5 * step;
         let spread = poles.iter().copied().chain(even.into_iter().filter(off));
         for q in spread {
             // Spread in the surface's own frame, so that the mesh turns with it.

@@ -20,7 +20,8 @@ structure signature and derived boxes, builds hierarchies over it, and casts ray
   of a Bézier face, so that the first hit cannot be told, it throws a `RangeError` instead of answering.
 - **The parametric artifact too.** `writeParametricArtifact` and `readParametricArtifact` wrap a table in the `TPA0`
   container of `tau.parametric/0` with its slots, word program, outputs and guards, and validate the capability rules,
-  outputs and caps on top of the table's rules.
+  outputs and caps on top of the table's rules. The names that `@taucad/scalar-core` bounds rounding by are an optional
+  section: an artifact without it is read, and every step of its program goes to the kernel.
 - **No kernel, no GPU.** The table holds no kernel type (an import test enforces it); its one dependency is the
   kernel-neutral `@taucad/scalar-core`, whose program and guard validators the artifact reader runs. SHA-256 is built
   in, so it runs synchronously in a browser worker, Node and Electron.
@@ -79,6 +80,7 @@ const artifact = writeParametricArtifact({
   program,
   outputs,
   guards,
+  names,
   checked,
 });
 if (!artifact.ok) {

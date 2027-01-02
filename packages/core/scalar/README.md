@@ -14,6 +14,8 @@ in 64-bit floats at every step of a drag, behind guards, without running the ker
   operator or `Math` function it names, in 64-bit floats. Guards are tested at every step with the margins of their
   source; a failed guard, a non-finite value, a structural parameter or a parameter with no slot sends the step to
   the kernel.
+- **No step that rounding may have moved.** Beside every register `planPreview` works out how far rounding may have put
+  it from the exact value. A step in which an output may be off by more than a millionth of its size goes to the kernel.
 - **Only what moved.** `createScalarEvaluator` runs only the instructions that depend on a slot that changed, and
   the program builder shares identical instructions and folds constants, so large programs stay cheap.
 - **One planner for every preview.** `planPreview` answers program, anchors or kernel lane for a parametric
@@ -61,6 +63,7 @@ const subject = {
       name: 'clearance',
     },
   ],
+  names: [], // no register is given, turned or solved
 } as const;
 
 const plan = planPreview(subject, { '/width': 50 });
@@ -204,6 +207,32 @@ These four are the only sources; a hand-written lift rule's guard is a `rule` gu
 register is finite and greater than its margin. A producer may write a larger margin, never a smaller one:
 `validateScalarGuards` reports a smaller one as `GUARD_INVALID`, and `planPreview` and `failedScalarGuards` test every guard with at
 least its source's margin, so a lowered margin never lets a guard pass. A guard's `name` is optional.
+
+### The bound of rounding, version 0
+
+Beside a register `v` stands `e`, and `v` is no farther than `e` from the number that exact arithmetic gives. Each
+instruction has one rule: what the bounds of its operands can do to the result, and one rounding. A divisor or a root
+that its bound lets come to zero leaves no bound; an angle that may cross the cut of `atan2` may be a whole turn off;
+where rounding may change which side `sel` takes, or the whole number of `floor`, the jump is added.
+
+`planPreview` sends a step to the kernel, with the cause `rounding`, where
+
+- an output's `e` is over 1e-6 of its size (of 1, for a smaller one) or over 1e-5,
+- a guard of source `rule` or `topology` less its `e` is not above zero, or
+- a program has no `names`: its producer said nothing of them.
+
+A producer names the registers whose rule would ask too much (`ScalarName`, one a register at most). A name that is left
+out makes a bound larger, never smaller; one that is wrong makes it wrong.
+
+| Name     | The register                                                 | Its bound                                                                               |
+| -------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `given`  | a number that the script computed and hands to the kernel    | 0: the kernel gets the same double                                                      |
+| `turn`   | an angle less whole turns, held to its branch by a guard     | that of the angle, without the jump at the cut, while the guard holds                   |
+| `solved` | a coordinate of a point from a solve that is run to its root | the limit of the residual times the root of the number of equations, over the isolation |
+
+`specs/lean/Bound.lean` proves it by induction over the program, from assumptions that it names: each operation rounds once,
+the error and the slopes of the library functions (`bound.test.ts` holds both against more digits, on the engine that runs it),
+and no underflow. It says that a formula was worked out well, not that it is the right one.
 
 ## Environment
 

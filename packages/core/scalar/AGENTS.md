@@ -60,5 +60,6 @@ Keep this file limited to verified local entrypoints, invariants and checks. Put
 - The rewrite that calls the runtime is in `@taucad/replicad` (`packages/plugins/replicad/src/tracer/rewrite/`), with the tests that hold the two together: `boundary.test.ts`, `differential.test.ts`, `soundness.test.ts` and `examples.test.ts`. Run them after any change here; `SCALAR_SOUNDNESS=1` tries every combination.
 - `plan.test.ts` holds `planFieldPreview` (dev dependency `@taucad/field-core`) equal to an adapter over `planPreview`; field-core itself is not changed from here.
 - `NaN`: no rate, never 0. Change `specs/lean/Rates.lean` with `rates.ts`.
+- Change `specs/lean/Bound.lean` with `bound.ts`, a mutant for each rule. A new instruction needs a rule there, in the oracle and in `bound.test.ts`; without one a bound may be too small.
 
 Record durable project-specific facts here after verifying them in current source. Keep task progress in its existing execution record. Route learning candidates through the learning-maintenance owner above, promoting broader rules to their narrowest canonical owner.

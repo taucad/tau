@@ -1,7 +1,7 @@
 [
   {
-    "name": "scalar-core, every entry (measured 16.16 kB on 2026-12-29: rates of change)",
+    "name": "scalar-core, every entry (measured 18.32 kB on 2027-01-02: how far rounding may have moved a step; 16.16 kB on 2026-12-29 with rates of change, and 17.5 kB raised to 18.8 kB, within npm-policy § 7)",
     "path": "dist/**/*.mjs",
-    "limit": "17.5 kB"
+    "limit": "18.8 kB"
   }
 ]

@@ -39,8 +39,9 @@ numbers; it never predicts topology.
   difference, wherever a drag moves the circle (`specs/lean/Line.lean`).
 - **What a vertex is divided by stays off zero.** Where walls come to line up, or the axes of two round walls that touch
   come to meet, only rounding is left of the divisor, and the corner would be anywhere. There the drag goes to the kernel,
-  and past it the program draws again. So does a cone whose tip is turned by a parameter that also moves something else go
-  to the kernel: at a tip every angle is the same point (`specs/lean/Held.lean`).
+  and past it the program draws again. The place of an edge that a finder reads is held the same way. So is the tip of a
+  cone: every angle is the same point there, so a parameter that turns the cone and moves something else goes to the
+  kernel (`specs/lean/Held.lean`).
 - **A vertex follows its own shape.** Where its faces leave a vertex free, the extrusion or revolution that made one of
   them places it: by a point of its outline, or else by the diameter of its circle. Whatever else goes through the vertex
   at the base is then ignored. With neither, the planes that go through it at the base place it by chance, whichever

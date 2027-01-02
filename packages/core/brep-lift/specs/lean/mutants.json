@@ -398,5 +398,21 @@
     "find": "if (apart && !divided.has(apart.r)) {",
     "replace": "if (apart && divided.has(apart.r)) {",
     "test": "src/held.test.ts"
+  },
+  {
+    "id": "edge-of-walls-that-line-up",
+    "drift": "a finder reads the place of an edge whose two walls line up, which is what rounding leaves",
+    "file": "src/rules/finder.ts",
+    "find": "label, undefined, divisorRoom(math, sine));",
+    "replace": "label);",
+    "test": "src/finder.test.ts"
+  },
+  {
+    "id": "edge-of-two-rings-that-are-one",
+    "drift": "a finder reads the place of an edge between two rings that are one",
+    "file": "src/rules/finder.ts",
+    "find": "const room = max(sqrt(dd), abs(sub(a.radius, b.radius)));",
+    "replace": "const room = term(1);",
+    "test": "src/finder.test.ts"
   }
 ]

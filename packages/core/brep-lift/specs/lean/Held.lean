@@ -3,7 +3,7 @@ import Line
 /-!
 Held — what the lift chooses at the base and holds in every drag: the divisor of a vertex, and the way round of an outline
 (`packages/core/brep-lift/src/room.ts`, `divisorRoom` and `areaOf`; `src/solve.ts`, `linear` and `lineQuadric`;
-`src/vertices.ts`; `src/surfaces.ts`).
+`src/vertices.ts`; `src/surfaces.ts`; the edges of `src/rules/finder.ts`).
 
 A vertex of three planes is a quotient by the determinant of their normals. At the base that is over `leastDivisor`, and a
 drag may bring it to zero: two walls come to line up, and only rounding is left of it.

@@ -6,10 +6,11 @@
 import { evaluateScalarProgram, failedScalarGuards } from '@taucad/scalar-core';
 import { describe, expect, it } from 'vitest';
 
-import { finderClauseTolerance } from '#rules/finder.js';
+import { finderClauseTolerance, guardFinders } from '#rules/finder.js';
 import { liftInputOf, loadModel, loadTrace, slotValuesOf } from '#fixtures.test-support.js';
 import type { TraceInput } from '#fixtures.test-support.js';
 import { lift } from '#lift.js';
+import { arithmetic, createTape } from '#tape.js';
 import type { LiftNode, LiftResult, TracedOperation } from '#types.js';
 
 const box = loadModel('hollow-box');
@@ -175,5 +176,69 @@ describe('edge finder clauses on a solid of revolution', () => {
 
   it('compares with the documented tolerance', () => {
     expect(finderClauseTolerance).toBe(1e-6);
+  });
+});
+
+describe('the edge between two walls of a solid of revolution', () => {
+  /** Whether the guards of a finder on two walls about Z let the slot come to a value. */
+  const walls = (kind: 'cones' | 'rings', base: number) => {
+    const tape = createTape();
+    const math = arithmetic(tape);
+    const [slot, axis, origin] = [tape.slot(0, base), math.kv([0, 0, 1]), math.kv([0, 0, 0])];
+    const shapes =
+      kind === 'cones'
+        ? [math.term(1), slot].map((slope) => ({ kind: 'cone', p: origin, a: axis, r: math.term(9), slope }))
+        : [math.term(0), slot].map((height) => ({
+            kind: 'torus',
+            c: [origin[0], origin[1], height],
+            a: axis,
+            major: math.term(20),
+            minor: math.term(5),
+          }));
+    const surfaces = shapes.map((shape, index) => ({ label: `wall ${String(index)}`, shape }));
+    const steps = guardFinders({
+      tape,
+      input: { slots: [] },
+      resolve: () => undefined,
+      finders: [
+        {
+          operation: 'fillet',
+          elements: 'edges',
+          clauses: [{ rule: 'edges.inPlane', args: ['XY', 50] }],
+          operand: { surfaces },
+          consumes: [],
+        },
+      ],
+      blended: [],
+      exists: () => true,
+      offset: new Map(),
+    } as unknown as Parameters<typeof guardFinders>[0]);
+    let step = steps.next();
+    while (!step.done) {
+      step = steps.next();
+    }
+    const { guards, marks } = step.value;
+    expect(marks).toEqual([]);
+    return (value: number): string[] => {
+      const registers = tape.builder.follow([value])();
+      return guards
+        .filter(({ name, value: { r } }) => name.includes('the walls of') && !(registers[r]! > 1e-4))
+        .map(({ name }) => name);
+    };
+  };
+
+  it.each([
+    { kind: 'cones', base: 0, apart: [0.9, 1.1, 1 - 3e-6], one: [1 - 1e-6, 1 - 1e-12, 1, 1 + 1e-15] },
+    { kind: 'rings', base: 4, apart: [3, 1, 2e-4, -2e-4], one: [9e-5, 1e-9, 0] },
+  ] as const)('should be at no place where the two are one: $kind', ({ kind, base, apart, one }) => {
+    const failing = walls(kind, base);
+    for (const value of apart) {
+      expect(failing(value), String(value)).toEqual([]);
+    }
+    for (const value of one) {
+      expect(new Set(failing(value)), String(value)).toEqual(
+        new Set(['finder:fillet: the walls of edge wall 0 / wall 1 keep apart']),
+      );
+    }
   });
 });

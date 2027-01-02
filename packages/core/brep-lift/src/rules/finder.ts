@@ -11,7 +11,7 @@ import { arithmetic } from '#tape.js';
 import type { Arithmetic, Term, Tape, Vec, Vec2 } from '#tape.js';
 import { axisNamed, numbersOf, planeNormal, quoted } from '#rules/interpret.js';
 import type { Blended, FinderUse, LiftMark, Rim } from '#rules/interpret.js';
-import { trimOf, wallRoom } from '#room.js';
+import { divisorRoom, trimOf, wallRoom } from '#room.js';
 import { axisOf, meridianIn, revolvesAbout } from '#surfaces.js';
 import type { Axis, MeridianCircle, MeridianLine, RuleSurface } from '#surfaces.js';
 import type { LiftInput } from '#types.js';
@@ -34,6 +34,8 @@ type Element =
       label: string;
       /** For an edge at one of two roots: the discriminant, above zero while the edge exists. */
       exists?: Term;
+      /** What its place is divided by, as the guard of a divisor: where its two walls line up, the edge is anywhere. */
+      room?: Term;
     }>;
 
 /** Raised for what no guard describes. */
@@ -141,7 +143,8 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
     }));
     const out: Element[] = [];
     /** A circle edge by its radius and height. */
-    const circle = ([rho, z]: Vec2, label: string, exists?: Term): void => {
+    // oxlint-disable-next-line max-params -- its place, a label, whether it exists and what its place is divided by.
+    const circle = ([rho, z]: Vec2, label: string, exists?: Term, room?: Term): void => {
       if (rho.v > 1e-9) {
         out.push({
           kind: 'circle',
@@ -150,6 +153,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
           radius: rho,
           label,
           ...(exists ? { exists } : {}),
+          ...(room ? { room } : {}),
         });
       }
     };
@@ -157,7 +161,8 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       const across = cross2(a.direction, b.direction);
       if (Math.abs(across.v) >= 1e-12) {
         const t = div(cross2(sub2(b.point, a.point), b.direction), across);
-        circle(along2(a.point, a.direction, t), label);
+        const sine = div(across, mul(math.hypot(...a.direction), math.hypot(...b.direction)));
+        circle(along2(a.point, a.direction, t), label, undefined, divisorRoom(math, sine));
       }
     };
     const lineCircle = (a: MeridianLine, c: MeridianCircle, label: string): void => {
@@ -189,12 +194,14 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       const along = div(add(sub(ra, mul(b.radius, b.radius)), dd), mul(dd, 2));
       const h2 = sub(div(ra, dd), mul(along, along));
       const foot = along2(a.centre, d, along);
+      // Two circles are one where their centres and their radii are.
+      const room = max(sqrt(dd), abs(sub(a.radius, b.radius)));
       if (Math.abs(h2.v) < 1e-12 * (ra.v / dd.v + 1)) {
-        circle(foot, label);
+        circle(foot, label, undefined, room);
       } else if (h2.v > 0) {
         const h = sqrt(max(h2, term(0)));
-        circle([sub(foot[0], mul(d[1], h)), add(foot[1], mul(d[0], h))], label, h2);
-        circle([add(foot[0], mul(d[1], h)), sub(foot[1], mul(d[0], h))], label, h2);
+        circle([sub(foot[0], mul(d[1], h)), add(foot[1], mul(d[0], h))], label, h2, room);
+        circle([add(foot[0], mul(d[1], h)), sub(foot[1], mul(d[0], h))], label, h2, room);
       }
     };
     for (let i = 0; i < meridians.length; i += 1) {
@@ -325,6 +332,9 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         yield;
         let isChosen = true;
         const elementLabel = element.kind === 'face' ? element.surface.label : `edge ${element.label}`;
+        if (element.kind === 'circle' && element.room) {
+          pending.push({ name: `${label}: the walls of ${elementLabel} keep apart`, value: element.room });
+        }
         for (const clause of use.clauses) {
           const list = atoms(clause.rule, clause.args, element);
           const violation = (atom: Atom): Term =>

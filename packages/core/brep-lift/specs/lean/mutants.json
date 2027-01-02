@@ -310,5 +310,173 @@
     "find": "const sum = add(abs(b), root);",
     "replace": "const sum = math.sub(abs(b), root);",
     "test": "src/line.differential.test.ts"
+  },
+  {
+    "id": "corner-of-planes-that-line-up",
+    "drift": "three planes may come to line up, and a corner is what rounding leaves of them",
+    "file": "src/solve.ts",
+    "find": "holdDivisor(guard, label, det3(normals));",
+    "replace": "",
+    "test": "src/held.differential.test.ts"
+  },
+  {
+    "id": "line-of-planes-that-line-up",
+    "drift": "two planes may come to be one, and their line is what rounding leaves of them",
+    "file": "src/solve.ts",
+    "find": "holdDivisor(guard, label, det);",
+    "replace": "",
+    "test": "src/held.differential.test.ts"
+  },
+  {
+    "id": "line-held-by-the-sine",
+    "drift": "the sine between two planes is held, and not its square, which the line is divided by",
+    "file": "src/solve.ts",
+    "find": "holdDivisor(guard, label, det);",
+    "replace": "holdDivisor(guard, label, sqrt(det));",
+    "test": "src/held.differential.test.ts"
+  },
+  {
+    "id": "corner-along-its-plane",
+    "drift": "the line of a corner may come to run along the plane that ends it",
+    "file": "src/vertices.ts",
+    "find": "eq.holdDivisor(guard, label, steep);",
+    "replace": "",
+    "test": "src/held.test.ts"
+  },
+  {
+    "id": "divisor-of-one-sign",
+    "drift": "a divisor must keep its sign, which refuses drags that are right",
+    "file": "src/room.ts",
+    "find": "mul(abs(divisor), scalarGuardMargins.topology / leastDivisor)",
+    "replace": "mul(divisor, scalarGuardMargins.topology / leastDivisor)",
+    "test": "src/held.differential.test.ts"
+  },
+  {
+    "id": "area-of-the-chords",
+    "drift": "the area of an outline is that of its chords, so a slight arc may turn it over",
+    "file": "src/room.ts",
+    "find": "arc ? add(cross2(arc.c, sub2(b, a)), mul(mul(mul(arc.r, arc.r), arc.sweep), arc.turn)) : cross2(a, b),",
+    "replace": "cross2(a, b),",
+    "test": "src/held.differential.test.ts"
+  },
+  {
+    "id": "outline-of-three-turns-over",
+    "drift": "an outline of three sides with an arc may turn over",
+    "file": "src/rules/booleans.ts",
+    "find": "drawn.length < 4 &&",
+    "replace": "drawn.length < 3 &&",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "outline-of-two-turns-over",
+    "drift": "an outline of an arc and its chord may turn over",
+    "file": "src/rules/booleans.ts",
+    "find": "drawn.length > 1 &&",
+    "replace": "drawn.length > 2 &&",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "apex-of-any-angle",
+    "drift": "the apex of a cone that turns has the angle of what rounding leaves",
+    "file": "src/surfaces.ts",
+    "find": "Math.hypot(x.v, y.v) < 1e-7",
+    "replace": "Math.hypot(x.v, y.v) < 0",
+    "test": "src/held.test.ts"
+  },
+  {
+    "id": "cone-with-its-axis-anywhere",
+    "drift": "the axis of a cone may come to the x that the kernel chose at the base",
+    "file": "src/surfaces.ts",
+    "find": "(shape.kind !== 'cone' || x === -1)",
+    "replace": "shape.kind !== 'cone'",
+    "test": "src/held.test.ts"
+  },
+  {
+    "id": "contact-of-walls-about-one-axis",
+    "drift": "the axes of two walls that touch may meet, and the plane through both is what rounding leaves of it",
+    "file": "src/solve.ts",
+    "find": "if (apart && !divided.has(apart.r)) {",
+    "replace": "if (apart && divided.has(apart.r)) {",
+    "test": "src/held.test.ts"
+  },
+  {
+    "id": "edge-of-walls-that-line-up",
+    "drift": "a finder reads the place of an edge whose two walls line up, which is what rounding leaves",
+    "file": "src/rules/finder.ts",
+    "find": "label, undefined, divisorRoom(math, sine));",
+    "replace": "label);",
+    "test": "src/finder.test.ts"
+  },
+  {
+    "id": "edge-of-two-rings-that-are-one",
+    "drift": "a finder reads the place of an edge between two rings that are one",
+    "file": "src/rules/finder.ts",
+    "find": "const room = max(sqrt(dd), abs(sub(a.radius, b.radius)));",
+    "replace": "const room = term(1);",
+    "test": "src/finder.test.ts"
+  },
+  {
+    "id": "finder-direction-by-cosine",
+    "drift": "a clause on a direction holds while one less the cosine is small, which a small turn leaves it",
+    "file": "src/rules/finder.ts",
+    "find": "value: vlen(vcross(u, v)), kind: 'eq'",
+    "replace": "value: sub(1, abs(vdot(u, v))), kind: 'eq'",
+    "test": "src/held.differential.test.ts"
+  },
+  {
+    "id": "finder-outside-by-sine",
+    "drift": "a face that a clause leaves out may come nearer to it than before",
+    "file": "src/rules/finder.ts",
+    "find": ", off: sub(1, abs(vdot(u, v))) }",
+    "replace": " }",
+    "test": "src/finder.test.ts"
+  },
+  {
+    "id": "along-by-cosine",
+    "drift": "two constant directions run along one line where the cosine between them is nearly 1",
+    "file": "src/tape.ts",
+    "find": "length3(cross3(a, b)) < 1e-9",
+    "replace": "Math.abs(Math.abs(dot3(a, b)) - 1) < 1e-12",
+    "test": "src/held.test.ts"
+  },
+  {
+    "id": "identity-near-the-base",
+    "drift": "what is zero near the base is zero for every value, also a small number times a square",
+    "file": "src/lift.ts",
+    "find": "(tape.pieced(value) || !isOffFar(value, 1e-8))",
+    "replace": "true",
+    "test": "src/finder.test.ts"
+  },
+  {
+    "id": "seam-of-the-base",
+    "drift": "a seam that no rule names stays where the kernel had it at the base",
+    "file": "src/lift.ts",
+    "find": "if (spin && (record.kind === 'sphere' || (x === -1 && record.kind !== 'plane'))) {",
+    "replace": "if (spin && record.kind === 'sphere') {",
+    "test": "src/held.test.ts"
+  },
+  {
+    "id": "seam-by-the-turned-sum",
+    "drift": "a direction is the sum of the images of the axes by what it is on the axes, not on their images at the base",
+    "file": "src/surfaces.ts",
+    "find": "dot3(valuesOf(image), direction)",
+    "replace": "dot3([0, 1, 2].map((at) => Number(at === images.indexOf(image))) as unknown as Vec3, direction)",
+    "test": "src/held.differential.test.ts"
+  },
+  {
+    "id": "way-of-an-open-hollow",
+    "drift": "the hollow of a shell, whose sides need not meet, keeps the sign of its area",
+    "file": "src/rules/booleans.ts",
+    "find": "!outline.simple && !leaf.room && drawn",
+    "replace": "!outline.simple && drawn",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "identity-nearly-everywhere",
+    "drift": "what is next to nothing far from the base is not asked for again in a drag that goes further",
+    "file": "src/lift.ts",
+    "find": "(tape.pieced(value) || isOffFar(value, 1e-11))",
+    "replace": "tape.pieced(value)",
+    "test": "src/finder.test.ts"
   }
 ]

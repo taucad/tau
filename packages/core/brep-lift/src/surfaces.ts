@@ -5,7 +5,7 @@
  */
 import { handedness } from '#base.js';
 import type { BaseRecord } from '#base.js';
-import { dot3, isNear, length3, valuesOf } from '#tape.js';
+import { dot3, isAlong, isNear, length3, valuesOf } from '#tape.js';
 import type { Arithmetic, Term, Vec, Vec3 } from '#tape.js';
 import type { LiftFamilyName } from '#types.js';
 
@@ -54,6 +54,8 @@ export type RuleSurface = Readonly<{
   source?: RuleSurface;
   /** The extrusion or the revolution it comes from; a blend comes from none. */
   maker?: symbol | undefined;
+  /** What every turn of its solid does to a direction; none where nothing turned it. */
+  spin?: ((d: Vec) => Vec) | undefined;
   /** Of a blend between planes: other walls may cut its edge, so several faces of one part lie on it. */
   isPieced?: true;
 }>;
@@ -78,7 +80,7 @@ export type FramedRecord = Readonly<{ record: ScalarRecord; anchor: number; x: n
  * A guard sink: a value that must stay above the margin of its source. A guard whose value is an angle in radians
  * passes `radius`, the base length (mm) at which the angle moves a point: its margin is then the angle that moves such
  * a point by the source's margin, and never less than the source's margin (D30). Cosine guards (an axis keeping its
- * side, a finder's `1 − |cos|`) are dimensionless and take the source's margin as it stands.
+ * side, a finder's direction that stays another) are dimensionless and take the source's margin as it stands.
  */
 // oxlint-disable-next-line max-params -- a name, a value, its source and, for an angle, its radius.
 export type GuardSink = (name: string, value: Term, source: 'rule' | 'topology' | 'solve', radius?: number) => void;
@@ -144,8 +146,8 @@ export function createRecorder(
     const unit = vunit(shape.kind === 'plane' ? shape.n : shape.a);
     const d = vdot(unit, kv(base.z));
     const sign = Math.sign(d.v) || 1;
-    // A cone's axis is held by its other guards.
-    const side = shape.kind !== 'cone' && math.tape.live(d) ? mul(d, sign) : undefined;
+    // A cone's axis is held by its other guards, but where its x is the kernel's own, which the axis must not come to.
+    const side = (shape.kind !== 'cone' || x === -1) && math.tape.live(d) ? mul(d, sign) : undefined;
     return { x, sign, unit, z: vmul(unit, sign), side };
   };
   return (base) => {
@@ -207,6 +209,18 @@ export function createRecorder(
       return { record, anchor, x };
     };
   };
+}
+
+/**
+ * What must stay zero of the angle of a point of a cone that is its apex at the base, where every angle is the same point.
+ * Two zeros have an angle that stays; what rounding leaves of them in a cone that turns has any.
+ * @param math - The arithmetic.
+ * @param local - The point in the frame of the cone.
+ * @param angle - Its angle round the axis.
+ * @returns The angle from that of the base, or `undefined` for a point that is not the apex.
+ */
+export function apexAngle({ sub }: Arithmetic, [x, y]: Vec, angle: Term): Term | undefined {
+  return Math.hypot(x.v, y.v) < 1e-7 ? sub(angle, angle.v) : undefined;
 }
 
 /**
@@ -302,6 +316,29 @@ export function offsetSurface(math: Arithmetic, surface: RuleSurface, d: Term, l
   }
 }
 
+/**
+ * How far a direction that the kernel chose at the base is drawn from where the turns of its solid take it: no rule names
+ * it, so the recorder keeps what it was but for what the axis takes of it.
+ * @param math - The arithmetic.
+ * @param spin - The turns.
+ * @param direction - The direction at the base.
+ * @param drawn - The direction of the record.
+ * @returns Three numbers, zero for every slot value where the direction is drawn right.
+ */
+// oxlint-disable-next-line max-params -- the arithmetic, the turns and the direction as it was and as it is drawn.
+export function turnedFrom(math: Arithmetic, spin: (d: Vec) => Vec, direction: Vec3, drawn: Vec): Vec {
+  const { kv, vadd, vmul, vsub } = math;
+  const images = (
+    [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ] as const
+  ).map((axis) => spin(kv(axis)));
+  const [x, y, z] = images.map((image) => vmul(image, dot3(valuesOf(image), direction))) as [Vec, Vec, Vec];
+  return vsub(vadd(vadd(x, y), z), drawn);
+}
+
 /** A line of a meridian half-plane: the points `(ρ, z) = point + t·direction`. */
 export type MeridianLine = Readonly<{
   kind: 'line';
@@ -359,14 +396,13 @@ export function revolvesAbout(math: Arithmetic, shape: RuleShape, axis: Axis): b
     return length3([d[0] - along * a[0], d[1] - along * a[1], d[2] - along * a[2]]) < 1e-9 * (1 + length3(point));
   };
   if (shape.kind === 'plane') {
-    const n = valuesOf(math.vunit(shape.n));
-    return Math.abs(Math.abs(dot3(n, a)) - 1) < 1e-12;
+    return isAlong(valuesOf(math.vunit(shape.n)), a);
   }
   if (shape.kind === 'sphere') {
     return onAxis(valuesOf(shape.c));
   }
   const own = axisOf(math, shape)!;
-  return Math.abs(Math.abs(dot3(valuesOf(own.direction), a)) - 1) < 1e-12 && onAxis(valuesOf(own.point));
+  return isAlong(valuesOf(own.direction), a) && onAxis(valuesOf(own.point));
 }
 
 /**

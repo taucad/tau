@@ -4,6 +4,7 @@
  * Otherwise: Gauss-Newton with analytic gradients, seeded at the base vertex and unrolled to a fixed number of
  * iterations inside the program, with a residual guard. Each base-time choice that can flip gets a guard.
  */
+import { divisorRoom } from '#room.js';
 import { valuesOf } from '#tape.js';
 import type { Arithmetic, Term, Vec, Vec3 } from '#tape.js';
 import type { GuardSink, ScalarRecord } from '#surfaces.js';
@@ -15,6 +16,8 @@ export type Equation = Readonly<{
   linear?: Readonly<{ n: Vec; c: Term }>;
   /** For a cylinder, cone or sphere: the record, whose algebraic form is exactly quadratic along a line. */
   quadric?: ScalarRecord;
+  /** For a plane through two parallel axes: how far apart they are. Of axes that meet, its normal is what rounding leaves. */
+  apart?: Term;
 }>;
 
 /**
@@ -141,7 +144,8 @@ export function equations(math: Arithmetic) {
         return plane(vunit(vcross(p.z, q.z)), p.origin);
       }
       if (p.kind === 'cylinder' && q.kind === 'cylinder') {
-        return plane(vunit(vcross(p.z, vsub(q.origin, p.origin))), p.origin);
+        const across = vcross(p.z, vsub(q.origin, p.origin));
+        return { ...plane(vunit(across), p.origin), apart: math.vlen(across) };
       }
       if (p.kind === 'torus' && q.kind === 'plane') {
         // The circle at the top of the tube.
@@ -175,8 +179,30 @@ export function equations(math: Arithmetic) {
     const column = (c: number): Term[][] => a.map((row, i) => row.map((value, j) => (j === c ? b[i]! : value)));
     return [div(det3(column(0)), d), div(det3(column(1)), d), div(det3(column(2)), d)];
   };
-  const linear = (a: Equation, b: Equation, c: Equation): Vec =>
-    solve3([a.linear!.n, b.linear!.n, c.linear!.n], [a.linear!.c, b.linear!.c, c.linear!.c]);
+  const divided = new Set<number>();
+  /** Keep a divisor off zero, once for all the vertices it is of. */
+  const holdDivisor = (guard: GuardSink, label: string, divisor: Term): void => {
+    if (!divided.has(divisor.r)) {
+      divided.add(divisor.r);
+      guard(`${label}: its planes keep apart`, divisorRoom(math, divisor), 'topology');
+    }
+  };
+  /** Keep the axes apart that the planes of a solve go through. */
+  const holdAxes = (guard: GuardSink, label: string, list: readonly Equation[]): void => {
+    for (const { apart } of list) {
+      if (apart && !divided.has(apart.r)) {
+        divided.add(apart.r);
+        guard(`${label}: the axes of its round faces keep apart`, apart, 'topology');
+      }
+    }
+  };
+  // oxlint-disable-next-line max-params -- three planes, the guard sink and the label.
+  const linear = (a: Equation, b: Equation, c: Equation, guard: GuardSink, label: string): Vec => {
+    const normals = [a.linear!.n, b.linear!.n, c.linear!.n];
+    holdAxes(guard, label, [a, b, c]);
+    holdDivisor(guard, label, det3(normals));
+    return solve3(normals, [a.linear!.c, b.linear!.c, c.linear!.c]);
+  };
 
   /**
    * Coefficients `A t² + B t + C` of a quadric's algebraic form along `x0 + t·d`.
@@ -243,6 +269,9 @@ export function equations(math: Arithmetic) {
     if (distance(chosen) > 1e-5 * (1 + Math.hypot(...base))) {
       return undefined;
     }
+    holdAxes(guard, label, [p, q]);
+    // The square of the sine between the planes: the foot of the line is divided by it, and not by the sine.
+    holdDivisor(guard, label, det);
     // The root is told by its place along the line, so the line must not turn round.
     guard(`${label}: the line keeps its direction`, vdot(d, math.kv(valuesOf(d))), 'topology');
     guard(`${label}: the two roots stay apart`, div(root, abs(mul(a, 2))), 'topology');
@@ -271,6 +300,7 @@ export function equations(math: Arithmetic) {
    */
   // oxlint-disable-next-line max-params -- the equations, the seed, the guard sink, the label and the curvature radius.
   const newton = (list: readonly Equation[], base: Vec3, guard: GuardSink, label: string, radius = 1): Vec => {
+    holdAxes(guard, label, list);
     let x: Vec = [term(base[0]), term(base[1]), term(base[2])];
     for (let iteration = 0; iteration < newtonIterations; iteration += 1) {
       const jtj: Term[][] = [
@@ -353,6 +383,7 @@ export function equations(math: Arithmetic) {
     surface,
     tangent,
     tangency,
+    holdDivisor,
     linear,
     lineQuadric,
     newton,

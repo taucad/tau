@@ -312,6 +312,31 @@ const moved: Record<string, string> = {
   // Level at `x` = 4: past it the cone's outside points down.
   'sloped-top.ts': `draw([10, 0]).hLine(10).vLine(10).lineTo([10, 14 - p.x]).close().sketchOnPlane('XZ').revolve()`,
   // Its corner passes over the side opposite at `x` = 20: past it the outline runs the other way round.
+  // A corner that goes straight at `x` = -2.1, and is one again past it.
+  'straight-corner.ts': `draw([1.3, 2.1]).lineTo([4.3, 3.2]).lineTo([7.3, p.x + 6.4]).lineTo([1.3, 52.1]).close()
+    .sketchOnPlane().extrude(5)`,
+  // Outlines of two sides and of three that turn over, and touch themselves nowhere but at their corners.
+  'two-arcs.ts': `draw([-10, 0]).threePointsArcTo([10, 3], [1, p.x + 10]).threePointsArcTo([-10, 0], [1, 5]).close()
+    .sketchOnPlane().extrude(4)`,
+  'arc-and-corner.ts': `draw([0, 0]).threePointsArcTo([20, 0], [10, 3]).lineTo([10, p.x + 15]).close().sketchOnPlane().extrude(2)`,
+  // A cone that turns, and grows with it: at its tip the kernel has an angle, and the program what rounding leaves.
+  'cone-tip.ts': `draw([0, 0]).lineTo([5 + p.x * 0.01, 0]).lineTo([0, 6]).close().sketchOnPlane('XZ').revolve()
+    .rotate(p.x + 17, [0.3, 0.2, 0], [1, 0, 0])`,
+  // A box that tilts off the plane its opened face was found by, a wall that gets a draft, and an offset that leaves the
+  // height by a small number times a square.
+  'tilt-shell.ts': `makeBaseBox(20, 20, 10).rotate(p.x / 10, [0, 0, 0], [1, 0, 0]).shell(1, (f) => f.parallelTo('XY'))`,
+  'draft-shell.ts': `draw([0, 0]).hLine(200).lineTo([200 + p.x, 500]).hLineTo(0).close().sketchOnPlane().extrude(50)
+    .shell(3, (f) => f.inPlane('YZ', 200))`,
+  'square-height.ts': `makeBaseBox(20, 20, 10 + p.x * p.x * 1e-6).shell(1, (f) => f.inPlane('XY', 10))`,
+  // Cylinders whose seam the kernel chose: one turns about its own axis, one about the line that its seam starts on, and
+  // one is only moved.
+  'seam-turns.ts': `makeCylinder(7, 12 + p.x / 10, [0, 0, 0], [0, 0, -1]).rotate(p.x, [0, 0, 0], [0, 0, 1])`,
+  'seam-leans.ts': `makeCylinder(7, 12 + p.x / 10, [0, 0, 0], [1, 2, 3]).rotate(p.x, [0, 0, 0], [0, 1, 0])`,
+  'seam-cup.ts': `makeCylinder(7, 12, [0, 0, 0], [1, 1, 0]).rotate(p.x + 20, [0, 0, 0], [1, 0, 0]).fillet(1)`,
+  'seam-moves.ts': `makeCylinder(7, 12 + p.x / 10, [0, 0, 0], [1, 2, 3]).translate([p.x, 2 * p.x, 0])`,
+  // A shell round an arc, whose hollow does not close, that slides.
+  'arc-slides.ts': `draw([0, 237.9 + p.x]).threePointsArcTo([31.5, 237.9 + p.x], [15.75, 240.1 + p.x])
+    .lineTo([15.2, 271 + p.x]).close().sketchOnPlane().extrude(15).shell(1.6, (f) => f.inPlane('XY', 15))`,
   'triangle.ts': `draw([0, 0]).hLine(30).lineTo([12, 20 - p.x]).close().sketchOnPlane().extrude(5)`,
   // Its arc grows past straight up between `x` = 0 and 1: its highest point is then no end of it.
   'grown-arc.ts': `draw([-12, 3]).lineTo([-6, -6]).tangentArc(p.x + 6, 3).tangentArc(-12, 9).close().sketchOnPlane()
@@ -808,6 +833,17 @@ describe('boolean guards', () => {
     ['bow-tie-shell.ts', 'the outline of a shell crosses itself at the base', 2],
     ['sloped-top.ts', 'a sloped line of a turned solid passes level', 5],
     ['triangle.ts', 'a corner of a triangle passes over the side opposite', 25],
+    ['straight-corner.ts', 'two sides line up', -2.1],
+    ['two-arcs.ts', 'one of two arcs passes over the other', -6],
+    ['arc-and-corner.ts', 'a corner passes over the arc opposite', -14],
+    ['cone-tip.ts', 'the tip of a cone turns', 73],
+    ['tilt-shell.ts', 'an opened face tilts by little', 0.01],
+    ['tilt-shell.ts', 'an opened face tilts', 0.2],
+    ['draft-shell.ts', 'an opened wall gets a draft', 0.2],
+    ['square-height.ts', 'the height leaves the plane of a clause by a square', 30],
+    ['seam-turns.ts', 'a cylinder turns about its own axis', 10],
+    ['seam-leans.ts', 'a cylinder of any direction turns', 10],
+    ['seam-cup.ts', 'a cylinder with fillets turns', 15],
     ['grown-arc.ts', 'an arc grows past another quarter point', 1],
     ['ring.ts', 'an arc turned about an axis is no ring torus any more', 20],
     ['tangent.ts', 'an arc turned about an axis leaves the tangency of its base', -0.003],
@@ -1027,7 +1063,13 @@ describe('boolean guards', () => {
     ['sloped-top.ts', 3.9],
     ['sloped-top.ts', -9],
     ['triangle.ts', 19.9],
+    ['straight-corner.ts', -2],
+    ['straight-corner.ts', -2.2],
+    ['two-arcs.ts', -1],
+    ['arc-and-corner.ts', -5],
     ['triangle.ts', -9],
+    ['seam-moves.ts', 9],
+    ['arc-slides.ts', -300],
     ['grown-arc.ts', -1],
     ['ring.ts', 17.9],
     ['ring-fillet.ts', 3],

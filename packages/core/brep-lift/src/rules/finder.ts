@@ -11,7 +11,7 @@ import { arithmetic } from '#tape.js';
 import type { Arithmetic, Term, Tape, Vec, Vec2 } from '#tape.js';
 import { axisNamed, numbersOf, planeNormal, quoted } from '#rules/interpret.js';
 import type { Blended, FinderUse, LiftMark, Rim } from '#rules/interpret.js';
-import { trimOf, wallRoom } from '#room.js';
+import { divisorRoom, trimOf, wallRoom } from '#room.js';
 import { axisOf, meridianIn, revolvesAbout } from '#surfaces.js';
 import type { Axis, MeridianCircle, MeridianLine, RuleSurface } from '#surfaces.js';
 import type { LiftInput } from '#types.js';
@@ -23,7 +23,8 @@ export const finderClauseTolerance = 1e-6;
 /** Replicad's `inBox` does not find an edge that is all inside the box, but nearer than this (mm) to a side of it. */
 export const insideDepth = 1e-3;
 
-type Atom = Readonly<{ value: Term; kind: 'eq' | 'le' }>;
+/** `off`: what says instead of `value` how far an atom that does not hold is from holding. */
+type Atom = Readonly<{ value: Term; kind: 'eq' | 'le'; off?: Term }>;
 type Element =
   | Readonly<{ kind: 'face'; surface: RuleSurface }>
   | Readonly<{
@@ -34,6 +35,8 @@ type Element =
       label: string;
       /** For an edge at one of two roots: the discriminant, above zero while the edge exists. */
       exists?: Term;
+      /** What its place is divided by, as the guard of a divisor: where its two walls line up, the edge is anywhere. */
+      room?: Term;
     }>;
 
 /** Raised for what no guard describes. */
@@ -118,15 +121,42 @@ export type FinderContext = Readonly<{
 export function* guardFinders(context: FinderContext): Generator<undefined, FinderGuards> {
   const { tape, input, resolve, finders, blended, exists, offset } = context;
   const math = arithmetic(tape);
-  const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, sqrt, add, div, neg, sub2, dot2, cross2, along2 } = math;
+  const {
+    term,
+    sub,
+    mul,
+    abs,
+    max,
+    vdot,
+    vunit,
+    vcross,
+    vlen,
+    vadd,
+    vmul,
+    sqrt,
+    add,
+    div,
+    neg,
+    sub2,
+    dot2,
+    cross2,
+    along2,
+  } = math;
   const { scalar, vector, planeOf } = clauseReader(math, resolve);
   const guards: Array<{ name: string; value: Term }> = [];
   const coincidences: Array<{ value: Term; detail: string }> = [];
   const marks: LiftMark[] = [];
   let certified = 0;
 
-  // 1 − |cos| between two unit vectors: 0 when parallel.
-  const parallel = (a: Vec, b: Vec): Term => sub(1, abs(vdot(vunit(a), vunit(b))));
+  /**
+   * That two directions are parallel: the sine between them, as the kernel asks (`atAngleWith`, 1e-6 radians). 1 − |cos|
+   * is half its square, so at zero it does not see a small turn (`specs/lean/Held.lean`); it is only what keeps
+   * directions apart that are not parallel, for it asks for more.
+   */
+  const parallel = (a: Vec, b: Vec): Atom => {
+    const [u, v] = [vunit(a), vunit(b)];
+    return { value: vlen(vcross(u, v)), kind: 'eq', off: sub(1, abs(vdot(u, v))) };
+  };
 
   const edgesOf = (surfaces: readonly RuleSurface[]): Element[] => {
     const axis = surfaces
@@ -141,7 +171,8 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
     }));
     const out: Element[] = [];
     /** A circle edge by its radius and height. */
-    const circle = ([rho, z]: Vec2, label: string, exists?: Term): void => {
+    // oxlint-disable-next-line max-params -- its place, a label, whether it exists and what its place is divided by.
+    const circle = ([rho, z]: Vec2, label: string, exists?: Term, room?: Term): void => {
       if (rho.v > 1e-9) {
         out.push({
           kind: 'circle',
@@ -150,6 +181,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
           radius: rho,
           label,
           ...(exists ? { exists } : {}),
+          ...(room ? { room } : {}),
         });
       }
     };
@@ -157,7 +189,8 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       const across = cross2(a.direction, b.direction);
       if (Math.abs(across.v) >= 1e-12) {
         const t = div(cross2(sub2(b.point, a.point), b.direction), across);
-        circle(along2(a.point, a.direction, t), label);
+        const sine = div(across, mul(math.hypot(...a.direction), math.hypot(...b.direction)));
+        circle(along2(a.point, a.direction, t), label, undefined, divisorRoom(math, sine));
       }
     };
     const lineCircle = (a: MeridianLine, c: MeridianCircle, label: string): void => {
@@ -189,12 +222,14 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       const along = div(add(sub(ra, mul(b.radius, b.radius)), dd), mul(dd, 2));
       const h2 = sub(div(ra, dd), mul(along, along));
       const foot = along2(a.centre, d, along);
+      // Two circles are one where their centres and their radii are.
+      const room = max(sqrt(dd), abs(sub(a.radius, b.radius)));
       if (Math.abs(h2.v) < 1e-12 * (ra.v / dd.v + 1)) {
-        circle(foot, label);
+        circle(foot, label, undefined, room);
       } else if (h2.v > 0) {
         const h = sqrt(max(h2, term(0)));
-        circle([sub(foot[0], mul(d[1], h)), add(foot[1], mul(d[0], h))], label, h2);
-        circle([add(foot[0], mul(d[1], h)), sub(foot[1], mul(d[0], h))], label, h2);
+        circle([sub(foot[0], mul(d[1], h)), add(foot[1], mul(d[0], h))], label, h2, room);
+        circle([add(foot[0], mul(d[1], h)), sub(foot[1], mul(d[0], h))], label, h2, room);
       }
     };
     for (let i = 0; i < meridians.length; i += 1) {
@@ -237,7 +272,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         !tape.live(d[0]) &&
         !tape.live(d[1]) &&
         !tape.live(d[2]) &&
-        Math.abs(Math.abs(d[k]!.v) - Math.hypot(d[0].v, d[1].v, d[2].v)) < 1e-12
+        Math.hypot(...d.map(({ v }, at) => (at === k ? 0 : v))) < 1e-9
       );
     });
     if (axisIndex === undefined) {
@@ -275,7 +310,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         return [{ value: term(1), kind: 'eq' }];
       }
       const other = isDirection ? vector(args[0]) : planeOf(args[0]);
-      const turned: Atom = { value: parallel(flat.n, other), kind: 'eq' };
+      const turned = parallel(flat.n, other);
       const off = sub(vdot(flat.p, other), scalar(name === 'inPlane' ? (args[1] ?? 0) : 0));
       if (!isFace && (turned.value.v > finderClauseTolerance || (isDirection && tape.live(turned.value)))) {
         // The kernel reads the tangent of a circle at one point and the place of another: a plane that is not the
@@ -325,6 +360,9 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         yield;
         let isChosen = true;
         const elementLabel = element.kind === 'face' ? element.surface.label : `edge ${element.label}`;
+        if (element.kind === 'circle' && element.room) {
+          pending.push({ name: `${label}: the walls of ${elementLabel} keep apart`, value: element.room });
+        }
         for (const clause of use.clauses) {
           const list = atoms(clause.rule, clause.args, element);
           const violation = (atom: Atom): Term =>
@@ -343,9 +381,10 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
               }
             }
           } else {
-            let worst = violation(list[0]!);
-            for (const atom of list.slice(1)) {
-              worst = max(worst, violation(atom));
+            const outside = list.map(({ value, kind, off = value }) => violation({ value: off, kind }));
+            let worst = outside[0]!;
+            for (const value of outside.slice(1)) {
+              worst = max(worst, value);
             }
             if (element.kind === 'circle' && element.exists) {
               // Outside the clause, or no longer an edge at all.

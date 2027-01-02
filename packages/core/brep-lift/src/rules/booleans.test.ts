@@ -989,6 +989,56 @@ describe('guardBooleans', () => {
       }
     });
 
+    it.each([
+      // A bow over its chord and a corner that comes down through the arc beside no other side.
+      [
+        'three sides',
+        (p: Scalars) => [
+          op('draw', [0, 0]),
+          op('pen.threePointsArcTo', [20, 0], [10, 1]),
+          op('pen.lineTo', [10, p['y']!]),
+          op('pen.close'),
+        ],
+        [20, 5, -20],
+      ],
+      // Two arcs that bulge the same way.
+      [
+        'two arcs',
+        (p: Scalars) => [
+          op('draw', [0, 0]),
+          op('pen.threePointsArcTo', [20, 0], [10, 2]),
+          op('pen.threePointsArcTo', [0, 0], [10, p['y']!]),
+          op('pen.close'),
+        ],
+        [6, 4, 1],
+      ],
+    ] as const)('should keep the way round of an outline of %s', (_, outline, [y, near, over]) => {
+      const model = guard({ y }, (p) => [...outline(p), ...extruded]);
+      const way = (at: number) => model.failed({ y: at }).filter((name) => name.includes('keeps its way round'));
+      expect(model.marks).toEqual([]);
+      expect(way(y)).toEqual([]);
+      expect(way(near)).toEqual([]);
+      expect(way(over)).toHaveLength(1);
+    });
+
+    it('should ask no way round of the hollow of a shell, whose sides beside an arc do not meet', () => {
+      // The area of what is open changes with its place, and the part only slides.
+      const model = guard({ y: 0 }, ({ y }) => [
+        op('draw', [0, add(237.9, y!)]),
+        op('pen.threePointsArcTo', [31.5, add(237.9, y!)], [15.75, add(240.1, y!)]),
+        op('pen.lineTo', [15.2, add(271, y!)]),
+        op('pen.close'),
+        op('sketch.onPlane'),
+        op('solid.extrude', 15),
+        op('solid.shell', 1.6),
+        op('faces.inPlane', 'XY', 15),
+      ]);
+      expect(model.marks).toEqual([]);
+      for (const y of [-300, -200, -100, 0, 100]) {
+        expect(model.failed({ y }), String(y)).toEqual([]);
+      }
+    });
+
     it('should guard the second crossing of an arc and the line it ends on', () => {
       // The arc bulges right from (20, 0) to (20, 20). The line from there to (`x`, 0) runs through it past x = 20.
       const lens = (x: number) =>

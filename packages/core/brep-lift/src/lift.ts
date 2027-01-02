@@ -26,7 +26,16 @@ import { solveVertices } from '#vertices.js';
 import type { LiftMark, Net } from '#rules/interpret.js';
 import { boxRoom, quarterRoom, ringRoom } from '#room.js';
 import { equations, newtonIterations } from '#solve.js';
-import { createRecorder, leastSweep, mayOverlap, plainRecord, reachesPast, recordWords } from '#surfaces.js';
+import {
+  apexAngle,
+  createRecorder,
+  leastSweep,
+  mayOverlap,
+  plainRecord,
+  reachesPast,
+  recordWords,
+  turnedFrom,
+} from '#surfaces.js';
 import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
 import { readTopology } from '#topology.js';
 import type { PlainPlane } from '#topology.js';
@@ -254,21 +263,33 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     slot.base === 0 ? 0.0137 * (index + 1) : slot.base * (1 + 0.0137 * (index + 1)),
   );
   const genericPoints = [genericSlots, genericSlots.map((slot) => slot * 1.0371 + 0.0029)];
+  const distantSlots = input.slots.map(({ base }, index) => base + (1 + Math.abs(base)) * (7 + 0.137 * (index + 1)));
   /** Slots that part surfaces which are one at the base: no program ever moves them. */
   const frozen = new Set<number>();
   /** The program with one slot moved, by slot. */
   const alone = new Map<number, ReturnType<typeof tape.builder.follow>>();
   let generic = genericPoints.map((slots) => tape.builder.follow(slots));
+  /** The program far from the base, where a value that starts as a square has grown. */
+  let distant = tape.builder.follow(distantSlots);
   /** Bring the generic points up to the tape, a little at a time. */
   const follow = (): void => {
-    for (const registers of generic) {
+    for (const registers of [...generic, distant]) {
       registers();
     }
   };
-  /** Whether a value that is zero at the base is zero at both generic points too. */
+  const isOffFar = (value: Term, most: number): boolean =>
+    Math.abs(distant()[value.r]!) > most * (1 + Math.abs(value.v));
+  /**
+   * Whether a value that is zero at the base is zero at both generic points too. They are near the base, where the square of
+   * a small change is next to nothing, so one with no pieces must be zero far away as well. One of several pieces may
+   * not be, and one that is not quite zero there is asked again in every drag: each has a guard (`still holds`).
+   */
   const identical = (value: Term): boolean => {
     const scale = 1 + Math.abs(value.v);
-    return generic.every((registers) => Math.abs(registers()[value.r]!) <= 1e-9 * scale);
+    return (
+      generic.every((registers) => Math.abs(registers()[value.r]!) <= 1e-9 * scale) &&
+      (tape.pieced(value) || !isOffFar(value, 1e-8))
+    );
   };
 
   // ---- booleans: what keeps their operands' faces apart, crossing or together
@@ -309,9 +330,10 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       }
     }
     if (frozen.size > before) {
-      generic = genericPoints.map((slots) =>
-        tape.builder.follow(slots.map((value, index) => (frozen.has(index) ? input.slots[index]!.base : value))),
-      );
+      const follower = (slots: readonly number[]) =>
+        tape.builder.follow(slots.map((value, index) => (frozen.has(index) ? input.slots[index]!.base : value)));
+      generic = genericPoints.map((slots) => follower(slots));
+      distant = follower(distantSlots);
     }
     // What two of them part together only is caught here, with every other parameter in it.
     coincidences.push(...parted);
@@ -447,6 +469,8 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     const own = new Set<RuleSurface>();
     // ---- 2 and 3. base-point match and frame convention
     const records: Array<ScalarRecord | undefined> = [];
+    /** The faces whose frame is the kernel's own in part, by no rule, on a solid that a parameter may turn. */
+    const unnamed = new Map<number, NonNullable<RuleSurface['spin']>>();
     const plain: Array<BaseRecord | undefined> = [];
     /** The rule surfaces on each matched face, by face. */
     const on = new Map<number, readonly RuleSurface[]>();
@@ -553,8 +577,11 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
           ));
       made.push({ face: face.index, isMade, isShown });
       const label = nameOf(face);
-      const { record } = recordOf(best.surface, { guard, label });
-      const { turn, once, way, of } = best.surface;
+      const { record, x } = recordOf(best.surface, { guard, label });
+      const { turn, once, way, of, spin } = best.surface;
+      if (spin && (record.kind === 'sphere' || (x === -1 && record.kind !== 'plane'))) {
+        unnamed.set(face.index, spin);
+      }
       if (record.kind === 'torus') {
         // An arc turned about an axis is a torus to the kernel while it is a ring, and another kind of surface after. So
         // is the offset of a torus while that one is a ring, and the offset of that offset.
@@ -608,6 +635,24 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
         reason: 'no-guard',
         detail: `part ${String(part.index)} face ${String(topology.open)}: an edge that no other face has`,
       });
+    }
+
+    // A seam lies where the kernel's `x` is, and turns with its solid. The frame keeps the `x` of the base where no rule names
+    // it, and of a sphere the axis too, which every border is told by.
+    for (const [face, spin] of unnamed) {
+      const [kernel, drawn] = [part.faces[face]!.record!, records[face]!];
+      const isSphere = drawn.kind === 'sphere';
+      if (isSphere || topology.curves[face]!.flat().some(({ neighbour }) => neighbour === face)) {
+        const values = (isSphere ? (['x', 'z'] as const) : (['x'] as const)).flatMap((axis) =>
+          turnedFrom(math, spin, kernel[axis], drawn[axis]),
+        );
+        const detail = `${nameOf(part.faces[face]!)}: its seam turns with it`;
+        if (values.every((value) => identical(value))) {
+          coincidences.push(...values.map((value) => ({ value, detail, isLocal: true })));
+        } else {
+          marks.push({ values, pointers: [], reason: 'no-guard', detail, isLocal: true });
+        }
+      }
     }
 
     // The kernel writes a circle where it cuts a ring, and a spline, which is off it, where it cuts a torus that is none.
@@ -702,10 +747,12 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
           return [wrap(atan2(l[1], l[0]), reference[0], label, Math.abs(r.radius!.v)), l[2]];
         }
         case 'cone': {
-          return [
-            wrap(atan2(l[1], l[0]), reference[0], label, Math.hypot(l[0].v, l[1].v)),
-            div(l[2], cos(r.semiAngle!)),
-          ];
+          const u = wrap(atan2(l[1], l[0]), reference[0], label, Math.hypot(l[0].v, l[1].v));
+          const turned = apexAngle(math, l, u);
+          if (turned) {
+            coincidences.push({ value: turned, detail: `${label}: angle at an apex`, isLocal: true });
+          }
+          return [u, div(l[2], cos(r.semiAngle!))];
         }
         case 'torus': {
           return [
@@ -982,12 +1029,13 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
   for (const { value, detail, isLocal } of coincidences) {
     if (tape.live(value) && !identical(value)) {
       marks.push({ values: [value], pointers: [], reason: 'equality', detail, isLocal });
-    } else if (tape.live(value) && tape.pieced(value)) {
+    } else if (tape.live(value) && (tape.pieced(value) || isOffFar(value, 1e-11))) {
       identities.set(value.r, { value, detail });
     }
   }
   for (const { value, detail } of identities.values()) {
-    // An identity through `max(r - t, 1)` holds on one piece only, and the generic points are near the base.
+    // An identity through `max(r - t, 1)` holds on one piece only, and the generic points are near the base. So does
+    // one that is a tiny number times a square far from it.
     guard(`${detail}: still holds`, sub(identityScale * 2e-7, mul(abs(value), identityScale)), 'topology');
   }
   yield;

@@ -12,6 +12,7 @@ import type { Equation, equations } from '#solve.js';
 import type { Corner } from '#rules/interpret.js';
 import type { GuardSink, ScalarRecord } from '#surfaces.js';
 import { placeVertex } from '#owner.js';
+import { leastDivisor } from '#room.js';
 import { bestLinearTriple, distinctFaces, lineQuadricOf, methodOf, plainEquations } from '#topology.js';
 import type { PlainPlane, Topology, Vertex } from '#topology.js';
 
@@ -98,22 +99,23 @@ export function* solveVertices(
     { point }: Vertex,
     own: ReadonlySet<symbol | undefined>,
     [list, plainList]: readonly [readonly Equation[], ReturnType<typeof plainEquations>],
-  ): Array<Readonly<{ x: Vec; plane: number; isOwn: boolean; holds: boolean }>> =>
+  ): Array<Readonly<{ x: Vec; steep: Term; plane: number; isOwn: boolean; holds: boolean }>> =>
     sweeps.flatMap(({ p, d, maker, at, along }) => {
       if (length3(cross3(sub3(point, at), along)) > 1e-7) {
         return [];
       }
-      const plane = plainList.findIndex(({ linear }) => linear && Math.abs(dot3(linear.normal, along)) > 1e-6);
+      const plane = plainList.findIndex(({ linear }) => linear && Math.abs(dot3(linear.normal, along)) > leastDivisor);
       if (plane === -1) {
         return [];
       }
       const { f, linear } = list[plane]!;
-      const x = eq.math.vsub(p, eq.math.vmul(d, eq.math.div(f(p), eq.math.vdot(linear!.n, d))));
+      const steep = eq.math.vdot(linear!.n, d);
+      const x = eq.math.vsub(p, eq.math.vmul(d, eq.math.div(f(p), steep)));
       const holds = list.every((equation) => {
         const value = equation.f(x);
         return Math.abs(value.v) < 1e-6 && identical(value);
       });
-      return [{ x, plane, isOwn: own.has(maker), holds }];
+      return [{ x, steep, plane, isOwn: own.has(maker), holds }];
     });
   /** Whether a plane holds the axis of a round face of a vertex, for every slot value. */
   const isDiameter = ({ faces }: Vertex, index: number): boolean =>
@@ -186,7 +188,8 @@ export function* solveVertices(
       }
     };
     if (placed.by === 'point') {
-      const { x, plane } = points[placed.at]!;
+      const { x, steep, plane } = points[placed.at]!;
+      eq.holdDivisor(guard, label, steep);
       vertex.method = 'linear';
       solved[vertex.id] = x;
       unused(x, [plane]);
@@ -200,7 +203,7 @@ export function* solveVertices(
     }
     if (vertex.method === 'linear') {
       const triple = bestLinearTriple(plainList)!;
-      const point = eq.linear(list[triple[0]]!, list[triple[1]]!, list[triple[2]]!);
+      const point = eq.linear(list[triple[0]]!, list[triple[1]]!, list[triple[2]]!, guard, label);
       solved[vertex.id] = point;
       unused(point, triple);
       counts.linear += 1;

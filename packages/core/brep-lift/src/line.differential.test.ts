@@ -44,7 +44,27 @@ const cases = (() => {
     return { side, values, answer, isDouble: far === near };
   }).filter(({ isDouble }) => !isDouble);
 })();
-const lines = cases.map(({ side, values }) =>
+/**
+ * Lines whose foot is the middle of the two crossings, where `b` is zero of either sign, and lines nearly along a side of a
+ * cone, where `a` is down to 2^-40 and the far crossing as far as that puts it: from either side at the base.
+ */
+const edges = [1, -1].flatMap((side) => {
+  const { answer } = solves.find((solve) => solve.side === side)!;
+  const middle = [0, -0].flatMap((b) =>
+    [1, -1, 0.25].map((a) => ({ side, answer, values: [a, b, -a * 9, Math.abs(a) * 6] as const })),
+  );
+  // One crossing at `near`, the other where `a * far` is 1 or -1.
+  const flat = [-20, -30, -40].flatMap((power) =>
+    [1, -1].flatMap((sign) =>
+      [0.75, -3].map((near) => {
+        const a = sign * 2 ** power;
+        return { side, answer, values: [a, -(1 + a * near), near, Math.abs(1 - a * near)] as const };
+      }),
+    ),
+  );
+  return [...middle, ...flat];
+});
+const lines = [...cases, ...edges].map(({ side, values }) =>
   ['CROSS', ...[...values, side].map((value) => fractionOf(value))].join(' '),
 );
 
@@ -59,7 +79,7 @@ describe('where a line crosses a quadric (Lean goldens)', () => {
       return numerator / denominator;
     });
     expect(goldens).toHaveLength(2 * lines.length);
-    const wrong = cases.flatMap(({ values, answer }, index) => {
+    const wrong = [...cases, ...edges].flatMap(({ values, answer }, index) => {
       const model = goldens.slice(index * 2, index * 2 + 2);
       const got = answer(values);
       return got.every((value, at) => Math.abs(value - model[at]!) <= 1e-15 * Math.abs(model[at]!))

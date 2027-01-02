@@ -312,6 +312,16 @@ const moved: Record<string, string> = {
   // Level at `x` = 4: past it the cone's outside points down.
   'sloped-top.ts': `draw([10, 0]).hLine(10).vLine(10).lineTo([10, 14 - p.x]).close().sketchOnPlane('XZ').revolve()`,
   // Its corner passes over the side opposite at `x` = 20: past it the outline runs the other way round.
+  // A corner that goes straight at `x` = -2.1, and is one again past it.
+  'straight-corner.ts': `draw([1.3, 2.1]).lineTo([4.3, 3.2]).lineTo([7.3, p.x + 6.4]).lineTo([1.3, 52.1]).close()
+    .sketchOnPlane().extrude(5)`,
+  // Outlines of two sides and of three that turn over, and touch themselves nowhere but at their corners.
+  'two-arcs.ts': `draw([-10, 0]).threePointsArcTo([10, 3], [1, p.x + 10]).threePointsArcTo([-10, 0], [1, 5]).close()
+    .sketchOnPlane().extrude(4)`,
+  'arc-and-corner.ts': `draw([0, 0]).threePointsArcTo([20, 0], [10, 3]).lineTo([10, p.x + 15]).close().sketchOnPlane().extrude(2)`,
+  // A cone that turns, and grows with it: at its tip the kernel has an angle, and the program what rounding leaves.
+  'cone-tip.ts': `draw([0, 0]).lineTo([5 + p.x * 0.01, 0]).lineTo([0, 6]).close().sketchOnPlane('XZ').revolve()
+    .rotate(p.x + 17, [0.3, 0.2, 0], [1, 0, 0])`,
   'triangle.ts': `draw([0, 0]).hLine(30).lineTo([12, 20 - p.x]).close().sketchOnPlane().extrude(5)`,
   // Its arc grows past straight up between `x` = 0 and 1: its highest point is then no end of it.
   'grown-arc.ts': `draw([-12, 3]).lineTo([-6, -6]).tangentArc(p.x + 6, 3).tangentArc(-12, 9).close().sketchOnPlane()
@@ -808,6 +818,10 @@ describe('boolean guards', () => {
     ['bow-tie-shell.ts', 'the outline of a shell crosses itself at the base', 2],
     ['sloped-top.ts', 'a sloped line of a turned solid passes level', 5],
     ['triangle.ts', 'a corner of a triangle passes over the side opposite', 25],
+    ['straight-corner.ts', 'two sides line up', -2.1],
+    ['two-arcs.ts', 'one of two arcs passes over the other', -6],
+    ['arc-and-corner.ts', 'a corner passes over the arc opposite', -14],
+    ['cone-tip.ts', 'the tip of a cone turns', 73],
     ['grown-arc.ts', 'an arc grows past another quarter point', 1],
     ['ring.ts', 'an arc turned about an axis is no ring torus any more', 20],
     ['tangent.ts', 'an arc turned about an axis leaves the tangency of its base', -0.003],
@@ -1027,6 +1041,10 @@ describe('boolean guards', () => {
     ['sloped-top.ts', 3.9],
     ['sloped-top.ts', -9],
     ['triangle.ts', 19.9],
+    ['straight-corner.ts', -2],
+    ['straight-corner.ts', -2.2],
+    ['two-arcs.ts', -1],
+    ['arc-and-corner.ts', -5],
     ['triangle.ts', -9],
     ['grown-arc.ts', -1],
     ['ring.ts', 17.9],

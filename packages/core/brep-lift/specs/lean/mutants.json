@@ -310,5 +310,93 @@
     "find": "const sum = add(abs(b), root);",
     "replace": "const sum = math.sub(abs(b), root);",
     "test": "src/line.differential.test.ts"
+  },
+  {
+    "id": "corner-of-planes-that-line-up",
+    "drift": "three planes may come to line up, and a corner is what rounding leaves of them",
+    "file": "src/solve.ts",
+    "find": "holdDivisor(guard, label, det3(normals));",
+    "replace": "",
+    "test": "src/held.differential.test.ts"
+  },
+  {
+    "id": "line-of-planes-that-line-up",
+    "drift": "two planes may come to be one, and their line is what rounding leaves of them",
+    "file": "src/solve.ts",
+    "find": "holdDivisor(guard, label, det);",
+    "replace": "",
+    "test": "src/held.differential.test.ts"
+  },
+  {
+    "id": "line-held-by-the-sine",
+    "drift": "the sine between two planes is held, and not its square, which the line is divided by",
+    "file": "src/solve.ts",
+    "find": "holdDivisor(guard, label, det);",
+    "replace": "holdDivisor(guard, label, sqrt(det));",
+    "test": "src/held.differential.test.ts"
+  },
+  {
+    "id": "corner-along-its-plane",
+    "drift": "the line of a corner may come to run along the plane that ends it",
+    "file": "src/vertices.ts",
+    "find": "eq.holdDivisor(guard, label, steep);",
+    "replace": "",
+    "test": "src/held.test.ts"
+  },
+  {
+    "id": "divisor-of-one-sign",
+    "drift": "a divisor must keep its sign, which refuses drags that are right",
+    "file": "src/room.ts",
+    "find": "mul(abs(divisor), scalarGuardMargins.topology / leastDivisor)",
+    "replace": "mul(divisor, scalarGuardMargins.topology / leastDivisor)",
+    "test": "src/held.differential.test.ts"
+  },
+  {
+    "id": "area-of-the-chords",
+    "drift": "the area of an outline is that of its chords, so a slight arc may turn it over",
+    "file": "src/room.ts",
+    "find": "arc ? add(cross2(arc.c, sub2(b, a)), mul(mul(mul(arc.r, arc.r), arc.sweep), arc.turn)) : cross2(a, b),",
+    "replace": "cross2(a, b),",
+    "test": "src/held.differential.test.ts"
+  },
+  {
+    "id": "outline-of-three-turns-over",
+    "drift": "an outline of three sides with an arc may turn over",
+    "file": "src/rules/booleans.ts",
+    "find": "drawn.length < 4 &&",
+    "replace": "drawn.length < 3 &&",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "outline-of-two-turns-over",
+    "drift": "an outline of an arc and its chord may turn over",
+    "file": "src/rules/booleans.ts",
+    "find": "drawn.length > 1 &&",
+    "replace": "drawn.length > 2 &&",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "apex-of-any-angle",
+    "drift": "the apex of a cone that turns has the angle of what rounding leaves",
+    "file": "src/surfaces.ts",
+    "find": "Math.hypot(x.v, y.v) < 1e-7",
+    "replace": "Math.hypot(x.v, y.v) < 0",
+    "test": "src/held.test.ts"
+  },
+  {
+    "id": "cone-with-its-axis-anywhere",
+    "drift": "the axis of a cone may come to the x that the kernel chose at the base",
+    "file": "src/surfaces.ts",
+    "find": "(shape.kind !== 'cone' || x === -1)",
+    "replace": "shape.kind !== 'cone'",
+    "test": "src/held.test.ts"
+  },
+  {
+    "id": "contact-of-walls-about-one-axis",
+    "drift": "the axes of two walls that touch may meet, and the plane through both is what rounding leaves of it",
+    "file": "src/solve.ts",
+    "find": "if (apart && !divided.has(apart.r)) {",
+    "replace": "if (apart && divided.has(apart.r)) {",
+    "test": "src/held.test.ts"
   }
 ]

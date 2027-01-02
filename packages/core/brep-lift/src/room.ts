@@ -4,6 +4,8 @@
  * its middle and meets an opened face once, that a torus is a ring, that a cone is one, that an edge keeps off a seam and
  * that the table can hold a face. What the kernel's limits are is measured, and no part of the proof.
  */
+import { scalarGuardMargins } from '@taucad/scalar-core';
+
 import type { Arithmetic, Term, Vec2 } from '#tape.js';
 
 /** The tolerance of Replicad's shell, in mm: no wall is thinner, and ends of edges nearer than this are one vertex. */
@@ -149,4 +151,47 @@ export function quarterRoom(
  */
 export function riseRoom({ sub, mul }: Arithmetic, rise: Term, length: Term): Term {
   return sub(rise, mul(length, 2e-7));
+}
+
+/**
+ * The least size, at the base and in every drag, of a number that a vertex is divided by: the determinant of three planes,
+ * that of the two whose line a quadric cuts, and how steeply the line of a corner meets a plane. Where walls come to line
+ * up only rounding is left of it. For unit normals a vertex is off by what it leaves of its planes over this, and no more
+ * (`specs/lean/Held.lean`).
+ */
+export const leastDivisor = 1e-6;
+
+/**
+ * Whether such a number is large enough. Its sign may change: past the place where walls line up the vertex is right again.
+ * @param math - The arithmetic.
+ * @param divisor - The number.
+ * @returns Its size, at the margin of a topology guard where it is the least one.
+ */
+export function divisorRoom({ mul, abs }: Arithmetic, divisor: Term): Term {
+  return mul(abs(divisor), scalarGuardMargins.topology / leastDivisor);
+}
+
+/** A side of an outline from `a` to `b`, and of an arc its centre, its radius, its way round and how far it turns. */
+export type OutlineSide = Readonly<{
+  a: Vec2;
+  b: Vec2;
+  arc?: Readonly<{ c: Vec2; r: Term; turn: number; sweep: Term }> | undefined;
+}>;
+
+/**
+ * Twice the area in an outline: above zero where it runs anticlockwise. What is outside its walls follows from that sign,
+ * and an outline that does not touch itself keeps it, but one of two or three sides, which shrinks to nothing and turns over.
+ * @param math - The arithmetic.
+ * @param sides - Its sides, each from the end of the one before.
+ * @returns The area, twice.
+ */
+export function areaOf({ add, mul, cross2, sub2, term }: Arithmetic, sides: readonly OutlineSide[]): Term {
+  let area = term(0);
+  for (const { a, b, arc } of sides) {
+    area = add(
+      area,
+      arc ? add(cross2(arc.c, sub2(b, a)), mul(mul(mul(arc.r, arc.r), arc.sweep), arc.turn)) : cross2(a, b),
+    );
+  }
+  return area;
 }

@@ -21,8 +21,9 @@
  * fillet stands for the space within its radius of the plane of its edges.
  *
  * An outline drawn by hand must not come to touch itself, in an operand or in a solid of its own, whatever a shell or a
- * fillet made of that one: two sides with no common corner stay apart, and two with one do not meet a second time. So it
- * never turns over either, but for a triangle, each two sides of which share a corner: its turn there keeps its sign. A
+ * fillet made of that one: two sides with no common corner stay apart, and two with one do not meet a second time. So one
+ * of four sides or more never turns over either. Of three or two each pair shares a corner: a triangle keeps the sign of its
+ * turn there, and one with an arc that of its area (`specs/lean/Held.lean`). A
  * solid of its own is looked at as its outline alone (`loose`), whose lines and arc ends may turn: the ends of a line
  * and the tips an arc is inside of are still what a constant direction must separate.
  *
@@ -76,6 +77,8 @@ import type {
   Segment,
 } from '#rules/interpret.js';
 import { createOrder } from '#rules/order.js';
+import { areaOf } from '#room.js';
+import type { OutlineSide } from '#room.js';
 import { mayOverlap, shapeDifferences } from '#surfaces.js';
 import type { RuleSurface } from '#surfaces.js';
 import type { AskedEdge } from '#types.js';
@@ -377,6 +380,7 @@ export function* guardBooleans({
       return [u, v, isFixed];
     };
     const walls: Wall[] = [];
+    const drawn: OutlineSide[] = [];
     const foot: Bound[] = [];
     for (const segment of outline.segments) {
       const { a, b } = segment;
@@ -392,6 +396,7 @@ export function* guardBooleans({
       const [first, last] = [place(a), place(b)];
       let own: Bound[] = [{ p: first }, { p: last }];
       let face: Omit<Face, 'hull' | 'neighbours'>;
+      let arc: OutlineSide['arc'];
       if (segment.kind === 'line') {
         const [u, v, isFixed] = constant(chord);
         const normal = oriented(turned(v, -u));
@@ -405,6 +410,7 @@ export function* guardBooleans({
         const [u, v] = [vsub(first, centre), vsub(last, centre)];
         // From 0 to a whole turn, and a jump at those alone: a circle is at either.
         const sweep = add(math.atan2(mul(along(math.vcross(u, v), n), -turn), neg(vdot(u, v))), Math.PI);
+        arc = { c, r, turn, sweep };
         const isShort = !isWhole && sweep.v < Math.PI + 1e-9;
         const isFixed = isShort && from[2] && to[2];
         if (isWhole || sweep.v > longArc) {
@@ -440,6 +446,7 @@ export function* guardBooleans({
         };
       }
       foot.push(...own);
+      drawn.push({ a, b, arc });
       walls.push({
         ...face,
         hull: own.flatMap((bound) => [bound, { ...bound, p: vadd(bound.p, step) }]),
@@ -447,6 +454,10 @@ export function* guardBooleans({
         ends: [first, last],
         ...(segment.kind === 'arc' ? { turn: segment.turn, isWhole } : { along: n }),
       });
+    }
+    if (!outline.simple && drawn.length > 1 && drawn.length < 4 && drawn.some(({ arc }) => arc)) {
+      // Such an outline can turn over and touch itself nowhere but at its corners. Every wall then has its outside within.
+      push('profile: an outline keeps its way round', math.held(areaOf(math, drawn)));
     }
     const turn = 'boolean: a corner keeps its turn';
     // Each segment starts where the one before it ends, for every slot value.

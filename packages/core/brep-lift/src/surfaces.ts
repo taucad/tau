@@ -144,8 +144,8 @@ export function createRecorder(
     const unit = vunit(shape.kind === 'plane' ? shape.n : shape.a);
     const d = vdot(unit, kv(base.z));
     const sign = Math.sign(d.v) || 1;
-    // A cone's axis is held by its other guards.
-    const side = shape.kind !== 'cone' && math.tape.live(d) ? mul(d, sign) : undefined;
+    // A cone's axis is held by its other guards, but where its x is the kernel's own, which the axis must not come to.
+    const side = (shape.kind !== 'cone' || x === -1) && math.tape.live(d) ? mul(d, sign) : undefined;
     return { x, sign, unit, z: vmul(unit, sign), side };
   };
   return (base) => {
@@ -207,6 +207,18 @@ export function createRecorder(
       return { record, anchor, x };
     };
   };
+}
+
+/**
+ * What must stay zero of the angle of a point of a cone that is its apex at the base, where every angle is the same point.
+ * Two zeros have an angle that stays; what rounding leaves of them in a cone that turns has any.
+ * @param math - The arithmetic.
+ * @param local - The point in the frame of the cone.
+ * @param angle - Its angle round the axis.
+ * @returns The angle from that of the base, or `undefined` for a point that is not the apex.
+ */
+export function apexAngle({ sub }: Arithmetic, [x, y]: Vec, angle: Term): Term | undefined {
+  return Math.hypot(x.v, y.v) < 1e-7 ? sub(angle, angle.v) : undefined;
 }
 
 /**

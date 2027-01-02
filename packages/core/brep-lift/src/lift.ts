@@ -26,7 +26,7 @@ import { solveVertices } from '#vertices.js';
 import type { LiftMark, Net } from '#rules/interpret.js';
 import { boxRoom, quarterRoom, ringRoom } from '#room.js';
 import { equations, newtonIterations } from '#solve.js';
-import { createRecorder, leastSweep, mayOverlap, plainRecord, reachesPast, recordWords } from '#surfaces.js';
+import { apexAngle, createRecorder, leastSweep, mayOverlap, plainRecord, reachesPast, recordWords } from '#surfaces.js';
 import type { FramedRecord, RuleSurface, ScalarRecord } from '#surfaces.js';
 import { readTopology } from '#topology.js';
 import type { PlainPlane } from '#topology.js';
@@ -702,10 +702,12 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
           return [wrap(atan2(l[1], l[0]), reference[0], label, Math.abs(r.radius!.v)), l[2]];
         }
         case 'cone': {
-          return [
-            wrap(atan2(l[1], l[0]), reference[0], label, Math.hypot(l[0].v, l[1].v)),
-            div(l[2], cos(r.semiAngle!)),
-          ];
+          const u = wrap(atan2(l[1], l[0]), reference[0], label, Math.hypot(l[0].v, l[1].v));
+          const turned = apexAngle(math, l, u);
+          if (turned) {
+            coincidences.push({ value: turned, detail: `${label}: angle at an apex`, isLocal: true });
+          }
+          return [u, div(l[2], cos(r.semiAngle!))];
         }
         case 'torus': {
           return [

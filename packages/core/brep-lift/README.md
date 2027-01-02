@@ -37,6 +37,10 @@ numbers; it never predicts topology.
   not the crossing the base has.
   Where a line meets a cylinder, a cone or a sphere, as at the seam of a circle, neither root is written as a
   difference, wherever a drag moves the circle (`specs/lean/Line.lean`).
+- **What a vertex is divided by stays off zero.** Where walls come to line up, or the axes of two round walls that touch
+  come to meet, only rounding is left of the divisor, and the corner would be anywhere. There the drag goes to the kernel,
+  and past it the program draws again. So does a cone whose tip is turned by a parameter that also moves something else go
+  to the kernel: at a tip every angle is the same point (`specs/lean/Held.lean`).
 - **A vertex follows its own shape.** Where its faces leave a vertex free, the extrusion or revolution that made one of
   them places it: by a point of its outline, or else by the diameter of its circle. Whatever else goes through the vertex
   at the base is then ignored. With neither, the planes that go through it at the base place it by chance, whichever
@@ -45,7 +49,9 @@ numbers; it never predicts topology.
 - **An outline does not cross itself.** Every outline drawn by hand is looked at, also under a shell and in a solid of
   revolution. One that crosses or touches itself at the base has no `exact` parameters, and one side coming to another
   in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
-  outline with no such direction, or a drag that needs another one, goes to the kernel too. A triangle never turns over.
+  outline with no such direction, or a drag that needs another one, goes to the kernel too. Of two
+  or three sides each pair shares a corner, so nothing touches where such an outline turns over: a triangle keeps the sign
+  of its turn, and one with an arc that of its area.
 - **An outline may be cut out of others.** The outlines that a 2D fuse or cut joined are guarded side by side, as the
   extrusions of a boolean are: a hole that comes to a side, to another hole or out of a larger one sends the drag to the
   kernel. No guard describes a tool that has a hole of its own, nor

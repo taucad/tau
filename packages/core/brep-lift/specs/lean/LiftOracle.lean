@@ -2,11 +2,12 @@ import VertexOwner
 import Room
 import Root
 import Line
+import Held
 
 /-!
-Oracle for `VertexOwner`, `Room`, `Root` and `Line`: replays a trace and prints what the models decide.
-`owner.differential.test.ts`, `room.differential.test.ts`, `root.differential.test.ts` and `line.differential.test.ts` write
-the traces and compare the TypeScript with these goldens. Numbers are
+Oracle for `VertexOwner`, `Room`, `Root`, `Line` and `Held`: replays a trace and prints what the models decide.
+`owner.differential.test.ts`, `room.differential.test.ts`, `root.differential.test.ts`, `line.differential.test.ts` and
+`held.differential.test.ts` write the traces and compare the TypeScript with these goldens. Numbers are
 `<numerator>/<denominator>`; a list is separated by commas, and `-` is an empty one.
 
 Commands:
@@ -22,6 +23,10 @@ Commands:
 - `LEFT <residuals>` and `APART <gradients> <radius>`, the gradients `<x>,<y>,<z>` separated by `;`, print
   `R <the value of the guard>`, that of `APART` times its own size.
 - `CROSS <a> <b> <c> <root> <side>` prints both crossings of a line and a quadric, each as `R <where on the line>`.
+- `PLANES <normals>` of three planes, `PAIR <normals>` of two and `SLOPE <normal and line>`, each vector `<x>,<y>,<z>` and
+  the two or three separated by `;`, print `R <the value of the guard>`.
+- `WAY <sides> <sides>` prints `R <the value of the guard>` for an outline at the base and now. A side is `<ax>,<ay>,<bx>,<by>`
+  and of an arc also `,<cx>,<cy>,<r>,<turn>,<sweep>`; they are separated by `;`.
 - `F <says> <shell>.<wall>,…` adds a face, and `CREDIT <shell>` prints `C <walls>` of the faces so far; `T <name>`
   starts a case with no faces and prints `T <name>`.
 -/
@@ -71,6 +76,13 @@ def rowOf (s : String) : VertexOwner.Row :=
   | [x, y, z] => ⟨x, y, z⟩
   | _ => ⟨0, 0, 0⟩
 
+def outlineOf (s : String) : List VertexOwner.OutlineSide :=
+  (s.splitOn ";").map fun side =>
+    match numbers side with
+    | [ax, ay, bx, by'] => ⟨(ax, ay), (bx, by'), none⟩
+    | [ax, ay, bx, by', cx, cy, r, turn, sweep] => ⟨(ax, ay), (bx, by'), some ((cx, cy), r, turn, sweep)⟩
+    | _ => ⟨(0, 0), (0, 0), none⟩
+
 def value (r : Rat) : List String := [s!"R {text r}"]
 
 def runLine (faces : List VertexOwner.Face) (line : String) : List VertexOwner.Face × List String :=
@@ -101,6 +113,19 @@ def runLine (faces : List VertexOwner.Face) (line : String) : List VertexOwner.F
   | ["CROSS", a, b, c, root, side] =>
     let found := VertexOwner.crossings (number a) (number b) (number c) (number root) (number side)
     (faces, value found.1 ++ value found.2)
+  | ["PLANES", rows] =>
+    match (rows.splitOn ";").map rowOf with
+    | [a, b, c] => (faces, value (VertexOwner.divisorRoom (VertexOwner.triple a b c)))
+    | _ => (faces, [s!"E {line}"])
+  | ["PAIR", rows] =>
+    match (rows.splitOn ";").map rowOf with
+    | [a, b] => (faces, value (VertexOwner.divisorRoom (VertexOwner.planesDivisor a b)))
+    | _ => (faces, [s!"E {line}"])
+  | ["SLOPE", rows] =>
+    match (rows.splitOn ";").map rowOf with
+    | [n, d] => (faces, value (VertexOwner.divisorRoom (VertexOwner.dot n d)))
+    | _ => (faces, [s!"E {line}"])
+  | ["WAY", base, now] => (faces, value (VertexOwner.wayRoom (outlineOf base) (outlineOf now)))
   | ["F", says, sides] => (faces ++ [⟨says = "1", (items sides).map sideOf⟩], [])
   | ["CREDIT", shell] => (faces, [s!"C {listText (VertexOwner.credit shell.toNat! faces)}"])
   | _ => (faces, [s!"E {line}"])

@@ -6,6 +6,7 @@
  */
 import { evaluateRecord, gradientOf, implicitOf, localOf } from '#base.js';
 import type { BaseCurve, BasePart, BaseRecord } from '#base.js';
+import { leastDivisor } from '#room.js';
 import { cross3, distance3, dot3, isNear, length3, sub3, unit3 } from '#tape.js';
 import type { Vec3 } from '#tape.js';
 
@@ -201,7 +202,7 @@ const linearOf = (list: readonly PlainEquation[]): Array<Readonly<{ normal: Vec3
 export function bestLinearTriple(list: readonly PlainEquation[]): [number, number, number] | undefined {
   const linear = linearOf(list);
   let best: [number, number, number] | undefined;
-  let bestDet = 1e-6;
+  let bestDet = leastDivisor;
   for (let i = 0; i < linear.length; i += 1) {
     for (let j = i + 1; j < linear.length; j += 1) {
       for (let k = j + 1; k < linear.length; k += 1) {

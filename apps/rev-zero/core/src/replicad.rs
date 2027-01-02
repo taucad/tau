@@ -3,10 +3,11 @@
 //! A Replicad script asks questions about its shapes while it runs, so planning makes geometry. What
 //! one run made is kept by name for the next, and only the triangles are left to `build`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::collections::hash_map::Entry;
 use std::hash::Hasher as _;
 use std::sync::{Arc, OnceLock};
+use std::time::Instant;
 
 use openrscad_geom::Mesh;
 use rev_zero_analysis as analysis;
@@ -19,7 +20,9 @@ use crate::contact::{Closeness, Faces, Looked};
 use crate::faces;
 use crate::facts::{Made, Measures};
 use crate::inspect::{self, CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Place, Surface, wound};
-use crate::laned::Laned;
+use crate::kernel_times::StepTime;
+use crate::kernel_trial::{Timed, kind_of_call, timed_run};
+use crate::laned::{Laned, Slid, Surfaces};
 use crate::kernel::{
     ExactShape, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_exact_surfaces,
     no_flat_pattern,
@@ -262,6 +265,62 @@ fn placed_at(piece: &replicad::Piece) -> Matrix {
 }
 
 impl Replicad {
+    /// One that shares nothing with the others of the app.
+    pub fn alone() -> Self {
+        Self { engine: Shared::holding(Laned::alone()) }
+    }
+
+    /// Builds the model as [`Kernel::plan`] and its recipes do, and says what took how long. Only shapes that are not in
+    /// `seen` get triangles, as with a build after another.
+    pub fn timed(&self, input: &Input<'_>, seen: &mut HashSet<[u8; 16]>, stop: &Stop) -> Result<Timed, EngineError> {
+        self.engine.spent().map_err(failed)?;
+        let (model, mut timed) = timed_run(input, stop, &|program, values| self.engine.run(program, values, stop), &|model| self.made(model, stop))?;
+        timed.parts = model.parts.len();
+        self.steps(&mut timed)?;
+        let began = Instant::now();
+        let fineness = self.fineness(&model, stop)?;
+        timed.size = began.elapsed();
+        let began = Instant::now();
+        for part in &model.parts {
+            let volume = self.engine.volume(&part.shape, 1e-5, stop).map_err(failed)?;
+            timed.volumes.push(Volume { title: title(part, "Part"), volume });
+        }
+        timed.volume = began.elapsed();
+        for (pieces, _) in pieces(model.parts) {
+            for piece in pieces {
+                if seen.insert(piece.name) {
+                    let began = Instant::now();
+                    let made = mesh(&self.engine, &[&piece.shape], fineness, stop)?;
+                    timed.meshed(made.tris.len(), began.elapsed());
+                }
+            }
+        }
+        Ok(timed)
+    }
+
+    /// Adds the steps since the last look, also those of a model that came to nothing.
+    pub fn steps(&self, timed: &mut Timed) -> Result<(), EngineError> {
+        for step in self.engine.spent().map_err(failed)? {
+            let time = StepTime { asked: step.asked, made: step.made, took: step.took, longest: step.longest };
+            timed.put(&step.name, kind_of_call(&step.name), time);
+        }
+        Ok(())
+    }
+
+    /// The model's surfaces, for [`Self::moves`].
+    pub fn surfaces(&self, input: &Input<'_>, stop: &Stop) -> Result<Arc<Surfaces>, EngineError> {
+        let finer = |size| {
+            let Fineness { stray, turn } = high(size);
+            (stray, turn)
+        };
+        scripted::settled(input, |program, values| self.engine.surfaces(program, values, finer, stop))
+    }
+
+    pub fn moves(&self, of: &Arc<Surfaces>, slid: Slid, stop: &Stop) -> Result<(Vec<analysis::Moves>, u32), EngineError> {
+        let (moves, builds) = self.engine.moves(of, slid, stop).map_err(failed)?;
+        Ok((moves.into_iter().map(surface_moves).collect(), builds))
+    }
+
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<(replicad::Model, Vec<String>), EngineError> {
         self.built(input, stop).map(|((model, _), warnings)| (model, warnings))
     }

@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! Union, difference and intersection of solids.
 //!
 //! Every curve that could bound the result is cut wherever anything changes
@@ -16,6 +17,7 @@ use crate::solid::{
     Coedge, Edge, Face, Kink, Outline, Place, Solid, Step, SurfaceRecord, Tolerance, Vertex,
     Whereabouts,
 };
+use crate::spread;
 use crate::surface::{Kind, Surface};
 use crate::touch::{contact, crossings_of, follow_contact, follow_tip, graze, parts, stop};
 use crate::vec3::{add, along, cross, dist, dot, norm, scale, solve3, sub, unit, Bounds, P};
@@ -140,6 +142,9 @@ pub(crate) struct Carrier {
 
 /// Which of the two solids something belongs to, and its index there.
 type Source = (usize, usize);
+
+/// A line along which two surfaces touch, and those surfaces.
+type Line = ([usize; 2], Edge);
 
 /// An edge of the result and the two faces that use it.
 #[derive(Clone)]
@@ -828,11 +833,7 @@ fn pierce(
             {
                 continue;
             }
-            let path = Bound {
-                curve: &c,
-                a: sa,
-                b: sb,
-            };
+            let path = Bound::new(&c, sa, sb);
             let around = c.bounds(e.range);
             let beside = |p: &&P| c.surrounds(p, tol.clear);
             let mut close: Vec<P> = known.iter().filter(beside).copied().collect();
@@ -1172,10 +1173,11 @@ fn section(
         pinches: vec![],
     };
     // Lines along which two surfaces touch, where neither solid has an edge.
-    let mut lines: Vec<([usize; 2], Edge)> = Vec::new();
+    let mut lines: Vec<Line> = Vec::new();
     let both = input[0].bounds.overlap(&input[1].bounds, 0.01 * size);
     let all = starts(input);
     let mut starting: HashMap<usize, Vec<Source>> = HashMap::new();
+    let mut pairs: Vec<([usize; 2], Bounds)> = Vec::new();
     for i in 0..input[0].faces.len() {
         for j in 0..input[1].faces.len() {
             let (fa, fb) = (&input[0].faces[i], &input[1].faces[j]);
@@ -1188,34 +1190,46 @@ fn section(
             let Some(room) = room.and_then(|r| both.as_ref()?.overlap(&r, 0.0)) else {
                 continue;
             };
-            if !both_reach(input, [i, j], &room, 4.0 * tol.clear) {
-                continue;
-            }
-            let on = [fa.surface, fb.surface];
-            let (curves, met) = loop {
-                for s in on {
+            if both_reach(input, [i, j], &room, 4.0 * tol.clear) {
+                pairs.push(([i, j], room));
+                for s in [fa.surface, fb.surface] {
                     let edges = || starting_on(&input[0].surfaces[s].shape, &all, tol);
                     starting.entry(s).or_insert_with(edges);
                 }
-                let [mut few, mut many] = on.map(|s| &starting[&s]);
-                if few.len() > many.len() {
-                    (few, many) = (many, few);
-                }
-                let edges: Vec<Source> = (few.iter())
-                    .filter(|e| many.binary_search(e).is_ok())
-                    .copied()
-                    .collect();
-                let mut seams = contacts(input, &edges, &lines, on, size, tol)?;
-                let mut traced = trace_pair(input, [i, j], &room, &seams, size);
-                if matches!(traced, Err(Error::Tangent { .. }))
-                    && seams.iter().any(|s| s.wide.is_some())
-                {
-                    // Too close to being tangent to follow past the end of an edge.
-                    for s in &mut seams {
-                        s.reach = s.wide.take().unwrap_or(s.reach);
-                    }
-                    traced = trace_pair(input, [i, j], &room, &seams, size);
-                }
+            }
+        }
+    }
+    let trace = |input: &[Solid; 2], [i, j]: [usize; 2], room: &Bounds, lines: &[Line]| {
+        let on = [input[0].faces[i].surface, input[1].faces[j].surface];
+        let [mut few, mut many] = on.map(|s| &starting[&s]);
+        if few.len() > many.len() {
+            (few, many) = (many, few);
+        }
+        let edges: Vec<Source> = (few.iter())
+            .filter(|e| many.binary_search(e).is_ok())
+            .copied()
+            .collect();
+        let mut seams = contacts(input, &edges, lines, on, size, tol)?;
+        let mut traced = trace_pair(input, [i, j], room, &seams, size);
+        if matches!(traced, Err(Error::Tangent { .. })) && seams.iter().any(|s| s.wide.is_some()) {
+            // Too close to being tangent to follow past the end of an edge.
+            for s in &mut seams {
+                s.reach = s.wide.take().unwrap_or(s.reach);
+            }
+            traced = trace_pair(input, [i, j], room, &seams, size);
+        }
+        traced
+    };
+    // Most need no line along which two surfaces touch. Those can all be traced at once.
+    let first = spread::each(&pairs, |(pair, room)| trace(input, *pair, room, &[]));
+    for (([i, j], room), first) in pairs.into_iter().zip(first) {
+        {
+            let on = [input[0].faces[i].surface, input[1].faces[j].surface];
+            let mut first = lines.is_empty().then_some(first);
+            let (curves, met) = loop {
+                let traced = first
+                    .take()
+                    .unwrap_or_else(|| trace(input, [i, j], &room, &lines));
                 match traced {
                     Err(Error::Tangent { at }) if lines.len() < 1000 => {
                         let [a, b] = on.map(|s| &input[0].surfaces[s].shape);

@@ -75,6 +75,18 @@ impl Piece {
     }
 }
 
+/// What one kind of call of a script came to, in microseconds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Spent {
+    /// What OpenCascade's own class or function is called.
+    pub name: String,
+    pub asked: u64,
+    /// How often its answer was not known from before.
+    pub made: u64,
+    pub took: u64,
+    pub longest: u64,
+}
+
 /// One project's scripts and what they left behind.
 pub struct Engine(pub(crate) ffi::Engine);
 
@@ -144,6 +156,16 @@ impl Engine {
             }
         }
         Ok((answer, printed))
+    }
+
+    /// What the calls of scripts took since this was asked last.
+    pub fn spent(&self) -> Result<Vec<Spent>, Error> {
+        let read = |line: &str| {
+            let (name, numbers) = line.split_once('\t')?;
+            let mut numbers = numbers.split('\t').map(|number| number.parse().ok());
+            Some(Spent { name: name.to_owned(), asked: numbers.next()??, made: numbers.next()??, took: numbers.next()??, longest: numbers.next()?? })
+        };
+        Ok(self.0.spent()?.lines().filter_map(read).collect())
     }
 
     /// The diagonal of the box around all the shapes, in mm.

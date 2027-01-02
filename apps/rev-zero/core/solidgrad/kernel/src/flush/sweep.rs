@@ -16,7 +16,71 @@ const TERMS: usize = OUTPUTS + 1;
 /// sheet's normal for each way.
 type Speeds = Vec<(usize, Vec<f64>)>;
 
+/// Data shared by every line integrated on the sheet.
+struct SheetIntegral<'a> {
+    shape: &'a Surface,
+    center: &'a P,
+    rule: Vec<(f64, f64)>,
+    kinks: Vec<f64>,
+}
+
+/// Each part has a fixed set of leaves. With one or two ending leaves there
+/// are at most three orders, including the tie. Resolve the Boolean tree for
+/// each once. Larger stacks still use the general ordering at each point.
+struct Part<'a> {
+    kind: &'a [Beside],
+    used: Vec<usize>,
+    layers: Vec<Layers>,
+}
+
+#[derive(Clone, PartialEq)]
+enum Rank {
+    Known(usize),
+    Other(Order),
+}
+
+impl Part<'_> {
+    fn rank(&self, at: &Speeds, k: usize) -> Rank {
+        match self.layers.len() {
+            1 => Rank::Known(0),
+            3 => {
+                let (a, b) = (at[0].1[k], at[1].1[k]);
+                // Same order as the three entries built in part().
+                Rank::Known(match compare(a, b) {
+                    std::cmp::Ordering::Equal => 0,
+                    std::cmp::Ordering::Less => 1,
+                    std::cmp::Ordering::Greater => 2,
+                })
+            }
+            _ => Rank::Other(order(self.kind, at, k)),
+        }
+    }
+}
+
 impl Work<'_> {
+    fn part<'a>(&self, kind: &'a [Beside]) -> Part<'a> {
+        let mut used = Vec::new();
+        let mut ends = Vec::new();
+        for (i, b) in kind.iter().enumerate() {
+            if let Beside::Ends(s, _) = b {
+                ends.push(i);
+                if !used.contains(s) {
+                    used.push(*s);
+                }
+            }
+        }
+        let layers = match ends.as_slice() {
+            [a] => vec![self.layers(kind, &[vec![*a]])],
+            [a, b] if used.len() == 2 => vec![
+                self.layers(kind, &[vec![*a, *b]]),
+                self.layers(kind, &[vec![*a], vec![*b]]),
+                self.layers(kind, &[vec![*b], vec![*a]]),
+            ],
+            _ => Vec::new(),
+        };
+        Part { kind, used, layers }
+    }
+
     /// Integrate the rates of the faces over all parts of a sheet, apart from
     /// what happens to area at their edges.
     pub(super) fn sweep(
@@ -27,7 +91,21 @@ impl Work<'_> {
         known: &mut [[bool; 2]],
     ) -> Result<()> {
         let ends = |k: usize| m.kinds[k].iter().any(|b| matches!(b, Beside::Ends(..)));
+        let competing = |k: usize| {
+            m.kinds[k]
+                .iter()
+                .filter(|b| matches!(b, Beside::Ends(..)))
+                .nth(1)
+                .is_some()
+        };
         let shape = &m.chart;
+        let sheet = SheetIntegral {
+            shape,
+            center,
+            rule: gauss(shape.v_order()),
+            kinks: shape.kinks(1),
+        };
+        let regions: Vec<_> = m.kinds.iter().map(|kind| self.part(kind)).collect();
         let (base, top) = start(shape);
         let mut total = vec![0.0; self.ways * TERMS];
         let mut settled = true;
@@ -58,15 +136,16 @@ impl Work<'_> {
                 continue;
             }
             let spans = self.table.spans_on(&s.edge, shape)?;
-            add(halving(&spans, &units, &mut |t| {
+            let switches = parts.iter().any(|&(k, _)| competing(k));
+            add(integrate(&spans, &units, switches, &mut |t| {
                 let at = self.table.sample(&s.edge, t)?;
                 let q = shape.project(&at.p);
                 let (su, sv) = shape.tangents(q.u, q.v);
                 let du = at.speed * u_rate(&su, &sv, &at.tangent);
                 let mut out = vec![0.0; self.ways * TERMS];
-                for part in &parts {
-                    let reach = (bases[part.0], q.v);
-                    let one = self.column(m, &[*part], center, q.u, reach)?;
+                for &(kind, sign) in &parts {
+                    let reach = (bases[kind], q.v);
+                    let one = self.column(&sheet, &regions[kind], sign, q.u, reach);
                     out.iter_mut().zip(one).for_each(|(o, x)| *o += du * x);
                 }
                 Ok(out)
@@ -77,8 +156,8 @@ impl Work<'_> {
             let at = |i: usize| range.0 + (range.1 - range.0) * i as f64 / count;
             let spans: Vec<f64> = (0..=count as usize).map(at).collect();
             let reach = (base, top.unwrap_or(base));
-            add(halving(&spans, &units, &mut |u| {
-                self.column(m, &[(*kind, 1.0)], center, u, reach)
+            add(integrate(&spans, &units, competing(*kind), &mut |u| {
+                Ok(self.column(&sheet, &regions[*kind], 1.0, u, reach))
             })?);
         }
         for (k, row) in total.chunks(TERMS).enumerate() {
@@ -101,81 +180,75 @@ impl Work<'_> {
             let rates = self.drive.iter().flatten().map(move |r| r[k].abs());
             1.0 + rates.fold(0.0, f64::max)
         };
-        let way = |k: usize| one.map(|x| x * drives(k));
+        let way = |k: usize| {
+            let rate = drives(k);
+            one.map(|x| x * rate)
+        };
         (0..self.ways).flat_map(way).collect()
     }
 
-    /// Integrate over a line of constant `u` as if it lay in each of these parts,
-    /// with a weight for each.
+    /// Integrate over a line of constant `u` in one part of the sheet.
     fn column(
         &self,
-        m: &Mosaic,
-        parts: &[(usize, f64)],
-        center: &P,
+        sheet: &SheetIntegral,
+        part: &Part,
+        sign: f64,
         u: f64,
         reach: (f64, f64),
-    ) -> Result<Vec<f64>> {
-        let shape = &m.chart;
-        let mut used: Vec<usize> = Vec::new();
-        for (kind, _) in parts {
-            for b in &m.kinds[*kind] {
-                if let Beside::Ends(s, _) = b {
-                    if !used.contains(s) {
-                        used.push(*s);
-                    }
-                }
-            }
-        }
+    ) -> Vec<f64> {
+        let shape = sheet.shape;
         // Whether the normal is to the left of the coordinates' directions.
         let v = 0.5 * (reach.0 + reach.1);
         let (su, sv) = shape.tangents(u, v);
         let facing = dot(&cross(&su, &sv), &shape.project(&shape.point(u, v)).normal).signum();
-        let speeds = |v: f64| -> Speeds {
-            let p = shape.point(u, v);
-            let (su, sv) = shape.tangents(u, v);
-            let up = cross(&su, &sv);
-            let along = |s: &usize| {
-                let (m, rates) = self.speed(*s, &p);
-                let flip = facing * dot(&up, &m).signum();
-                (*s, rates.into_iter().map(|r| flip * r).collect())
+        let speeds = |p: &P, up: &P| -> Speeds {
+            let along = |&s: &usize| {
+                let (m, mut rates) = self.speed(s, p);
+                let flip = facing * dot(up, &m).signum();
+                rates.iter_mut().for_each(|r| *r = flip * *r);
+                (s, rates)
             };
-            used.iter().map(along).collect()
+            part.used.iter().map(along).collect()
         };
-        let orders = |at: &Speeds| -> Vec<Order> {
-            let kinds = parts.iter().map(|p| &m.kinds[p.0]);
-            let all = kinds.flat_map(|kind| (0..self.ways).map(|k| order(kind, at, k)));
-            all.collect()
+        let sample = |v: f64| {
+            let (su, sv) = shape.tangents(u, v);
+            speeds(&shape.point(u, v), &cross(&su, &sv))
         };
+        let orders = |at: &Speeds| (0..self.ways).map(|k| part.rank(at, k)).collect();
         let mut out = vec![0.0; self.ways * TERMS];
-        let rule = gauss(shape.v_order());
-        let simple = used.len() < 2;
-        for w in strip(&shape.kinks(1), reach.0, reach.1).windows(2) {
-            let mut breaks = vec![w[0], w[1]];
-            if !simple {
-                breaks = self.swaps((w[0], w[1]), shape, &speeds, &orders);
-            }
+        for w in strip(&sheet.kinks, reach.0, reach.1).windows(2) {
+            let swaps;
+            let breaks = if part.used.len() < 2 {
+                w
+            } else {
+                swaps = self.swaps((w[0], w[1]), shape, &sample, &orders);
+                &swaps
+            };
             for w in breaks.windows(2) {
                 let half = 0.5 * (w[1] - w[0]);
-                for (y, wy) in &rule {
+                for (y, wy) in &sheet.rule {
                     let v = w[0] + half * (1.0 + y);
                     let (su, sv) = shape.tangents(u, v);
                     let area = cross(&su, &sv);
                     let p = shape.point(u, v);
-                    let spread = spreading(shape, u, v) * facing;
-                    let (x, at) = (sub(&p, center), speeds(v));
-                    let orders = orders(&at);
-                    for (i, (kind, sign)) in parts.iter().enumerate() {
-                        let w = sign * half * wy * norm(&area);
-                        for k in 0..self.ways {
-                            let l = self.layers(&m.kinds[*kind], &orders[i * self.ways + k]);
-                            let out = &mut out[k * TERMS..][..TERMS];
-                            layer(&l, &at, k, w, &x, spread, out);
-                        }
+                    let spread = spreading(shape, u, v, (su, sv), &area) * facing;
+                    let (x, at) = (sub(&p, sheet.center), speeds(&p, &area));
+                    let weight = sign * half * wy * norm(&area);
+                    for (k, row) in out.chunks_mut(TERMS).enumerate() {
+                        let computed;
+                        let l = match part.rank(&at, k) {
+                            Rank::Known(i) => &part.layers[i],
+                            Rank::Other(order) => {
+                                computed = self.layers(part.kind, &order);
+                                &computed
+                            }
+                        };
+                        layer(l, &at, k, weight, &x, spread, row);
                     }
                 }
             }
         }
-        Ok(out)
+        out
     }
 
     /// Where along a line of constant `u` two faces swap, with both ends.
@@ -184,14 +257,15 @@ impl Work<'_> {
         ends: (f64, f64),
         shape: &Surface,
         speeds: &dyn Fn(f64) -> Speeds,
-        orders: &dyn Fn(&Speeds) -> Vec<Order>,
+        orders: &dyn Fn(&Speeds) -> Vec<Rank>,
     ) -> Vec<f64> {
         let at = |k: f64| ends.0 + k * (ends.1 - ends.0);
         // Faces may only hinge at the ends, so stay just inside.
         let looks = if shape.is_ruled() { 2 } else { 12 };
-        let mut places: Vec<f64> = (0..=looks)
+        let places: Vec<f64> = (0..=looks)
             .map(|i| 1e-6 + (1.0 - 2e-6) * i as f64 / looks as f64)
             .collect();
+        let mut scans: Vec<_>;
         if looks > 2 {
             // Two faces can also swap and swap back between two looks.
             let seen: Vec<Speeds> = places.iter().map(|k| speeds(at(*k))).collect();
@@ -217,20 +291,26 @@ impl Work<'_> {
                     }
                 }
             }
-            places.extend(more);
-            places.sort_by(f64::total_cmp);
+            scans = places.into_iter().zip(seen.iter().map(orders)).collect();
+            scans.extend(more.into_iter().map(|k| (k, orders(&speeds(at(k))))));
+            scans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        } else {
+            scans = places
+                .into_iter()
+                .map(|k| (k, orders(&speeds(at(k)))))
+                .collect();
         }
         let mut out = vec![ends.0];
-        let mut last = orders(&speeds(at(places[0])));
-        for w in places.windows(2) {
-            let next = orders(&speeds(at(w[1])));
-            let mut from = w[0];
+        let mut scans = scans.into_iter();
+        let (mut prev, mut last) = scans.next().unwrap();
+        for (place, next) in scans {
+            let mut from = prev;
             // A few swaps may lie between two looks.
             for _ in 0..8 {
                 if last == next {
                     break;
                 }
-                let (mut a, mut b) = (from, w[1]);
+                let (mut a, mut b) = (from, place);
                 let mut beyond = next.clone();
                 while b - a > 1e-13 {
                     let mid = 0.5 * (a + b);
@@ -246,6 +326,7 @@ impl Work<'_> {
                 from = b;
                 last = beyond;
             }
+            prev = place;
             last = next;
         }
         out.push(ends.1);
@@ -260,6 +341,14 @@ pub(super) fn start(shape: &Surface) -> (f64, Option<f64>) {
     (shape.tip().unwrap_or(base), top)
 }
 
+fn compare(a: f64, b: f64) -> std::cmp::Ordering {
+    if differ(a, b) {
+        a.total_cmp(&b)
+    } else {
+        std::cmp::Ordering::Equal
+    }
+}
+
 /// The leaves that end in a part of a sheet, ordered by speed.
 fn order(kind: &[Beside], at: &Speeds, way: usize) -> Order {
     let speed = |i: usize| match kind[i] {
@@ -271,11 +360,7 @@ fn order(kind: &[Beside], at: &Speeds, way: usize) -> Order {
         let Some(own) = speed(i) else { continue };
         let before = |g: &Vec<usize>| {
             let other = speed(g[0]).unwrap_or(f64::NAN);
-            if differ(other, own) {
-                other.total_cmp(&own)
-            } else {
-                std::cmp::Ordering::Equal
-            }
+            compare(other, own)
         };
         match out.binary_search_by(before) {
             Ok(at) => out[at].push(i),
@@ -316,6 +401,15 @@ pub(super) fn halving(
     units: &[f64],
     f: &mut dyn FnMut(f64) -> Result<Vec<f64>>,
 ) -> Result<(Vec<f64>, bool)> {
+    integrate(spans, units, false, f)
+}
+
+fn integrate(
+    spans: &[f64],
+    units: &[f64],
+    switches: bool,
+    f: &mut dyn FnMut(f64) -> Result<Vec<f64>>,
+) -> Result<(Vec<f64>, bool)> {
     const DEEPEST: usize = 30;
     const MOST: usize = 2000;
     let rule = gauss(8);
@@ -339,13 +433,44 @@ pub(super) fn halving(
             let mid = a + 0.4634 * (b - a);
             let (left, right) = (part(a, mid)?, part(mid, b)?);
             let sum: Vec<f64> = left.iter().zip(&right).map(|(l, r)| l + r).collect();
-            let moved = |i: usize| (sum[i] - whole[i]).abs() / units[i];
-            // The error left is far below the last change, but for bends that happen
-            // to lie where it shows least.
-            let near = (0..sum.len()).all(|i| moved(i) < 1e-13 || moved(i).is_nan());
+            let agrees = |other: &[f64]| {
+                (0..sum.len()).all(|i| {
+                    let change = (sum[i] - other[i]).abs() / units[i];
+                    change < 1e-13 || change.is_nan()
+                })
+            };
+            let mut near = agrees(&whole);
+            let mut reference = whole;
+            if switches && near {
+                // Both rules can miss the same short interval where a different
+                // face leads. Check a separate partition before accepting either.
+                const PIECES: usize = 16;
+                let step = (b - a) / PIECES as f64;
+                let cuts = (1..PIECES).map(|i| a + step * i as f64);
+                // Gauss nodes are interior. A switch very near either end can
+                // escape even the first or last piece, so sample closer there.
+                let inset = step / 64.0;
+                let mut from = a;
+                reference.fill(0.0);
+                for to in std::iter::once(a + inset).chain(cuts).chain([b - inset, b]) {
+                    let piece = part(from, to)?;
+                    reference.iter_mut().zip(piece).for_each(|(r, p)| *r += p);
+                    from = to;
+                }
+                if reference
+                    .iter()
+                    .zip(&sum)
+                    .any(|(r, s)| !r.is_finite() && s.is_finite())
+                {
+                    return Err(LOST);
+                }
+                near = agrees(&reference);
+            }
             if near || depth == DEEPEST || count > MOST {
                 if !near {
-                    (0..sum.len()).for_each(|i| open[i] += moved(i));
+                    for i in 0..sum.len() {
+                        open[i] += (sum[i] - reference[i]).abs() / units[i];
+                    }
                 }
                 total.iter_mut().zip(sum).for_each(|(t, s)| *t += s);
             } else {
@@ -356,4 +481,32 @@ pub(super) fn halving(
     }
     let settled = open.iter().all(|x| *x < 1e-9 || x.is_nan());
     Ok((total, settled))
+}
+
+#[test]
+fn cached_layers_match_general_order_at_speed_ties_and_crossings() {
+    let block = crate::block("a", [1., 2., 3.].map(Var::from)).unwrap();
+    for op in [Op::Union, Op::Intersection, Op::Difference] {
+        let history = History::joined(op, &block, &block, Notes::default());
+        let work = Work::new(&history, &[], &[]);
+        for second in [
+            Beside::Outside,
+            Beside::Ends(6, true),
+            Beside::Ends(6, false),
+        ] {
+            let kind = [Beside::Ends(0, true), second];
+            let part = work.part(&kind);
+            for b in [-1., 0., 0.9999999999, 1., 1.0000000001, 2.] {
+                let at = vec![(0, vec![1.]), (6, vec![b])];
+                let Rank::Known(i) = part.rank(&at, 0) else {
+                    panic!("expected a cached order")
+                };
+                let actual = &part.layers[i];
+                let expected = work.layers(&kind, &order(&kind, &at, 0));
+                assert_eq!(actual.faces, expected.faces);
+                assert_eq!(actual.jumps, expected.jumps);
+                assert_eq!(actual.covered, expected.covered);
+            }
+        }
+    }
 }

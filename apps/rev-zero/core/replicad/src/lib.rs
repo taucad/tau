@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub use circuit::Recorded;
 #[cfg(feature = "occt")]
-pub use engine::{Engine, Model, Part, Piece, Scripts};
+pub use engine::{Engine, Model, Part, Piece, Scripts, Spent};
 #[cfg(feature = "occt")]
 pub use ffi::{ExactSurface, Mesh, Shape, Side, Solids};
 #[cfg(feature = "occt")]

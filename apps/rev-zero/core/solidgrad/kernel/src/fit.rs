@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! How closely the parts of a solid have to fit together.
 //!
 //! Everything is compared to the size of the solid. Exact parts fit to about
@@ -87,6 +88,21 @@ pub(crate) fn at_least(fit: f64) -> Scope {
     let now = before.now.max(fit).min(LOOSEST);
     FIT.set(Fit { now, ..before });
     Scope(before)
+}
+
+/// The fit in force, for another thread that works on the same operation.
+#[derive(Clone, Copy)]
+pub(crate) struct InForce(Fit);
+
+pub(crate) fn in_force() -> InForce {
+    InForce(FIT.get())
+}
+
+impl InForce {
+    /// Use it on this thread until the scope ends.
+    pub(crate) fn enter(self) -> Scope {
+        Scope(FIT.replace(self.0))
+    }
 }
 
 /// `at_least` as loose as these solids were made, to go on from them.

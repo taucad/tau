@@ -1,4 +1,4 @@
 {
-  "open": "All of it: a copy of a kernel from elsewhere that is kept as it was, with its own unit tests. CI compares the volumes of example models that it builds with OpenCascade's (core/examples/kernels.rs).",
-  "unitTests": 20
+  "open": "All of it: a copy of a kernel from elsewhere, with its own unit tests, that we made faster. Its authors' other tests pass with our changes, but are run by hand (README.md). CI compares the volumes of example models that it builds with OpenCascade's (core/examples/kernels.rs).",
+  "unitTests": 23
 }

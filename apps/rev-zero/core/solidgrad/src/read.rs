@@ -1,9 +1,30 @@
 //! Reads the numbers of a step from JSON.
 
+use std::cell::Cell;
+
 use serde_json::Value;
 use solidgrad_kernel::{Ellipse, Frame, Point2, Side, Var};
 
 use crate::{Made, Placed};
+
+thread_local! {
+    /// How many rates the steps on this thread carry.
+    static CARRIED: Cell<usize> = const { Cell::new(0) };
+}
+
+pub fn carry(rates: usize) {
+    CARRIED.set(rates);
+}
+
+/// A length, or how far something is from the origin. All of them together grow with the size of the model, each rate by all
+/// of the length. Directions, angles and shares do not, so those are plain numbers.
+pub fn length(of: f64) -> Var {
+    Var { v: of, d: vec![of; CARRIED.get()], ..Var::default() }
+}
+
+pub fn lengths<const N: usize>(from: [f64; N]) -> [Var; N] {
+    from.map(length)
+}
 
 pub fn missing(what: &str) -> String {
     format!("The step has no “{what}”")
@@ -56,7 +77,7 @@ impl Sheet {
     }
 
     pub fn frame(&self) -> Frame {
-        Frame { origin: vars(self.origin), x: vars(self.x), y: vars(self.y) }
+        Frame { origin: lengths(self.origin), x: vars(self.x), y: vars(self.y) }
     }
 }
 
@@ -69,7 +90,7 @@ pub fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 }
 
 fn point(from: &Value) -> Made<Point2> {
-    numbers::<2>(from).map(vars)
+    numbers::<2>(from).map(lengths)
 }
 
 /// One side of an outline. `s` is where it starts, and the next one's start is where it ends. `c` is the centre of an arc,
@@ -80,7 +101,7 @@ fn side(from: &Value) -> Made<Side> {
     if from["r"].is_array() {
         let around = Ellipse {
             center: point(&from["c"])?,
-            radii: vars(numbers::<2>(&from["r"])?),
+            radii: lengths(numbers::<2>(&from["r"])?),
             turn: Var::from(from["a"].as_f64().unwrap_or(0.0)),
         };
         let end = point(&from["e"])?;

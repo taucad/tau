@@ -558,6 +558,21 @@ RzFile* rz_step(RzEngine* e, const RzShape* const* shapes, const RzText* titles,
   catch (const std::exception& x) { f->error = RzFailed; f->message = x.what(); }
   return f;
 }
+RzFile* rz_spent(RzEngine* e) {
+  auto* f = new RzFile;
+  try {
+    Turn t(e, {});
+    for (auto& [of, spent] : e->runtime.memory.spent) {
+      auto [slot, type] = of; auto& label = slot->label;
+      auto whole = [](double it) { return std::to_string(static_cast<uint64_t>(it)); };
+      f->text += (type ? type->name + label.substr(std::min(label.find('#'), label.size())) : label) + "\t" + std::to_string(spent.asked) + "\t" + std::to_string(spent.ran) + "\t" + whole(spent.took) + "\t" + whole(spent.longest) + "\n";
+    }
+    e->runtime.memory.spent.clear();
+  }
+  catch (const std::bad_alloc&) { f->error = RzMemory; }
+  catch (const std::exception& x) { f->error = RzFailed; f->message = x.what(); }
+  return f;
+}
 RzError rz_file_error(const RzFile* f, RzText* t) { *t = view(f->message); return f->error; }
 RzText rz_file_text(const RzFile* f) { return view(f->text); }
 void rz_file_free(RzFile* f) { delete f; }

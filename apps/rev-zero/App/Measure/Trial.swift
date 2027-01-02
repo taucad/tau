@@ -39,7 +39,7 @@ nonisolated struct Trial: Sendable {
             let geometry = folder.appending(path: "Geometry", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: geometry, withIntermediateDirectories: true)
 
-            let engine = EngineHost(device: device, project: project, files: files, folder: geometry)
+            let engine = EngineHost(device: device, project: project, files: files, folder: geometry, alone: true)
             let first = try await time(source, with: [], in: engine)
             row.first = first.milliseconds
             row.triangles = Int(first.scene.build.triangleCount)
@@ -50,7 +50,7 @@ nonisolated struct Trial: Sendable {
                 row.change = try await time(source, with: [change], in: engine).milliseconds
             }
             // As after a new start of the app: only the disk knows the model.
-            let next = EngineHost(device: device, project: project, files: files, folder: geometry)
+            let next = EngineHost(device: device, project: project, files: files, folder: geometry, alone: true)
             row.again = try await time(source, with: [], in: next).milliseconds
         } catch {
             row.problem = message(for: error)
@@ -102,4 +102,55 @@ nonisolated struct TrialRow: Codable, Sendable {
     var problem: String?
 
     init(example: String) { self.example = example }
+}
+
+/// Builds the examples of exact shapes with both kernels, and times each step. The core does all of it (`kernel_trial.rs`) and
+/// writes the lines. This adds what only the system knows: memory and heat.
+nonisolated enum KernelTiming {
+    static let examples = Example.all.filter { modelKind(path: $0.entry) == .exact }
+
+    typealias Add = @MainActor @Sendable ([String], _ isDone: Bool) -> Void
+
+    /// `add` gets lines as they come, and hears when an example is done.
+    @concurrent static func run(_ examples: [Example], add: Add) async throws {
+        await add(["Heat: \(Measurements.name(of: ProcessInfo.processInfo.thermalState)) at the start"], false)
+        for example in examples {
+            let trial = KernelTrial(files: try example.files(), entry: example.entry)
+            await add([example.name], false)
+            for look in kernelLooks() {
+                var lines = try await apart(trial) { try $0.look(at: look) }
+                let memory = Footprint.read().map { Report.whole($0.now) } ?? "-"
+                if !lines.isEmpty { lines[0] += "; \(memory) MB, \(Measurements.name(of: ProcessInfo.processInfo.thermalState))" }
+                await add(lines, false)
+            }
+            await add([], true)
+        }
+    }
+
+    /// Does it on a thread of its own, because the core waits there.
+    private static func apart<T: Sendable>(_ trial: KernelTrial, _ work: @escaping @Sendable (KernelTrial) throws -> T) async throws -> T {
+        try Task.checkCancellation()
+        do {
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { answer in
+                    DispatchQueue(label: "com.taucad.revzero.kernels", qos: .userInitiated).async { answer.resume(with: Result { try work(trial) }) }
+                }
+            } onCancel: { trial.stop() }
+        } catch {
+            // The core says that it was stopped in words of its own.
+            try Task.checkCancellation()
+            throw error
+        }
+    }
+}
+
+private nonisolated extension Example {
+    /// Its scripts, as the app has them in its bundle.
+    func files() throws -> [ProjectFile] {
+        guard let folder, let found = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { throw AppError.noExample }
+        let root = folder.standardizedFileURL.pathComponents.count
+        return try found.compactMap { $0 as? URL }.filter { $0.pathExtension == "ts" }.map { file in
+            ProjectFile(path: file.standardizedFileURL.pathComponents.dropFirst(root).joined(separator: "/"), bytes: try Data(contentsOf: file))
+        }
+    }
 }

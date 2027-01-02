@@ -31,3 +31,20 @@ An iPhone 14 Pro took 11 ms for a picture of the room, a refresh is 8.3 ms, and 
 The owner found selecting a part far too slow. The tap waited for the double tap to fail, which takes the system about a third of a second, and only then looked for the part. Now one recognizer takes both, and `tap_step` in the core says what each tap does (proved): the first selects as the finger leaves, and a second one right after it takes that back and shows the whole model. The system still says which taps belong together. The price is that a double tap on a part marks it for a moment.
 
 Looking for the part went through every triangle of every part whose box the finger's ray met. It now starts at the nearest box and stops once the next box begins behind what was met.
+
+## D1120: Settings can build every exact example with both kernels, step by step
+
+Whether SolidGrad and the rates of sliders can be switched on for everybody rests on figures from a phone, and there were none. “Compare both kernels” on the Speed page builds each exact example with OpenCascade and with SolidGrad, from nothing and after one slider moved. The report says what the script took, each kind of step, how large the model is, the triangles and the volumes, and names the longest step, because nothing can be stopped or shown before a step ends. Then it times the rates of sliders in both ways: with SolidGrad, which works them out beside each step, and with OpenCascade, which builds the model again about a dozen times for each slider. Memory and heat stand beside each line.
+
+- **The core does all of it** (`core/src/kernel_trial.rs`), so `core/examples/kernel_trial.rs` prints the same lines on a computer, and CI does in the simulator.
+- **The rates are checked while they are timed.** Every length in a model is made to grow together, and then each volume has to grow by three times itself, whatever the model is. CI fails when one does not.
+- **A kernel that fails or takes longer than a minute still says what it did until then.**
+- **How times are added up is proved** in `core/src/kernel_times.rs`: each step is counted once, in the row of its kind, and the script, the steps and what was measured come to the whole.
+
+## D1121: In ordinary use the app counts what the exact kernels wait for
+
+The report has how long a call to OpenCascade waited for its turn and how long it worked, how long it went on after it was told to stop, the longest step of each build with SolidGrad, how many builds a target took, and how long claims took and how many stayed open. These are times and counts under words of ours (`core/src/kernel_news.rs`). Builds with SolidGrad have rows of their own; before, they were counted as Replicad's.
+
+## D1122: A timed engine has nothing in memory that another one made
+
+The steps of OpenCascade are kept once for the whole app. So “Time every example” could find the steps of a project that was open, and the time for opening an example again was too short, because the engine that had just made it was still there. Timing now uses an engine that shares nothing (`Engine.alone`). Times of opening again from before this change cannot be compared with later ones.

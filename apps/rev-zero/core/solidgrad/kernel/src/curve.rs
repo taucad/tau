@@ -1,7 +1,9 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! The curve where two surfaces meet.
 
 use crate::error::{Error, Result};
 use crate::fit;
+use crate::stop;
 use crate::surface::{Projection, Surface};
 use crate::touch::Valley;
 use crate::vec3::{add, along, cross, dist, dot, norm, scale, solve3, sub, unit, Bounds, P};
@@ -787,6 +789,7 @@ impl Curve {
         t: f64,
         known: &mut Feet,
     ) -> Result<Sample> {
+        stop::check()?;
         let (i, t) = self.span(t);
         let (m, n) = (&self.nodes[i], &self.nodes[i + 1]);
         let s = (t - m.t) / (n.t - m.t);

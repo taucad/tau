@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! Triangles that fill a region of a surface, in flat coordinates.
 //!
 //! The coordinates may repeat with a period in `x`, as they do around a
@@ -6,6 +7,30 @@
 
 use crate::error::{Error, Result};
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+
+/// Mixes small numbers that nobody chooses to collide. The standard one is made to
+/// withstand that, and took a fifth of the time of a face.
+#[derive(Default)]
+struct Mix(u64);
+
+impl Hasher for Mix {
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|b| self.write_u64(*b as u64));
+    }
+    fn write_u64(&mut self, x: u64) {
+        self.0 = (self.0.rotate_left(23) ^ x).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+    fn write_usize(&mut self, x: usize) {
+        self.write_u64(x as u64);
+    }
+    fn write_i32(&mut self, x: i32) {
+        self.write_u64(x as u32 as u64);
+    }
+}
 
 /// A node seen from a triangle, `lap` periods away from its own place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +60,7 @@ pub(crate) struct Patch {
     /// Heights below this are zero.
     flat: f64,
     /// The triangle to the left of each directed edge.
-    left: HashMap<Way, usize>,
+    left: HashMap<Way, usize, BuildHasherDefault<Mix>>,
     /// Edges of the triangles made since `news` was called, seen from their
     /// first node. Some may be gone again.
     fresh: Vec<Way>,
@@ -58,7 +83,9 @@ fn area2(a: P2, b: P2, c: P2) -> f64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 fn gap(a: P2, b: P2) -> f64 {
-    (a[0] - b[0]).hypot(a[1] - b[1])
+    // Coordinates are distances on a part, so their squares neither overflow nor vanish.
+    let (x, y) = (a[0] - b[0], a[1] - b[1]);
+    (x * x + y * y).sqrt()
 }
 
 impl Patch {
@@ -73,7 +100,7 @@ impl Patch {
             tris: vec![],
             period,
             flat: FLAT * size,
-            left: HashMap::new(),
+            left: HashMap::default(),
             fresh: vec![],
         };
         let ring = out.join(loops)?;
@@ -497,6 +524,9 @@ impl Patch {
                 return 0.0;
             }
             let [a, b, c] = t.map(|c| s.at(c));
+            // Most corners are far away from this one, which the box around it tells at once.
+            let low = [0, 1].map(|k| a[k].min(b[k]).min(c[k]) - 2.0 * s.flat);
+            let high = [0, 1].map(|k| a[k].max(b[k]).max(c[k]) + 2.0 * s.flat);
             let side = |p: P2, q: P2, x: P2| area2(p, q, x) >= -s.flat * gap(p, q);
             let same = |p: P2, q: P2| gap(p, q) <= s.flat;
             // Whether the way from corner `q` of the triangle leads into it.
@@ -504,10 +534,13 @@ impl Patch {
                 area2(p, q, x) > s.flat * gap(p, q) && area2(q, r, x) > s.flat * gap(q, r)
             };
             let inside = |(k, r): (usize, &Corner)| {
+                let x = s.at(*r);
+                if (0..2).any(|k| x[k] < low[k] || x[k] > high[k]) {
+                    return false;
+                }
                 if [(i + n - 1) % n, i, (i + 1) % n].contains(&k) {
                     return false;
                 }
-                let x = s.at(*r);
                 let Some(m) = [a, b, c].iter().position(|q| same(*q, x)) else {
                     return side(a, b, x) && side(b, c, x) && side(c, a, x);
                 };

@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 use std::fmt;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -13,6 +14,8 @@ pub enum Error {
     Inconsistent(&'static str),
     /// A dimension is outside its valid range.
     InvalidInput(&'static str),
+    /// Nobody wants the answer any more, as `stopping` was told.
+    Stopped,
 }
 
 impl fmt::Display for Error {
@@ -22,6 +25,7 @@ impl fmt::Display for Error {
             Error::Touching { what, at } => write!(f, "{what} within tolerance near {at:.6?}"),
             Error::Inconsistent(why) => write!(f, "consistency check failed: {why}"),
             Error::InvalidInput(why) => write!(f, "invalid input: {why}"),
+            Error::Stopped => write!(f, "nobody waits for this any more"),
         }
     }
 }

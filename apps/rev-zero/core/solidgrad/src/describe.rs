@@ -6,19 +6,20 @@ use solidgrad_kernel::{Body, Coedge, Fold, Kind, Path, Solid};
 use crate::read::{indices, missing, number, vector};
 use crate::{Made, Session, steps};
 
-/// The largest radius that anything on the solid can have.
-pub fn largest_radius(solid: &Solid) -> f64 {
-    let of = |face: &solidgrad_kernel::Face| {
+/// For each surface, the largest radius that anything on its faces can have.
+pub fn radii(solid: &Solid) -> Vec<f64> {
+    let mut radii = vec![0.0_f64; solid.surfaces.len()];
+    for face in &solid.faces {
         let surface = &solid.surfaces[face.surface].shape;
-        let around = face.bounds.diagonal() / 2.0;
-        match surface.kind {
+        let radius = match surface.kind {
             Kind::Plane => 0.0,
             Kind::Cylinder | Kind::Sphere => surface.a,
             Kind::Torus => surface.a + surface.b,
-            Kind::Cone | Kind::Helix | Kind::Spline => around,
-        }
-    };
-    solid.faces.iter().map(of).fold(1e-6, f64::max)
+            Kind::Cone | Kind::Helix | Kind::Spline => face.bounds.diagonal() / 2.0,
+        };
+        radii[face.surface] = radii[face.surface].max(radius);
+    }
+    radii
 }
 
 pub fn bounds(solid: &Solid) -> Made<[[f64; 3]; 2]> {

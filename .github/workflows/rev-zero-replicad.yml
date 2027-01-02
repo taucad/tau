@@ -16,6 +16,8 @@ on:
       - apps/rev-zero/core/src/protocol/agree.rs
       - apps/rev-zero/core/src/second.rs
       - apps/rev-zero/core/examples/kernels.rs
+      - apps/rev-zero/core/src/kernel_trial.rs
+      - apps/rev-zero/core/examples/kernel_trial.rs
       - apps/rev-zero/core/src/study/script.rs
       - apps/rev-zero/core/examples/scripts.rs
       - apps/rev-zero/core/examples/exact.rs
@@ -91,7 +93,7 @@ jobs:
           overwrite: true
       # Only the examples that run below: each one is a program of its own, and takes minutes.
       - name: Build the kernel
-        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --example run --example exact --example moves --example scripts --example kernels --example sizes
+        run: cargo +1.98 build --locked --release --manifest-path core/Cargo.toml --target ${{ matrix.triple }} -p rev-zero-core -p rev-zero-replicad --features rev-zero-core/replicad --lib --example run --example exact --example moves --example scripts --example kernels --example kernel_trial --example sizes
       - name: Run models in the simulator
         if: matrix.target == 'simulator'
         run: |
@@ -121,6 +123,8 @@ jobs:
             both+=("$PWD/content/examples/$name/main.ts")
           done
           SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$kernels" "${both[@]}"
+          # The same step by step, as Settings times them on a device. It fails when a rate that SolidGrad works out is wrong.
+          SIMCTL_CHILD_JSC_useJIT=0 xcrun simctl spawn "$device" "$PWD/core/target/${{ matrix.triple }}/release/examples/kernel_trial" "${both[@]}"
           # How fast every surface moves with every slider, held against builds of their own.
           moves="$PWD/core/target/${{ matrix.triple }}/release/examples/moves"
           sliders=()

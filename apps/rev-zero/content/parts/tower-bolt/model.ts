@@ -12,13 +12,15 @@ export const defaultParams = {
   keep: mm(39),
   keep_wide: mm(25),
   holes: 6,
+  // One of its pieces alone, by the name that the datasheet has for it. With nothing said it is the whole part.
+  piece: '',
 };
 
 const sheet = 1.5;
 const play = 0.3;
 const loop = 8;
 
-export default function main({ rod, d, reach, plate, wide, keep, keep_wide, holes } = defaultParams) {
+export default function main({ rod, d, reach, plate, wide, keep, keep_wide, holes, piece } = defaultParams) {
   const up = d / 2 + play;
   const axis = sheet + up;
   const arch = (half: number): ReturnType<ReturnType<typeof draw>['close']> =>
@@ -50,9 +52,10 @@ export default function main({ rod, d, reach, plate, wide, keep, keep_wide, hole
     .cut(drill(middle, 5 - keep / 2))
     .fuse(makeLoop(beside + 5));
   const knob = makeCylinder(3, d / 2 + 14, [plate - 20, 0, axis]);
-  return [
+  const all = [
     { shape: base, name: 'Plate', color: '#b4b9be' },
     { shape: makeCylinder(d / 2, rod, [start, 0, axis], [1, 0, 0]).fuse(knob), name: 'Bolt', color: '#c4c9cd' },
     { shape: catcher, name: 'Keep', color: '#b4b9be' },
   ];
+  return all.filter((one) => !piece || one.name === piece);
 }

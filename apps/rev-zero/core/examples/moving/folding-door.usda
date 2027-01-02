@@ -1,0 +1,130 @@
+#usda 1.0
+(
+    defaultPrim = "All"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Two leaves of a door, the second on the first.
+#
+# moves: Hinge_1/Turn.position
+# moves: Hinge_2/Turn.position
+# still: /All/Wall
+# meets: /All/Hinge_1/Leaf 0 0 0 = /All/Hinge_1/Swing 0 0 0
+# meets: /All/Hinge_2/Leaf 0 0 0 = /All/Hinge_2/Swing 0 0 0
+def Xform "All"
+{
+    def Xform "Wall"
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 100
+            custom double tau:part:params:y = 20
+            custom double tau:part:params:z = 500
+            double3 xformOp:translate = (-100, -20, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "One"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (-14.43, 0, 200)
+            quatd xformOp:orient = (-0.707106781187, 0.707106781187, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "First" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 300
+            custom double tau:part:params:y = 20
+            custom double tau:part:params:z = 500
+            double3 xformOp:translate = (0, -20, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "One"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (14.43, 0, 200)
+            quatd xformOp:orient = (-0.707106781187, 0.707106781187, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def Xform "Two"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (285.57, 0, 200)
+            quatd xformOp:orient = (-0.707106781187, 0.707106781187, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "Second" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 300
+            custom double tau:part:params:y = 20
+            custom double tau:part:params:z = 500
+            double3 xformOp:translate = (300, -20, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Two"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (314.43, 0, 200)
+            quatd xformOp:orient = (-0.707106781187, 0.707106781187, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "Hinge_1" (
+        references = @./parts/rev0/butt-hinge/part.usda@
+    )
+    {
+    }
+
+    def Xform "Hinge_2" (
+        references = @./parts/rev0/butt-hinge/part.usda@
+    )
+    {
+    }
+
+    def PhysicsFixedJoint "Hinge_1_here"
+    {
+        rel physics:body0 = </All/Wall/One>
+        rel physics:body1 = </All/Hinge_1/Swing/Seat>
+    }
+
+    def PhysicsFixedJoint "Hinge_1_there"
+    {
+        rel physics:body0 = </All/First/One>
+        rel physics:body1 = </All/Hinge_1/Leaf/Seat>
+    }
+
+    def PhysicsFixedJoint "Hinge_2_here"
+    {
+        rel physics:body0 = </All/First/Two>
+        rel physics:body1 = </All/Hinge_2/Swing/Seat>
+    }
+
+    def PhysicsFixedJoint "Hinge_2_there"
+    {
+        rel physics:body0 = </All/Second/Two>
+        rel physics:body1 = </All/Hinge_2/Leaf/Seat>
+    }
+}

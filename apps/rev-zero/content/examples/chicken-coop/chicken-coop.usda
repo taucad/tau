@@ -6,14 +6,30 @@
 )
 
 # The coop is one exact model of timber. Its hinges, bolts, hangers and coach screws are parts of the library, so they are counted
-# among what there is to buy.
+# among what there is to buy. Each door hangs on its hinges: one side of every hinge is held to the coop and the other to the door, and
+# the joint between the two is in the hinge.
 
 def Xform "ChickenCoop" (
     kind = "assembly"
 )
 {
     def Xform "Coop" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
         payload = @./coop.ts@
+    )
+    {
+    }
+
+    def Xform "House_door" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+        payload = @./house-door.ts@
+    )
+    {
+    }
+
+    def Xform "Gate" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+        payload = @./gate.ts@
     )
     {
     }
@@ -170,5 +186,99 @@ def Xform "ChickenCoop" (
             float xformOp:rotateX = 90
             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
         }
+
+        def PhysicsFixedJoint "House_hinge_1_on_post"
+        {
+            rel physics:body0 = </ChickenCoop/Coop>
+            rel physics:body1 = </ChickenCoop/Fittings/House_hinge_1/Leaf>
+        }
+
+        def PhysicsFixedJoint "House_hinge_1_on_door"
+        {
+            rel physics:body0 = </ChickenCoop/House_door>
+            rel physics:body1 = </ChickenCoop/Fittings/House_hinge_1/Band>
+        }
+
+        def PhysicsFixedJoint "House_hinge_2_on_post"
+        {
+            rel physics:body0 = </ChickenCoop/Coop>
+            rel physics:body1 = </ChickenCoop/Fittings/House_hinge_2/Leaf>
+        }
+
+        def PhysicsFixedJoint "House_hinge_2_on_door"
+        {
+            rel physics:body0 = </ChickenCoop/House_door>
+            rel physics:body1 = </ChickenCoop/Fittings/House_hinge_2/Band>
+        }
+
+        def PhysicsFixedJoint "House_bolt_on_door"
+        {
+            rel physics:body0 = </ChickenCoop/House_door>
+            rel physics:body1 = </ChickenCoop/Fittings/House_bolt/Plate>
+        }
+
+        def PhysicsFixedJoint "House_keep_on_post"
+        {
+            rel physics:body0 = </ChickenCoop/Coop>
+            rel physics:body1 = </ChickenCoop/Fittings/House_bolt/Keep>
+        }
+
+        def PhysicsFixedJoint "Gate_hinge_1_on_post"
+        {
+            rel physics:body0 = </ChickenCoop/Coop>
+            rel physics:body1 = </ChickenCoop/Fittings/Gate_hinge_1/Leaf>
+        }
+
+        def PhysicsFixedJoint "Gate_hinge_1_on_door"
+        {
+            rel physics:body0 = </ChickenCoop/Gate>
+            rel physics:body1 = </ChickenCoop/Fittings/Gate_hinge_1/Band>
+        }
+
+        def PhysicsFixedJoint "Gate_hinge_2_on_post"
+        {
+            rel physics:body0 = </ChickenCoop/Coop>
+            rel physics:body1 = </ChickenCoop/Fittings/Gate_hinge_2/Leaf>
+        }
+
+        def PhysicsFixedJoint "Gate_hinge_2_on_door"
+        {
+            rel physics:body0 = </ChickenCoop/Gate>
+            rel physics:body1 = </ChickenCoop/Fittings/Gate_hinge_2/Band>
+        }
+
+        def PhysicsFixedJoint "Gate_bolt_on_door"
+        {
+            rel physics:body0 = </ChickenCoop/Gate>
+            rel physics:body1 = </ChickenCoop/Fittings/Gate_bolt/Plate>
+        }
+
+        def PhysicsFixedJoint "Gate_keep_on_post"
+        {
+            rel physics:body0 = </ChickenCoop/Coop>
+            rel physics:body1 = </ChickenCoop/Fittings/Gate_bolt/Keep>
+        }
+    }
+
+    # It goes outward from where it is closed. This is on the line of the pins of its hinges.
+    def PhysicsRevoluteJoint "House_door_opens"
+    {
+        rel physics:body0 = </ChickenCoop/Coop>
+        rel physics:body1 = </ChickenCoop/House_door>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos1 = (-311.5, -517.3, 0)
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 120
+    }
+
+    # It goes outward from where it is closed. This is on the line of the pins of its hinges.
+    def PhysicsRevoluteJoint "Gate_opens"
+    {
+        rel physics:body0 = </ChickenCoop/Coop>
+        rel physics:body1 = </ChickenCoop/Gate>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos1 = (1105.3, 453.5, 0)
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 120
     }
 }

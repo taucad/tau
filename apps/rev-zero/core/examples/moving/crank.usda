@@ -1,0 +1,133 @@
+#usda 1.0
+(
+    defaultPrim = "All"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A motor that turns a crank, which pushes a slide to and fro through a rod.
+#
+# moves: Motor/Turn.position
+# still: /All/Base
+# still: /All/Motor/Body
+# meets: /All/Crank/Wood 0 23 3 = /All/Rod/Wood -4 3 3
+# meets: /All/Rod/Wood -4 83 3 = /All/Slide/Wood -8 10 5
+def Xform "All"
+{
+    def Xform "Base"
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 20
+            custom double tau:part:params:y = 200
+            custom double tau:part:params:z = 10
+            double3 xformOp:translate = (-60, -60, -40)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+    }
+
+    def Xform "Motor" (
+        references = @./parts/rev0/n20-gearmotor/part.usda@
+    )
+    {
+    }
+
+    def Xform "Crank" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 3
+            custom double tau:part:params:y = 26
+            custom double tau:part:params:z = 6
+            double3 xformOp:translate = (0, -3, -3)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Bore"
+        {
+            custom token tau:mate:kind = "bore"
+            double3 xformOp:translate = (0, 0, 0)
+            quatd xformOp:orient = (0.707106781187, 0, 0.707106781187, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "Rod" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 3
+            custom double tau:part:params:y = 86
+            custom double tau:part:params:z = 6
+            double3 xformOp:translate = (4, 17, -3)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+    }
+
+    def Xform "Slide" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 10
+            custom double tau:part:params:y = 20
+            custom double tau:part:params:z = 10
+            double3 xformOp:translate = (8, 90, -5)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+    }
+
+    def PhysicsFixedJoint "Motor_on_base"
+    {
+        rel physics:body0 = </All/Base>
+        rel physics:body1 = </All/Motor/Body>
+    }
+
+    def PhysicsFixedJoint "Crank_on_motor"
+    {
+        rel physics:body0 = </All/Motor/Rotor/Shaft>
+        rel physics:body1 = </All/Crank/Bore>
+    }
+
+    def PhysicsRevoluteJoint "Pin"
+    {
+        rel physics:body0 = </All/Crank>
+        rel physics:body1 = </All/Rod>
+        uniform token physics:axis = "X"
+        point3f physics:localPos1 = (0, 20, 0)
+    }
+
+    def PhysicsRevoluteJoint "Wrist"
+    {
+        rel physics:body0 = </All/Rod>
+        rel physics:body1 = </All/Slide>
+        uniform token physics:axis = "X"
+        point3f physics:localPos1 = (0, 100, 0)
+    }
+
+    def PhysicsPrismaticJoint "Way"
+    {
+        rel physics:body0 = </All/Base>
+        rel physics:body1 = </All/Slide>
+        uniform token physics:axis = "Y"
+        point3f physics:localPos1 = (0, 100, 0)
+        float physics:lowerLimit = -45
+        float physics:upperLimit = 5
+    }
+}

@@ -7,7 +7,6 @@
 
 def Xform "Part" (
     kind = "component"
-    payload = @./model.ts@
     prepend apiSchemas = ["PhysicsMassAPI"]
     variants = {
         string mount = "plate"
@@ -158,6 +157,23 @@ def Xform "Part" (
                     custom double tau:part:params:hole = 4.2
                     custom double tau:part:params:slot = 0
                     float physics:mass = 0.03
+
+                    over "Mount"
+                    {
+                        def Xform "Seat"
+                        {
+                            custom token tau:mate:kind = "seat"
+                            double3 xformOp:translate = (0, 0, 36)
+                            double xformOp:rotateX = 180
+                            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                        }
+                    }
+
+                    over "Roll"
+                    {
+                        point3f physics:localPos0 = (-9, 0, 12.5)
+                        point3f physics:localPos1 = (-9, 0, 12.5)
+                    }
                 }
                 "32" {
                     custom string tau:part:params:wheel = "32"
@@ -173,6 +189,23 @@ def Xform "Part" (
                     custom double tau:part:params:hole = 4.2
                     custom double tau:part:params:slot = 0
                     float physics:mass = 0.046
+
+                    over "Mount"
+                    {
+                        def Xform "Seat"
+                        {
+                            custom token tau:mate:kind = "seat"
+                            double3 xformOp:translate = (0, 0, 42.5)
+                            double xformOp:rotateX = 180
+                            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                        }
+                    }
+
+                    over "Roll"
+                    {
+                        point3f physics:localPos0 = (-11, 0, 16)
+                        point3f physics:localPos1 = (-11, 0, 16)
+                    }
                 }
                 "38" {
                     custom string tau:part:params:wheel = "38"
@@ -188,6 +221,23 @@ def Xform "Part" (
                     custom double tau:part:params:hole = 5.3
                     custom double tau:part:params:slot = 0
                     float physics:mass = 0.071
+
+                    over "Mount"
+                    {
+                        def Xform "Seat"
+                        {
+                            custom token tau:mate:kind = "seat"
+                            double3 xformOp:translate = (0, 0, 50.5)
+                            double xformOp:rotateX = 180
+                            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                        }
+                    }
+
+                    over "Roll"
+                    {
+                        point3f physics:localPos0 = (-13, 0, 19)
+                        point3f physics:localPos1 = (-13, 0, 19)
+                    }
                 }
                 "50" {
                     custom string tau:part:params:wheel = "50"
@@ -203,6 +253,23 @@ def Xform "Part" (
                     custom double tau:part:params:hole = 6.2
                     custom double tau:part:params:slot = 5
                     float physics:mass = 0.2
+
+                    over "Mount"
+                    {
+                        def Xform "Seat"
+                        {
+                            custom token tau:mate:kind = "seat"
+                            double3 xformOp:translate = (0, 0, 71)
+                            double xformOp:rotateX = 180
+                            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                        }
+                    }
+
+                    over "Roll"
+                    {
+                        point3f physics:localPos0 = (-23, 0, 25)
+                        point3f physics:localPos1 = (-23, 0, 25)
+                    }
                 }
                 "75" {
                     custom string tau:part:params:wheel = "75"
@@ -218,6 +285,23 @@ def Xform "Part" (
                     custom double tau:part:params:hole = 6.2
                     custom double tau:part:params:slot = 5
                     float physics:mass = 0.3
+
+                    over "Mount"
+                    {
+                        def Xform "Seat"
+                        {
+                            custom token tau:mate:kind = "seat"
+                            double3 xformOp:translate = (0, 0, 100)
+                            double xformOp:rotateX = 180
+                            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                        }
+                    }
+
+                    over "Roll"
+                    {
+                        point3f physics:localPos0 = (-29, 0, 37.5)
+                        point3f physics:localPos1 = (-29, 0, 37.5)
+                    }
                 }
                 "100" {
                     custom string tau:part:params:wheel = "100"
@@ -233,6 +317,23 @@ def Xform "Part" (
                     custom double tau:part:params:hole = 6.2
                     custom double tau:part:params:slot = 5
                     float physics:mass = 0.4
+
+                    over "Mount"
+                    {
+                        def Xform "Seat"
+                        {
+                            custom token tau:mate:kind = "seat"
+                            double3 xformOp:translate = (0, 0, 123)
+                            double xformOp:rotateX = 180
+                            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                        }
+                    }
+
+                    over "Roll"
+                    {
+                        point3f physics:localPos0 = (-33, 0, 50)
+                        point3f physics:localPos1 = (-33, 0, 50)
+                    }
                 }
             }
         }
@@ -259,6 +360,23 @@ def Xform "Part" (
                     custom double tau:part:params:hole = 6.2
                     custom double tau:part:params:slot = 5
                     float physics:mass = 0.1
+
+                    over "Mount"
+                    {
+                        def Xform "Seat"
+                        {
+                            custom token tau:mate:kind = "seat"
+                            double3 xformOp:translate = (0, 0, 69)
+                            double xformOp:rotateX = 180
+                            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                        }
+                    }
+
+                    over "Roll"
+                    {
+                        point3f physics:localPos0 = (-23, 0, 25)
+                        point3f physics:localPos1 = (-23, 0, 25)
+                    }
                 }
                 "75" {
                     custom string tau:part:params:wheel = "75"
@@ -274,6 +392,23 @@ def Xform "Part" (
                     custom double tau:part:params:hole = 6.2
                     custom double tau:part:params:slot = 5
                     float physics:mass = 0.2
+
+                    over "Mount"
+                    {
+                        def Xform "Seat"
+                        {
+                            custom token tau:mate:kind = "seat"
+                            double3 xformOp:translate = (0, 0, 98)
+                            double xformOp:rotateX = 180
+                            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                        }
+                    }
+
+                    over "Roll"
+                    {
+                        point3f physics:localPos0 = (-29, 0, 37.5)
+                        point3f physics:localPos1 = (-29, 0, 37.5)
+                    }
                 }
                 "100" {
                     custom string tau:part:params:wheel = "100"
@@ -289,18 +424,82 @@ def Xform "Part" (
                     custom double tau:part:params:hole = 6.2
                     custom double tau:part:params:slot = 5
                     float physics:mass = 0.3
+
+                    over "Mount"
+                    {
+                        def Xform "Seat"
+                        {
+                            custom token tau:mate:kind = "seat"
+                            double3 xformOp:translate = (0, 0, 121)
+                            double xformOp:rotateX = 180
+                            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                        }
+                    }
+
+                    over "Roll"
+                    {
+                        point3f physics:localPos0 = (-33, 0, 50)
+                        point3f physics:localPos1 = (-33, 0, 50)
+                    }
                 }
             }
         }
     }
 
-    def Xform "Floor"
+    def Xform "Mount" (
+        doc = "The plate or the stem, with the race under it"
+        payload = @./model.ts@
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
     {
-        custom token tau:mate:kind = "face"
+        custom string tau:part:params:piece = "Mount"
+
+        def Xform "Swivel"
+        {
+            custom token tau:mate:kind = "axis"
+        }
     }
 
-    def Xform "Swivel"
+    def Xform "Fork" (
+        doc = "The fork with its axle, which turns round Z"
+        payload = @./model.ts@
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
     {
-        custom token tau:mate:kind = "axis"
+        custom string tau:part:params:piece = "Fork"
+    }
+
+    def Xform "Wheel" (
+        doc = "The wheel"
+        payload = @./model.ts@
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        custom string tau:part:params:piece = "Wheel"
+
+        def Xform "Floor"
+        {
+            custom token tau:mate:kind = "face"
+        }
+    }
+
+    def PhysicsRevoluteJoint "Swivel" (
+        doc = "The fork turns without an end"
+    )
+    {
+        rel physics:body0 = </Part/Mount>
+        rel physics:body1 = </Part/Fork>
+        uniform token physics:axis = "Z"
+        point3f physics:localPos0 = (0, 0, 0)
+        point3f physics:localPos1 = (0, 0, 0)
+    }
+
+    def PhysicsRevoluteJoint "Roll" (
+        doc = "The wheel rolls without an end"
+    )
+    {
+        rel physics:body0 = </Part/Fork>
+        rel physics:body1 = </Part/Wheel>
+        uniform token physics:axis = "Y"
     }
 }

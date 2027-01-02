@@ -10,6 +10,8 @@ export const defaultParams = {
   face: mm(6.5),
   seat: mm(9),
   toothed: true,
+  // One of its pieces alone, by the name that the datasheet has for it. With nothing said it is the whole part.
+  piece: '',
 };
 
 const PITCH = 2;
@@ -45,7 +47,7 @@ const outline = (teeth, pitch, outside, depth) => {
   return pen.close();
 };
 
-export default function main({ teeth, bore, flange, high, face, seat, toothed } = defaultParams) {
+export default function main({ teeth, bore, flange, high, face, seat, toothed, piece } = defaultParams) {
   const over = (teeth * PITCH) / Math.PI - 0.508;
   const hole = drawCircle(seat / 2);
   const rim = toothed ? outline(teeth, PITCH, over / 2, DEPTH) : drawCircle(over / 2);
@@ -61,9 +63,10 @@ export default function main({ teeth, bore, flange, high, face, seat, toothed } 
     .cut(drawCircle(bore / 2))
     .sketchOnPlane('XY', -high / 2)
     .extrude(BEARING);
-  return [
+  const all = [
     { shape: middle.fuseAll([plate, plate.clone().translate(0, 0, (high + face) / 2)]), name: 'Idler' },
     { shape: ring.clone().translate(0, 0, high - BEARING), name: 'Upper bearing', color: '#b9bec4' },
     { shape: ring, name: 'Lower bearing', color: '#b9bec4' },
   ];
+  return all.filter((one) => !piece || (piece === 'Rim') === (one.name === 'Idler'));
 }

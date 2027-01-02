@@ -1,5 +1,5 @@
 // A coop for four hens with a run under one roof, from timber as it is sold in New Zealand and Australia. Every board is cut
-// once from a length out of the shop. The hinges and bolts are placed in chicken-coop.usda.
+// once from a length out of the shop. What opens is in house-door.ts and gate.ts, and the hinges and bolts are in chicken-coop.usda.
 import { draw, drawRectangle, makeCylinder } from 'replicad';
 import type { Drawing, Shape3D } from 'replicad';
 import { netted, netting, ply, spread, stained, timber, treated } from './workshop/timber';
@@ -32,8 +32,15 @@ const cladding = stained('#7d9a8c', ply);
 const trim = stained('#f1eee4');
 const roofing = stained('#4a5257', ply);
 
-export default function main({ long, deep, high, floor } = defaultParams) {
-  type Part = { shape: Shape3D; name: string; color: string };
+type Part = { shape: Shape3D; name: string; color: string };
+
+/** Everything but what opens. */
+export default function main(sizes = defaultParams): Part[] {
+  return coop(sizes).filter(({ name }) => name !== 'House door' && !/^Gate /.test(name));
+}
+
+/** All of it, closed. */
+export function coop({ long, deep, high, floor } = defaultParams): Part[] {
   const parts: Part[] = [];
   const add = (name: string, shape: Shape3D, look: Omit<Part, 'shape' | 'name'>): void => {
     parts.push({ shape: shape.translate(-long / 2, -deep / 2, 0) as Shape3D, name, ...look });

@@ -1,0 +1,77 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# The bar of `hinge.usda`, let go from level on a hinge that is a part with two pieces. One is held to the wall and the other to the
+# bar, each by its seat, and nothing says where the hinge is. Its pin comes 5 mm before the bar, and the other end is 200 mm from it.
+
+def Xform "World"
+{
+    def Material "Steel" (
+        prepend apiSchemas = ["PhysicsMaterialAPI"]
+    )
+    {
+        float physics:density = 0.00000785
+        float physics:dynamicFriction = 0.4
+        float physics:restitution = 0.5
+    }
+
+    def Xform "Wall" (
+        prepend apiSchemas = ["PhysicsCollisionAPI"]
+    )
+    {
+        def Xform "Place"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (-5, 0, 0)
+            float xformOp:rotateY = 90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+        }
+    }
+
+    def Xform "Bar" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Cube "Steel" (
+            prepend apiSchemas = ["PhysicsCollisionAPI", "MaterialBindingAPI"]
+        )
+        {
+            uniform token purpose = "guide"
+            rel material:binding = </World/Steel>
+            double size = 1
+            double3 xformOp:translate = (102.5, 0, 0)
+            float3 xformOp:scale = (195, 10, 10)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Xform "Place"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (5, 0, 0)
+            float xformOp:rotateY = -90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+        }
+    }
+
+    def Xform "Hinge" (
+        references = @./parts/hinge.usda@
+    )
+    {
+    }
+
+    def PhysicsFixedJoint "On_wall"
+    {
+        rel physics:body0 = </World/Wall/Place>
+        rel physics:body1 = </World/Hinge/Leaf/Seat>
+    }
+
+    def PhysicsFixedJoint "On_bar"
+    {
+        rel physics:body0 = </World/Bar/Place>
+        rel physics:body1 = </World/Hinge/Swing/Seat>
+    }
+}

@@ -18,6 +18,8 @@ export const defaultParams = {
   length: mm(40),
   shaft: mm(24),
   flat: false,
+  // One of its pieces alone, by the name that the datasheet has for it. With nothing said it is the whole part.
+  piece: '',
 };
 
 // A square with its corners cut off.
@@ -35,7 +37,7 @@ const square = (side, cut) => {
 };
 
 export default function main(p = defaultParams) {
-  const { flange, spacing, hole, depth, pilot, rise, d, corner, back, length, shaft } = p;
+  const { flange, spacing, hole, depth, pilot, rise, d, corner, back, length, shaft, piece } = p;
   const cap = Math.min(p.front, length / 4);
   const hollow = 0.43 * flange;
   const holes = [-1, 1].flatMap((x) =>
@@ -65,10 +67,11 @@ export default function main(p = defaultParams) {
     .revolve();
   const long = Math.min(p.flat_length, shaft - rise - 1);
   const pin = p.flat ? round.cut(makeBaseBox(d, 2 * d, 2 * long).translate(p.flat_to, 0, shaft - long)) : round;
-  return [
+  const all = [
     { shape: front, name: 'Flange', color: '#b9bcc0' },
     { shape: stack, name: 'Stack', color: '#2b2b2d' },
     { shape: rear, name: 'Rear cap', color: '#b9bcc0' },
     { shape: pin, name: 'Shaft', color: '#d5d7da' },
   ];
+  return all.filter((one) => !piece || (piece === 'Rotor') === (one.name === 'Shaft'));
 }

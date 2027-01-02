@@ -1,0 +1,149 @@
+#usda 1.0
+(
+    defaultPrim = "All"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A door with a bolt on it. Its plate and its bar go with the door, and the keep stays on the post.
+#
+# moves: Hinge_low/Turn.position
+# moves: Bolt/Slide.position
+# still: /All/Post
+# still: /All/Bolt/Keep
+# meets: /All/Hinge_low/Leaf 0 0 0 = /All/Hinge_low/Swing 0 0 0
+# meets: /All/Hinge_high/Leaf 0 0 50 = /All/Hinge_high/Swing 0 0 50
+def Xform "All"
+{
+    def Xform "Post"
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 100
+            custom double tau:part:params:y = 50
+            custom double tau:part:params:z = 500
+            double3 xformOp:translate = (-100, -50, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Low"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (-14.43, 0, 74.75)
+            quatd xformOp:orient = (-0.707106781187, 0.707106781187, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def Xform "High"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (-14.43, 0, 374.75)
+            quatd xformOp:orient = (-0.707106781187, 0.707106781187, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def Xform "Keep"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (-20, 0, 250)
+            quatd xformOp:orient = (6.12323399574e-17, 0, 0.707106781187, 0.707106781187)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "Door" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 400
+            custom double tau:part:params:y = 20
+            custom double tau:part:params:z = 480
+            double3 xformOp:translate = (2, -20, 10)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Low"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (14.43, 0, 74.75)
+            quatd xformOp:orient = (-0.707106781187, 0.707106781187, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def Xform "High"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (14.43, 0, 374.75)
+            quatd xformOp:orient = (-0.707106781187, 0.707106781187, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def Xform "Lock"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (57.5, 0, 250)
+            quatd xformOp:orient = (6.12323399574e-17, 0, 0.707106781187, 0.707106781187)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "Hinge_low" (
+        references = @./parts/rev0/butt-hinge/part.usda@
+    )
+    {
+    }
+
+    def Xform "Hinge_high" (
+        references = @./parts/rev0/butt-hinge/part.usda@
+    )
+    {
+    }
+
+    def Xform "Bolt" (
+        references = @./parts/rev0/tower-bolt/part.usda@
+    )
+    {
+    }
+
+    def PhysicsFixedJoint "Bolt_on_door"
+    {
+        rel physics:body0 = </All/Door/Lock>
+        rel physics:body1 = </All/Bolt/Plate/Seat>
+    }
+
+    def PhysicsFixedJoint "Keep_on_post"
+    {
+        rel physics:body0 = </All/Post/Keep>
+        rel physics:body1 = </All/Bolt/Keep/Seat>
+    }
+
+    def PhysicsFixedJoint "Low_on_post"
+    {
+        rel physics:body0 = </All/Post/Low>
+        rel physics:body1 = </All/Hinge_low/Swing/Seat>
+    }
+
+    def PhysicsFixedJoint "Low_on_door"
+    {
+        rel physics:body0 = </All/Door/Low>
+        rel physics:body1 = </All/Hinge_low/Leaf/Seat>
+    }
+
+    def PhysicsFixedJoint "High_on_post"
+    {
+        rel physics:body0 = </All/Post/High>
+        rel physics:body1 = </All/Hinge_high/Swing/Seat>
+    }
+
+    def PhysicsFixedJoint "High_on_door"
+    {
+        rel physics:body0 = </All/Door/High>
+        rel physics:body1 = </All/Hinge_high/Leaf/Seat>
+    }
+}

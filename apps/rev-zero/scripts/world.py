@@ -91,6 +91,13 @@ def hinge(run):
     yield "greatest speed, rad/s", max(fastest), math.sqrt(G * 0.2 / ((0.2**2 + 0.01**2) / 12 + 0.01)), 0.02
 
 
+def hung(run):
+    fastest = [0]
+    run.go(1, lambda: fastest.append(abs(run.joint("Hinge/Turn").qvel[0])))
+    arm, bar = 0.1025, 0.195
+    yield "greatest speed, rad/s", max(fastest), math.sqrt(2 * G * arm / ((bar**2 + 0.01**2) / 12 + arm**2)), 0.02
+
+
 def stop(run):
     run.go(3)
     yield "angle at rest, degrees", run.degrees("Hinge"), 30, 0.1

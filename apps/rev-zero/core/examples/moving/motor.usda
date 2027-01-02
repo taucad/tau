@@ -1,0 +1,45 @@
+#usda 1.0
+(
+    defaultPrim = "All"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A gear on a motor on a bracket.
+#
+# moves: Motor/Turn.position
+# still: /All/Bracket
+# still: /All/Motor/Body
+# meets: /All/Gear 0 0 0 = /All/Motor/Rotor 0 0 0
+def Xform "All"
+{
+    def Xform "Bracket" (
+        references = @./parts/rev0/nema-bracket/part.usda@
+    )
+    {
+    }
+
+    def Xform "Motor" (
+        references = @./parts/rev0/nema-stepper/part.usda@
+    )
+    {
+    }
+
+    def Xform "Gear" (
+        references = @./parts/rev0/spur-gear/part.usda@
+    )
+    {
+    }
+
+    def PhysicsFixedJoint "Motor_on_bracket"
+    {
+        rel physics:body0 = </All/Bracket/Motor>
+        rel physics:body1 = </All/Motor/Body/Face>
+    }
+
+    def PhysicsFixedJoint "Gear_on_shaft"
+    {
+        rel physics:body0 = </All/Motor/Rotor/Shaft>
+        rel physics:body1 = </All/Gear/Bore>
+    }
+}

@@ -1,0 +1,115 @@
+#usda 1.0
+(
+    defaultPrim = "All"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# Four castors under a board. Each fork turns on its mount, and each wheel turns in its fork.
+#
+# moves: Caster_1/Swivel.position
+# moves: Caster_1/Roll.position
+# moves: Caster_2/Swivel.position
+# moves: Caster_2/Roll.position
+# moves: Caster_3/Swivel.position
+# moves: Caster_3/Roll.position
+# moves: Caster_4/Swivel.position
+# moves: Caster_4/Roll.position
+# still: /All/Deck
+# still: /All/Caster_1/Mount
+def Xform "All"
+{
+    def Xform "Deck"
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 400
+            custom double tau:part:params:y = 300
+            custom double tau:part:params:z = 20
+            double3 xformOp:translate = (-200, -150, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Corner_1"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (-150, -100, 0)
+            quatd xformOp:orient = (6.12323399574e-17, 1, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def Xform "Corner_2"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (150, -100, 0)
+            quatd xformOp:orient = (6.12323399574e-17, 1, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def Xform "Corner_3"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (-150, 100, 0)
+            quatd xformOp:orient = (6.12323399574e-17, 1, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+
+        def Xform "Corner_4"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (150, 100, 0)
+            quatd xformOp:orient = (6.12323399574e-17, 1, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "Caster_1" (
+        references = @./parts/rev0/caster/part.usda@
+    )
+    {
+    }
+
+    def Xform "Caster_2" (
+        references = @./parts/rev0/caster/part.usda@
+    )
+    {
+    }
+
+    def Xform "Caster_3" (
+        references = @./parts/rev0/caster/part.usda@
+    )
+    {
+    }
+
+    def Xform "Caster_4" (
+        references = @./parts/rev0/caster/part.usda@
+    )
+    {
+    }
+
+    def PhysicsFixedJoint "Caster_1_on_deck"
+    {
+        rel physics:body0 = </All/Deck/Corner_1>
+        rel physics:body1 = </All/Caster_1/Mount/Seat>
+    }
+
+    def PhysicsFixedJoint "Caster_2_on_deck"
+    {
+        rel physics:body0 = </All/Deck/Corner_2>
+        rel physics:body1 = </All/Caster_2/Mount/Seat>
+    }
+
+    def PhysicsFixedJoint "Caster_3_on_deck"
+    {
+        rel physics:body0 = </All/Deck/Corner_3>
+        rel physics:body1 = </All/Caster_3/Mount/Seat>
+    }
+
+    def PhysicsFixedJoint "Caster_4_on_deck"
+    {
+        rel physics:body0 = </All/Deck/Corner_4>
+        rel physics:body1 = </All/Caster_4/Mount/Seat>
+    }
+}

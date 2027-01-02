@@ -12,7 +12,7 @@ use openusd::usd::{Object as _, Prim};
 use openusd::vt;
 use serde_json::{Map, Value, json};
 
-use super::datasheet::{DATASHEET, Sheet, Supply, Used, label_name, used};
+use super::datasheet::{DATASHEET, Says, Sheet, Supply, Used, label_name, used};
 use crate::listing::Needed;
 use crate::protocol::units::TICKS;
 use crate::protocol::{
@@ -287,6 +287,26 @@ pub fn pins(lock: &[u8]) -> BTreeMap<String, String> {
     lines.filter_map(|(part, line)| Some((part.clone(), pin(line)?))).collect()
 }
 
+/// How a part with pieces that move is fastened, with the names of its own.
+fn fastening(part: &str, says: &Says) -> String {
+    let called = part.rsplit('/').next().unwrap_or(part);
+    // A seat says it best, and where a piece has none any place on it will do.
+    let places = says.pieces.iter().filter_map(|piece| {
+        let seat = piece.frames.iter().find(|frame| frame.kind == "seat");
+        seat.or(piece.frames.first()).map(|frame| (frame.name.as_str(), seat.is_some()))
+    });
+    let (seats, others): (Vec<_>, Vec<_>) = places.partition(|(_, is_seat)| *is_seat);
+    let names = |all: &[(&str, bool)]| all.iter().map(|(name, _)| *name).collect::<Vec<_>>().join(", ");
+    let (all, more) = if seats.is_empty() { (names(&others), String::new()) } else { (names(&seats), names(&others)) };
+    let more = if more.is_empty() { more } else { format!(" What goes on or in {more} is held to that in the same way.") };
+    format!(
+        "{called} has pieces that move against each other, and the joint between them is in the part. Place it beside what it joins and never inside it. \
+         Hold each piece to its own side with a PhysicsFixedJoint: body0 is the thing or a frame on it, body1 is a place of the part ({all}).{more} \
+         Give the part no xformOp of its own, and the first of them puts it there, seat on frame. Where both sides have a frame it folds to fit both. \
+         Write no other joint for what the part already lets move."
+    )
+}
+
 /// The whole datasheet of a part, with the ends and values that hold when these labels are chosen. `None` when they are not there.
 pub fn datasheet(part: &str, sheet: &Sheet, picks: &[(String, PartValue<String>)]) -> Option<Value> {
     let choice = part_chosen(sheet, picks);
@@ -312,6 +332,7 @@ pub fn datasheet(part: &str, sheet: &Sheet, picks: &[(String, PartValue<String>)
         }))
     });
     let mates = says.mates.iter().map(|mate| there(json!({ "name": mate.name, "kind": mate.kind, "size": mate.size })));
+    let moves = says.moves.iter().map(|one| there(json!({ "joint": one.name, "how": one.kind.word(), "between": one.between, "ends": one.ends })));
     let children = says.children.iter().map(|child| json!({ "name": child.name, "part": child.part, "set": set(&child.values) }));
     Some(there(json!({
         "part": part,
@@ -329,6 +350,8 @@ pub fn datasheet(part: &str, sheet: &Sheet, picks: &[(String, PartValue<String>)
         "materials": says.materials,
         "parameters": parameters.collect::<Vec<_>>(),
         "mates": mates.collect::<Vec<_>>(),
+        "moves": (!says.moves.is_empty()).then(|| moves.collect::<Vec<_>>()),
+        "fasten": (!says.moves.is_empty()).then(|| fastening(part, &says)),
         "parts": children.collect::<Vec<_>>(),
         "supply": (!says.lines.is_empty()).then(|| suppliers(&says.lines)),
         "licence": says.licence,

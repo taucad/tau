@@ -93,7 +93,7 @@ A model declares its sizes the app's way (D473), so that it is read and edited l
 
 ## D716: A project may say only a few things about a part it added
 
-OpenUSD lets any file overrule anything in another. So there is a list of what is allowed, and everything else is refused: where the part stands, what it is set to, whether it is shown, its colour, notes, how a trial holds it, how it is made and where to buy it. Inside the part only colour and notes are allowed. Each has to stand where the project brings the part in, and not in some other file.
+OpenUSD lets any file overrule anything in another. So there is a list of what is allowed, and everything else is refused: where the part stands, what it is set to, whether it is shown, its colour, notes, how a trial holds it, how it is made and where to buy it. Inside the part only colour, notes and where a joint stands are allowed (the last since D1405). Each has to stand where the project brings the part in, and not in some other file.
 
 A formula may drive a size of the part and where it stands, and nothing else. Of what a datasheet says about a size, a project may write no word: not the ends, not the unit, not the numbers there are. A file that moves prims to other places cannot use parts, because a part could be emptied that way.
 
@@ -280,12 +280,6 @@ An added part falls as one body once the project puts `PhysicsRigidBodyAPI` on i
 
 The outermost mass counts here as well (D735). All pieces under it share it, each by its volume and its material, so the weight lies where the material is. USD gives a mass to a body, so a body has its own, and the search goes no further out than that. What is given around several bodies is shared by them (`core/src/world/read.rs`).
 
-## D757: No part of the library has a joint in it yet
+## D757: Parts of the library may have joints in them
 
-This was tried with a hinge: two leaves, each a part with a mass, a pin between them in the hinge's own datasheet, and a mass for the whole.
-
-- **The joint travels.** Its two sides follow the reference, two hinges in one project turn by themselves, and each has its slider. In a trial a finger lifts one leaf and the other hangs from it. The leaves weigh together what the hinge gives.
-- **Its position does not.** The slider writes where the joint is on a prim inside the part, and a project may say nothing there but colour and notes (D716). So the hinge is refused as changed from outside as soon as somebody moves it, and as a thing of the scene it is refused because no parameter has that name. A trial cannot keep where it ended either.
-- **The whole hinge as one body is stiff.** `PhysicsRigidBodyAPI` on it takes both leaves into one body, and the app says that both sides of the joint are on the same part. Such a part has to be placed without it.
-
-So a datasheet with a joint in it does not get into a library. What would open it is one more word in the list of D716, the position of a joint that the part has, with its proof in `Compose.lean`, and the same word for a thing of the scene. A person's own part may have joints today and its sliders work, because what a project says of its own parts is its own affair.
+It said that none has, because a project could not say where such a joint stands, and a part with pieces was stiff as one body. Both are solved, and hinges, bolts, castors, bearings, motors, servos and fans have their pieces now. [Moving parts](moving-parts.md) has how (D1400 to D1405).

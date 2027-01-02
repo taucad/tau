@@ -16,6 +16,7 @@ import { finish } from '#lift.js';
 import { committedTrace, fractionOf, goldensOf, isUpdating, randomOf } from '#oracle.test-support.js';
 import {
   aheadOf,
+  arcRoom,
   betweenRoom,
   boxRoom,
   capRoom,
@@ -299,6 +300,19 @@ const movedOf = (seed: number, count: number): Asked[] => {
     };
   });
 };
+/** An arc of an outline that is offset, by its chord and its radius, of which either may be the shorter. */
+const bentOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const below = (high: number): number => Math.round(random() * high * 2 ** 20) / 2 ** 20;
+  return Array.from({ length: count }, () => {
+    const [chord, radius, moved, distance] = [below(0.25), below(0.25), below(0.0625), below(200)] as const;
+    return {
+      line: `ARC ${[chord, radius, moved, distance].map((value) => fractionOf(value)).join(' ')}`,
+      size: 200,
+      answer: () => arcRoom(math, [term(chord), term(radius), term(moved)], term(distance)).v,
+    };
+  });
+};
 const questions = [
   ...generate(20_261_231, 120),
   ...arcsOf(20_270_101, 120),
@@ -306,6 +320,7 @@ const questions = [
   ...reviewedOf(20_270_103, 240),
   ...offsetsOf(20_270_104, 240),
   ...movedOf(20_270_105, 120),
+  ...bentOf(20_270_106, 120),
 ];
 const builds = facesOf(20_261_232, 120);
 const shells = [0, 1, 2];

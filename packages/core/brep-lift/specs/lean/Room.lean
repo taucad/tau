@@ -17,7 +17,7 @@ opened face meets it at one place within the kernel's reach (`once_met`), where 
 torus and each that it is the offset of keep off their axis (`ring_clear`), where else they reach it (`ring_met`); what ends on a circle keeps off its quarter points by more than
 the tolerance of a shell (`quarter_kept`); a line about an axis rises enough to make a cone (`rise_kept`); an offset
 joins what its corners open and cuts what they close (`joint_gap`), its sides have a length all the way (`side_between`)
-and hold together at their ends (`side_kept`),
+and hold together at their ends (`side_kept`, and `arc_kept` for an arc, whose ends are its chord apart),
 its corners turn by more than the library loses (`turn_kept`), and the outline runs the way the library takes it to
 (`way_kept`, `point_adds`); the solid
 that a face is of is among those it may be of, and what the face says holds for each of them (`owner_among`,
@@ -34,7 +34,7 @@ numbers, for their square roots are not modelled. `hollow_room` is of a wall bet
 hang together through edges of two trims are of one solid is assumed, and that a solid has a surface by rule on each of
 its faces: a build where one has none is not `exact`. The blend of a wall that is an arc is not modelled: no rule draws it.
 That an offset whose sides all keep a length does not meet the outline it came from is argued in `offsetOf` and not
-proved; that neither crosses itself are guards of their own.
+proved, and the argument leaves one case open; that neither crosses itself are guards of their own.
 The TypeScript is checked against this model through the goldens `LiftOracle.lean` writes
 (`src/room.differential.test.ts`).
 -/
@@ -544,11 +544,11 @@ at the end, it has a length on all the way there; so has the radius of an arc. -
 theorem side_between {first last t : Rat} (drawn : 0 < first) (guard : 0 < last - 1/100) (low : 0 ≤ t) (high : t ≤ 1) :
     0 < last + t * (first - last) := cap_open (by unfold cap; exact guard) drawn low high
 
-/-- A side as it is `drawn` and as it is `moved`, by its length or its radius. -/
+/-- A side as it is `drawn` and as it is `moved`, by its length, or by its radius where it is a whole circle. -/
 def sideRoom (drawn moved distance : Rat) : Rat := smaller (moved - 1/100) (drawn - distance / 1000)
 
 /-- The ends of two sides come apart by 2.5 steps of a double, 2.5 / 2^52 of the coordinate, for each time that the
-distance goes into the side. Up to 100 m from the origin that is less than the gap of 1e-7 mm that opens an outline. -/
+distance goes into how far the two ends of the side are apart, `drawn`. Up to 100 m from the origin that is less than the gap of 1e-7 mm that opens an outline. -/
 theorem side_kept {drawn moved distance size : Rat} (near : size ≤ 100000)
     (away : 0 ≤ distance) (guard : 0 < sideRoom drawn moved distance) :
     1/100 < moved ∧ 5/2 / 4503599627370496 * (size * distance) < 1/10000000 * drawn := by
@@ -558,6 +558,24 @@ theorem side_kept {drawn moved distance size : Rat} (near : size ≤ 100000)
 
 /-- An arc of 0.0001 mm that is offset by 90 mm: the radius of the offset is fine. -/
 theorem fault_side : sideRoom (1/10000) (90 + 1/10000) 90 < 0 := by decide +kernel
+
+/-- An arc that is no whole circle: its ends are its chord apart, and its radius may be far longer. -/
+def arcRoom (chord radius moved distance : Rat) : Rat := sideRoom (smaller chord radius) moved distance
+
+/-- What `side_kept` says of a length holds for the chord of an arc, and for its radius. -/
+theorem arc_kept {chord radius moved distance size : Rat} (near : size ≤ 100000)
+    (away : 0 ≤ distance) (guard : 0 < arcRoom chord radius moved distance) :
+    1/100 < moved ∧ 5/2 / 4503599627370496 * (size * distance) < 1/10000000 * chord ∧
+      5/2 / 4503599627370496 * (size * distance) < 1/10000000 * radius := by
+  obtain ⟨long, held⟩ := side_kept near away guard
+  have shorter : smaller chord radius ≤ chord ∧ smaller chord radius ≤ radius := by
+    unfold smaller; split <;> constructor <;> grind
+  refine ⟨long, ?_, ?_⟩ <;> grind
+
+/-- An arc of a radius of 0.51 mm with a chord of 0.0013 mm, offset by 500 mm: by its radius alone it has room, and the
+library parts its ends, 7 m from the origin, by more than the gap that opens the outline. -/
+theorem fault_arc : 0 < sideRoom (51/100) (50051/100) 500 ∧ arcRoom (13/10000) (51/100) (50051/100) 500 < 0 ∧
+    1/10000000 * (13/10000) < 5/2 / 4503599627370496 * ((7000 : Rat) * 500) := by decide +kernel
 
 /-- A corner that turns by `sine`, offset by `distance`. -/
 def turnRoom (sine distance : Rat) : Rat := smaller (sine - 2/1000) (sine * distance - 1/10000)
@@ -657,6 +675,8 @@ end VertexOwner
 #print axioms VertexOwner.side_between
 #print axioms VertexOwner.side_kept
 #print axioms VertexOwner.fault_side
+#print axioms VertexOwner.arc_kept
+#print axioms VertexOwner.fault_arc
 #print axioms VertexOwner.turn_kept
 #print axioms VertexOwner.fault_turn
 #print axioms VertexOwner.point_adds

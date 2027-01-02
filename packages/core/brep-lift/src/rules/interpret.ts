@@ -8,6 +8,7 @@ import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expre
 import type { SlotResolver } from '#expression.js';
 import {
   aheadOf,
+  arcRoom,
   betweenRoom,
   capRoom,
   leastOffset,
@@ -606,9 +607,12 @@ export function* interpret(
    * about each corner that this opens, and the crossing of the two sides at each that it closes.
    *
    * The library moves the sides one by one, and only where the moved ones cross does it look for what is too near the
-   * outline. While both outlines keep from crossing themselves and every side keeps some length, none is: on the way
-   * from one to the other each side moves to one hand alone, so it passes no place twice, and it would have to pass a
-   * place beside the first outline twice to come back to it.
+   * outline. Guards keep both outlines from crossing themselves and every side a length. That nothing is too near then is
+   * an argument and no proof. Outward, the moved sides and the arcs wind round a point as often as the outline has
+   * separate pieces within the distance of it: at least once for each point that is nearer than that. An outline that
+   * does not cross itself winds round what it encloses, so all those points are inside the offset and none is on it.
+   * Inward the same goes for what is outside the outline, unless the whole outline fits in a circle of the distance: for
+   * that case no outline is known whose sides all keep a length, and nothing here shows that there is none.
    */
   const offsetOf = ({ outlines, splines, construction }: Drawing, distance: Term): Drawing => {
     const [outline] = outlines;
@@ -685,8 +689,14 @@ export function* interpret(
       if (moved.kind === 'arc') {
         moved.r = sub(moved.r, mul(by, moved.turn));
       }
-      const sides = [segment, moved].map((side) => (side.kind === 'arc' ? side.r : aheadOf(math, segment, side)));
-      need('each side stays', sideRoom(math, sides as [Term, Term], size));
+      const [length, left] = [segment, moved].map((side) =>
+        side.kind === 'arc' ? side.r : aheadOf(math, segment, side),
+      ) as [Term, Term];
+      const room =
+        segment.kind === 'arc' && !isWhole
+          ? arcRoom(math, [math.hypot(...sub2(segment.b, segment.a)), length, left], size)
+          : sideRoom(math, [length, left], size);
+      need('each side stays', room);
       return [...(joints[index] ? [joints[index]] : []), moved];
     });
     if (!outline.simple) {

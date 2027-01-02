@@ -62,6 +62,8 @@ type Guarded = BooleanGuards & {
   failed(changed?: Values): string[];
   /** Whether surfaces that share a plane at the base alone are still on it. */
   coincides(changed: Values): boolean;
+  /** What the interpreter holds to be zero, and is not at these values. */
+  broken(changed: Values): string[];
 };
 
 /** The guards of a model at its base values. */
@@ -109,6 +111,12 @@ function guard(base: Values, model: (p: Scalars) => readonly TracedOperation[]):
     coincides: (changed) => {
       const registers = at(changed)();
       return found.coincidences.every(({ value }) => Math.abs(registers[value.r]!) < 1e-9);
+    },
+    broken: (changed) => {
+      const registers = at(changed)();
+      return interpretation.identities
+        .filter(({ value }) => Math.abs(registers[value.r]!) >= 1e-9)
+        .map(({ detail }) => detail);
     },
   };
 }
@@ -814,6 +822,54 @@ describe('guardBooleans', () => {
       expect(model.failed({ r: 0.1 })).toEqual([]);
       expect(model.failed({ r: 0.08 })).toContain('offset: each side stays');
       expect(model.failed({ r: 0.08, d: 20 })).toEqual([]);
+    });
+
+    it('should keep the two ends of an arc apart for its distance, however long its radius is', () => {
+      // A line runs smoothly into an arc of a radius of 0.51 mm whose end moves by `c`: a chord of about that length.
+      const bent = offset({ d: 500, c: 0.8 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 300),
+        op('pen.tangentArcTo', [add(300, p['c']!), mul(mul(p['c']!, p['c']!), 1 / 1.02)]),
+        op('pen.lineTo', [200, 500]),
+        op('pen.close'),
+      ]);
+      expect(bent.lowered).toEqual([]);
+      expect(bent.failed({ c: 0.51 })).toEqual([]);
+      expect(bent.failed({ c: 0.4 })).toContain('offset: each side stays');
+      expect(bent.failed({ c: 0.0013 })).toContain('offset: each side stays');
+      expect(bent.failed({ c: 0.4, d: 300 })).toEqual([]);
+      // A whole circle has no ends, and a chord of nothing.
+      expect(offset({ d: 500 }, () => [op('drawing.circle', 0.51)]).lowered).toEqual([]);
+    });
+
+    it('should not take a side that has passed through nothing for one', () => {
+      // At -11 the 20 by 10 plate has sides of 2 and 12 mm that run the other way.
+      expect(offset({ d: -2 }, plate).failed({ d: -11 })).toContain('offset: each side stays');
+    });
+
+    it('should keep the hand of an outline that turns over', () => {
+      const model = offset({ d: 1, h: 10 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 20),
+        op('pen.vLine', p['h']),
+        op('pen.hLine', -20),
+        op('pen.close'),
+      ]);
+      expect(model.failed({ h: 0.1 })).toEqual([]);
+      expect(model.failed({ h: -10 })).toContain('offset: the way the outline runs');
+    });
+
+    it('should hold two sides that go on smoothly to it', () => {
+      const model = offset({ d: 1, s: 0 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 10),
+        op('pen.lineTo', [20, p['s']]),
+        op('pen.vLineTo', 10),
+        op('pen.hLineTo', 0),
+        op('pen.close'),
+      ]);
+      expect(model.broken({ d: 2 })).toEqual([]);
+      expect(model.broken({ s: 0.5 })).toContain('offset: two sides that go on smoothly');
     });
 
     it('should keep the hand that the sides move to', () => {

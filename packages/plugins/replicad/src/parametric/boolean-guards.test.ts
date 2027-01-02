@@ -75,6 +75,11 @@ const moved: Record<string, string> = {
   'offset-slight.ts': `draw([0, 0]).hLine(20).vLine(10).lineTo([10, 12 + p.x]).lineTo([0, 10]).close()
     .offset(1).sketchOnPlane().extrude(5)`,
   'offset-tiny-arc.ts': `drawRoundedRectangle(740, 680, p.x + 5).offset(90).sketchOnPlane().extrude(5)`,
+  // A line that runs smoothly into an arc of a radius of 0.51 mm, 7 m from the origin, whose end is `p.x + 0.6` along the line.
+  'offset-slight-arc.ts': `draw([5000, 5000]).lineTo([5300, 5100]).tangentArcTo([
+    5300 + (3 * (p.x + 0.6) - ((p.x + 0.6) * (p.x + 0.6)) / 1.02) / Math.sqrt(10),
+    5100 + (p.x + 0.6 + (3 * (p.x + 0.6) * (p.x + 0.6)) / 1.02) / Math.sqrt(10),
+  ]).lineTo([5200, 5500]).close().offset(500).sketchOnPlane().extrude(5)`,
   'offset-holes.ts': `drawRectangle(40, 30).cut(drawCircle(5)).offset(p.x + 2).sketchOnPlane().extrude(5)`,
   'offset-mitre.ts': `drawRectangle(40, 30).offset(p.x + 2, { lineJoinType: 'miter' }).sketchOnPlane().extrude(5)`,
   'offset-by-arc.ts': `draw([0, 0]).hLine(30).vLine(50).threePointsArcTo([0, 50], [15, 56]).close()
@@ -1014,6 +1019,11 @@ describe('boolean guards', () => {
     ['offset-slight.ts', 'a corner turns too little for the library', -1.992],
     ['offset-slight.ts', 'a corner turns the other way', -4],
     ['offset-tiny-arc.ts', 'rounding takes the sides of an offset apart beside a tiny arc', -4.9998],
+    [
+      'offset-slight-arc.ts',
+      'rounding takes the sides of an offset apart beside an arc of a short chord',
+      -0.5986776975,
+    ],
     ['offset-holes.ts', 'an offset of several outlines has no rule', 1],
     ['offset-mitre.ts', 'an offset with other joins has no rule', 1],
     ['offset-by-arc.ts', 'an offset that closes a corner beside an arc has no rule', -1],
@@ -1242,6 +1252,8 @@ describe('boolean guards', () => {
     ['offset-flat-arc.ts', 5],
     ['offset-slight.ts', -1.9],
     ['offset-tiny-arc.ts', -4.9],
+    ['offset-slight-arc.ts', -0.1],
+    ['offset-slight-arc.ts', 0.05],
   ] as const)('should still draw %s from its program as a fresh build does at x = %d', async (path, x) => {
     const artifact = await artifactOf(path);
     expect(planPreview(artifact, { '/x': x }).lane).toBe('program');

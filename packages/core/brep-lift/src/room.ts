@@ -186,17 +186,29 @@ export const leastOffset = 0.01;
 
 /**
  * Whether a side of an outline that is offset keeps a length, or an arc its radius, and was long enough. The library
- * moves the two ends of a side by its directions there, which the rounding of coordinates turns the more the shorter it
- * is. The ends of two sides that go on smoothly come up to 2.5 steps of a double times the distance over the length
- * apart, and a gap of 1e-7 mm opens the outline: for coordinates of 1000 mm, at a length of a 200,000th of the distance
- * (measured: 60,000 offsets).
+ * moves the two ends of a side by its directions there, which the rounding of coordinates turns the more the nearer the
+ * two ends are. The ends of two sides that go on smoothly come up to 2.5 steps of a double times the distance over the
+ * length apart, and a gap of 1e-7 mm opens the outline: for coordinates of 1000 mm, at a length of a 200,000th of the
+ * distance (measured: 60,000 offsets).
  * @param math - The arithmetic.
- * @param sides - The length or the radius of the side, and of that of the offset.
+ * @param sides - The length of the side, or the radius of a whole circle, and that of the side of the offset.
  * @param distance - The distance of the offset, above zero.
  * @returns A value above zero while both have room.
  */
 export function sideRoom({ min, sub, mul }: Arithmetic, [drawn, moved]: readonly [Term, Term], distance: Term): Term {
   return min(sub(moved, leastOffset), sub(drawn, mul(distance, 0.001)));
+}
+
+/**
+ * The same of an arc that is no whole circle. Its two ends are its chord apart, which a slight turn makes far shorter
+ * than the radius: 0.0013 mm of a radius of 0.51 mm, offset by 500 mm at 7 m from the origin, came off its sides.
+ * @param math - The arithmetic.
+ * @param arc - The chord and the radius of the arc, and the radius of that of the offset.
+ * @param distance - The distance of the offset, above zero.
+ * @returns A value above zero while all three have room.
+ */
+export function arcRoom(math: Arithmetic, [chord, radius, moved]: readonly [Term, Term, Term], distance: Term): Term {
+  return sideRoom(math, [math.min(chord, radius), moved], distance);
 }
 
 /**

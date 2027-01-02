@@ -459,7 +459,7 @@
     "id": "identity-near-the-base",
     "drift": "what is zero near the base is zero for every value, also a small number times a square",
     "file": "src/lift.ts",
-    "find": "(tape.pieced(value) || !(Math.abs(distant()[value.r]!) > 1e-8 * scale))",
+    "find": "(tape.pieced(value) || !isOffFar(value, 1e-8))",
     "replace": "true",
     "test": "src/finder.test.ts"
   },
@@ -486,5 +486,13 @@
     "find": "!outline.simple && !leaf.room && drawn",
     "replace": "!outline.simple && drawn",
     "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "identity-nearly-everywhere",
+    "drift": "what is next to nothing far from the base is not asked for again in a drag that goes further",
+    "file": "src/lift.ts",
+    "find": "(tape.pieced(value) || isOffFar(value, 1e-11))",
+    "replace": "tape.pieced(value)",
+    "test": "src/finder.test.ts"
   }
 ]

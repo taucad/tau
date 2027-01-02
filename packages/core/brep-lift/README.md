@@ -44,7 +44,8 @@ numbers; it never predicts topology.
   that is mirrored as well, goes to the kernel (`specs/lean/Held.lean`).
 - **What is zero at the base is asked for by a value that sees a small change.** A finder's direction is held by the sine,
   as the kernel asks; one less the cosine is half its square and sees no small turn. What is zero near the base must be
-  zero far from it as well, or a small number times a square would pass.
+  zero far from it as well, or a small number times a square would pass; what is not quite zero there is asked for again in
+  every drag.
 - **A seam turns with its solid.** The kernel chooses where a cylinder that lies along no axis, or along one the other way,
   has its seam, and no rule names that place. A parameter that turns such a solid is exact only where the seam is drawn
   where the turn takes it; else it goes to the kernel. So is a turned sphere.

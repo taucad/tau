@@ -30,7 +30,7 @@ One less the cosine does not (`fault_small_turn`): of unit vectors it is between
 (`flat_half`, `flat_less`), and the sine is what the kernel asks for. So the sine is what stays zero, and the smaller of the
 two what stays over a limit, which then the sine does too. An identity is looked for near the base, where a square is next to
 nothing (`fault_near`), and so far from it as well: what is under a limit there is at most that many times the limit as the
-square of a drag is that of the far point (`square_far`).
+square of a drag is that of the far point (`square_far`). What is not quite zero there is asked for again in every drag.
 
 A direction that the kernel chose at the base turns with its solid. It is the same sum of the images of the axes in every drag
 (`turned_sum`), so what is drawn is compared with that sum. A frame that keeps the direction of the base instead is off by as
@@ -371,7 +371,7 @@ theorem fault_small_turn :
 /-- The square of a parameter in millionths: nothing at the points near the base, over the limit at the one that is far. -/
 theorem fault_near :
     let square (a : Rat) : Rat := 1 / 1000000 * (a * a)
-    square (137 / 10000) < 1 / 1000000000 ∧ 1 / 100000000 < square (7137 / 10000) ∧ 1 / 1000 < square 100 := by
+    square (137 / 10000) < 1 / 1000000000 ∧ 1 / 100000000 < square (7137 / 1000) ∧ 1 / 1000 < square 100 := by
   decide +kernel
 
 /-- What a square that is under the limit at the far point comes to in a drag. -/

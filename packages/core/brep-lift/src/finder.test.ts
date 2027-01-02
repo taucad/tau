@@ -54,21 +54,38 @@ describe('face finder clauses', () => {
     });
   });
 
-  it('should see that an offset moves off the height by the square of a small number', () => {
-    // Under 1e-9 mm near the base, where identities are looked for, and 0.002 mm once the thickness is 300 more.
+  /** The box whose shell opens the face at its height and some of the square of what its thickness changes by. */
+  const offBySquare = (factor: number): LiftResult => {
     const height = boxTrace.operations[shellFinder]!.args[1] as LiftNode;
     const base = box.defaults['thickness'] as number;
     const thickness: LiftNode = { op: 'parameter', value: base, operands: [], label: '/thickness' };
     const off: LiftNode = { op: 'sub', value: 0, operands: [thickness, base] };
-    const square: LiftNode = { op: 'mul', value: 0, operands: [{ op: 'mul', value: 0, operands: [off, off] }, 2e-8] };
+    const square: LiftNode = { op: 'mul', value: 0, operands: [{ op: 'mul', value: 0, operands: [off, off] }, factor] };
     const offset: LiftNode = { op: 'add', value: height.value, operands: [height, square] };
-    const result = lift(
+    return lift(
       liftInputOf(box, withOperation(boxTrace, shellFinder, { op: 'FaceFinder.inPlane', args: ['XY', offset] })),
     );
-    expect(result.artifact.slots.find((slot) => slot.name === 'thickness')).toMatchObject({
+  };
+
+  it('should see that an offset moves off the height by the square of a small number', () => {
+    // Under 1e-9 mm near the base, where identities are looked for, and 0.002 mm once the thickness is 300 more.
+    const { artifact } = offBySquare(2e-8);
+    expect(artifact.slots.find((slot) => slot.name === 'thickness')).toMatchObject({
       level: 'structural',
       reason: 'equality',
     });
+  });
+
+  it('should ask again in every drag where that is next to nothing far from the base as well', () => {
+    const { artifact, demoted } = offBySquare(1e-12);
+    expect(demoted).toEqual([]);
+    const isHeld = (thickness: number): boolean =>
+      failedScalarGuards(
+        artifact.guards,
+        evaluateScalarProgram(artifact.program, slotValuesOf(artifact.slots, { thickness })),
+      ).every((index) => !artifact.guards[index]!.name!.endsWith('keeps faces.inPlane: still holds'));
+    // 1e-7 mm at 316.
+    expect([3, 300, 330, 3000].map((thickness) => isHeld(thickness))).toEqual([true, true, false, false]);
   });
 
   it('should guard an offset that is the height on one piece of a maximum only', () => {

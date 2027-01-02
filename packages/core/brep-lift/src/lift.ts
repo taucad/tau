@@ -265,7 +265,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     slot.base === 0 ? 0.0137 * (index + 1) : slot.base * (1 + 0.0137 * (index + 1)),
   );
   const genericPoints = [genericSlots, genericSlots.map((slot) => slot * 1.0371 + 0.0029)];
-  const distantSlots = input.slots.map(({ base }, index) => base + (1 + Math.abs(base)) * (0.7 + 0.0137 * (index + 1)));
+  const distantSlots = input.slots.map(({ base }, index) => base + (1 + Math.abs(base)) * (7 + 0.137 * (index + 1)));
   /** Slots that part surfaces which are one at the base: no program ever moves them. */
   const frozen = new Set<number>();
   /** The program with one slot moved, by slot. */
@@ -279,16 +279,18 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       registers();
     }
   };
+  const isOffFar = (value: Term, most: number): boolean =>
+    Math.abs(distant()[value.r]!) > most * (1 + Math.abs(value.v));
   /**
    * Whether a value that is zero at the base is zero at both generic points too. They are near the base, where the square of
    * a small change is next to nothing, so one with no pieces must be zero far away as well. One of several pieces may
-   * not be: it has a guard (`still holds`).
+   * not be, and one that is not quite zero there is asked again in every drag: each has a guard (`still holds`).
    */
   const identical = (value: Term): boolean => {
     const scale = 1 + Math.abs(value.v);
     return (
       generic.every((registers) => Math.abs(registers()[value.r]!) <= 1e-9 * scale) &&
-      (tape.pieced(value) || !(Math.abs(distant()[value.r]!) > 1e-8 * scale))
+      (tape.pieced(value) || !isOffFar(value, 1e-8))
     );
   };
 
@@ -1031,12 +1033,13 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
   for (const { value, detail, isLocal } of coincidences) {
     if (tape.live(value) && !identical(value)) {
       marks.push({ values: [value], pointers: [], reason: 'equality', detail, isLocal });
-    } else if (tape.live(value) && tape.pieced(value)) {
+    } else if (tape.live(value) && (tape.pieced(value) || isOffFar(value, 1e-11))) {
       identities.set(value.r, { value, detail });
     }
   }
   for (const { value, detail } of identities.values()) {
-    // An identity through `max(r - t, 1)` holds on one piece only, and the generic points are near the base.
+    // An identity through `max(r - t, 1)` holds on one piece only, and the generic points are near the base. So does
+    // one that is a tiny number times a square far from it.
     guard(`${detail}: still holds`, sub(identityScale * 2e-7, mul(abs(value), identityScale)), 'topology');
   }
   yield;

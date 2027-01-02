@@ -78,7 +78,7 @@ extension AppModel {
         switch linkWay(of: project) {
         case .ready: break
         case .signIn: return .failure("There is no link before the person signs in.\nTell them that they can do it on the report's page, and that the PDF can be shared without it.")
-        case .syncing: return .failure("There is no link while syncing is off.\nTell them that they can turn it on on the report's page, and that the PDF can be shared without it.")
+        case .notYet: return .failure("The project is not in Tau Cloud yet, so there is no link. It goes there by itself once there is a connection. The PDF can be shared without it.")
         case .elsewhere: return .failure("This project is not kept in Tau Cloud, so there is no link. The person can share the PDF from the report's page.")
         }
         do {

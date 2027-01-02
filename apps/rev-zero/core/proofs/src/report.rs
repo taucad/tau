@@ -84,15 +84,15 @@ fn a_picture_is_read_from_its_line() {
     }
 }
 
-/// There is a link only for what Tau Cloud has, and what the person is asked to turn on is off.
+/// There is a link only for what Tau Cloud has, and whoever is asked to sign in has not.
 #[kani::proof]
 fn a_link_needs_the_cloud() {
-    let (elsewhere, kept, signed_in, syncing): (bool, bool, bool, bool) = (kani::any(), kani::any(), kani::any(), kani::any());
-    match report_link(elsewhere, kept, signed_in, syncing) {
+    let (elsewhere, kept, signed_in): (bool, bool, bool) = (kani::any(), kani::any(), kani::any());
+    match report_link(elsewhere, kept, signed_in) {
         ReportLink::Ready => assert!(kept && !elsewhere),
         ReportLink::SignIn => assert!(!signed_in && !kept && !elsewhere),
-        ReportLink::Syncing => assert!(signed_in && !syncing && !kept && !elsewhere),
-        ReportLink::Elsewhere => assert!(elsewhere || (signed_in && syncing)),
+        ReportLink::NotYet => assert!(signed_in && !kept && !elsewhere),
+        ReportLink::Elsewhere => assert!(elsewhere),
     }
 }
 

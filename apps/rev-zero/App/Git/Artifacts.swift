@@ -136,7 +136,7 @@ struct ArtifactShelf {
 extension AppModel {
     /// Whether a report can have a link, and otherwise what is missing for one.
     func linkWay(of project: Project) -> ReportLink {
-        reportLink(isFromElsewhere: project.source != nil, isKept: project.cloudAccount != nil, isSignedIn: account.isSignedIn, isSyncing: flags.contains(.syncing))
+        reportLink(isFromElsewhere: project.source != nil, isKept: project.cloudAccount != nil, isSignedIn: account.isSignedIn)
     }
 
     /// Write a report into an open project, with its PDF. Its next version has it.

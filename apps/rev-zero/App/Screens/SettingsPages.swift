@@ -21,7 +21,7 @@ struct AccountPage: View {
                 }
             } else {
                 Section {
-                    Text("Tau’s models need a Tau account. \(app.showsDeviceModels ? "Models on this device, and everything else, work" : "Everything else works") without one.").styled(.words, .back)
+                    Text("Tau’s models need a Tau account. \(app.showsDeviceModels ? "Models on this device, and everything else, work" : "Everything else works") without one. With one, your projects are the same on all your devices.").styled(.words, .back)
                     SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
                 }
             }
@@ -200,9 +200,12 @@ struct PrivacyPage: View {
     var body: some View {
         Form { // NATIVE
             Section("On this device") {
-                Text("Your projects and conversations are kept here and nowhere else. If you delete the app, they go with it.")
+                Text("Your conversations are kept here and nowhere else. So are your projects while you are signed out. If you delete the app, they go with it.")
                 Text("What you dictate is turned into words on the device. A change to a size is made here too when Rev0 is sure of it, and then nothing is sent.")
                 if app.showsDeviceModels { Text("When you pick a model on this device, all of a request stays here. If you pick one of Tau’s models later, it gets the model you made, but not what you said.") }
+            }
+            Section("In Tau Cloud") {
+                Text("While you are signed in, every project you open is kept in your Tau account too, with its reports and its picture. So it is the same on all your devices. What you said in it stays on the device.")
             }
             Section("With a request to Tau’s models") {
                 Text(requestWords(companies: companies))

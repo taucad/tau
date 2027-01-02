@@ -15,7 +15,7 @@
  *
  * @internal
  */
-import { writeFaceTable } from '@taucad/brep-table-core';
+import { mechanismReference, writeFaceTable } from '@taucad/brep-table-core';
 import type { FaceTablePartInput, MaterialInput } from '@taucad/brep-table-core';
 import { decodeTfn2Part } from '@taucad/occt-core';
 import type { Tfn2FailureCause, Tfn2FatalFace, Tfn2Part } from '@taucad/occt-core';
@@ -34,6 +34,7 @@ import { extractFaceTableV1Bytes } from 'replicad/shape-functions';
 import type { ParametricTable } from '#parametric/assemble.js';
 import type { NamedInputShape } from '#utils/render-output.js';
 import type { ReplicadMeshMemo } from '#utils/mesh-memo.js';
+import { convertMechanism } from '#utils/replicad-to-gltf.js';
 
 /** The extractor that writes the table, as the table's `build` names it. */
 const extractor = { name: 'ReplicadFaceTableExtractor', version: 'TFN2/3' } as const;
@@ -54,7 +55,9 @@ const surfaceClasses = [
 ] as const;
 
 /** A table, or the one issue that refuses the view. */
-export type FaceTableView = Readonly<{ ok: true } & ParametricTable> | Readonly<{ ok: false; issue: KernelIssue }>;
+export type FaceTableView =
+  | Readonly<{ ok: true; mechanismIssues: KernelIssue[] } & ParametricTable>
+  | Readonly<{ ok: false; issue: KernelIssue }>;
 
 /** What the `brep` view reads. */
 export type FaceTableViewInput = Readonly<{
@@ -64,6 +67,8 @@ export type FaceTableViewInput = Readonly<{
   tolerance: Readonly<{ linearTolerance: number; angularTolerance: number }>;
   /** The kernel's version, written into the table's `build`. */
   kernelVersion: string;
+  /** The entry module's `mechanism` export value. One that cannot be used is left out of the table, with its issues. */
+  mechanism?: unknown;
   /** The mesh memo, with compute reuse on; without it every part is extracted. */
   meshMemo?: ReplicadMeshMemo;
 }>;
@@ -260,6 +265,19 @@ export function renderFaceTable(input: FaceTableViewInput): FaceTableView {
     materials.push(materialOf(shape));
   }
 
+  let mechanismIssues: KernelIssue[] = [];
+  const mechanism =
+    input.mechanism === undefined
+      ? undefined
+      : convertMechanism({
+          value: input.mechanism,
+          componentIds: new Map(parts.map(({ name, componentId }) => [name, componentId])),
+          transformOptions: { coordinateSystem: 'z-up', unit: { length: 'millimeter' } },
+          onIssues(issues) {
+            mechanismIssues = issues;
+          },
+        });
+
   const written = writeFaceTable({
     build: {
       kernel: 'replicad',
@@ -271,6 +289,7 @@ export function renderFaceTable(input: FaceTableViewInput): FaceTableView {
     instances: parts.map((_, part) => ({ part, transform: identityTransform })),
     materials,
     edgeTolerance: tolerance,
+    ...(mechanism === undefined ? {} : { mechanism: mechanismReference(mechanism) }),
   });
   return written.ok
     ? {
@@ -278,6 +297,7 @@ export function renderFaceTable(input: FaceTableViewInput): FaceTableView {
         content: written.value,
         shadows: parts.flatMap(({ shadows }) => (shadows ? [shadows] : [])),
         parameterMaps: parts.map(({ parameterMaps }) => parameterMaps),
+        mechanismIssues,
       }
     : { ok: false, issue: tableInvalid(written.issues[0]) };
 }

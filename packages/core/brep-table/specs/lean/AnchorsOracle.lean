@@ -1,10 +1,11 @@
 import Anchors
 import Writings
+import Nesting
 
 /-!
-Oracle for `Anchors` and `Writings`: replays a trace and prints what the models decide, one line per question.
-`anchor-rules.differential.test.ts` and `writings.differential.test.ts` write the traces and compare the TypeScript with
-these goldens.
+Oracle for `Anchors`, `Writings` and `Nesting`: replays a trace and prints what the models decide, one line per
+question. `anchor-rules.differential.test.ts`, `writings.differential.test.ts` and `nesting.differential.test.ts` write
+the traces and compare the TypeScript with these goldens.
 
 Every number is a whole one; `<d>` is what those after it are divided by. A place is three numbers, or `-` for none.
 
@@ -18,6 +19,7 @@ Every number is a whole one; `<d>` is what those after it are divided by. A plac
 - `M <bound> <list>/<list>… <places>` prints `M <0|1>`: whether what meets stays together. A list is `0,3,4`.
 - `O <d> <x> <y> <z> <x'> <y'> <z'> <reversed> <twin>` prints `O <sense> <0|1>`: whether the normals of two planes are
   the same or opposite, and whether two faces on them have one outside.
+- `N <most> <tree>` prints `N <0|1>`: whether the tree is nested deeper than `most`. `(()(()))` is a list of two.
 -/
 open Anchors
 
@@ -48,6 +50,15 @@ def spaced (l : List String) : String := " ".intercalate l
 def kept (n : Nat) (p : Nat → Place) : Nat → Place :=
   let a := (Array.range n).map p
   fun i => a.getD i ⟨0, 0, 0⟩
+
+/-- A tree from its parentheses, by the lists that are open, the innermost first. -/
+def treeOf (s : String) : List Tree :=
+  let step (open_ : List (List Tree)) (c : Char) : List (List Tree) :=
+    match c, open_ with
+    | '(', _ => [] :: open_
+    | ')', inner :: outer :: rest => (.node inner.reverse :: outer) :: rest
+    | _, _ => open_
+  ((s.foldl step [[]]).headD []).reverse
 
 def runLine (line : String) : List String :=
   match (line.splitOn " ").filter (· ≠ "") with
@@ -87,6 +98,7 @@ def runLine (line : String) : List String :=
       let sense := senseOf (Normal.dot ⟨x, y, z⟩ ⟨x', y', z'⟩)
       [s!"O {sense} {bit (sameSide sense (reversed == "1") (twin == "1"))}"]
     | _ => [s!"ERROR {line}"]
+  | ["N", most, tree] => [s!"N {bit (deeper most.toNat! (treeOf tree))}"]
   | _ => [s!"ERROR {line}"]
 
 def main (args : List String) : IO Unit := do

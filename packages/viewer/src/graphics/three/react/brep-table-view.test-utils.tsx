@@ -7,8 +7,9 @@
  */
 import { cleanup, render } from '@testing-library/react';
 import type { RootState } from '@react-three/fiber';
-import { Raycaster, Vector2, Vector3 } from 'three';
-import type { Intersection, Object3D } from 'three';
+import { DoubleSide, Raycaster, Vector2, Vector3 } from 'three';
+import type { BufferGeometry, Intersection, Matrix4, Mesh, Object3D } from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
 import { createActor, createAsyncLogic } from 'xstate';
 import type { ActorRefFrom } from 'xstate';
 import { afterAll, afterEach, expect, inject, vi } from 'vitest';
@@ -22,6 +23,7 @@ import {
   writeParametricArtifact,
 } from '@taucad/brep-table-core';
 import type { FaceTable } from '@taucad/brep-table-core';
+import type { Mechanism } from '@taucad/kinematics';
 import type { KnownArtifact } from '@taucad/runtime';
 import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import {
@@ -33,12 +35,14 @@ import { CadViewer } from '#cad/cad-viewer.jsx';
 import { defaultViewerEnvironment, ViewerEnvironmentProvider } from '#environment/viewer-environment.jsx';
 import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
 import { ExactMeasurementProvider } from '#graphics/three/react/exact-measurement.jsx';
+import { tableWithMechanism } from '#graphics/three/materials/brep-table.test-utils.js';
 import type { ModelBox } from '#graphics/three/materials/brep-table.test-utils.js';
 import type { ExactOccurrenceDistance } from '#graphics/three/react/exact-measurement.jsx';
 import { getBrepTablePick } from '#graphics/three/react/use-brep-table-interaction.js';
 import { isPendingModelPick } from '#graphics/three/react/gltf-mesh.jsx';
 import { probe } from '#graphics/three/react/brep-table-view-mocks.test-utils.jsx';
 import type { preview } from '#graphics/three/react/brep-table-view-mocks.test-utils.jsx';
+import { getModelComponentIdInHierarchy } from '#graphics/three/utils/model-component-owner.js';
 import { setRaycasterFromCamera } from '#graphics/three/utils/raycaster-from-camera.js';
 import { GraphicsProvider } from '#hooks/use-graphics.jsx';
 import { isSectionRemoved } from '#graphics/section-cuts.js';
@@ -108,6 +112,87 @@ export const readFixture = async (path: string): Promise<Uint8Array<ArrayBuffer>
 /** One build for both views. */
 export type Build = Readonly<{ mesh: Uint8Array<ArrayBuffer>; table: Uint8Array<ArrayBuffer> }>;
 
+/** A GLB's JSON chunk. */
+const jsonOf = (mesh: Uint8Array<ArrayBuffer>): unknown =>
+  JSON.parse(
+    new TextDecoder().decode(mesh.subarray(20, 20 + new DataView(mesh.buffer, mesh.byteOffset).getUint32(12, true))),
+  );
+
+/** The GLB with another JSON chunk. */
+const withJson = (mesh: Uint8Array<ArrayBuffer>, json: unknown): Uint8Array<ArrayBuffer> => {
+  const length = new DataView(mesh.buffer, mesh.byteOffset).getUint32(12, true);
+  const text = new TextEncoder().encode(JSON.stringify(json));
+  const padded = new Uint8Array(Math.ceil(text.length / 4) * 4).fill(0x20);
+  padded.set(text);
+  const rest = mesh.subarray(20 + length);
+  const glb = new Uint8Array(20 + padded.length + rest.length);
+  glb.set(mesh.subarray(0, 20));
+  glb.set(padded, 20);
+  glb.set(rest, 20 + padded.length);
+  const view = new DataView(glb.buffer);
+  view.setUint32(8, glb.length, true);
+  view.setUint32(12, padded.length, true);
+  return glb;
+};
+
+/**
+ * A build that carries a mechanism, as a producer writes one: the table in its own frame, the glTF in metres and y-up.
+ * `mechanism` is the table's, with its links by component id.
+ */
+export const withMechanism = ({ mesh, table }: Build, mechanism: Mechanism): Build => {
+  const json = jsonOf(mesh) as {
+    nodes: ReadonlyArray<Readonly<{ name: string; extras?: Readonly<{ tauComponentId?: string }> }>>;
+    extensions?: Record<string, unknown>;
+  };
+  const upright = ([x, y, z]: readonly number[], scale = 1): number[] => [x! * scale, z! * scale, -y! * scale];
+  const authored = {
+    ...mechanism,
+    units: { ...mechanism.units, length: 'm' },
+    joints: Object.fromEntries(
+      Object.entries(mechanism.joints).map(([id, joint]) => {
+        if (joint.type !== 'revolute' && joint.type !== 'prismatic') {
+          throw new Error(`no ${joint.type} here`);
+        }
+        const scale = joint.type === 'prismatic' ? 0.001 : 1;
+        const { lower, upper } = joint.limits!;
+        return [
+          id,
+          {
+            ...joint,
+            origin: upright(joint.origin, 0.001),
+            axis: upright(joint.axis),
+            limits: { lower: lower! * scale, upper: upper! * scale },
+          },
+        ];
+      }),
+    ),
+  };
+  const extension = json.extensions?.['TAU_cad_topology'] as Readonly<{ topologyBufferView: number }> | undefined;
+  const views = (json as { bufferViews?: ReadonlyArray<Readonly<{ byteOffset?: number; byteLength: number }>> })
+    .bufferViews;
+  const view = extension === undefined ? undefined : views![extension.topologyBufferView]!;
+  const binary = 28 + new DataView(mesh.buffer, mesh.byteOffset).getUint32(12, true) + (view?.byteOffset ?? 0);
+  const payload =
+    view === undefined
+      ? {
+          components: json.nodes.map(({ name, extras }, index) => ({
+            id: extras?.tauComponentId,
+            name,
+            kind: 'part',
+            selector: `node/${index}`,
+            nodeIndex: index,
+          })),
+        }
+      : (JSON.parse(new TextDecoder().decode(mesh.subarray(binary, binary + view.byteLength))) as Record<
+          string,
+          unknown
+        >);
+  // oxlint-disable-next-line @typescript-eslint/naming-convention -- The extension's own name.
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- the glTF extension's registered name.
+  json.extensions = { ...json.extensions, TAU_cad_topology: { schemaVersion: 1, ...payload, mechanism: authored } };
+  return { mesh: withJson(mesh, json), table: tableWithMechanism(table, mechanism) };
+};
+
 /**
  * A build whose glTF and table agree on what a part is made of, with some components made of a material that lets light
  * through. The bench tables were written with a part's colour alone, and call most parts open, which a producer's glTF
@@ -119,8 +204,7 @@ const agreed = ({ mesh, table }: Build, opacities: Readonly<Record<number, numbe
     throw new Error(read.issues[0].code);
   }
   const { value } = read;
-  const length = new DataView(mesh.buffer).getUint32(12, true);
-  const json = JSON.parse(new TextDecoder().decode(mesh.subarray(20, 20 + length))) as {
+  const json = jsonOf(mesh) as {
     meshes: Array<{
       primitives: Array<{
         mode?: number;
@@ -154,18 +238,7 @@ const agreed = ({ mesh, table }: Build, opacities: Readonly<Record<number, numbe
     const record = [...color.slice(0, 3), opacity, pbr.roughnessFactor ?? 1, pbr.metallicFactor ?? 1];
     value.floats(-1, 'materials').set(record, value.words(part, 'faces')[6]! * 8);
   }
-  const text = new TextEncoder().encode(JSON.stringify(json));
-  const padded = new Uint8Array(Math.ceil(text.length / 4) * 4).fill(0x20);
-  padded.set(text);
-  const rest = mesh.subarray(20 + length);
-  const glb = new Uint8Array(20 + padded.length + rest.length);
-  glb.set(mesh.subarray(0, 20));
-  glb.set(padded, 20);
-  glb.set(rest, 20 + padded.length);
-  const view = new DataView(glb.buffer);
-  view.setUint32(8, glb.length, true);
-  view.setUint32(12, padded.length, true);
-  return { mesh: glb, table: value.bytes };
+  return { mesh: withJson(mesh, json), table: value.bytes };
 };
 
 /** `other` is another build's table, for the same view to go on to. */
@@ -562,24 +635,166 @@ export const comparePicks = async (
   return { interior, components, wrong };
 };
 
+/** The mesh view's component and face along a pixel's ray, from the triangles on screen and their face groups. */
+export const createMeshReference = () => {
+  const surfaces: Array<
+    Readonly<{ bvh: MeshBVH; toLocal: Matrix4; componentId: string; faceOf: (triangle: number) => number }>
+  > = [];
+  requireState().scene.updateMatrixWorld(true);
+  pickRootOf('mesh').traverse((object) => {
+    const mesh = object as Mesh;
+    const geometry = mesh.geometry as BufferGeometry | undefined;
+    const groups = (mesh.userData['faceGroups'] ?? geometry?.userData['faceGroups']) as
+      | ReadonlyArray<Readonly<{ faceId: number; start: number; count: number }>>
+      | undefined;
+    const componentId = getModelComponentIdInHierarchy(object);
+    if (
+      (object as Partial<Mesh>).isMesh !== true ||
+      !mesh.visible ||
+      geometry === undefined ||
+      groups === undefined ||
+      componentId === undefined
+    ) {
+      return;
+    }
+    const faces = new Int32Array(geometry.index!.count / 3);
+    for (const { faceId, start, count } of groups) {
+      faces.fill(faceId, start / 3, (start + count) / 3);
+    }
+    surfaces.push({
+      bvh: new MeshBVH(geometry.clone(), { indirect: true }),
+      toLocal: mesh.matrixWorld.clone().invert(),
+      componentId,
+      faceOf: (triangle) => faces[triangle]!,
+    });
+  });
+  const raycaster = new Raycaster();
+  return (x: number, y: number): MeshFace | undefined => {
+    setRaycasterFromCamera(raycaster, pointerAt(x, y), requireState().camera);
+    let nearest = Infinity;
+    let found: MeshFace | undefined;
+    for (const { bvh, toLocal, componentId, faceOf } of surfaces) {
+      const hit = bvh.raycastFirst(raycaster.ray.clone().applyMatrix4(toLocal), DoubleSide);
+      if (hit) {
+        const point = hit.point.clone().applyMatrix4(toLocal.clone().invert());
+        const distance = point.distanceTo(raycaster.ray.origin);
+        if (distance < nearest) {
+          nearest = distance;
+          found = { componentId, faceId: faceOf(hit.faceIndex!) };
+        }
+      }
+    }
+    return found;
+  };
+};
+
+/** How many of the marked pixels have a marked pixel of the other picture within 1 pixel. */
+export const covered = (
+  lines: Uint8Array<ArrayBuffer>,
+  others: Uint8Array<ArrayBuffer>,
+): Readonly<{ pixels: number; share: number }> => {
+  const columns = canvasSize.width;
+  let [pixels, near] = [0, 0];
+  for (const [index, isLine] of lines.entries()) {
+    if (isLine === 0) {
+      continue;
+    }
+    pixels += 1;
+    const [x, y] = [index % columns, Math.floor(index / columns)];
+    near += [-1, 0, 1].some((dy) =>
+      [-1, 0, 1].some((dx) => x + dx >= 0 && x + dx < columns && others[(y + dy) * columns + x + dx] === 1),
+    )
+      ? 1
+      : 0;
+  }
+  return { pixels, share: near / pixels };
+};
+
+/** A pointer event on the canvas, as the browser sends one. */
+export const point = (
+  type: 'pointermove' | 'pointerdown' | 'pointerup' | 'click',
+  [x, y]: readonly [number, number],
+  { buttons = 0 }: Readonly<{ buttons?: number }> = {},
+): void => {
+  const canvas = requireState().gl.domElement;
+  const { left, top } = canvas.getBoundingClientRect();
+  const at = { clientX: left + x, clientY: top + y };
+  const init = {
+    ...at,
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    buttons,
+    pointerId: 1,
+    isPrimary: true,
+    pointerType: 'mouse',
+  };
+  canvas.dispatchEvent(type === 'click' ? new MouseEvent(type, init) : new PointerEvent(type, init));
+};
+
+export type Difference = Readonly<{
+  pixels: number;
+  mean: number;
+  p99: number;
+  near: Readonly<{ mean: number; p99: number }>;
+}>;
+
+/**
+ * How far two pictures of the model are apart in 255ths, over the pixels where either differs from the page, by the
+ * channel furthest apart (A18). `near` lets a pixel match one beside it: a mesh's outlines and facets lie up to a pixel
+ * off the surface's own.
+ */
+export const difference = (a: Uint8ClampedArray, b: Uint8ClampedArray, page: Uint8ClampedArray): Difference => {
+  const [stepX, stepY] = [4, canvasSize.width * 4];
+  const apart = (one: Uint8ClampedArray, other: Uint8ClampedArray, [at, to]: readonly [number, number]): number =>
+    Math.max(...[0, 1, 2].map((channel) => Math.abs(one[at + channel]! - other[to + channel]!)));
+  const beside = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => dy * stepY + dx * stepX));
+  const nearest = (one: Uint8ClampedArray, other: Uint8ClampedArray, at: number): number =>
+    Math.min(
+      ...beside.map((step) => (at + step < 0 || at + step >= other.length ? 255 : apart(one, other, [at, at + step]))),
+    );
+  const [all, near]: [number[], number[]] = [[], []];
+  for (let at = 0; at < a.length; at += 4) {
+    if (apart(a, page, [at, at]) > 1 || apart(b, page, [at, at]) > 1) {
+      all.push(apart(a, b, [at, at]));
+      near.push(Math.max(nearest(a, b, at), nearest(b, a, at)));
+    }
+  }
+  const statistics = (values: number[]): Readonly<{ mean: number; p99: number }> => ({
+    mean: Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(3)),
+    p99: values.toSorted((x, y) => x - y)[Math.floor(values.length * 0.99)]!,
+  });
+  return { pixels: all.length, ...statistics(all), near: statistics(near) };
+};
+
+/** The page behind the table view, without the model. */
+export const capturePage = async (): Promise<Uint8ClampedArray> => {
+  const root = pickRootOf('table');
+  root.visible = false;
+  const page = await capture();
+  root.visible = true;
+  return page;
+};
+
 export const cameras = [
   { camera: 'perspective', fov: 40 },
   { camera: 'orthographic', fov: 0 },
 ] as const;
 
 /** A parametric build of the hollow box, a step of its parameters, and the kernel's own table there. */
-export const hollowBoxStep = async (): Promise<
-  Readonly<{ content: Uint8Array<ArrayBuffer>; plan: PreviewStep; fresh: FaceTable }>
-> => {
+export const hollowBoxStep = async (
+  mechanism?: Mechanism,
+): Promise<Readonly<{ content: Uint8Array<ArrayBuffer>; plan: PreviewStep; fresh: FaceTable }>> => {
   const example = readParametricArtifact(await readFixture(`${previewFixtures}hollow-box.tpa0.gz`));
   if (!example.ok || example.value.capability !== 'traced') {
     throw new Error('no program');
   }
   // The example's program around the same build's table that carries edges.
   const { table: _table, structure: _structure, ...program } = example.value;
+  const plain = await readFixture(`${coreFixtures}tables/hollow-box.tft1.gz`);
   const written = writeParametricArtifact({
     ...program,
-    table: await readFixture(`${coreFixtures}tables/hollow-box.tft1.gz`),
+    table: mechanism === undefined ? plain : tableWithMechanism(plain, mechanism),
   });
   if (!written.ok) {
     throw new Error(written.issues[0].code);

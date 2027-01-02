@@ -10,9 +10,10 @@ import { Profiler, StrictMode } from 'react';
 import * as THREE from 'three';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { planPreview } from '@taucad/scalar-core';
-import { readParametricArtifact } from '@taucad/brep-table-core';
+import { readParametricArtifact, writeParametricArtifact } from '@taucad/brep-table-core';
 import type { TracedArtifact } from '@taucad/brep-table-core';
 import type { BrepTableArtifact } from '@taucad/runtime';
+import { tableWithMechanism } from '#graphics/three/materials/brep-table.test-utils.js';
 import type * as presenterModule from '#graphics/three/materials/brep-table-presenter.node.js';
 import type { BrepTableMoved } from '#graphics/three/materials/brep-table-preview.js';
 import { createBrepTablePreviewSource } from '#graphics/three/materials/brep-table-preview-source.js';
@@ -30,6 +31,19 @@ vi.mock('#hooks/use-graphics.jsx', () => ({ useGraphics: () => graphics }));
 const follow = vi.hoisted(() => vi.fn<(moved: BrepTableMoved) => void>());
 vi.mock('#graphics/three/react/use-brep-table-interaction.js', () => ({
   useBrepTableInteraction: () => ({ handlers: {}, follow }),
+}));
+
+/** The joints of the table on screen, which a test moves. */
+const joints = vi.hoisted((): { frame: THREE.Object3D | undefined; onPosed: () => void } => ({
+  frame: undefined,
+  onPosed: () => undefined,
+}));
+vi.mock('#graphics/three/react/kinematics-viewer.js', () => ({
+  useKinematicsViewer({ scene, onPosed }: Readonly<{ scene: THREE.Object3D | undefined; onPosed: () => void }>) {
+    joints.frame = scene;
+    joints.onPosed = onPosed;
+    return { attachScene: () => undefined, onPointerDown: () => undefined };
+  },
 }));
 
 const followMeasure = vi.hoisted(() => vi.fn<(moved: BrepTableMoved) => void>());
@@ -63,6 +77,26 @@ const artifactOf = (path: string): BrepTableArtifact => ({
 /** One cube as the kernel's plain table, then as the traced artifact of the same build; its width moves one face. */
 const plainCube = (): BrepTableArtifact => artifactOf('corpus/positive/cube.tft1.gz');
 const tracedCube = (): BrepTableArtifact => artifactOf('artifact/positive/traced-cube.tpa0.gz');
+/** The traced cube with a rail it slides along. */
+const slidingCube = (): BrepTableArtifact => {
+  const read = readParametricArtifact(tracedCube().content);
+  if (!read.ok || read.value.capability !== 'traced') {
+    throw new Error('no program');
+  }
+  const { table: _table, structure: _structure, ...program } = read.value;
+  const table = tableWithMechanism(plainCube().content, {
+    schemaVersion: 1,
+    units: { length: 'mm', angle: 'deg' },
+    root: 'ground',
+    links: { ground: { components: [] }, cube: { components: ['component-cube'] } },
+    joints: { rail: { type: 'prismatic', parent: 'ground', child: 'cube', origin: [0, 0, 0], axis: [1, 0, 0] } },
+  });
+  const written = writeParametricArtifact({ ...program, table });
+  if (!written.ok) {
+    throw new Error(written.issues[0].code);
+  }
+  return { mimeType: 'model/vnd.tau.brep-table', content: written.value };
+};
 const hollowBox = (): BrepTableArtifact => artifactOf('tables/hollow-box.tft1.gz');
 
 const createStage = async ({ isStrict = false } = {}) => {
@@ -113,6 +147,7 @@ const createStage = async ({ isStrict = false } = {}) => {
           <BrepTableMesh
             artifact={artifact}
             artifactKey={key}
+            sourceFile='model.ts'
             preview={preview}
             onPresented={
               isHeard
@@ -170,6 +205,14 @@ const estimateAt = (presented: BrepTablePresented, traced: BrepTablePresented) =
     outputs,
     plan: planAt(traced, width),
   });
+};
+
+/** Moves the cube along its rail. */
+const poseCube = (metres: number): Uint32Array => {
+  const [marker] = joints.frame!.children;
+  marker!.matrix.makeTranslation(metres, 0, 0);
+  joints.onPosed();
+  return drawnWords();
 };
 
 const drawnWords = (): Uint32Array => new Uint32Array(presenters.last!.pack().words);
@@ -267,6 +310,93 @@ describe('BrepTableMesh with a parameter preview', () => {
     expect(stage.counts).toEqual({ renders, frames: frames + 2 });
     stage.preview.clear();
     expect(stage.counts.frames).toBe(frames + 2);
+    await stage.close();
+  });
+
+  it('should pose its parts with no React render, give way to a step, and take the pose the joints have when the drag ends', async () => {
+    const stage = await createStage();
+    const traced = slidingCube();
+    await stage.show(traced, 'traced');
+    const committed = drawnWords();
+    const { renders } = stage.counts;
+    const step = (width: number): Uint32Array => {
+      const plan = planAt(stage.presented[0], width);
+      expect(stage.preview.show({ content: traced.content, plan })).toBe('drawn');
+      return drawnWords();
+    };
+    const stepped = step(12);
+    stage.preview.clear();
+    follow.mockClear();
+    followMeasure.mockClear();
+
+    const posed = poseCube(0.02);
+    expect(posed).not.toEqual(committed);
+    // The edge lines go with the parts; measuring hears of the pose from the joints, not as a parameter preview.
+    expect(follow.mock.calls.map(([{ faces, instances }]) => [faces, [...instances]])).toEqual([[[], [0]]]);
+    expect(followMeasure).not.toHaveBeenCalled();
+
+    expect(step(12)).toEqual(stepped);
+    expect(poseCube(0.03)).toEqual(stepped);
+    stage.preview.clear();
+    const later = drawnWords();
+    expect(later).not.toEqual(posed);
+    expect(later).not.toEqual(committed);
+    expect(poseCube(0.03)).toEqual(later);
+    expect(poseCube(0.02)).toEqual(posed);
+    expect(poseCube(0)).toEqual(committed);
+    expect(stage.counts.renders).toBe(renders);
+
+    // The same table again keeps its parts where they are; the table goes back as it was when it leaves.
+    poseCube(0.02);
+    const { frame } = joints;
+    await stage.show(slidingCube(), 'again');
+    expect(joints.frame).toBe(frame);
+    expect(drawnWords()).toEqual(posed);
+    await stage.close();
+    expect(drawnWords()).toEqual(committed);
+  });
+
+  it('should bring the pose back when the first step over it is refused, by the program or as an estimate', async () => {
+    const stage = await createStage();
+    const traced = slidingCube();
+    await stage.show(traced, 'traced');
+    const posed = poseCube(0.02);
+    const [presented] = stage.presented;
+    /** More than a 32-bit number holds. */
+    const refused = ({ outputs, ...plan }: BrepTablePreviewPlan): BrepTablePreviewPlan => ({
+      ...plan,
+      outputs: outputs.map(() => 1e39),
+    });
+
+    const program = { content: traced.content, plan: planAt(presented, 12) };
+    expect(stage.preview.show({ ...program, plan: refused(program.plan) })).toBe('refused');
+    expect(drawnWords()).toEqual(posed);
+    const estimate = estimateAt(presented!, presented!)(12);
+    expect(stage.preview.show({ ...estimate, plan: refused(estimate.plan) })).toBe('refused');
+    expect(drawnWords()).toEqual(posed);
+
+    // After one that was drawn, that one stays: the joints are behind it.
+    stage.preview.show(program);
+    const stepped = drawnWords();
+    expect(stepped).not.toEqual(posed);
+    expect(stage.preview.show({ ...program, plan: refused(program.plan) })).toBe('refused');
+    expect(drawnWords()).toEqual(stepped);
+    await stage.close();
+  });
+
+  it('should make no markers for a table with no mechanism, and new ones when it comes to have one', async () => {
+    const stage = await createStage();
+    await stage.show(tracedCube(), 'traced');
+    const committed = drawnWords();
+    expect(joints.frame).toBeUndefined();
+    joints.onPosed();
+    expect(drawnWords()).toEqual(committed);
+    await stage.show(slidingCube(), 'sliding');
+    expect(joints.frame!.children).toHaveLength(1);
+    expect(poseCube(0.02)).not.toEqual(committed);
+    await stage.show(tracedCube(), 'again');
+    expect(joints.frame).toBeUndefined();
+    expect(drawnWords()).toEqual(committed);
     await stage.close();
   });
 

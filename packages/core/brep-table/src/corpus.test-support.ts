@@ -6,6 +6,7 @@
  */
 
 import { faceFlag, faceKind, none } from '#constants.js';
+import { mechanismReference } from '#header.js';
 import type { SectionEntry } from '#header.js';
 import type { TableIssueCode } from '#issues.js';
 import {
@@ -65,6 +66,36 @@ const posed = (transform: Transform): Uint8Array<ArrayBuffer> => {
   return encode(tableInput([cubePart()], { instances }));
 };
 
+/**
+ * A hinge between the two cubes, with what JSON spells another way than JavaScript holds it: a negative zero, keys that
+ * look like indices, out of order, a name past ASCII and a rounded number.
+ */
+const mechanismTable = (): Uint8Array<ArrayBuffer> =>
+  encode(
+    tableInput([cubePart()], {
+      instances: [
+        { part: 0, transform: identityTransform, componentId: 'component:base' },
+        { part: 0, transform: posedTransform, componentId: 'component:lid' },
+      ],
+      mechanism: mechanismReference({
+        schemaVersion: 1,
+        units: { length: 'mm', angle: 'deg' },
+        root: 'base',
+        links: { base: { components: ['component:base'] }, lid: { components: ['component:lid'] } },
+        joints: {
+          '2': {
+            type: 'revolute',
+            name: 'Écart',
+            parent: 'base',
+            child: 'lid',
+            origin: [30, -0, 0.1 + 0.2],
+            axis: [0, 0, 1],
+          },
+        },
+      }),
+    }),
+  );
+
 const sphereWith = (faces: FaceSpec[]): Uint8Array<ArrayBuffer> => encode(tableInput([spherePart(faces)]));
 
 /** The valid fixtures of G2 ruling 4's frozen tier and the boolean control. */
@@ -106,6 +137,21 @@ export const positiveCorpus: readonly CorpusEntry[] = [
     bytes: () => encode(booleansTwoTreesInput()),
     code: undefined,
   },
+  {
+    name: 'mechanism',
+    description: 'Two instances and the mechanism that hinges them, with its hash',
+    bytes: mechanismTable,
+    code: undefined,
+  },
+  {
+    name: 'mechanism-not-carried',
+    description: 'A mechanism named by its hash alone: the build has one that the table does not carry',
+    bytes: () =>
+      withHeader(mechanismTable(), (header) => {
+        header.mechanism = { ref: header.mechanism!.ref };
+      }),
+    code: undefined,
+  },
 ];
 
 const lastEntry = (bytes: Uint8Array<ArrayBuffer>): SectionEntry => {
@@ -143,6 +189,38 @@ export const negativeCorpus: readonly CorpusEntry[] = [
     bytes: () =>
       withHeader(plain(), (header) => {
         header['extra'] = 1;
+      }),
+  },
+  {
+    name: 'mechanism-of-another-build',
+    description: 'A mechanism whose root is not the one its hash was taken of',
+    code: 'TABLE_HEADER_INVALID',
+    bytes: () =>
+      withHeader(mechanismTable(), (header) => {
+        const { ref, value } = header.mechanism!;
+        header.mechanism = { ref, value: { ...value, root: 'lid' } };
+      }),
+  },
+  {
+    name: 'mechanism-not-an-object',
+    description: 'A mechanism whose value is a list',
+    code: 'TABLE_HEADER_INVALID',
+    bytes: () =>
+      withHeader(mechanismTable(), (header) => {
+        Object.assign(header.mechanism!, { value: [] });
+      }),
+  },
+  {
+    name: 'header-nested-too-deep',
+    description: 'A mechanism with 100 lists one in the other',
+    code: 'TABLE_LIMIT_EXCEEDED',
+    bytes: () =>
+      withHeader(mechanismTable(), (header) => {
+        let value: unknown = [];
+        for (let depth = 1; depth < 100; depth++) {
+          value = [value];
+        }
+        header.mechanism = mechanismReference({ value });
       }),
   },
   {

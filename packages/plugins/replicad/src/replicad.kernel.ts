@@ -340,7 +340,7 @@ type ReplicadLibrary = typeof ReplicadModule;
 const replicadPackage = { name: '@taulabs/replicad', version: '1.2.1-taulabs.5' } as const;
 
 /** The kernel's version, written into each face table's `build`; also keys every cached entry. */
-const replicadKernelVersion = '1.13.0';
+const replicadKernelVersion = '1.14.0';
 
 // Match both the public package name (`replicad/`) and the aliased pnpm path
 // (`@taulabs/replicad/`) — the package.json aliases `replicad` to the Tau fork,
@@ -553,6 +553,7 @@ export const replicadKernel = defineKernel({
   // 1.12.0: replicad measures volumes and areas accurately, so a script that builds on one gives another shape.
   // 1.13.0: operations no longer raise tolerances on the shapes they are given, so results saved from a session that
   // kept shapes can differ. The cleanup after a boolean no longer loses rings, or holes in rings and balls.
+  // 1.14.0: the face table carries the build's mechanism; tables without it age out.
   version: replicadKernelVersion,
   optionsSchema: replicadOptionsSchema,
   views: {
@@ -1638,7 +1639,7 @@ const renderBrepView = async (
   }>,
   runtime: KernelServices,
   context: ReplicadContext,
-): Promise<{ content: Uint8Array<ArrayBuffer>; reusable?: false }> => {
+): Promise<{ content: Uint8Array<ArrayBuffer>; reusable?: false; issues: KernelIssue[] }> => {
   const modelShapes = handle.shapes.filter(({ shape }) => !isDrawingShape(shape));
   if (modelShapes.length === 0) {
     throw new ReplicadBuildError([
@@ -1673,6 +1674,7 @@ const renderBrepView = async (
           shapes,
           tolerance,
           kernelVersion: replicadKernelVersion,
+          mechanism: handle.mechanism,
           meshMemo,
         });
       },
@@ -1688,12 +1690,13 @@ const renderBrepView = async (
   if (!view.ok) {
     throw new ReplicadBuildError([view.issue]);
   }
+  const issues = view.mechanismIssues;
   if (!options.parametric) {
-    return { content: view.content };
+    return { content: view.content, issues };
   }
   const { renderParametricArtifact } = await import('#parametric/parametric-view.js');
   let part = 0;
-  return renderParametricArtifact(
+  const artifact = await renderParametricArtifact(
     {
       table: view,
       build: context.builds.get(handle),
@@ -1702,6 +1705,7 @@ const renderBrepView = async (
     },
     runtime,
   );
+  return { ...artifact, issues };
 };
 
 /**

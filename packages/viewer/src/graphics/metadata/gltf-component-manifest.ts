@@ -1,5 +1,9 @@
 import type { GLTF } from '@gltf-transform/core';
-import { createCapabilities, dedupeComponentId } from '#graphics/metadata/component-manifest.utils.js';
+import {
+  admitComponentMechanism,
+  createCapabilities,
+  dedupeComponentId,
+} from '#graphics/metadata/component-manifest.utils.js';
 import { tauCadTopologyExtension } from '@taucad/types/constants';
 import type {
   GeometryComponentAppearance,
@@ -11,7 +15,6 @@ import type {
   GeometryComponentPrimitiveRef,
   JSONObject,
 } from '@taucad/types';
-import { admitMechanism } from '@taucad/kinematics';
 import { readGltfElectrical, withElectrical } from '#graphics/metadata/electrical-manifest.js';
 import { decodeAccessorBounds } from '#graphics/metadata/gltf-normalized.js';
 import type { TauCadTopologyComponent } from '@taucad/geometry-core';
@@ -397,35 +400,12 @@ function readTopologyPayload(json: GltfJson, bin: Uint8Array<ArrayBuffer>): Topo
   return JSON.parse(new TextDecoder().decode(payloadBytes)) as TopologyPayload;
 }
 
-/**
- * Re-admit the payload's mechanism: the GLB is untrusted input, so a mechanism the viewer cannot
- * use, because admission rejects it or a link names a component the payload does not declare, is
- * dropped with a warning rather than failing the manifest.
- */
 function readMechanism(payload: TopologyPayload): GeometryComponentManifest['mechanism'] {
-  if (payload.mechanism === undefined) {
-    return undefined;
-  }
-
-  const outcome = admitMechanism(payload.mechanism);
-  if (outcome.status === 'invalid') {
-    const [issue] = outcome.issues;
-    console.warn(`Ignoring the TAU_cad_topology mechanism: ${issue?.path} ${issue?.message}`, outcome.issues);
-    return undefined;
-  }
-
-  const componentIds = new Set(payload.components?.map((component) => component.id));
-  const undeclared = Object.values(outcome.mechanism.links)
-    .flatMap((link) => link.components)
-    .filter((id) => !componentIds.has(id));
-  if (undeclared.length > 0) {
-    console.warn(
-      `Ignoring the TAU_cad_topology mechanism: its links name undeclared components ${undeclared.join(', ')}`,
-    );
-    return undefined;
-  }
-
-  return outcome.mechanism;
+  return admitComponentMechanism(
+    payload.mechanism,
+    new Set(payload.components?.flatMap(({ id }) => id ?? [])),
+    'TAU_cad_topology',
+  );
 }
 
 function combineBounds(bounds: GeometryComponentBounds[]): GeometryComponentBounds | undefined {

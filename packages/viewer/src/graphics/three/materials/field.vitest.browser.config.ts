@@ -34,6 +34,8 @@ export default mergeConfig(
         'src/graphics/three/materials/brep-table-presenter.browser.test.ts',
         // The table view against the mesh view in the production viewer (W42: A3 on hover, A4, A5).
         'src/graphics/three/react/brep-table-interaction.browser.test.tsx',
+        // Its joints against the mesh view's (W42).
+        'src/graphics/three/react/brep-table-mechanism.browser.test.tsx',
         // Its sections (A3, A6), and a table in place of another in one renderer: a CI shard of their own.
         'src/graphics/three/react/brep-table-section.browser.test.tsx',
         'src/graphics/three/react/brep-table-replacement.browser.test.tsx',

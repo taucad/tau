@@ -208,7 +208,7 @@ export type SvgMeasurePoint = Readonly<{
 export type SvgMeasurement = Readonly<{ start: SvgMeasurePoint; end: SvgMeasurePoint | undefined }>;
 
 /**
- * A presented glTF scene's kinematics adapter, which the scene's ref callback hands graphics in
+ * A presented scene's kinematics adapter, which the scene's ref callback hands graphics in
  * `kinematicsSceneAttached`: a callback actor whose closure holds the scene's pose composer, the playback demand-frame
  * source and the page visibility listener (charter D4). Graphics spawns it with its kinematics child, which it
  * subscribes to; it sends nothing back.
@@ -602,7 +602,7 @@ export interface GraphicsContext {
   drawingOfferKey: string;
   /** The manifest this view's PCB drawing offered the unit (charter D11), until the drawing, its unit or the view goes. */
   drawingOffer: Readonly<{ unitId: string; offerKey: string }> | undefined;
-  /** The presented glTF scene's kinematics adapter, while the scene is attached. */
+  /** The presented scene's kinematics adapter, while the scene is attached. */
   kinematicsScene: Readonly<{ sceneId: string; ref: AnyActor }> | undefined;
   /**
    * The unit whose mechanism graphics loaded into its kinematics child at a commit: a commit of another unit, a
@@ -813,7 +813,7 @@ export type GraphicsEvent =
    * A marker the drawing does not hold is ignored.
    */
   | { type: 'revealSvgMarker'; markerId: IssueMarkerId }
-  /** A presented glTF scene hands graphics its kinematics adapter; it replaces any other. */
+  /** A presented scene hands graphics its kinematics adapter; it replaces any other. */
   | { type: 'kinematicsSceneAttached'; sceneId: string; adapter: KinematicsSceneAdapterLogic }
   /** The scene left, or another presentation replaced it. A stale id is ignored. */
   | { type: 'kinematicsSceneDetached'; sceneId: string }
@@ -1858,7 +1858,7 @@ const loadCommittedMechanism = (
   return mechanism ? unitId : undefined;
 };
 
-/** Clears the loaded mechanism when the view stops showing a glTF unit (a cleared or 2D artifact). */
+/** Clears the loaded mechanism when the view stops showing its unit (a cleared or 2D artifact, a refused table). */
 const clearLoadedMechanism = (context: GraphicsContext, enq: GraphicsEnqueue): void => {
   if (context.kinematicsUnitId !== undefined) {
     enq.sendTo(context.kinematicsRef, { type: 'clearMechanism', unitId: context.kinematicsUnitId });
@@ -2551,7 +2551,14 @@ const graphicsMachineDefinition = setup({
         // episode begins and again when it rests: a start or a result taken while parts moved holds no rested pose.
         poseRevisionObserved: ({ context, event }, enq) => ({ context: observePose(context, event.revision, enq) }),
         poseRested: ({ context, event }, enq) => ({
-          context: { ...observePose(context, event.revision, enq), restedPoseRevision: event.revision },
+          context: {
+            ...observePose(context, event.revision, enq),
+            restedPoseRevision: event.revision,
+            // A table's measured parts are made where the joints rest, at a revision the tool may have looked at already.
+            ...(context.artifact?.mimeType === 'model/vnd.tau.brep-table'
+              ? { pickableMeshesVersion: context.pickableMeshesVersion + 1 }
+              : {}),
+          },
         }),
         cameraViewChanged: ({ context, event, self }, enq) => {
           // Every camera change emits `viewChanged`; only a new span re-derives the grid. An orbit re-derives the span
@@ -3038,9 +3045,17 @@ const graphicsMachineDefinition = setup({
               : { type: 'clear' },
           );
           const isGltf = event.artifact.mimeType === 'model/gltf-binary';
-          if (!isGltf) {
+          // The joints stay where they are until the next table of the model is drawn, as they do for a GLB.
+          const isMechanismKept = isGltf || (isSameModel && !isRefused);
+          if (!isMechanismKept) {
             clearLoadedMechanism(context, enq);
           }
+          const kinematicsUnitId =
+            drawnModel === undefined
+              ? isMechanismKept
+                ? context.kinematicsUnitId
+                : undefined
+              : loadCommittedMechanism(context, enq, drawnModel);
           // A drawing keeps its offer until its successor is read; anything else, or another unit, withdraws it.
           const drawingPatch =
             event.artifact.mimeType === 'image/svg+xml' && modelInteractionUnitId === context.drawingOffer?.unitId
@@ -3074,7 +3089,7 @@ const graphicsMachineDefinition = setup({
               ...drawingPatch,
               ...pendingPatch,
               ...drawnPatch,
-              kinematicsUnitId: isGltf ? context.kinematicsUnitId : undefined,
+              kinematicsUnitId,
               // A board measurement is in board units: a redraw of the same file keeps it, another file's drops it.
               svgMeasurement: isSameDrawing ? context.svgMeasurement : undefined,
               artifact: event.artifact,
@@ -3152,10 +3167,16 @@ const graphicsMachineDefinition = setup({
             },
           };
         },
-        brepTablePreviewChanged: ({ context, event }) =>
-          context.isBrepTablePreviewing === event.isPreviewing
-            ? {}
-            : { context: { isBrepTablePreviewing: event.isPreviewing } },
+        brepTablePreviewChanged: ({ context, event }, enq) => {
+          if (context.isBrepTablePreviewing === event.isPreviewing) {
+            return {};
+          }
+          // A parameter step says nothing of the joints: they go back to the committed pose, and a clip stops.
+          if (event.isPreviewing && context.kinematicsUnitId !== undefined) {
+            enq.sendTo(context.kinematicsRef, { type: 'reset', unitId: context.kinematicsUnitId });
+          }
+          return { context: { isBrepTablePreviewing: event.isPreviewing } };
+        },
         brepTablePresented: ({ context, event }, enq) => {
           // A report again says nothing, unless another device drew what this one refused, or refused what it drew.
           const isAgain = context.brepTablePresentedKey === event.key;
@@ -3171,7 +3192,10 @@ const graphicsMachineDefinition = setup({
             emitPresentedTable(context, enq, { unitId: model.unitId, mediaType: 'model/vnd.tau.brep-table' });
           } else if (isCurrent) {
             withdrawRefusedTable(context, enq, context.modelInteractionUnitId);
+            clearLoadedMechanism(context, enq);
           }
+          const kinematicsUnitId =
+            isCurrent && model !== undefined ? loadCommittedMechanism(context, enq, model) : undefined;
           // The mesh can draw a table before the host's update reaches the machine, so the key is kept for any artifact;
           // the presentation is this artifact's only when the keys agree.
           const { requestedRevision } = context.gltfPresentation;
@@ -3183,6 +3207,7 @@ const graphicsMachineDefinition = setup({
                   modelInteractionUnitId: model?.unitId ?? context.modelInteractionUnitId,
                   presentedManifest: model?.manifest,
                   isBrepTableWithdrawn: model === undefined,
+                  kinematicsUnitId,
                 }
               : {}),
           };

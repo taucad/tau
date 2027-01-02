@@ -20,6 +20,7 @@ vi.mock('#hooks/use-graphics.jsx', async (importActual) => ({
   ...(await importActual<Record<string, unknown>>()),
   useGraphics: () => ({ send: vi.fn<() => void>() }),
   useGraphicsSelector: () => false,
+  useKinematicsSelector: () => [],
   useModelInteractionSelector: () => ({ hiddenComponentIds: [], isolatedComponentIds: [], selectedComponentIds: [] }),
 }));
 vi.mock('#graphics/three/react/use-model-gpu-pick.js', () => ({ useModelGpuPick: () => ({ pick: vi.fn() }) }));
@@ -49,7 +50,7 @@ describe('useBrepTableInteraction', () => {
       },
       pack: {},
       components: { componentIds: new Map(), manifest: {} },
-      hasProgram: true,
+      programOutputs: [],
     } as unknown as ShownBrepTable;
     const groupRef = { current: new Group() };
     const { rerender, unmount } = renderHook(
@@ -62,6 +63,7 @@ describe('useBrepTableInteraction', () => {
           enableSurfaces: true,
           enableLines: true,
           enableMatcap: false,
+          onPrimaryPointerDown: vi.fn(),
         }),
       { initialProps: { isReplaced: false } },
     );

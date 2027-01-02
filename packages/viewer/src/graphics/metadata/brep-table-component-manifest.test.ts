@@ -2,8 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFaceTable } from '@taucad/brep-table-core';
+import type { FaceTable } from '@taucad/brep-table-core';
 import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
 import { dedupeComponentId } from '#graphics/metadata/component-manifest.utils.js';
 import { buildGltfComponentManifest } from '#graphics/metadata/gltf-component-manifest.js';
@@ -66,4 +67,59 @@ describe('createBrepTableComponents', () => {
       }
     },
   );
+
+  describe('the mechanism', () => {
+    const value = {
+      schemaVersion: 1,
+      units: { length: 'mm', angle: 'deg' },
+      root: 'base',
+      links: { base: { components: [] }, arm: { components: ['component:turret'] } },
+      joints: { yaw: { type: 'revolute', parent: 'base', child: 'arm', origin: [1, 2, 3], axis: [0, 0, 1] } },
+    };
+    const read = readFaceTable(fixtureOf('six-axis-arm.table.bin.gz'));
+    if (!read.ok) {
+      throw new Error('six-axis-arm');
+    }
+    const withMechanism = (mechanism: FaceTable['header']['mechanism']): FaceTable => ({
+      ...read.value,
+      header: { ...read.value.header, mechanism },
+    });
+
+    it('should be in the frame of the glTF, and the same object for a later table of the same one', () => {
+      const first = createBrepTableComponents(withMechanism({ ref: 'a', value }), options);
+      expect(first.manifest.mechanism!.units).toEqual({ length: 'm', angle: 'deg' });
+      const { yaw } = first.manifest.mechanism!.joints;
+      if (yaw?.type !== 'revolute') {
+        throw new Error('no hinge');
+      }
+      for (const [axis, [origin, along]] of [
+        [0.001, 0],
+        [0.003, 1],
+        [-0.002, 0],
+      ].entries()) {
+        expect(yaw.origin[axis as 0]).toBeCloseTo(origin!, 12);
+        expect(yaw.axis[axis as 0]).toBeCloseTo(along!, 12);
+      }
+      const { mechanism } = first;
+      const again = createBrepTableComponents(withMechanism({ ref: 'a', value }), { ...options, mechanism });
+      expect(again.manifest.mechanism).toBe(first.manifest.mechanism);
+      const changed = createBrepTableComponents(withMechanism({ ref: 'b', value }), { ...options, mechanism });
+      expect(changed.manifest.mechanism).not.toBe(first.manifest.mechanism);
+    });
+
+    it('should be left out when the table only names it, or it is not one of its parts', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const named = { ...value, links: { ...value.links, arm: { components: ['component:wing'] } } };
+      for (const mechanism of [
+        undefined,
+        { ref: 'a' },
+        { ref: 'a', value: { ...value, joints: {} } },
+        { ref: 'a', value: named },
+      ]) {
+        expect(createBrepTableComponents(withMechanism(mechanism), options).manifest).not.toHaveProperty('mechanism');
+      }
+      expect(warn).toHaveBeenCalledTimes(2);
+      warn.mockRestore();
+    });
+  });
 });

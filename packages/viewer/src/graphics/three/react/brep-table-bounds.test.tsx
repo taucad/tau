@@ -13,6 +13,7 @@ import type { BrepTableArtifact } from '@taucad/runtime';
 import type { Mechanism } from '@taucad/kinematics';
 import type { loadBrepTableInSlices } from '#graphics/three/materials/brep-table-pack.js';
 import { bezierRecord, bezierTable, sweptNet } from '#graphics/three/materials/brep-table.test-utils.js';
+import { KeyboardProvider } from '@taucad/ui/components/keyboard';
 import { BrepTableMesh } from '#graphics/three/react/brep-table-mesh.jsx';
 import { useGeometryBounds } from '#graphics/three/use-geometry-bounds.js';
 import { GraphicsProvider } from '#hooks/use-graphics.jsx';
@@ -110,9 +111,11 @@ const createStage = async () => {
   };
   const render = (children: React.ReactNode): void => {
     store = root.render(
-      <GraphicsProvider graphicsRef={graphics}>
-        <Stage>{children}</Stage>
-      </GraphicsProvider>,
+      <KeyboardProvider>
+        <GraphicsProvider graphicsRef={graphics}>
+          <Stage>{children}</Stage>
+        </GraphicsProvider>
+      </KeyboardProvider>,
     );
   };
   const draw = async (children: React.ReactNode): Promise<void> => {

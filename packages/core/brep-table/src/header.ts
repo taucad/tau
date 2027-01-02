@@ -6,6 +6,7 @@
 
 import { sectionInfo } from '#constants.js';
 import type { SectionElement, SectionName } from '#constants.js';
+import { sha256Hex } from '#sha256.js';
 
 /**
  * A box `[min x, y, z, max x, y, z]`.
@@ -72,7 +73,12 @@ export type FaceTableHeader = Readonly<{
     }>
   >;
   instances: ReadonlyArray<Readonly<{ part: number; componentId?: string; name?: string }>>;
-  mechanism?: Readonly<{ ref: string }>;
+  /**
+   * The build's mechanism. `value` is the resolved mechanism as `@taucad/kinematics` admits it, in the table's own frame,
+   * its links naming parts by `componentId`; this package does not look inside it. `ref` is its hash
+   * (`mechanismReference`). Without `value` the build has a mechanism that the table does not carry.
+   */
+  mechanism?: TableMechanism;
   booleans?: Readonly<{
     leaves: ReadonlyArray<Readonly<{ instance: number; provenance: 'source' | 'post-boolean'; operation?: string }>>;
     /** The result instances each tree stands in for during a program-lane preview (provisional; W36 finalises it). */
@@ -84,6 +90,26 @@ export type FaceTableHeader = Readonly<{
     lines?: Readonly<{ offset: number; length: number }>;
   }>;
 }>;
+
+/**
+ * A mechanism as a table's header carries it.
+ *
+ * @public
+ */
+export type TableMechanism = Readonly<{ ref: string; value?: Readonly<Record<string, unknown>> }>;
+
+/**
+ * Names a resolved mechanism for a table's header.
+ *
+ * @param value - The mechanism, as plain JSON.
+ * @returns The value with its `ref`: `sha256:` and the SHA-256 of the UTF-8 of `JSON.stringify(value)`. The text in a header
+ *   can be spelled another way: a reader parses it, and hashes what ECMAScript's `JSON.stringify` makes of the result.
+ * @public
+ */
+export const mechanismReference = (value: Readonly<Record<string, unknown>>): Required<TableMechanism> => ({
+  ref: `sha256:${sha256Hex(new TextEncoder().encode(JSON.stringify(value)))}`,
+  value,
+});
 
 const allowedKeys = {
   top: [
@@ -115,7 +141,7 @@ const allowedKeys = {
   booleans: ['leaves', 'trees'],
   leaf: ['instance', 'provenance', 'operation'],
   tree: ['replaces'],
-  mechanism: ['ref'],
+  mechanism: ['ref', 'value'],
 } as const;
 
 /**
@@ -239,9 +265,13 @@ export function headerShapeProblems(header: Record<string, unknown>): string[] {
   }
   if (header['mechanism'] !== undefined) {
     if (isObject(header['mechanism']) && typeof header['mechanism']['ref'] === 'string') {
+      const { ref, value } = header['mechanism'];
       keys(header['mechanism'], allowedKeys.mechanism, 'mechanism');
+      if (value !== undefined && !(isObject(value) && mechanismReference(value).ref === ref)) {
+        problems.push('mechanism.ref is not the hash of mechanism.value');
+      }
     } else {
-      problems.push('mechanism is not { ref }');
+      problems.push('mechanism is not { ref, value? }');
     }
   }
   if (header['booleans'] !== undefined) {

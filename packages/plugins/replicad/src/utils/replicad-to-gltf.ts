@@ -87,6 +87,7 @@ type ReplicadGltfOptions = GeometryOutputTransformOptions &
     onMechanismIssues?: (issues: KernelIssue[]) => void;
   };
 
+/** An authored mechanism, the shapes it names and the frame it is wanted in. */
 type ConvertMechanismOptions = {
   value: unknown;
   componentIds: ReadonlyMap<string, string>;
@@ -99,13 +100,13 @@ type ConvertMechanismOptions = {
 const zUpToYup: NonNullable<TransformMechanismInput['matrix']> = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1];
 
 /**
- * Resolve the author's mechanism source against the component ids this glTF assigns, and express
- * it in the same frame and length unit as the vertices.
+ * Resolve the author's mechanism source against the component ids a view assigns, and express
+ * it in the same frame and length unit as that view's geometry.
  *
  * @param options - Authored value, shape name to component id map, and the vertex transform.
  * @returns The wire mechanism, or undefined after reporting its issues.
  */
-function convertMechanism({
+export function convertMechanism({
   value,
   componentIds,
   transformOptions,

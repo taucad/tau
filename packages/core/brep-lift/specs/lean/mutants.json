@@ -264,6 +264,78 @@
     "test": "src/root.differential.test.ts"
   },
   {
+    "id": "wall-by-chance",
+    "drift": "a wall of its own solid that goes through a vertex by chance places it",
+    "file": "src/owner.ts",
+    "find": "({ isOwn, isReplaced }) => isOwn && isReplaced",
+    "replace": "({ isOwn }) => isOwn",
+    "test": "src/owner.differential.test.ts"
+  },
+  {
+    "id": "wall-of-another",
+    "drift": "the wall of another solid that a blend replaced places a vertex",
+    "file": "src/owner.ts",
+    "find": "({ isOwn, isReplaced }) => isOwn && isReplaced",
+    "replace": "({ isReplaced }) => isReplaced",
+    "test": "src/owner.differential.test.ts"
+  },
+  {
+    "id": "chamfer-reaches-the-axis",
+    "drift": "a chamfer about an axis may leave no flat face inside it",
+    "file": "src/room.ts",
+    "find": "  return sub(radius, 0.01);",
+    "replace": "  return radius;",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "crossing-at-the-radius",
+    "drift": "the edges of two blends are taken to cross no farther past a corner than half of it",
+    "file": "src/room.ts",
+    "find": "Math.abs(sine) / (1 + cosine)",
+    "replace": "Math.abs(sine) / (2 + cosine)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "run-out-at-the-corner",
+    "drift": "a blend is taken to end at its corner where the next wall has none",
+    "file": "src/room.ts",
+    "find": "Math.max(0, cosine) / Math.abs(sine)",
+    "replace": "0",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "corner-of-a-blend",
+    "drift": "the edges that the blends of two walls leave are taken to end at the corner of the walls",
+    "file": "src/rules/booleans.ts",
+    "find": "      return [vadd(vadd(corner, vmul(kv(out), pastOf(math, radius, [sine, cosine], isBoth))), vmul(kv(side), radius))];",
+    "replace": "      return [vadd(corner, vmul(kv(side), radius))];",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "side-of-a-crossing",
+    "drift": "the tip of a blend is looked for on the side of the corner where it is not",
+    "file": "src/rules/booleans.ts",
+    "find": "Math.sign(sine) * (isBoth ? -1 : 1)",
+    "replace": "Math.sign(sine) * (isBoth ? 1 : -1)",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "tips-of-a-round-corner",
+    "drift": "a corner whose upright edge has a blend keeps the room of a sharp one",
+    "file": "src/rules/booleans.ts",
+    "find": "!(upright.has(wall) && upright.has(next) && level.has(next))",
+    "replace": "level.has(next) || !level.has(next)",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "round-corner-of-a-chamfer",
+    "drift": "three chamfers of a corner are taken to keep the room that the round face of three fillets keeps",
+    "file": "src/rules/booleans.ts",
+    "find": "isFlat === true || !(",
+    "replace": "!(",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
     "id": "seam-without-the-tolerance",
     "drift": "a cut may end within the tolerance of a shell of the seam of its hollow",
     "file": "src/room.ts",
@@ -286,5 +358,141 @@
     "find": "sub(rise, mul(length, 2e-7))",
     "replace": "rise",
     "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "edge-of-a-chamfer",
+    "drift": "the plane of a blend may come to hold an edge of a chamfer",
+    "file": "src/rules/booleans.ts",
+    "find": "        demand(Math.abs(height.v - places[0]!.v) > radius.v + leastGap, 'a blend of an edge that a chamfer made');",
+    "replace": "        demand(Math.abs(height.v - places[0]!.v) >= 0, 'a blend of an edge that a chamfer made');",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "corner-of-an-offset-too-slight",
+    "drift": "an offset keeps a corner that turns by less than the library sees at a small distance",
+    "file": "src/room.ts",
+    "find": "min(sub(sine, 0.002), sub(mul(sine, distance), 1e-4))",
+    "replace": "sub(sine, 0.002)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "way-of-an-outline-without-its-arcs",
+    "drift": "the points that the library takes for the arcs count for nothing",
+    "file": "src/room.ts",
+    "find": "    room = sub(room, mul(mul(chord, radius), 2));\n",
+    "replace": "    room = sub(room, mul(mul(chord, radius), 0));\n",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "offset-past-its-sides",
+    "drift": "a side of an offset may come to nothing",
+    "file": "src/room.ts",
+    "find": "min(sub(moved, leastOffset), sub(drawn, mul(distance, 0.001)))",
+    "replace": "sub(drawn, mul(distance, 0.001))",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "offset-of-a-crossed-outline",
+    "drift": "the outline that was offset is not looked at",
+    "file": "src/rules/interpret.ts",
+    "find": "    if (!outline.simple) {",
+    "replace": "    if (isWhole) {",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-to-the-other-hand",
+    "drift": "a side moves in where the distance is above zero",
+    "file": "src/rules/interpret.ts",
+    "find": "const by = mul(distance, -way);",
+    "replace": "const by = mul(distance, way);",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-joins-the-wrong-corners",
+    "drift": "the corners that close get arcs",
+    "file": "src/rules/interpret.ts",
+    "find": "if (sine.v * by.v < 0) {",
+    "replace": "if (sine.v * by.v > 0) {",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-beside-an-arc",
+    "drift": "a corner that closes beside an arc ends where two lines would cross",
+    "file": "src/rules/interpret.ts",
+    "find": "throw new NoRule('an offset that closes a corner beside an arc has no rule');",
+    "replace": "/* drawn all the same */",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-from-where-it-is-cut",
+    "drift": "the kernel's line is taken to start where the side does",
+    "file": "src/rules/interpret.ts",
+    "find": "      next.from = next.a;\n",
+    "replace": "",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-through-nothing",
+    "drift": "an offset may pass from one hand to the other",
+    "file": "src/rules/interpret.ts",
+    "find": "need('some distance', sub(size, leastOffset));",
+    "replace": "need('some distance', add(size, size));",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-of-a-tiny-side",
+    "drift": "a side may be as short as it likes beside the distance of its offset",
+    "file": "src/room.ts",
+    "find": "min(sub(moved, leastOffset), sub(drawn, mul(distance, 0.001)))",
+    "replace": "sub(moved, leastOffset)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "offset-of-any-side",
+    "drift": "the sides of an offset are not looked at",
+    "file": "src/rules/interpret.ts",
+    "find": "need('each side stays', room);",
+    "replace": "need('each side stays', size);",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-of-a-slight-arc",
+    "drift": "an arc of an outline that is offset is measured by its radius alone, and its ends may be next to each other",
+    "file": "src/room.ts",
+    "find": "[math.min(chord, radius), moved]",
+    "replace": "[radius, moved]",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "offset-arc-as-a-circle",
+    "drift": "every arc of an offset is held as a whole circle is",
+    "file": "src/rules/interpret.ts",
+    "find": "segment.kind === 'arc' && !isWhole",
+    "replace": "segment.kind === 'arc' && isWhole",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-of-an-outline-turned-over",
+    "drift": "an outline that comes to run the other way is offset to the wrong hand",
+    "file": "src/rules/interpret.ts",
+    "find": "wayRoom(math, held(area), arcs)",
+    "replace": "wayRoom(math, abs(area), arcs)",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-of-sides-that-go-on",
+    "drift": "two sides that go on smoothly at the base alone keep no corner between them",
+    "file": "src/rules/interpret.ts",
+    "find": "        identities.push({ value: sine, detail: 'offset: two sides that go on smoothly' });\n",
+    "replace": "",
+    "test": "src/rules/booleans.test.ts"
+  },
+  {
+    "id": "offset-side-turned-round",
+    "drift": "a side of an offset that has passed through nothing has a length again",
+    "file": "src/rules/interpret.ts",
+    "find": "side.kind === 'arc' ? side.r : aheadOf(math, segment, side)",
+    "replace": "side.kind === 'arc' ? side.r : math.hypot(...sub2(side.b, side.a))",
+    "test": "src/rules/booleans.test.ts"
   }
 ]

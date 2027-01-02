@@ -10,7 +10,7 @@ import { cross3, dot3, length3, scale3, sub3, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec3 } from '#tape.js';
 import type { Equation, equations } from '#solve.js';
 import type { Corner } from '#rules/interpret.js';
-import type { GuardSink, ScalarRecord } from '#surfaces.js';
+import type { GuardSink, RuleSurface, ScalarRecord } from '#surfaces.js';
 import { placeVertex } from '#owner.js';
 import { bestLinearTriple, distinctFaces, lineQuadricOf, methodOf, plainEquations } from '#topology.js';
 import type { PlainPlane, Topology, Vertex } from '#topology.js';
@@ -25,11 +25,13 @@ export type VertexSolveInput = Readonly<{
   /** Their base values. */
   plain: ReadonlyArray<BaseRecord | undefined>;
   auxPlanes: readonly PlainPlane[];
-  auxScalar: ReadonlyArray<Readonly<{ n: Vec; p: Vec; maker?: symbol | undefined }>>;
+  auxScalar: ReadonlyArray<Readonly<{ n: Vec; p: Vec; maker?: symbol | undefined; surface?: RuleSurface }>>;
   /** The corners of the profiles of the build. */
   corners: ReadonlyArray<Pick<Corner, 'p' | 'd' | 'maker'>>;
   /** The extrusions and revolutions that made each face. */
   makers: ReadonlyArray<ReadonlySet<symbol | undefined>>;
+  /** The surfaces on each face. */
+  surfaces?: ReadonlyArray<readonly RuleSurface[]>;
   /** Whether a value that is zero at the base is zero for every slot value. */
   identical: (value: Term) => boolean;
   guard: GuardSink;
@@ -58,8 +60,21 @@ export type VertexCounts = {
 export function* solveVertices(
   input: VertexSolveInput,
 ): Generator<undefined, { solved: Array<Vec | undefined>; counts: VertexCounts }> {
-  const { eq, part, topology, records, plain, auxPlanes, auxScalar, corners, makers, identical, guard, coincidence } =
-    input;
+  const {
+    eq,
+    part,
+    topology,
+    records,
+    plain,
+    auxPlanes,
+    auxScalar,
+    corners,
+    makers,
+    surfaces = [],
+    identical,
+    guard,
+    coincidence,
+  } = input;
   const sweeps = corners.map(({ p, d, maker }) => ({ p, d, maker, at: valuesOf(p), along: valuesOf(d) }));
   const counts: VertexCounts = {
     vertices: 0,
@@ -125,6 +140,35 @@ export function* solveVertices(
         [eq.plane(n, p).f(origin), eq.math.vdot(n, z)].every((value) => Math.abs(value.v) < 1e-6 && identical(value))
       );
     });
+  /** The faces of the vertices at the other ends of each vertex's edges. */
+  const beside = new Map<number, Set<number>>();
+  // The curves of every loop of every face.
+  for (const { v0, v1 } of topology.curves.flatMap((loops) => loops.flat())) {
+    for (const [from, to] of [
+      [v0, v1],
+      [v1, v0],
+    ] as const) {
+      const faces = beside.get(from) ?? new Set();
+      beside.set(from, faces);
+      for (const face of topology.vertices[to]?.faces ?? []) {
+        faces.add(face);
+      }
+    }
+  }
+  /**
+   * Whether a plane is a wall that a blend at a vertex was made from. A blend that stops at a floor leaves the end of its
+   * edge there as a vertex of its own, one edge away from it: that one is on the other wall of the blend.
+   */
+  const isReplaced = ({ id, faces }: Vertex, wall: RuleSurface | undefined): boolean => {
+    const isMadeOf = (face: number): RuleSurface[] =>
+      (surfaces[face] ?? []).flatMap(({ from = [] }) => (from.some((item) => item === wall) ? from : []));
+    return (
+      faces.some((face) => isMadeOf(face).length > 0) ||
+      [...(beside.get(id) ?? [])].some((next) =>
+        isMadeOf(next).some((other) => other !== wall && faces.some((face) => surfaces[face]?.includes(other))),
+      )
+    );
+  };
   for (const vertex of topology.vertices) {
     yield;
     counts.vertices += 1;
@@ -145,10 +189,14 @@ export function* solveVertices(
       faces: vertex.method === 'linear' ? 'one' : vertex.method === 'none' ? 'line' : 'several',
       points,
       planes: isFree
-        ? through.map((index) => ({ isOwn: own.has(auxScalar[index]!.maker), isDiameter: isDiameter(vertex, index) }))
+        ? through.map((index) => ({
+            isOwn: own.has(auxScalar[index]!.maker),
+            isDiameter: isDiameter(vertex, index),
+            isReplaced: isReplaced(vertex, auxScalar[index]!.surface),
+          }))
         : [],
     });
-    if (placed.by === 'diameter' || placed.by === 'marked') {
+    if ('planes' in placed) {
       vertex.aux = placed.planes.map((at) => through[at]!);
       list = scalarEquations(vertex);
       plainList = plainEquations(vertex, plain, auxPlanes);

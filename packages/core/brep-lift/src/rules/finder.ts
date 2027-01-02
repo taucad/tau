@@ -34,6 +34,8 @@ type Element =
       label: string;
       /** For an edge at one of two roots: the discriminant, above zero while the edge exists. */
       exists?: Term;
+      /** Whether a chamfer made it. */
+      isCut?: boolean;
     }>;
 
 /** Raised for what no guard describes. */
@@ -141,6 +143,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
     }));
     const out: Element[] = [];
     /** A circle edge by its radius and height. */
+    let isCut = false;
     const circle = ([rho, z]: Vec2, label: string, exists?: Term): void => {
       if (rho.v > 1e-9) {
         out.push({
@@ -149,6 +152,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
           axis: axis.direction,
           radius: rho,
           label,
+          isCut,
           ...(exists ? { exists } : {}),
         });
       }
@@ -201,6 +205,8 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
       for (let j = i + 1; j < meridians.length; j += 1) {
         const pair = [meridians[i]!, meridians[j]!];
         const label = pair.map(({ surface }) => surface.label).join(' / ');
+        const [{ surface: one }, { surface: other }] = pair as [(typeof pair)[0], (typeof pair)[0]];
+        isCut = [one, other].some(({ isFlat, from }) => isFlat && from?.some((wall) => wall === one || wall === other));
         const [a, b] = pair.map(({ meridian }) => meridian) as [
           MeridianLine | MeridianCircle,
           MeridianLine | MeridianCircle,
@@ -300,6 +306,9 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         },
       ];
     }
+    if (!isFace && name === 'ofCurveType') {
+      return [{ value: term(args[0] === 'CIRCLE' ? 0 : 1), kind: 'eq' }];
+    }
     if (!isFace && name === 'inBox') {
       return touchesBox(element, vector(args[0]), vector(args[1]));
     }
@@ -355,6 +364,9 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
           }
         }
         isFound ||= isChosen;
+        if (element.kind === 'circle' && element.isCut && isChosen) {
+          throw new Uncertified('a blend of an edge that a chamfer made');
+        }
         if (element.kind === 'face' && !isChosen && !offset.get(use.offer)?.has(element.surface)) {
           // The kernel lost a side of the hollow, or all of it: nothing says from which shape on it is there.
           throw new Uncertified(`a shell that made no side of ${element.surface.label}`);
@@ -395,13 +407,16 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
    * leave some of it.
    */
   const guardBlends = function* (fillets: readonly Blended[]): Generator<undefined, void> {
-    const { operation, walls } = fillets.at(-1)!;
+    const { operation, walls, clauses } = fillets.at(-1)!;
+    if (clauses.length === 0 && fillets.slice(0, -1).some(({ isFlat }) => isFlat)) {
+      throw new Uncertified('a blend of an edge that a chamfer made');
+    }
     const trims = new Map<string, Term>();
     for (const fillet of fillets) {
       for (const [name, rim] of fillet.rims) {
         yield;
         if (!trims.has(name) && isRounded(fillet, rim)) {
-          trims.set(name, trimOf(math, fillet.radius, rim.turn()));
+          trims.set(name, fillet.isFlat ? fillet.radius : trimOf(math, fillet.radius, rim.turn()));
         }
       }
     }

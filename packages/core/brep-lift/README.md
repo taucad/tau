@@ -36,10 +36,12 @@ numbers; it never predicts topology.
   profile is computed from that corner, so it is right however far a drag goes. Any other root is refused when it is
   not the crossing the base has.
 - **A vertex follows its own shape.** Where its faces leave a vertex free, the extrusion or revolution that made one of
-  them places it: by a point of its outline, or else by the diameter of its circle. Whatever else goes through the vertex
+  them places it: by a point of its outline, or else by the diameter of its circle, or else by a wall of its own that a
+  fillet or a chamfer took away there. The end of an edge that was cut is such a vertex: it stays on the floor beside the
+  blend. Two such walls that part are `equality`. Whatever else goes through the vertex
   at the base is then ignored. With neither, the planes that go through it at the base place it by chance, whichever
   solid or part they are of, and each parameter that moves one is `equality`. `specs/lean/VertexOwner.lean` proves this
-  rule, and `specs/lean/Room.lean` the guards that keep room for blends and hollows.
+  rule, and `specs/lean/Room.lean` the guards that keep room for blends, their corners and hollows.
 - **An outline does not cross itself.** Every outline drawn by hand is looked at, also under a shell and in a solid of
   revolution. One that crosses or touches itself at the base has no `exact` parameters, and one side coming to another
   in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
@@ -76,6 +78,19 @@ numbers; it never predicts topology.
   group each member is one: the faces that hang together are of a member with a surface on every one of them. Of two
   shells each answers for its own offsets, and the second guards the rims of the first one's hollow as it does those of
   the solid.
+- **A chamfer is one distance along both faces of an edge.** Between planes it is a plane, and a smaller one where three
+  edges that stand out meet; between a plane and a cylinder or a cone about one axis it is a cone. The kernel carries it
+  on along a smooth chain of edges, and the guards keep room for it as for a fillet. Two distances or an angle have no
+  rule, and the faces the kernel makes between two walls of which neither is flat, or in other corners of three edges,
+  have none either. A chamfer leaves sharp edges: a second blend needs a plane for its edges that is clear of the first,
+  and a shell of a chamfer has no `exact` parameters.
+- **An offset of a drawing keeps its sides.** Every side moves by the distance, out of the outline where that is above
+  zero. A corner that this opens gets an arc about it, and one that it closes ends where its two sides cross. Each line
+  keeps a length, each arc a radius and each corner its turn, the distance stays off zero and under a thousand times
+  each line and the chord and the radius of each arc, and neither the outline nor its offset crosses itself. Replicad
+  tells which way an outline runs from its corners and one point of each arc's circle, which may be any: a flat arc
+  beside a narrow outline goes to the kernel. So do several outlines at once, a free-form side, a corner beside an arc
+  that closes, and joins other than round ones.
 - **The hollow of a shell does not cross itself.** It is an outline too, with every wall but an opened one moved in by the
   thickness, and its sides stay apart as those of any outline do. Its arcs keep a sweep, and a side beside a corner of
   less than about 11 degrees keeps a length: the kernel joins the corners of a shorter one. An arc of the hollow that
@@ -102,7 +117,7 @@ numbers; it never predicts topology.
   hollow for an end of the seam, and may lose a ring that is in two halves: a
   solid with a whole ring has no `exact` parameters in a boolean.
 - **A shell or a fillet may take part in a boolean** where the shell opens one end of an extrusion and nothing else, and
-  the fillet is on the edges in the plane of an end. What comes near one stays 0.003 mm farther off, for the kernel's
+  the fillet or the chamfer is on edges in the plane of an end, or on both ends of whole circles. What comes near one stays 0.003 mm farther off, for the kernel's
   vertices are less exact there, and out of the space of the blends, those of a hole too. Where the shell grows
   round a corner the hollow has an arc about it. Each boolean is guarded with that arc as a wall, also when nothing of it
   is left, and once more with the sharp corner, which reaches farther into the wall.
@@ -110,8 +125,9 @@ numbers; it never predicts topology.
   by neighbours), and past a fixed count of face pairs both operands are `program-too-large`.
 - **A finder on extrusions finds the same edges.** Each clause of a finder of edges is decided for every wall and every
   end of the extrusions, along one axis, that a solid or a boolean is made of, and each keeps its side of what the
-  clause names. A fillet there also keeps room for its blends. A box that takes part of a wall, a plane across a circle,
-  `ofLength`, a direction that turns, a sharp corner or extrusions along two axes leave the fillet to the kernel, and so
+  clause names. A fillet or a chamfer there also keeps room for its blends, and past a corner for the point where the edges
+  of two blends cross, or where one blend runs out on a wall at an angle. A box that takes part of a wall, a plane across a circle,
+  `ofLength`, a type of edge other than a line or a circle, a direction that turns, a sharp corner or extrusions along two axes leave the fillet to the kernel, and so
   does the point where the blends of two level edges meet at a sharp outer corner.
 - **A callback that picks edges by their middles is held too.** Where the script tests the middle of each edge (Replicad's
   `edge.pointAt(0.5)`), the middle of a circle is written with the circle's own centre, radius and height, and every

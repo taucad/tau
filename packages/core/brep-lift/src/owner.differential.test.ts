@@ -15,15 +15,25 @@ const lists: ReadonlyArray<readonly string[]> = [
   ...bits.map((a) => [a]),
   ...bits.flatMap((a) => bits.map((b) => [a, b])),
 ];
+const sorts = bits.flatMap((a) => [`${a}0`, `${a}1`]);
+const planeLists: ReadonlyArray<readonly string[]> = [
+  [],
+  ...sorts.map((a) => [a]),
+  ...sorts.flatMap((a) => sorts.map((b) => [a, b])),
+];
 const cases = (['one', 'several', 'line'] as const).flatMap((faces) =>
-  lists.flatMap((points) => lists.map((planes) => ({ faces, points, planes }))),
+  lists.flatMap((points) => planeLists.map((planes) => ({ faces, points, planes }))),
 );
 const listText = (list: readonly unknown[]): string => (list.length > 0 ? list.join(',') : '-');
 
 const factsOf = ({ faces, points, planes }: (typeof cases)[number]): VertexFacts => ({
   faces,
   points: points.map((item) => ({ isOwn: item.startsWith('1'), holds: item.endsWith('1') })),
-  planes: planes.map((item) => ({ isOwn: item.startsWith('1'), isDiameter: item.endsWith('1') })),
+  planes: planes.map((item) => ({
+    isOwn: item.startsWith('1'),
+    isDiameter: item[1] === '1',
+    isReplaced: item.endsWith('1'),
+  })),
 });
 const answerOf = (placed: Placement): string => {
   const used = placed.by === 'point' ? [placed.at] : 'planes' in placed ? placed.planes : [];

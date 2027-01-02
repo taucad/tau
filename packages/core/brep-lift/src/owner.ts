@@ -22,6 +22,8 @@ export type VertexFacts = Readonly<{
       isOwn: boolean;
       /** Whether it holds the axis of a round face of the vertex for every slot value. */
       isDiameter: boolean;
+      /** Whether it is a wall that a blend at the vertex was made from: what the blend left is no face there. */
+      isReplaced: boolean;
     }>
   >;
 }>;
@@ -30,15 +32,16 @@ export type VertexFacts = Readonly<{
 export type Placement =
   | Readonly<{ by: 'faces' | 'nothing' }>
   | Readonly<{ by: 'point'; at: number; marks: readonly number[] }>
-  | Readonly<{ by: 'diameter'; planes: readonly number[] }>
+  | Readonly<{ by: 'diameter' | 'wall'; planes: readonly number[] }>
   | Readonly<{ by: 'marked'; planes: readonly number[]; marks: readonly number[] }>;
 
 const indicesOf = <T>(list: readonly T[], isIn: (item: T) => boolean): number[] =>
   list.flatMap((item, index) => (isIn(item) ? [index] : []));
 
 /**
- * Choose what places a vertex: its faces, a point of its own outline, the diameter of its own circle, or, with a mark
- * on every parameter that moves one, the planes that go through it at the base.
+ * Choose what places a vertex: its faces, a point of its own outline, the diameter of its own circle, a wall of its own
+ * that a blend there replaced, or, with a mark on every parameter that moves one, the planes that go through it at the
+ * base. The caller marks what parts two walls.
  * @param facts - What goes through the vertex at the base.
  * @returns What places it.
  */
@@ -56,6 +59,10 @@ export function placeVertex({ faces, points, planes }: VertexFacts): Placement {
   const own = indicesOf(planes, ({ isOwn, isDiameter }) => isOwn && isDiameter);
   if (own.length > 0) {
     return { by: 'diameter', planes: own };
+  }
+  const walls = indicesOf(planes, ({ isOwn, isReplaced }) => isOwn && isReplaced);
+  if (walls.length > 0) {
+    return { by: 'wall', planes: walls };
   }
   const all = [...planes.keys()];
   return all.length > 0 ? { by: 'marked', planes: all, marks: all } : { by: 'nothing' };

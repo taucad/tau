@@ -531,6 +531,20 @@ describe('createDrawnCheck', () => {
       expect(check.findingOf(at(5), [[0, 1]])).toBeUndefined();
     });
 
+    it('a contact of one pair excuses no other pair', () => {
+      const at = (from: number) =>
+        tableWith(
+          [...apart, [2, none]],
+          plane([0, 30, 0, 10]),
+          turned(plane([0, 5, 0, 10])),
+          turned(plane([from, from + 10, 0, 10])),
+        );
+      const check = createDrawnCheck(at(40));
+      expect(check.base).toEqual([]);
+      expect(check.findingOf(at(40), [[0, 1]])).toBeUndefined();
+      expect(check.findingOf(at(15), [[0, 2]])).toEqual({ test: 'overlap', part: 0, face: 0, other: 2 });
+    });
+
     it('looks at each step which way the faces look: a contact of the base excuses nothing else', () => {
       const base = tableWith(apart, plane(square), under(wide));
       const check = createDrawnCheck(base);

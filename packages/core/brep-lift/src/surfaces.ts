@@ -38,7 +38,10 @@ export type RuleSurface = Readonly<{
   anchors: readonly Vec[];
   /** Candidate frame x directions. */
   xdirs: readonly Vec[];
-  /** Of a flat face of an extrusion: points at the base that it is in the hull of. */
+  /**
+   * Of a flat face of an extrusion, or of a chamfer: points at the base that it is in the hull of; of a chamfer about an
+   * axis, where its two rims are on that.
+   */
   bounds?: readonly Vec3[] | undefined;
   /** Of a line or an arc turned about an axis: the way from its start to its end, across the axis and along it. */
   way?: readonly [Term, Term];
@@ -50,12 +53,16 @@ export type RuleSurface = Readonly<{
   once?: (() => Term | undefined) | undefined;
   /** Of an offset side: the wall it is made from. */
   of?: RuleSurface;
+  /** Of a blend: the walls it is made from, whose edge it takes the place of. */
+  from?: readonly RuleSurface[] | undefined;
+  /** Of a blend: whether it is a chamfer, which has edges of its own. */
+  isFlat?: true;
   /** The surface before it was moved: the one an earlier operation knows. */
   source?: RuleSurface;
   /** The extrusion or the revolution it comes from; a blend comes from none. */
   maker?: symbol | undefined;
   /** Of a blend between planes: other walls may cut its edge, so several faces of one part lie on it. */
-  isPieced?: true;
+  isPieced?: true | undefined;
 }>;
 
 /** A record over the tape: the frame and the kind's numbers. */
@@ -278,6 +285,7 @@ export function offsetSurface(math: Arithmetic, surface: RuleSurface, d: Term, l
     family: 'shell',
     label,
     of: surface,
+    from: undefined,
     bounds: undefined,
     shape: moved,
     anchors: step ? anchors.map((point) => vadd(point, step)) : anchors,

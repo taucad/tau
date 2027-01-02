@@ -6,13 +6,20 @@ Room — the guards that keep apart what the kernel makes (`packages/core/brep-l
 Each value mirrors a function of the code; a guard passes while its value is above its margin, which is above zero.
 Proved: a blend touches both walls of its corner at the length `trim` (`blend_touches`), and while `wall` is above zero
 the blends at its two ends stay apart and on it (`wall_room`); two hollows, or a blend and what comes near it, stay
-apart by the room asked for (`hollows_apart`, `blend_apart`); a rim is moved by more than the shell's tolerance or by
+apart by the room asked for (`hollows_apart`, `blend_apart`); past a corner the edges of two blends cross, and one blend
+runs out, at the length `past` (`edges_cross`, `edge_runs_out`), and what keeps clear of that tip keeps clear of all
+that the blend has there (`tip_holds`); a chamfer leans evenly (`bevel_even`), one about an axis does not reach it (`cap_open`) and a plane kept
+clear of one holds none of its edges (`chamfer_clear`); a rim is moved by more than the shell's tolerance or by
 nothing the kernel can see (`rim_sure`); the middle of an arc keeps ten times the distance at which the library's circle
 opens the outline (`between_kept`); the ends of a face's trims, rounded to 32 bits, differ by less than the table allows
 (`box_held`); a hollow has room just where its side goes the way of the side it is moved from (`hollow_room`); an arc that touched an
 opened face meets it at one place within the kernel's reach (`once_met`), where else it is a tie (`crossings_tie`); a
 torus and each that it is the offset of keep off their axis (`ring_clear`), where else they reach it (`ring_met`); what ends on a circle keeps off its quarter points by more than
-the tolerance of a shell (`quarter_kept`); a line about an axis rises enough to make a cone (`rise_kept`); the solid
+the tolerance of a shell (`quarter_kept`); a line about an axis rises enough to make a cone (`rise_kept`); an offset
+joins what its corners open and cuts what they close (`joint_gap`), its sides have a length all the way (`side_between`)
+and hold together at their ends (`side_kept`, and `arc_kept` for an arc, whose ends are its chord apart),
+its corners turn by more than the library loses (`turn_kept`), and the outline runs the way the library takes it to
+(`way_kept`, `point_adds`); the solid
 that a face is of is among those it may be of, and what the face says holds for each of them (`owner_among`,
 `said_own`); and what is said of a wall depends on the faces of its own shell alone (`credit_own`). What was wrong before
 is a `decide` theorem of each kind.
@@ -20,12 +27,14 @@ is a `decide` theorem of each kind.
 The namespace is that of the package's first module, which the runner's audit asks for.
 
 Assumptions. The limits are measured on the kernel and not proved: 0.001 mm for a shell, 1e-10 of the squares for an
-arc through a point, 1e-4 of a box for the table's writer, a tenth of the rest of its circle for an arc, 1e-7 of its
+arc through a point, 1.3e-5 mm for a corner of an offset and how far its rounding parts two sides, 1e-4 of a box for the table's writer, a tenth of the rest of its circle for an arc, 1e-7 of its
 length for a cone. OpenCascade is not modelled: that it draws what has room is
 what the tests against the kernel say. Numbers here are exact, those of the code are doubles, and lengths come as
 numbers, for their square roots are not modelled. `hollow_room` is of a wall between two square corners. That faces which
 hang together through edges of two trims are of one solid is assumed, and that a solid has a surface by rule on each of
 its faces: a build where one has none is not `exact`. The blend of a wall that is an arc is not modelled: no rule draws it.
+That an offset whose sides all keep a length does not meet the outline it came from is argued in `offsetOf` and not
+proved, and the argument leaves one case open; that neither crosses itself are guards of their own.
 The TypeScript is checked against this model through the goldens `LiftOracle.lean` writes
 (`src/room.differential.test.ts`).
 -/
@@ -70,6 +79,108 @@ theorem wall_room_one {length a : Rat} (guard : 0 < wall length [a]) : a < lengt
 
 /-- A ring 9 mm wide with a blend of 4.6 mm at each rim: no room, though each blend alone has some. -/
 theorem fault_six : wall 9 [trim (46/10) 1 0, trim (46/10) 1 0] < 0 ∧ 0 < wall 9 [trim (46/10) 1 0] := by decide +kernel
+
+/-! ## Chamfers
+
+The distance `d` of a chamfer is measured along each wall from its edge. Across the edge, with the edge at the origin and
+the walls along the unit vectors `(a, b)` and `(u, v)`, it goes from `d (a, b)` to `d (u, v)`. -/
+
+/-- It leans as far from one wall as from the other, by which the code tells whose chamfer a plane is: its normal
+`(a + u, b + v)` is square to it and makes the same product with both. -/
+theorem bevel_even {a b u v d : Rat} (one : a * a + b * b = 1) (two : u * u + v * v = 1) :
+    (a + u) * (d * a - d * u) + (b + v) * (d * b - d * v) = 0 ∧
+      (a + u) * a + (b + v) * b = (a + u) * u + (b + v) * v := by
+  constructor <;> grind
+
+/-! ## Past a corner
+
+The edges that blends leave on the flat face are `d` from their walls. One wall comes along `(1, 0)` to the corner at the
+origin and the next leaves along `(c, s)`; for a corner that turns the other way, all is seen in a mirror. -/
+
+/-- How far past its corner a blend goes along its wall: to where it crosses the blend of the next wall, or, where that
+has none, to where it runs out on that wall. -/
+def past (d s c : Rat) (both : Bool) : Rat :=
+  if both then trim d s c else d * ((if 0 ≤ c then c else 0) / (if 0 ≤ s then s else -s))
+
+/-- On the side the corner turns away from, the point at `past` is `d` from both walls: the two edges cross there. The
+square of its distance from the corner is `2 d² / (1 + c)`. -/
+theorem edges_cross {d s c : Rat} (unit : s * s + c * c = 1) (left : 0 ≤ s) (turns : 0 < 1 + c) :
+    s * past d s c true - c * (-d) = d ∧
+      (past d s c true * past d s c true + d * d) * (1 + c) = 2 * (d * d) := by
+  have t : past d s c true * (1 + c) = d * s := by simp only [past, trim, ite_true, ite_eq_left left]; grind
+  have ne : 1 + c ≠ 0 := by grind
+  have cancel : ∀ x y : Rat, (1 + c) * x = (1 + c) * y → x = y := by
+    intro x y h
+    have : (1 + c)⁻¹ * ((1 + c) * x) = (1 + c)⁻¹ * ((1 + c) * y) := by rw [h]
+    grind
+  constructor
+  · apply cancel; grind
+  · apply cancel; grind
+
+/-- Up to a square corner that is no more than `d` along the wall, so the crossing is within `d √2` of the corner. -/
+theorem past_square {d s c : Rat} (distance : 0 ≤ d) (unit : s * s + c * c = 1) (left : 0 ≤ s) (square : 0 ≤ c) :
+    past d s c true ≤ d := by
+  have small : s ≤ 1 := by
+    apply Classical.byContradiction
+    intro h
+    have big : 1 < s := by grind
+    have := Rat.mul_le_mul_of_nonneg_left (Rat.le_of_lt big) left
+    have := Rat.mul_nonneg square square
+    grind
+  have pos : 0 < 1 + c := by grind
+  have bound : d * s ≤ d * (1 + c) := Rat.mul_le_mul_of_nonneg_left (by grind) distance
+  simp only [past, trim, ite_true, ite_eq_left left]
+  rw [Rat.div_def]
+  have := Rat.mul_le_mul_of_nonneg_right bound (Rat.le_of_lt (Rat.inv_pos.mpr pos))
+  have ne : 1 + c ≠ 0 := by grind
+  have : d * (1 + c) * (1 + c)⁻¹ = d := by rw [Rat.mul_assoc, Rat.mul_inv_cancel _ ne, Rat.mul_one]
+  grind
+
+/-- On the side the corner turns to, the point at `past` is on the next wall, `d` from the first. -/
+theorem edge_runs_out {d s c : Rat} (left : 0 < s) (ahead : 0 ≤ c) : s * past d s c false - c * d = 0 := by
+  have ne : s ≠ 0 := by grind
+  simp only [past, Bool.false_eq_true, ite_false, ite_eq_left ahead, ite_eq_left (Rat.le_of_lt left)]
+  grind
+
+/-- All that a blend has past its corner is in the triangle of the corner, the point `d` beside it and the tip: a
+direction `(p, q)` that has those three on one side of `m` has all of it there. So a guard that looks at them is
+enough. -/
+theorem tip_holds {d t p q m x z : Rat} (distance : 0 < d) (corner : 0 ≤ m) (beside : q * d ≤ m)
+    (tip : p * t + q * d ≤ m) (ahead : 0 ≤ x) (low : 0 ≤ z) (high : z ≤ d) (within : x * d ≤ t * z) :
+    p * x + q * z ≤ m := by
+  have scaled : d * (p * x + q * z) ≤ d * m := by
+    have bound : z * m ≤ d * m := Rat.mul_le_mul_of_nonneg_right high corner
+    rcases Classical.em (0 ≤ p) with up | down
+    · have := Rat.mul_le_mul_of_nonneg_left within up
+      have := Rat.mul_le_mul_of_nonneg_left tip low
+      grind
+    · have := Rat.mul_le_mul_of_nonneg_left beside low
+      have : 0 ≤ d * (-p * x) := Rat.mul_nonneg (Rat.le_of_lt distance) (Rat.mul_nonneg (by grind) ahead)
+      grind
+  exact Rat.le_of_mul_le_mul_left scaled distance
+
+/-- At a square corner the crossing is at `(1, 1)` for `d` = 1, and at one of sine 3/5 a blend runs out at `(4/3, 1)`:
+both farther from the corner than `d`, so a disc of that radius holds neither. Past a square corner there is no bound:
+at the cosine -4/5 two edges cross 3 mm on. -/
+theorem corner_fault : past 1 1 0 true = 1 ∧ past 1 (3/5) (4/5) false = 4/3 ∧ past 1 (3/5) (-4/5) true = 3 := by
+  decide +kernel
+
+/-- What is left of a flat face inside a chamfer about an axis, by the radius of its rim. -/
+def cap (radius : Rat) : Rat := radius - 1/100
+
+/-- While both rims have a radius, so has every circle of the chamfer between them: it does not reach the axis. -/
+theorem cap_open {inner outer t : Rat} (guard : 0 < cap inner) (wall : 0 < outer) (low : 0 ≤ t) (high : t ≤ 1) :
+    0 < inner + t * (outer - inner) := by
+  unfold cap at guard
+  have a : 0 ≤ t * outer := Rat.mul_nonneg low (Rat.le_of_lt wall)
+  have b : 0 ≤ (1 - t) * inner := Rat.mul_nonneg (by grind) (by grind)
+  rcases Classical.em (t = 1) with rfl | ne
+  · grind
+  · have : 0 < (1 - t) * inner := Rat.mul_pos (by grind) (by grind)
+    grind
+
+/-- A chamfer of 3 mm round a pin of radius 2 mm, and one of 1 mm. -/
+theorem cap_fault : cap (2 - 3) < 0 ∧ 0 < cap (2 - 1) := by decide +kernel
 
 /-! ## Two hollows, and a blend beside what is cut (faults 2 and 5) -/
 
@@ -131,6 +242,13 @@ theorem blend_apart {edge over : List Rat} {radius room x y : Rat} (guard : 0 < 
   refine hollows_apart guard ⟨a - radius, ?_, b + radius, ?_, by grind, by grind⟩ hy
   · exact List.mem_flatMap.mpr ⟨a, ma, by simp⟩
   · exact List.mem_flatMap.mpr ⟨b, mb, by simp⟩
+
+/-- The plane `p` of a clause keeps clear of a chamfer of `d` at the height `h`: none of the edges that it has, all of
+them within `d` of that height, is in the plane. -/
+theorem chamfer_clear {h d p x : Rat} (guard : 0 < gap (swell [h] d) [p] 0) (on : h - d ≤ x ∧ x ≤ h + d) : x ≠ p := by
+  have h1 := blend_apart (x := x) (y := p) guard ⟨h, ⟨h, by simp, h, by simp, by grind, by grind⟩, on⟩
+    ⟨p, by simp, p, by simp, by grind, by grind⟩
+  grind
 
 /-- A cut 3 mm from an edge clears the edge and not its blend of 4 mm. -/
 theorem fault_five : 0 < gap [0] [3, 8] 0 ∧ gap (swell [0] 4) [3, 8] 0 < 0 := by decide +kernel
@@ -409,6 +527,99 @@ theorem rise_kept {rise length : Rat} (positive : 0 ≤ length) (guard : 0 < ris
 /-- 0.0001 mm on 1,460 mm. -/
 theorem fault_flat : riseRoom (1/10000) 1460 < 0 := by decide +kernel
 
+/-! ## An offset outline
+
+Each side of an outline is moved to its left by `t`, or to its right where that is under zero. One side comes along
+`(1, 0)` to the corner at the origin and the next leaves along `(c, s)`; the first then ends at `(0, t)` and the next
+starts at `(-s t, c t)`. Where the two lines cross after a corner that closes is the centre of a blend of that radius,
+`blend_touches`. -/
+
+/-- The next side starts ahead of the end of the first where the turn and the move are to different hands, and an arc
+about the corner joins them; where they are to the same, the sides have passed each other, and end at their crossing. -/
+theorem joint_gap (s t : Rat) : (0 < (-s * t) - 0 ↔ s * t < 0) ∧ ((-s * t) - 0 < 0 ↔ 0 < s * t) := by
+  constructor <;> constructor <;> intro h <;> grind
+
+/-- A moved side is as long as the side, and by the same again for each step longer or shorter. While it keeps 0.01 mm
+at the end, it has a length on all the way there; so has the radius of an arc. -/
+theorem side_between {first last t : Rat} (drawn : 0 < first) (guard : 0 < last - 1/100) (low : 0 ≤ t) (high : t ≤ 1) :
+    0 < last + t * (first - last) := cap_open (by unfold cap; exact guard) drawn low high
+
+/-- A side as it is `drawn` and as it is `moved`, by its length, or by its radius where it is a whole circle. -/
+def sideRoom (drawn moved distance : Rat) : Rat := smaller (moved - 1/100) (drawn - distance / 1000)
+
+/-- The ends of two sides come apart by 2.5 steps of a double, 2.5 / 2^52 of the coordinate, for each time that the
+distance goes into how far the two ends of the side are apart, `drawn`. Up to 100 m from the origin that is less than the gap of 1e-7 mm that opens an outline. -/
+theorem side_kept {drawn moved distance size : Rat} (near : size ≤ 100000)
+    (away : 0 ≤ distance) (guard : 0 < sideRoom drawn moved distance) :
+    1/100 < moved ∧ 5/2 / 4503599627370496 * (size * distance) < 1/10000000 * drawn := by
+  obtain ⟨low, long⟩ := smaller_pos guard
+  have := Rat.mul_le_mul_of_nonneg_right near away
+  constructor <;> grind
+
+/-- An arc of 0.0001 mm that is offset by 90 mm: the radius of the offset is fine. -/
+theorem fault_side : sideRoom (1/10000) (90 + 1/10000) 90 < 0 := by decide +kernel
+
+/-- An arc that is no whole circle: its ends are its chord apart, and its radius may be far longer. -/
+def arcRoom (chord radius moved distance : Rat) : Rat := sideRoom (smaller chord radius) moved distance
+
+/-- What `side_kept` says of a length holds for the chord of an arc, and for its radius. -/
+theorem arc_kept {chord radius moved distance size : Rat} (near : size ≤ 100000)
+    (away : 0 ≤ distance) (guard : 0 < arcRoom chord radius moved distance) :
+    1/100 < moved ∧ 5/2 / 4503599627370496 * (size * distance) < 1/10000000 * chord ∧
+      5/2 / 4503599627370496 * (size * distance) < 1/10000000 * radius := by
+  obtain ⟨long, held⟩ := side_kept near away guard
+  have shorter : smaller chord radius ≤ chord ∧ smaller chord radius ≤ radius := by
+    unfold smaller; split <;> constructor <;> grind
+  refine ⟨long, ?_, ?_⟩ <;> grind
+
+/-- An arc of a radius of 0.51 mm with a chord of 0.0013 mm, offset by 500 mm: by its radius alone it has room, and the
+library parts its ends, 7 m from the origin, by more than the gap that opens the outline. -/
+theorem fault_arc : 0 < sideRoom (51/100) (50051/100) 500 ∧ arcRoom (13/10000) (51/100) (50051/100) 500 < 0 ∧
+    1/10000000 * (13/10000) < 5/2 / 4503599627370496 * ((7000 : Rat) * 500) := by decide +kernel
+
+/-- A corner that turns by `sine`, offset by `distance`. -/
+def turnRoom (sine distance : Rat) : Rat := smaller (sine - 2/1000) (sine * distance - 1/10000)
+
+/-- It turns by more than five times what the library loses, 1.3e-5 mm by the distance. -/
+theorem turn_kept {sine distance : Rat} (guard : 0 < turnRoom sine distance) :
+    2/1000 < sine ∧ 13/1000000 * 5 < sine * distance := by
+  obtain ⟨low, high⟩ := smaller_pos guard
+  constructor <;> grind
+
+/-- A corner of 1.7 degrees, offset by 0.003 mm: 0.00009 mm. -/
+theorem fault_turn : turnRoom (3/100) (3/1000) < 0 ∧ 0 < (3/100 : Rat) - 2/1000 := by decide +kernel
+
+/-- Twice the area of the corners of an outline, and the chord and the radius of each of its arcs. -/
+def wayRoom (area : Rat) : List (Rat × Rat) → Rat
+  | [] => area
+  | (chord, radius) :: arcs => wayRoom (area - chord * radius * 2) arcs
+
+/-- A point `(p, q)` from the start of a chord `(u, v)` adds no more to twice the area than the product of the lengths
+of both; on the circle of the arc the second is a diameter at most. -/
+theorem point_adds (u v p q : Rat) :
+    (u * q - v * p) * (u * q - v * p) ≤ (u * u + v * v) * (p * p + q * q) := by
+  have : 0 ≤ (u * p + v * q) * (u * p + v * q) := by
+    rcases Classical.em (0 ≤ u * p + v * q) with h | h
+    · exact Rat.mul_nonneg h h
+    · have := Rat.mul_nonneg (show 0 ≤ -(u * p + v * q) by grind) (show 0 ≤ -(u * p + v * q) by grind)
+      grind
+  grind
+
+/-- Whatever point of its circle the library takes for each arc, the sum has the sign of the area. -/
+theorem way_kept {area : Rat} {arcs : List (Rat × Rat)} (adds : Rat × Rat → Rat)
+    (bound : ∀ a ∈ arcs, -(a.1 * a.2 * 2) ≤ adds a) (guard : 0 < wayRoom area arcs) :
+    0 < area + (arcs.map adds).sum := by
+  induction arcs generalizing area with
+  | nil => simp only [wayRoom, List.map_nil, List.sum_nil] at *; grind
+  | cons a l ih =>
+    have rest := ih (area := area - a.1 * a.2 * 2) (fun b m => bound b (List.mem_cons_of_mem a m)) guard
+    have := bound a (List.mem_cons_self)
+    simp only [List.map_cons, List.sum_cons]
+    grind
+
+/-- A box of 30 by 50 with a flat arc of radius 100 for one end: its corners alone do not tell which way it runs. -/
+theorem fault_way : wayRoom 3000 [(30, 100)] < 0 ∧ 0 < wayRoom 3000 [(30, 40)] := by decide +kernel
+
 end VertexOwner
 
 #print axioms VertexOwner.blend_touches
@@ -416,10 +627,19 @@ end VertexOwner
 #print axioms VertexOwner.wall_room
 #print axioms VertexOwner.wall_room_one
 #print axioms VertexOwner.fault_six
+#print axioms VertexOwner.bevel_even
+#print axioms VertexOwner.edges_cross
+#print axioms VertexOwner.past_square
+#print axioms VertexOwner.edge_runs_out
+#print axioms VertexOwner.tip_holds
+#print axioms VertexOwner.corner_fault
+#print axioms VertexOwner.cap_open
+#print axioms VertexOwner.cap_fault
 #print axioms VertexOwner.least_le
 #print axioms VertexOwner.le_most
 #print axioms VertexOwner.hollows_apart
 #print axioms VertexOwner.blend_apart
+#print axioms VertexOwner.chamfer_clear
 #print axioms VertexOwner.fault_five
 #print axioms VertexOwner.larger_pos
 #print axioms VertexOwner.rim_sure
@@ -451,3 +671,14 @@ end VertexOwner
 #print axioms VertexOwner.fault_seam
 #print axioms VertexOwner.rise_kept
 #print axioms VertexOwner.fault_flat
+#print axioms VertexOwner.joint_gap
+#print axioms VertexOwner.side_between
+#print axioms VertexOwner.side_kept
+#print axioms VertexOwner.fault_side
+#print axioms VertexOwner.arc_kept
+#print axioms VertexOwner.fault_arc
+#print axioms VertexOwner.turn_kept
+#print axioms VertexOwner.fault_turn
+#print axioms VertexOwner.point_adds
+#print axioms VertexOwner.way_kept
+#print axioms VertexOwner.fault_way

@@ -13,6 +13,7 @@ import type { BooleanGuards } from '#rules/booleans.js';
 import { interpret } from '#rules/interpret.js';
 import { liftInterpreter } from '#rules/interpreter.js';
 import { createTape } from '#tape.js';
+import type { RuleSurface } from '#surfaces.js';
 import type { Term } from '#tape.js';
 import type { LiftExpression, LiftNode, LiftRuleName, TracedOperation } from '#types.js';
 
@@ -55,10 +56,14 @@ function run<R>(steps: Generator<undefined, R>): R {
 type Guarded = BooleanGuards & {
   /** Why the interpreter lowers a parameter. */
   lowered: readonly string[];
+  /** The surfaces of the solid that is returned. */
+  surfaces: readonly RuleSurface[];
   /** The guards, of any rule, that fail at these values. */
   failed(changed?: Values): string[];
   /** Whether surfaces that share a plane at the base alone are still on it. */
   coincides(changed: Values): boolean;
+  /** What the interpreter holds to be zero, and is not at these values. */
+  broken(changed: Values): string[];
 };
 
 /** The guards of a model at its base values. */
@@ -98,6 +103,7 @@ function guard(base: Values, model: (p: Scalars) => readonly TracedOperation[]):
   return {
     ...found,
     lowered: interpretation.marks.map(({ detail }) => detail),
+    surfaces: interpretation.solids.flatMap(({ surfaces }) => surfaces),
     failed: (changed = {}) => {
       const plain = guards.map(({ value }) => ({ reg: value.r, margin, source: 'topology', slots: [] }) as const);
       return failedScalarGuards(plain, Float64Array.from(at(changed)())).map((index) => guards[index]!.detail);
@@ -105,6 +111,12 @@ function guard(base: Values, model: (p: Scalars) => readonly TracedOperation[]):
     coincides: (changed) => {
       const registers = at(changed)();
       return found.coincidences.every(({ value }) => Math.abs(registers[value.r]!) < 1e-9);
+    },
+    broken: (changed) => {
+      const registers = at(changed)();
+      return interpretation.identities
+        .filter(({ value }) => Math.abs(registers[value.r]!) >= 1e-9)
+        .map(({ detail }) => detail);
     },
   };
 }
@@ -572,14 +584,9 @@ describe('guardBooleans', () => {
       ],
     ],
     [
-      'a fillet of some edges in a plane',
-      'a fillet of other edges than all those in one named plane',
-      [
-        ...solid(op('drawing.circle', 20), 15),
-        op('solid.fillet', 2),
-        op('edges.inPlane', 'XY', 15),
-        op('edges.inBox', [-30, -30, 0], [30, 30, 30]),
-      ],
+      'a fillet of upright edges',
+      'a fillet of other edges than those in one named plane',
+      [...solid(op('drawing.rectangle', 40, 40), 15), op('solid.fillet', 2), op('edges.inDirection', 'Z')],
     ],
     [
       'a shell that is open at both ends',
@@ -758,6 +765,242 @@ describe('guardBooleans', () => {
       'boolean:solid.fuse: an outline that crosses or touches itself',
       'boolean:solid.cut: an outline that crosses or touches itself',
     ]);
+  });
+
+  describe('an offset outline', () => {
+    /** A drawing moved out by `d`, as a prism. */
+    const offset = (base: Values, drawing: Model): Guarded =>
+      guard(base, (p) => solid([...drawing(p), op('drawing.offset', p['d'])], 5));
+    const plate: Model = () => [op('drawing.rectangle', 20, 10)];
+    /** An L, whose inner corner is at [18, 12]. */
+    const ell: Model = () => [
+      op('draw', [0, 0]),
+      op('pen.hLine', 30),
+      op('pen.vLine', 12),
+      op('pen.hLine', -12),
+      op('pen.vLine', 10),
+      op('pen.hLineTo', 0),
+      op('pen.close'),
+    ];
+    /** A box with an arc of sagitta `s` for its upper end, whose corners keep an angle. */
+    const arched: Model = (p) => [
+      op('draw', [0, 0]),
+      op('pen.hLine', 30),
+      op('pen.vLine', 50),
+      op('pen.threePointsArcTo', [0, 50], [15, add(50, p['s']!)]),
+      op('pen.close'),
+    ];
+
+    it('should keep a length for every side', () => {
+      const inward = offset({ d: -2 }, plate);
+      expect(inward.lowered).toEqual([]);
+      expect(inward.failed({ d: -4.99 })).toEqual([]);
+      expect(inward.failed({ d: -4.996 })).toContain('offset: each side stays');
+      const outward = offset({ d: 2 }, plate);
+      expect(outward.failed({ d: 500 })).toEqual([]);
+      // Out, the two sides at the inner corner get shorter; in, all others do.
+      const out = offset({ d: 2 }, ell);
+      expect(out.failed({ d: 9.9 })).toEqual([]);
+      expect(out.failed({ d: 9.996 })).toContain('offset: each side stays');
+      const back = offset({ d: -2 }, ell);
+      expect(back.failed({ d: -5.99 })).toEqual([]);
+      expect(back.failed({ d: -5.996 })).toContain('offset: each side stays');
+    });
+
+    it('should keep a radius for every arc', () => {
+      const disc = offset({ d: -3 }, () => [op('drawing.circle', 10)]);
+      expect(disc.failed({ d: -9.98 })).toEqual([]);
+      expect(disc.failed({ d: -9.995 })).toEqual(['offset: each side stays']);
+      const rounded = offset({ d: -3 }, () => [op('drawing.roundedRectangle', 40, 30, 6)]);
+      expect(rounded.failed({ d: -5.98 })).toEqual([]);
+      expect(rounded.failed({ d: -5.995 })).toContain('offset: each side stays');
+    });
+
+    it('should keep a side that is long enough for its distance', () => {
+      // An arc of 0.09 mm is offset by 90: rounding turns its ends, and a smaller one would come off its sides.
+      const model = offset({ d: 90, r: 5 }, (p) => [op('drawing.roundedRectangle', 400, 300, p['r'])]);
+      expect(model.failed({ r: 0.1 })).toEqual([]);
+      expect(model.failed({ r: 0.08 })).toContain('offset: each side stays');
+      expect(model.failed({ r: 0.08, d: 20 })).toEqual([]);
+    });
+
+    it('should keep the two ends of an arc apart for its distance, however long its radius is', () => {
+      // A line runs smoothly into an arc of a radius of 0.51 mm whose end moves by `c`: a chord of about that length.
+      const bent = offset({ d: 500, c: 0.8 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 300),
+        op('pen.tangentArcTo', [add(300, p['c']!), mul(mul(p['c']!, p['c']!), 1 / 1.02)]),
+        op('pen.lineTo', [200, 500]),
+        op('pen.close'),
+      ]);
+      expect(bent.lowered).toEqual([]);
+      expect(bent.failed({ c: 0.51 })).toEqual([]);
+      expect(bent.failed({ c: 0.4 })).toContain('offset: each side stays');
+      expect(bent.failed({ c: 0.0013 })).toContain('offset: each side stays');
+      expect(bent.failed({ c: 0.4, d: 300 })).toEqual([]);
+      // A whole circle has no ends, and a chord of nothing.
+      expect(offset({ d: 500 }, () => [op('drawing.circle', 0.51)]).lowered).toEqual([]);
+    });
+
+    it('should not take a side that has passed through nothing for one', () => {
+      // At -11 the 20 by 10 plate has sides of 2 and 12 mm that run the other way.
+      expect(offset({ d: -2 }, plate).failed({ d: -11 })).toContain('offset: each side stays');
+    });
+
+    it('should keep the hand of an outline that turns over', () => {
+      const model = offset({ d: 1, h: 10 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 20),
+        op('pen.vLine', p['h']),
+        op('pen.hLine', -20),
+        op('pen.close'),
+      ]);
+      expect(model.failed({ h: 0.1 })).toEqual([]);
+      expect(model.failed({ h: -10 })).toContain('offset: the way the outline runs');
+    });
+
+    it('should hold two sides that go on smoothly to it', () => {
+      const model = offset({ d: 1, s: 0 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 10),
+        op('pen.lineTo', [20, p['s']]),
+        op('pen.vLineTo', 10),
+        op('pen.hLineTo', 0),
+        op('pen.close'),
+      ]);
+      expect(model.broken({ d: 2 })).toEqual([]);
+      expect(model.broken({ s: 0.5 })).toContain('offset: two sides that go on smoothly');
+    });
+
+    it('should keep the hand that the sides move to', () => {
+      for (const d of [2, -2]) {
+        const model = offset({ d }, ell);
+        expect(model.failed({ d: Math.sign(d) * 0.02 })).toEqual([]);
+        expect(model.failed({ d: Math.sign(d) * 0.01 })).toContain('offset: some distance');
+        expect(model.failed({ d: -d })).toContain('offset: some distance');
+      }
+    });
+
+    it('should keep the turn of a corner', () => {
+      // The upper side goes up by `t` to a corner at its middle.
+      const model = offset({ d: 1, t: 2 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 20),
+        op('pen.vLine', 10),
+        op('pen.lineTo', [10, add(10, p['t']!)]),
+        op('pen.lineTo', [0, 10]),
+        op('pen.close'),
+      ]);
+      expect(model.failed({ t: 0.02 })).toEqual([]);
+      expect(model.failed({ t: 0.008 })).toContain('offset: a corner keeps its turn');
+      expect(model.failed({ t: -2 })).toContain('offset: a corner keeps its turn');
+      // A sine of 0.004 by 0.02 mm is less than the library sees.
+      expect(model.failed({ t: 0.02, d: 0.02 })).toContain('offset: a corner keeps its turn');
+    });
+
+    it('should keep the way that the library takes the outline to run', () => {
+      const model = offset({ d: 2, s: 6 }, arched);
+      expect(model.failed({ s: 2.5 })).toEqual([]);
+      expect(model.failed({ s: 2 })).toContain('offset: the way the outline runs');
+      expect(offset({ d: 2, s: 2 }, arched).lowered.join(' ')).toContain('offset: the way the outline runs');
+    });
+
+    it('should keep both outlines from crossing themselves', () => {
+      // Lips 6 mm apart over a wider pocket come together at 3 mm, and the pocket is open below.
+      const lips = offset({ d: 1 }, () => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 40),
+        op('pen.vLine', 20),
+        op('pen.hLine', -17),
+        op('pen.vLine', -4),
+        op('pen.hLine', 9),
+        op('pen.vLine', -10),
+        op('pen.hLine', -24),
+        op('pen.vLine', 10),
+        op('pen.hLine', 9),
+        op('pen.vLine', 4),
+        op('pen.hLineTo', 0),
+        op('pen.close'),
+      ]);
+      expect(lips.marks).toEqual([]);
+      expect(lips.failed({ d: 2.98 })).toEqual([]);
+      expect(lips.failed({ d: 3.01 })).not.toEqual([]);
+      // The foot of an L of `t` by `u` closes in the drawing itself, which no solid has.
+      const source = offset({ d: 1, t: 4 }, (p) => [
+        op('draw', [0, 0]),
+        op('pen.hLine', 20),
+        op('pen.vLine', 10),
+        op('pen.lineTo', [10, sub(10, p['t']!)]),
+        op('pen.lineTo', [0, 10]),
+        op('pen.close'),
+      ]);
+      expect(source.marks).toEqual([]);
+      expect(source.failed({ t: 9.9 })).toEqual([]);
+      expect(source.failed({ t: 10.1 })).not.toEqual([]);
+    });
+
+    it('should look at the outline that was offset, where the offset alone is sound', () => {
+      const bowTie = offset({ d: 1 }, () => [
+        op('draw', [-6, -4]),
+        op('pen.lineTo', [6, 5]),
+        op('pen.vLine', -10),
+        op('pen.lineTo', [-6, 4]),
+        op('pen.close'),
+      ]);
+      expect([...bowTie.lowered, ...bowTie.marks.map(({ detail }) => detail)]).not.toEqual([]);
+    });
+
+    it('should join what a corner opens and cut what it closes', () => {
+      const places = (d: number): string[] =>
+        offset({ d }, ell).surfaces.flatMap(({ label, shape }) =>
+          shape.kind === 'cylinder'
+            ? [`${label.replace(/ \d+$/u, '')} ${shape.p.map(({ v }) => v).join(',')} ${String(shape.r.v)}`]
+            : [],
+        );
+      // Out, an arc about each corner but the inner one; in, about that alone.
+      expect(places(2)).toHaveLength(5);
+      expect(places(2)).not.toContainEqual(expect.stringContaining('18,12,0'));
+      expect(places(-2)).toEqual([expect.stringContaining('18,12,0 2')]);
+    });
+
+    it('should tell where the line of a side starts that is cut off', () => {
+      // The kernel measures a cone from there, and a plane has its origin there.
+      const turned = guard({ d: -1 }, (p) => [
+        op('draw', [5, 0]),
+        op('pen.hLine', 20),
+        op('pen.vLine', 4),
+        op('pen.lineTo', [12, 14]),
+        op('pen.hLineTo', 5),
+        op('pen.close'),
+        op('drawing.offset', p['d']),
+        op('sketch.onPlane', 'XZ'),
+        op('solid.revolve'),
+      ]);
+      const cone = turned.surfaces.find(({ shape }) => shape.kind === 'cone')!;
+      const heights = cone.anchors.map((anchor) => anchor[2].v);
+      // The slope moves by its normal (10, 13) to start 0.79 below the corner at a height of 4, and is cut off above.
+      expect(heights).toContainEqual(expect.closeTo(4 - 13 / Math.hypot(10, 13), 9));
+      const plane = offset({ d: -1 }, plate).surfaces.find(({ label }) => label === 'extrude side 0')!;
+      expect(plane.anchors).toHaveLength(6);
+    });
+
+    it.each<[string, Model, RegExp]>([
+      ['no distance', () => [op('drawing.rectangle', 20, 10), op('drawing.offset', 0)], /offset: some distance/u],
+      ['a side that goes', () => [op('drawing.rectangle', 20, 10), op('drawing.offset', -5)], /each side stays/u],
+      [
+        'several outlines',
+        () => [op('drawing.rectangle', 20, 10), op('drawing.circle', 2), op('drawing.cut'), op('drawing.offset', 1)],
+        /more than one outline/u,
+      ],
+      [
+        'a corner that closes beside an arc',
+        (p) => [...arched({ ...p, s: node('parameter', 6, []) }), op('drawing.offset', -1)],
+        /closes a corner beside an arc/u,
+      ],
+    ])('should have no rule for %s', (_, drawing, reason) => {
+      const model = guard({ h: 5 }, (p) => solid(drawing(p), p['h']!));
+      expect(model.lowered.join(' ')).toMatch(reason);
+    });
   });
 
   it('should refuse a profile whose line runs back on the line before it', () => {
@@ -1657,6 +1900,117 @@ describe('finders of edges on extrusions', () => {
     // The post, 6 wide, has its foot in the plane: a radius for it, and one for the side of the block.
     expect(found.failed({ x: 14.9 })).toEqual([]);
     expect(found.failed({ x: 15.1 })).toContainEqual(expect.stringContaining('room for a fillet'));
+  });
+
+  const roof = [
+    op('draw', [-5, -3]),
+    op('pen.hLine', 10),
+    op('pen.vLineTo', 6 - 5 / Math.sqrt(3)),
+    op('pen.lineTo', [0, 6]),
+    op('pen.lineTo', [-5, 6 - 5 / Math.sqrt(3)]),
+    op('pen.close'),
+  ];
+  it.each<[string, (x: LiftExpression) => TracedOperation[], number]>([
+    // The corner of the pocket is at `x` + 4: with `r` = 1 the edges of two blends cross at `x` + 5.
+    ['a square corner', (x) => solid(op('drawing.rectangle', 8, 8), 30, [x, x, -5]), 19 / Math.SQRT2 - 5],
+    // The ridge of a roof, 6 mm up, where the outline turns by 60 degrees: they cross 1 / cos 30 past it.
+    ['an obtuse corner', (x) => solid(roof, 30, [0, x, -5]), 19 - 6 - 2 / Math.sqrt(3)],
+  ])('should keep room for where the edges of two blends cross past %s', (_, tool, limit) => {
+    const pocket = (p: Scalars): TracedOperation[] => [
+      ...solid(op('drawing.circle', 20), p['h']!),
+      ...tool(p['x']!),
+      cut,
+    ];
+    const level = rounded({ x: 0 }, pocket, (p) => [op('edges.inPlane', 'XY', p['h'])]);
+    expect(level.finders).toEqual([]);
+    expect(level.failed({ x: limit - 0.01 })).toEqual([]);
+    expect(level.failed({ x: limit + 0.01 })).toContainEqual(expect.stringContaining('room for a fillet'));
+    // Where the upright edge has a blend too, the three meet in a round face, within the radius.
+    const every = rounded({ x: 0 }, pocket, () => []);
+    expect(every.finders).toEqual([]);
+    expect(every.failed({ x: limit + 0.01 })).toEqual([]);
+    // Chamfers stay flat there, so theirs is counted in both.
+    for (const clauses of [(p: Scalars) => [op('edges.inPlane', 'XY', p['h'])], () => []]) {
+      const flat = guard({ w, l, h, r, x: 0 }, (p) => [...pocket(p), op('solid.chamfer', p['r']!), ...clauses(p)]);
+      expect(flat.finders[0]?.refused).toBeUndefined();
+      expect(flat.failed({ x: limit - 0.01 })).toEqual([]);
+      expect(flat.failed({ x: limit + 0.01 })).toContainEqual(expect.stringContaining('room for a fillet'));
+    }
+  });
+
+  it.each(['solid.fillet', 'solid.chamfer'] as const)(
+    'should keep a later cut off where the edges of two blends cross: %s',
+    (blend) => {
+      const beside = guard({ x: 0 }, (p) => [
+        ...solid(op('drawing.rectangle', 60, 60), 10),
+        ...solid(op('drawing.rectangle', 20, 20), 30, [0, 0, -5]),
+        cut,
+        op(blend, 3),
+        op('edges.inPlane', 'XY', 10),
+        ...solid(op('drawing.circle', 3), 30, [add(p['x']!, 18), add(p['x']!, 18), -5]),
+        cut,
+      ]);
+      const nearest = 13 + 3 / Math.SQRT2 - 18;
+      expect(beside.failed({ x: nearest + 0.9 })).toEqual([]);
+      expect(beside.failed({ x: nearest - 0.01 })).toContainEqual(expect.stringContaining('stay apart'));
+    },
+  );
+
+  it('should tell straight edges from arcs', () => {
+    const plate: Model = (p) => solid(op('drawing.roundedRectangle', p['w'], p['l'], 4), p['h']!);
+    const model: Model = (p) => [...plate(p), ...solid(op('drawing.circle', 5), 30, [0, 0, -5]), cut];
+    const at = (type: string): Guarded =>
+      rounded({}, model, (p) => [op('edges.ofCurveType', type), op('edges.inPlane', 'XY', p['h'])]);
+    // The kernel carries a straight edge on along the corners, and leaves the hole out: one radius
+    // between the two, and not two.
+    expect(at('LINE').failed({ l: 12.1 })).toEqual([]);
+    expect(at('LINE').failed({ l: 11.9 })).toContainEqual(expect.stringContaining('room for a fillet'));
+    expect(at('CIRCLE').failed({ l: 14.1 })).toEqual([]);
+    expect(at('CIRCLE').failed({ l: 13.9 })).toContainEqual(expect.stringContaining('room for a fillet'));
+    expect(at('ELLIPSE').finders[0]!.refused).toMatch(/type ELLIPSE/u);
+  });
+
+  it('should keep the plane of a blend clear of a chamfer', () => {
+    const cutTop: Model = (p) => [...block(p), op('solid.chamfer', p['r']!), op('edges.inPlane', 'XY', p['h'])];
+    const next = (...clauses: readonly TracedOperation[]): Guarded =>
+      guard({ w, l, h, r }, (p) => [...cutTop(p), op('solid.chamfer', 0.5), ...clauses]);
+    const below = next(op('edges.inPlane', 'XY', 0));
+    expect(below.finders).toEqual([]);
+    expect(below.failed({ r: 3 })).toEqual([]);
+    expect(below.failed({ r: 10.1 })).not.toEqual([]);
+    expect(next(op('edges.inPlane', 'XY', 9)).finders[0]!.refused).toMatch(/nearly|chamfer made/u);
+    expect(next(op('edges.inPlane', 'XY', 10)).finders[0]!.refused).toMatch(/an edge that a chamfer made/u);
+    expect(next(op('edges.parallelTo', 'XY')).finders[0]!.refused).toMatch(/may take an edge of a chamfer/u);
+  });
+
+  it('should keep room for where a blend runs out on a wall at an angle', () => {
+    // The chosen edge ends at `x` = 10, on a wall that goes on by 30 degrees: 3 mm from the edge that is 5.2 mm on.
+    const plate = [
+      op('draw', [-20, -20]),
+      op('pen.hLine', 30),
+      op('pen.line', 30, 30 / Math.sqrt(3)),
+      op('pen.vLineTo', 50),
+      op('pen.hLineTo', -20),
+      op('pen.close'),
+    ];
+    const found = rounded(
+      { x: 20, y: -12, r: 3 },
+      (p) => [...solid(plate, p['h']!), ...solid(op('drawing.rectangle', 1, 1), 30, [p['x']!, p['y']!, -5]), cut],
+      (p) => [op('edges.inPlane', 'XY', p['h']), op('edges.inPlane', 'XZ', 20)],
+    );
+    expect(found.finders).toEqual([]);
+    expect(found.failed({ x: 15, y: -16 })).toEqual([]);
+    expect(found.failed({ x: 14, y: -17 })).toContainEqual(expect.stringContaining('room for a fillet'));
+    const flat = guard({ x: 20, y: -12 }, (p) => [
+      ...solid(plate, 20),
+      ...solid(op('drawing.rectangle', 1, 1), 30, [p['x']!, p['y']!, -5]),
+      cut,
+      op('solid.chamfer', 3),
+      op('edges.inPlane', 'XY', 20),
+      op('edges.inPlane', 'XZ', 20),
+    ]);
+    expect(flat.failed({ x: 15, y: -16 })).toEqual([]);
+    expect(flat.failed({ x: 14, y: -17 })).toContainEqual(expect.stringContaining('room for a fillet'));
   });
 
   it('should keep that room round a corner the kernel carries the fillet over', () => {

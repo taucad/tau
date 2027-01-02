@@ -88,6 +88,7 @@ export const replicadLiftRules: ReadonlyMap<string, LiftRuleName> = new Map<stri
   ['Drawing.fuse', 'drawing.fuse'],
   ['Drawing.cut', 'drawing.cut'],
   ['Drawing.scale', 'drawing.scale'],
+  ['Drawing.offset', 'drawing.offset'],
   ['drawRectangle', 'drawing.rectangle'],
   ['drawRoundedRectangle', 'drawing.roundedRectangle'],
   ['drawCircle', 'drawing.circle'],
@@ -96,6 +97,7 @@ export const replicadLiftRules: ReadonlyMap<string, LiftRuleName> = new Map<stri
   ['Sketch.revolve', 'solid.revolve'],
   ['Shape.shell', 'solid.shell'],
   ['Shape.fillet', 'solid.fillet'],
+  ['Shape.chamfer', 'solid.chamfer'],
   ['Shape.translate', 'solid.translate'],
   ['Shape.rotate', 'solid.rotate'],
   ['Shape.mirror', 'solid.mirror'],
@@ -112,6 +114,7 @@ export const replicadLiftRules: ReadonlyMap<string, LiftRuleName> = new Map<stri
   ['EdgeFinder.parallelTo', 'edges.parallelTo'],
   ['EdgeFinder.inBox', 'edges.inBox'],
   ['EdgeFinder.ofLength', 'edges.ofLength'],
+  ['EdgeFinder.ofCurveType', 'edges.ofCurveType'],
   ['EdgeFinder.when', 'edges.when'],
 ]);
 
@@ -182,6 +185,7 @@ const clauseFilters: Readonly<Record<string, number>> = {
   parallelTo: 1,
   inBox: 1,
   ofLength: 1,
+  ofCurveType: 1,
   when: 1,
 };
 const planeNames = new Set(['XY', 'XZ', 'YZ', 'ZX', 'YX', 'ZY']);
@@ -204,6 +208,9 @@ const clauseIsCovered = (name: string, args: readonly unknown[]): boolean => {
     }
     case 'ofLength': {
       return isValue(args[0]) && trailing(args, 1);
+    }
+    case 'ofCurveType': {
+      return typeof args[0] === 'string' && trailing(args, 1);
     }
     default: {
       return false;
@@ -361,6 +368,13 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
     case 'Drawing.scale': {
       return isValue(args[0]) && isPoint(args[1], 2) && trailing(args, 2) ? keep(receiver) : undefined;
     }
+    case 'Drawing.offset': {
+      // A corner it opens gets an arc, as is the default: a sharp or a cut one has no rule.
+      const { lineJoinType = 'round', ...others } = (args[1] ?? {}) as { lineJoinType?: unknown };
+      return isValue(args[0]) && lineJoinType === 'round' && Object.keys(others).length === 0 && trailing(args, 2)
+        ? { inputs: [receiver], writes: [{ op, args: [args[0]] }] }
+        : undefined;
+    }
     case 'Drawing.fuse':
     case 'Drawing.cut': {
       return args.length > 0 && trailing(args, 1)
@@ -398,7 +412,9 @@ const mapOperation = (operation: TracedOperation): Step | undefined => {
         ? { inputs: [receiver], writes: [{ op, args: [args[0]] }, ...clausesOf(operation, 'FaceFinder')] }
         : undefined;
     }
-    case 'Shape.fillet': {
+    case 'Shape.fillet':
+    case 'Shape.chamfer': {
+      // An object, two distances or a distance and an angle with the face they are of, has no rule.
       if (!isValue(args[0]) || !(args[1] === undefined || typeof args[1] === 'function') || !trailing(args, 2)) {
         return undefined;
       }

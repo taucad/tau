@@ -16,15 +16,21 @@ import { finish } from '#lift.js';
 import { committedTrace, fractionOf, goldensOf, isUpdating, randomOf } from '#oracle.test-support.js';
 import {
   aheadOf,
+  arcRoom,
   betweenRoom,
   boxRoom,
+  capRoom,
   onceRoom,
+  pastOf,
   quarterRoom,
   rimRoom,
   ringRoom,
   riseRoom,
+  sideRoom,
   trimOf,
+  turnRoom,
   wallRoom,
+  wayRoom,
 } from '#room.js';
 import { guardBooleans } from '#rules/booleans.js';
 import { interpret } from '#rules/interpret.js';
@@ -118,7 +124,7 @@ const generate = (seed: number, count: number): Asked[] => {
     size: Math.max(...args.flat().map((item) => Math.abs(item))),
     answer,
   });
-  return Array.from({ length: count }, () => {
+  return Array.from({ length: count }, (_, index) => {
     const [radius, sine, cosine] = [between(0, 9), between(-1, 1), between(-0.9, 1)];
     const [length, trims] = [between(0, 20), [between(0, 9), between(0, 9)].slice(0, random() < 0.3 ? 1 : 2)];
     const shift = random() < 0.5 ? between(0, 2 ** -8, 2 ** -16) : between(0, 2 ** -31, 2 ** -40);
@@ -126,13 +132,21 @@ const generate = (seed: number, count: number): Asked[] => {
     const [size, farthest] = [between(0, 2, 2 ** -10), between(0, 2000)];
     const [x, r] = [between(12, 60), between(0.5, 8)];
     const a = between(0.25, 3);
+    const isBlended = index % 2 === 0;
     return [
       asked('TRIM', [radius, sine, cosine], () => trimOf(math, term(radius), [term(sine), term(cosine)]).v),
+      // A turn with no sine is smooth, and has no corner.
+      asked(
+        'PAST',
+        [radius, sine || 1, cosine, Number(isBlended)],
+        () => pastOf(math, term(radius), [sine || 1, cosine], isBlended).v,
+      ),
       asked('WALL', [length, trims], () => {
         const taken = trims.map((item) => term(item));
         return wallRoom(math, term(length), taken).v;
       }),
       asked('RIM', [shift], () => rimRoom(math, term(shift)).v),
+      asked('CAP', [length], () => capRoom(math, term(length)).v),
       asked('BETWEEN', [distance, squares], () => betweenRoom(math, term(distance), term(squares)).v),
       asked('BOX', [size, farthest], () => boxRoom(math, term(size), term(farthest)).v),
       {
@@ -252,11 +266,61 @@ const reviewedOf = (seed: number, count: number): Asked[] => {
     return { line: line('RISE', rise, length), size: 4000, answer: () => riseRoom(math, term(rise), term(length)).v };
   });
 };
+/** A corner of an offset; an outline with arcs, which the library reads by a point of each. */
+const offsetsOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const between = (low: number, high: number, step = 1024): number =>
+    Math.round((low + random() * (high - low)) * step) / step;
+  return Array.from({ length: count }, (_, index) => {
+    if (index % 2 === 0) {
+      const [sine, distance] = [between(-0.01, 0.05, 2 ** 20), between(0, 0.02, 2 ** 20)];
+      const line = `TURN ${fractionOf(sine)} ${fractionOf(distance)}`;
+      return { line, size: 1, answer: () => turnRoom(math, term(sine), term(distance)).v };
+    }
+    const area = between(0, 4000);
+    const arcs = Array.from({ length: index % 4 }, () => [between(1, 30), between(1, 60)] as const);
+    const [chords, radii] = [0, 1].map((at) => arcs.map((arc) => fractionOf(arc[at]!)).join(','));
+    const answer = (): number => {
+      const terms = arcs.map(([chord, radius]) => [term(chord), term(radius)] as const);
+      return wayRoom(math, term(area), terms).v;
+    };
+    return { line: `WAY ${fractionOf(area)} ${chords!} ${radii!}`, size: 12_000, answer };
+  });
+};
+/** A side of an outline that is offset, as it is drawn and as it is moved, and how far. */
+const movedOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const below = (high: number): number => Math.round(random() * high * 2 ** 20) / 2 ** 20;
+  return Array.from({ length: count }, () => {
+    const [drawn, moved, distance] = [below(0.25), below(0.0625), below(200)] as const;
+    return {
+      line: `SIDE ${[drawn, moved, distance].map((value) => fractionOf(value)).join(' ')}`,
+      size: 200,
+      answer: () => sideRoom(math, [term(drawn), term(moved)], term(distance)).v,
+    };
+  });
+};
+/** An arc of an outline that is offset, by its chord and its radius, of which either may be the shorter. */
+const bentOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const below = (high: number): number => Math.round(random() * high * 2 ** 20) / 2 ** 20;
+  return Array.from({ length: count }, () => {
+    const [chord, radius, moved, distance] = [below(0.25), below(0.25), below(0.0625), below(200)] as const;
+    return {
+      line: `ARC ${[chord, radius, moved, distance].map((value) => fractionOf(value)).join(' ')}`,
+      size: 200,
+      answer: () => arcRoom(math, [term(chord), term(radius), term(moved)], term(distance)).v,
+    };
+  });
+};
 const questions = [
   ...generate(20_261_231, 120),
   ...arcsOf(20_270_101, 120),
   ...ringsOf(20_270_102, 120),
   ...reviewedOf(20_270_103, 240),
+  ...offsetsOf(20_270_104, 240),
+  ...movedOf(20_270_105, 120),
+  ...bentOf(20_270_106, 120),
 ];
 const builds = facesOf(20_261_232, 120);
 const shells = [0, 1, 2];

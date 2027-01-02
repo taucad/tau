@@ -11,6 +11,8 @@
 //! Where the joints of an assembly go round in a circle, as with two hinges on one lid, no joint alone says where a part is.
 //! `mechanism.rs` works that out, and this gives it the joints and writes what comes of it on the stage.
 
+use std::collections::BTreeSet;
+
 use openusd::gf::{Mat4d, Quatd, Quatf, Vec3d, Vec3f};
 use openusd::sdf::Path;
 use openusd::usd::{Prim, PrimPredicate, Stage};
@@ -384,8 +386,11 @@ impl Joints {
         let mut told = Vec::new();
         for own in &self.of.loops {
             let joints: Vec<usize> = (0..self.all.len()).filter(|joint| self.of.loop_of(*joint).is_some_and(|other| std::ptr::eq(other, own))).collect();
-            // An author who says that a circle closes knows that it does.
-            if !own.set.is_empty() || joints.iter().any(|joint| self.all[*joint].closes) {
+            // An author who says that a circle closes knows that it does. A weld that closes one lets nothing go, so it is no step of it,
+            // and is found by what it holds.
+            let bodies: BTreeSet<usize> = joints.iter().flat_map(|joint| [self.of.joints[*joint].from, self.of.joints[*joint].to]).collect();
+            let is_in = |joint: usize| bodies.contains(&self.of.joints[joint].from) && bodies.contains(&self.of.joints[joint].to);
+            if !own.set.is_empty() || (0..self.all.len()).any(|joint| self.all[joint].closes && is_in(joint)) {
                 continue;
             }
             let names: Vec<&str> = joints.iter().filter(|joint| self.all[**joint].kind != Kind::Holds).map(|joint| self.name(*joint)).collect();

@@ -23,9 +23,8 @@ mod tendons;
 pub(crate) mod text;
 mod used;
 
-#[cfg(feature = "physics")]
-pub(crate) use tendons::Drawn as DrawnTendon;
 pub(crate) use jumpers::is_cord;
+pub(crate) use tendons::Drawn as DrawnTendon;
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap};
@@ -49,6 +48,7 @@ use crate::protocol::PartWay;
 use crate::ways::unknown_way;
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
+use crate::posing;
 use crate::reads::{Files, Kernels, Planner, Recorder};
 use crate::values::ModelFacts;
 use crate::source::{Parameter, ParameterOverride};
@@ -463,7 +463,8 @@ impl Kernel for Usd {
         plan.warnings.extend(problems);
         let space = Space::of(&stage)?;
         let millimetres = space.to_ours.determinant().abs().cbrt();
-        linkage.frame = space.to_ours.then_inside(&Matrix::scale([1.0 / linkage.millimetres; 3]));
+        linkage.drawn = space.to_ours.then_inside(&Matrix::scale([1.0 / linkage.millimetres; 3]));
+        linkage.frame = linkage.drawn;
         let mut places = geom::XformCache::default();
         let density_unit = stuff::density_unit(&stage, space.to_ours.determinant().abs()).map_err(failed)?;
         if let Some(top) = controls::top(&stage) {
@@ -484,15 +485,14 @@ impl Kernel for Usd {
             }
             if tendons::is_one(&prim)? {
                 if shown(&prim)? {
-                    match tendons::recipe(&stage, &prim, &space.to_ours, millimetres, &mut places)? {
+                    match tendons::read(&stage, &prim, &space.to_ours, millimetres, &mut places, &|path| linkage.carrier(path.as_str()))? {
                         Ok(cord) => {
                             let look = look::of(&prim, input.files).map_err(failed)?;
                             plan.show(&look);
-                            linkage.cords.push(prim.path().to_string());
                             plan.parts.push(Part {
                                 name: Some(prim.path().to_string().into()),
                                 within: None,
-                                recipe: Arc::new(cord),
+                                recipe: Arc::new(tendons::shaped(&cord)),
                                 transform: Matrix::IDENTITY,
                                 color: look.color,
                                 finish: look.finish,
@@ -502,6 +502,7 @@ impl Kernel for Usd {
                                 given: None,
                                 span: None,
                             });
+                            linkage.cords.push(posing::Cord { name: prim.path().to_string(), drawn: cord });
                         }
                         Err(problem) => plan.warnings.push(format!("{}: {problem}", prim.path())),
                     }
@@ -561,14 +562,12 @@ impl Kernel for Usd {
                 },
             }
         }
-        let drawn = plan.parts.len();
-        jumpers::draw(&stage, &space, input, stop, &mut plan)?;
-        linkage.cords.extend(plan.parts[drawn..].iter().filter_map(|part| part.name.as_deref().map(str::to_owned)));
+        jumpers::draw(&stage, &space, input, stop, &mut plan, &mut linkage)?;
         scripts.tell(input.path, &mut plan)?;
         stuff::give(&stage, &mut plan.parts).map_err(failed)?;
         plan.handles = linkage.handles(plan.parts.iter().filter_map(|part| part.name.as_deref()));
-        // A cord goes from part to part, and what is said of a circuit has the lengths of its jumpers.
-        linkage.only_moves = linkage.cords.is_empty() && plan.circuits.is_empty();
+        // What is said of a circuit has the lengths of its jumpers.
+        linkage.only_moves = plan.circuits.is_empty();
         plan.linkage = (!plan.handles.is_empty()).then(|| Arc::new(linkage));
         // That a part is not there has been told.
         let missing: Vec<_> = used.iter().filter(|one| one.faults.iter().any(|fault| fault.kind == Trouble::Missing)).map(|one| format!("/{}/{DATASHEET}", one.part)).collect();

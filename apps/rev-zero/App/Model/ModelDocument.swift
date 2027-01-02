@@ -462,7 +462,7 @@ final class ModelDocument: Identifiable, ModelInWords {
     /// `gesture` names a continuous drag, which becomes one undo step however many values it passes through. `near` is where the
     /// finger has a joint, which is written down in round numbers.
     func set(_ parameter: Parameter, to literal: String, gesture: String? = nil, near: Double? = nil) {
-        if gesture != nil, !isFixed, let goal = Double(literal) { trial.work(parameter.name, near: near ?? goal, goal: goal) }
+        if gesture != nil, !isFixed, let goal = Double(literal) { trial.work(Joint(control: parameter.name), near: near ?? goal, goal: goal) }
         guard literal != self.literal(of: parameter) else { return }
         var overrides = project.overrides
         overrides[parameter.name] = literal == parameter.literal ? nil : literal
@@ -498,9 +498,12 @@ final class ModelDocument: Identifiable, ModelInWords {
     func set(_ parameter: Parameter, to literal: String, of item: SceneItem, gesture: String? = nil) {
         guard !isFixed, let place = items.firstIndex(where: { $0.item == item.item }), literal != self.literal(of: parameter, in: items[place]) else { return }
         let own = literal == parameter.literal ? nil : literal
+        let joint = Joint(item: item.item, control: parameter.name)
+        if gesture != nil, let goal = Double(literal) { trial.work(joint, near: goal, goal: goal) }
+        trial.pose.changed(joint, to: Double(literal), isFromHand: gesture != nil)
         let change = SceneChange.of(item.item, [.value(value: SceneValue(name: parameter.name, literal: own))])
         if let gesture {
-            hold([.item(item: item.item, part: .value(name: parameter.name))], for: gesture, onlyMoves: false)
+            hold([.item(item: item.item, part: .value(name: parameter.name))], for: gesture, onlyMoves: onlyMoves([parameter.name], of: item.item))
             held?.beside = change
         } else {
             endGesture()
@@ -1207,8 +1210,8 @@ final class ModelDocument: Identifiable, ModelInWords {
     }
 
     /// Whether these values do nothing else than move parts that are in the picture, so that nothing waits for a build.
-    private func onlyMoves(_ values: [String]) -> Bool {
-        guard let poses = scene?.poses, poses.onlyMoves(), !values.isEmpty else { return false }
+    private func onlyMoves(_ values: [String], of item: String? = nil) -> Bool {
+        guard let poses = scene?.poses(of: item), poses.onlyMoves(), !values.isEmpty else { return false }
         return values.allSatisfy { poses.works(control: $0) }
     }
 
@@ -1387,6 +1390,13 @@ final class ModelDocument: Identifiable, ModelInWords {
                 save()
             }
         }
+        for item in page.items {
+            guard let known = items.first(where: { $0.item == item.item }), known.values != item.values else { continue }
+            for name in Set(known.values.map(\.name) + item.values.map(\.name)) {
+                let (old, new) = (known.values.first { $0.name == name }?.literal, item.values.first { $0.name == name }?.literal)
+                if old != new { trial.pose.changed(Joint(item: item.item, control: name), to: new.flatMap(Double.init), isFromHand: false) }
+            }
+        }
         settle(\.items, at: page.items)
         settle(\.studies, at: page.others.filter { ProjectStudy.isStudy($0.key) })
         settle(\.picked, at: page.picked)
@@ -1408,7 +1418,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         if textChanged { engine.setFiles(snapshot.files, start: snapshot.start, insteadOf: files) }
         for name in things.values {
             let literal = snapshot.overrides[name] ?? parameters.first { $0.name == name }?.literal
-            trial.pose.changed(name, to: literal.flatMap(Double.init), isFromHand: isFromHand)
+            trial.pose.changed(Joint(control: name), to: literal.flatMap(Double.init), isFromHand: isFromHand)
         }
         // A variant can bring values and joints of its own.
         let isOther = !Set(things.values).isDisjoint(with: variants)

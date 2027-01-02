@@ -155,7 +155,7 @@ fn cords(stage: &Stage, files: &Recorder, spaces: &Spaces, stop: &Stop) -> Resul
         let shape = match jumper {
             Some(jumper) => jumper,
             None => {
-                let Ok(shape) = tendons::recipe(stage, &prim, &to_ours, millimetres, &mut places)? else { continue };
+                let Ok(shape) = tendons::read(stage, &prim, &to_ours, millimetres, &mut places, &|_| None)?.map(|drawn| tendons::shaped(&drawn)) else { continue };
                 shape
             }
         };

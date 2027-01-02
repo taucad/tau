@@ -351,6 +351,7 @@ impl Joints {
             millimetres,
             set: vec![0.0; all.len()],
             frame: Matrix::IDENTITY,
+            drawn: Matrix::IDENTITY,
             cords: Vec::new(),
             only_moves: false,
         };

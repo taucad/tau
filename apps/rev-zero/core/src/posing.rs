@@ -1,23 +1,28 @@
 //! Where every part stands while a hand works the joints, without building anything.
 //!
-//! A joint changes no shape: it takes parts that are there to another place. So a build is not needed to see it, and a finger
-//! must not wait for one. What the joints of an assembly make of a value goes along with the model ([`Linkage`]), and whoever
-//! draws it asks [`Poses`] in every picture where the newest value puts the parts. That is one way for every kind of joint and
-//! for all that joints do together: turns, slides, balls, what is held fast, followers, chains and circles.
+//! A joint takes parts that are there to another place. Only what goes from part to part, a tendon or a jumper, gets another
+//! shape, and that is the same skin round another line. So a build is not needed to see it, and a finger must not wait for one.
+//! What the joints of an assembly make of a value goes along with the model ([`Linkage`]), and whoever draws it asks [`Poses`]
+//! in every picture where the newest value puts the parts and the cords. That is one way for every kind of joint and
+//! for all that joints do together: turns, slides, balls, what is held fast, followers, chains, circles, and the cords on them.
 //!
 //! A build and this use the same [`Mechanism`] with the same numbers, so the build that comes at last has every part where the
 //! hand left it. `core/examples/posing.rs` holds the two against each other. Nothing here decides: what joints allow is
 //! `protocol/linkage.rs`, and what is drawn and asked for when is `protocol/steer.rs`.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::codec::{Reader, Writer};
 use crate::engine::Handle;
 use crate::matrix::Matrix;
+use crate::mesh::{CREASE_COSINE, Supple};
 use crate::mechanism::{Follows, Going, Joint, Kind, Mechanism, Move, Posed, Vector};
+use crate::protocol::scene::Item;
 use crate::saved::{point_in, point_out};
 use crate::scene_build::{matrix_in, matrix_out};
+use crate::scene_draw::called;
+use crate::usd::DrawnTendon;
 use crate::warehouse::datasheet::is_at;
 
 /// What a joint is for whoever sets it.
@@ -29,6 +34,14 @@ pub(crate) struct Control {
     pub drawn: f64,
     /// The file says that it follows something, which may not be there.
     pub is_tied: bool,
+}
+
+/// What goes from part to part, and gets another shape when they move: a tendon, or a jumper.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Cord {
+    pub name: String,
+    /// As it was built, with the bodies that carry its path.
+    pub drawn: DrawnTendon,
 }
 
 /// The joints of an assembly, with what they move.
@@ -47,9 +60,11 @@ pub(crate) struct Linkage {
     pub set: Vec<f64>,
     /// From the mechanism's space to the model's.
     pub frame: Matrix,
-    /// What is drawn where the parts are and moves with none of them: a cord gets another shape.
-    pub cords: Vec<String>,
-    /// A value of a joint does nothing else than move parts.
+    /// From the mechanism's space to the one that the shapes of cords are in.
+    pub drawn: Matrix,
+    /// What is drawn where the parts are and moves with none of them.
+    pub cords: Vec<Cord>,
+    /// A value of a joint does nothing else than move parts, and cords with them.
     pub only_moves: bool,
 }
 
@@ -64,6 +79,7 @@ impl PartialEq for Linkage {
             && self.millimetres == other.millimetres
             && self.set == other.set
             && self.frame == other.frame
+            && self.drawn == other.drawn
             && self.cords == other.cords
             && self.only_moves == other.only_moves
     }
@@ -247,11 +263,13 @@ impl Linkage {
 
     /// The body that a part moves with: the nearest one around it. What is in none stays with the ground, and so does a cord.
     fn body_of(&self, part: &str) -> usize {
-        if self.cords.iter().any(|cord| cord == part) {
-            return 0;
-        }
-        let around = self.bodies.iter().enumerate().skip(1).filter(|(_, body)| is_at(body, part));
-        around.max_by_key(|(_, body)| body.len()).map_or(0, |(index, _)| index)
+        if self.cords.iter().any(|cord| cord.name == part) { 0 } else { self.carrier(part).unwrap_or(0) }
+    }
+
+    /// The body that carries what is at a path, if a joint moves it.
+    pub fn carrier(&self, path: &str) -> Option<usize> {
+        let around = self.bodies.iter().enumerate().skip(1).filter(|(_, body)| is_at(body, path));
+        around.max_by_key(|(_, body)| body.len()).map(|(index, _)| index)
     }
 
     /// The same when the model's space is moved on.
@@ -296,7 +314,11 @@ impl Linkage {
         w.f64(self.millimetres);
         w.list(&self.set, |w, at| w.f64(*at));
         matrix_out(w, &self.frame);
-        w.texts(&self.cords);
+        matrix_out(w, &self.drawn);
+        w.list(&self.cords, |w, cord| {
+            w.bytes(cord.name.as_bytes());
+            cord.drawn.encode(w);
+        });
         w.u8(u8::from(self.only_moves));
     }
 
@@ -320,7 +342,9 @@ impl Linkage {
         let (held, within) = (r.list(8, count)?, r.list(8, count)?);
         let millimetres = r.f64()?;
         let set = r.list(8, |r| r.f64())?;
-        let (frame, cords, only_moves) = (matrix_in(r)?, r.texts()?, r.u8()? != 0);
+        let (frame, drawn) = (matrix_in(r)?, matrix_in(r)?);
+        let cords = r.list(100, |r| Some(Cord { name: r.text()?, drawn: DrawnTendon::decode(r, bodies.len())? }))?;
+        let only_moves = r.u8()? != 0;
         // Everything below goes by these numbers without another look.
         let is_body = |body: &usize| *body < bodies.len();
         let is_joint = |by: &Option<Follows>| by.is_none_or(|by| by.joint < joints.len());
@@ -329,7 +353,7 @@ impl Linkage {
             && within.len() == bodies.len()
             && controls.len() == joints.len()
             && set.len() == joints.len();
-        is_sound.then(|| Self { of: Mechanism::new(joints, &held, &within), controls, bodies, held, within, millimetres, set, frame, cords, only_moves })
+        is_sound.then(|| Self { of: Mechanism::new(joints, &held, &within), controls, bodies, held, within, millimetres, set, frame, drawn, cords, only_moves })
     }
 }
 
@@ -340,25 +364,48 @@ pub struct JointValue {
     pub position: f64,
 }
 
+/// The joints of one thing in the scene.
+#[derive(uniffi::Record, Clone)]
+pub struct ItemPoses {
+    /// Which one it is, as an instance says it is beside. `None` for the project's own model.
+    pub item: Option<String>,
+    pub poses: Arc<Poses>,
+}
+
+/// What a cord is drawn as with some values, instead of the mesh that was built. Its triangles are the same ones.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct CordShape {
+    /// Its place in what [`Poses::cords`] gives.
+    pub cord: u32,
+    /// Laid out as in a part's mesh, in the part's own millimetres.
+    pub vertices: Vec<u8>,
+    pub edges: Vec<u8>,
+}
+
 /// What the joints make of any values, for a model as it was built with some. Nothing in it ever changes, so the thread that
 /// draws asks it without waiting for a build, or for anybody else who asks.
 #[derive(uniffi::Object)]
 pub struct Poses {
     linkage: Arc<Linkage>,
+    /// Whose joints they are. The drawing calls the parts of other things than the first by other names than their files do.
+    item: Item,
     /// From the mechanism's space to what is drawn.
     frame: Matrix,
     back: Matrix,
     /// What takes each body from where the build has it to where it is drawn.
     home: Vec<Move>,
+    /// For each cord the skin of each of its regions. Worked out when a hand first moves it.
+    skins: Vec<OnceLock<Vec<Supple>>>,
 }
 
 impl Poses {
     /// `stands` is where the model stands. `None` where it is flattened, which has no way back.
-    pub(crate) fn new(linkage: Arc<Linkage>, stands: &Matrix) -> Option<Self> {
+    pub(crate) fn new(linkage: Arc<Linkage>, item: Item, stands: &Matrix) -> Option<Self> {
         let frame = stands.then_inside(&linkage.frame);
         let back = frame.inverse()?;
         let home = linkage.of.pose(&linkage.set).moves.iter().map(Move::back).collect();
-        Some(Self { linkage, frame, back, home })
+        let skins = linkage.cords.iter().map(|_| OnceLock::new()).collect();
+        Some(Self { linkage, item, frame, back, home, skins })
     }
 
     /// Where the joints are set with these values. What is not named stays as it was built.
@@ -376,11 +423,17 @@ impl Poses {
         self.linkage.controls.iter().position(|known| known.name.as_deref() == Some(control))
     }
 
-    fn placed(&self, by: &Move) -> Matrix {
+    /// What a part is called in its own file.
+    fn own<'a>(&self, part: &'a str) -> Option<&'a str> {
+        part.strip_prefix(&called(self.item, ""))
+    }
+
+    /// A move of the mechanism in another space, by the ways there and back.
+    fn placed(by: &Move, into: &Matrix, back: &Matrix) -> Matrix {
         let [x, y, z] = by.turn;
         let row = |turn: Vector, along: f64| [turn[0], turn[1], turn[2], along];
         let own = Matrix([row(x, by.by[0]), row(y, by.by[1]), row(z, by.by[2]), [0.0, 0.0, 0.0, 1.0]]);
-        self.frame.then_inside(&own).then_inside(&self.back)
+        into.then_inside(&own).then_inside(back)
     }
 }
 
@@ -388,7 +441,7 @@ impl Poses {
 impl Poses {
     /// For each part by its name the number of the body that it moves with, and 0 for one that no joint moves.
     pub fn bodies(&self, parts: Vec<Option<String>>) -> Vec<u32> {
-        parts.iter().map(|part| part.as_deref().map_or(0, |part| self.linkage.body_of(part) as u32)).collect()
+        parts.iter().map(|part| part.as_deref().and_then(|part| self.own(part)).map_or(0, |part| self.linkage.body_of(part) as u32)).collect()
     }
 
     /// Whether a slider of this name works a joint, so that a value of it is seen at once.
@@ -409,7 +462,41 @@ impl Poses {
             return Vec::new();
         }
         let posed = self.linkage.of.pose(&to);
-        posed.moves.iter().zip(&self.home).flat_map(|(now, home)| self.placed(&now.after(home)).to_columns_f32()).collect()
+        posed.moves.iter().zip(&self.home).flat_map(|(now, home)| Self::placed(&now.after(home), &self.frame, &self.back).to_columns_f32()).collect()
+    }
+
+    /// Which of these parts each region of each cord is. `None` where the drawing has it otherwise, and it waits for a build.
+    pub fn cords(&self, parts: Vec<Option<String>>) -> Vec<Option<u32>> {
+        let mut found = Vec::new();
+        for cord in &self.linkage.cords {
+            let own = |part: &Option<String>| part.as_deref().and_then(|part| self.own(part)) == Some(cord.name.as_str());
+            let drawn: Vec<u32> = (0u32..).zip(&parts).filter(|(_, part)| own(part)).map(|(index, _)| index).collect();
+            let count = cord.drawn.regions();
+            found.extend((0..count).map(|region| drawn.get(region).copied().filter(|_| drawn.len() == count)));
+        }
+        found
+    }
+
+    /// The cords that these values give another shape than they were built with.
+    pub fn shapes(&self, values: Vec<JointValue>) -> Vec<CordShape> {
+        let to = self.to(&values);
+        let (linkage, mut shapes) = (&self.linkage, Vec::new());
+        let Some(back) = linkage.drawn.inverse().filter(|_| !linkage.cords.is_empty() && to != linkage.set) else { return shapes };
+        let posed = linkage.of.pose(&to);
+        let gone: Vec<Move> = posed.moves.iter().zip(&self.home).map(|(now, home)| now.after(home)).collect();
+        let moves: Vec<Matrix> = gone.iter().map(|by| Self::placed(by, &linkage.drawn, &back)).collect();
+        let mut first = 0;
+        for (cord, skins) in linkage.cords.iter().zip(&self.skins) {
+            if cord.drawn.bodies().any(|body| moves[body] != Matrix::IDENTITY) {
+                let skins = skins.get_or_init(|| cord.drawn.at_rest().iter().map(|mesh| Supple::new(mesh, CREASE_COSINE)).collect());
+                for ((index, skin), points) in (first..).zip(skins).zip(cord.drawn.follow(|body| moves[body], 0.0)) {
+                    let (vertices, edges) = skin.at(&points);
+                    shapes.push(CordShape { cord: index, vertices, edges });
+                }
+            }
+            first += cord.drawn.regions() as u32;
+        }
+        shapes
     }
 
     /// A handle of the model as it is with these values: where its joint is, and the line that it goes about or along.

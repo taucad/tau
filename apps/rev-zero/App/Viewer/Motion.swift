@@ -271,6 +271,7 @@ final class Motion {
         struct Key: Hashable {
             var pair: Arrival.Pair
             var earlier: ObjectIdentifier?
+            var shape: ObjectIdentifier?
         }
         var made: [Key: Bend] = [:]
         var gone = Set(old.build.instances.indices)
@@ -287,18 +288,23 @@ final class Motion {
             var start = held?.place(of: partner) ?? simd_float4x4(columnMajor: was.transform)
             if now?.place(of: index) != nil || held?.place(of: partner) != nil && start.isNear(end) { start = end }
             let passage = arrival.passages[pair]
-            let changes = pair.new != pair.old || end != start
-            if (pair.new != pair.old && passage == nil) || (fadesOnly && changes) || instance.mode != was.mode {
+            // A cord that a hand has drawn with it goes on from there, and one that it has now is there already.
+            let shape = held?.shapes[partner].flatMap { $0.vertices.length == new.vertices.length ? $0 : nil }
+            let isDrawn = now?.shapes[index] != nil
+            let isReshaped = !isDrawn && (shape == nil ? pair.new != pair.old : !fadesOnly)
+            let changes = isReshaped || end != start
+            if (isReshaped && passage == nil && shape == nil) || (fadesOnly && changes) || instance.mode != was.mode {
                 arriving.insert(index)
                 continue
             }
             gone.remove(partner)
-            if pair.new != pair.old || earlier != nil {
-                let key = Key(pair: pair, earlier: earlier.map(ObjectIdentifier.init))
+            if isReshaped || (earlier != nil && !isDrawn && shape == nil) {
+                let (known, way): (Bend?, GPUPassage?) = shape == nil ? (earlier, passage) : (nil, nil)
+                let key = Key(pair: pair, earlier: known.map(ObjectIdentifier.init), shape: shape.map(ObjectIdentifier.init))
                 if made[key] == nil, let offsets = device.makeBuffer(length: new.vertices.length / GPUMesh.vertexStride * 36, options: .storageModePrivate) {
-                    let bend = Bend(offsets: offsets, passage: passage, edges: passage?.edges ?? earlier?.edges)
+                    let bend = Bend(offsets: offsets, passage: way, edges: way?.edges ?? known?.edges)
                     made[key] = bend
-                    steps.append(Step(bend: bend, new: new, old: before, earlier: earlier, shares: then))
+                    steps.append(Step(bend: bend, new: new, old: shape ?? before, earlier: known, shares: then))
                 }
                 bends[index] = made[key]
             }

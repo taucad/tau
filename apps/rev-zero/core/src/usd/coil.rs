@@ -10,6 +10,7 @@ const POINTS: usize = 24;
 type V3 = [f64; 3];
 
 /// How a spring is wound, in millimetres.
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Coil {
     pub turns: f64,
     /// From the middle of the coil to the middle of the wire, when the spring is as long as `rest`.

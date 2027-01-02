@@ -184,8 +184,30 @@ pub(crate) fn opened(text: &str) -> Arc<Opened> {
 pub(crate) struct Jumper {
     /// The path of its prim.
     pub path: String,
-    /// Points along it, from seat to seat, in millimetres with Z up.
-    pub line: Vec<[f64; 3]>,
+    /// Its two seats, and a point straight out of each, one after the other along it. In millimetres with Z up.
+    pub points: [[f64; 3]; 4],
+    /// The paths of the pins that it is seated in.
+    pub pins: [String; 2],
+}
+
+/// Where a jumper lies between the points of [`Jumper::points`]. Those beside the seats may be at any distance, because how far
+/// it stands out of them goes by how far apart the seats are now.
+pub(crate) fn hang([from, out, back, to]: [[f64; 3]; 4]) -> Vec<[f64; 3]> {
+    let long = |way: [f64; 3]| way.iter().map(|c| c * c).sum::<f64>().sqrt();
+    let between = |a: [f64; 3], b: [f64; 3]| -> [f64; 3] { std::array::from_fn(|i| b[i] - a[i]) };
+    let apart = long(between(from, to));
+    let beside = |seat: [f64; 3], out: [f64; 3]| -> [f64; 3] {
+        let way = between(seat, out);
+        let size = long(way).max(1e-12);
+        std::array::from_fn(|i| seat[i] + way[i] / size * stands_out(apart))
+    };
+    let points = [from, beside(from, out), beside(to, back), to];
+    let whole = f64::from(PIECES.pow(3));
+    let place = |piece: u32| {
+        let shares = shares(piece);
+        std::array::from_fn(|i| points.iter().zip(shares).map(|(point, share)| point[i] * f64::from(share)).sum::<f64>() / whole)
+    };
+    (0..=PIECES).map(place).collect()
 }
 
 /// The jumpers of a circuit. `out` is the way out of a seat, given the path of its pin.
@@ -198,17 +220,13 @@ pub(crate) fn jumpers<E>(of: &Written, mut out: impl FnMut(&str) -> Result<[f64;
             continue;
         }
         let first = of.model.circuit.parts[cord.part as usize].first_pin;
-        let mut beside = |pin: u32, at: [f64; 3]| -> Result<[f64; 3], E> {
-            let way = out(&of.pin_paths[seat_of(&of.model.circuit, pin) as usize])?;
-            Ok(std::array::from_fn(|i| at[i] + way[i] * stands_out(apart)))
+        let pins = [first, first + 1].map(|pin| of.pin_paths[seat_of(&of.model.circuit, pin) as usize].clone());
+        let mut beside = |pin: &str, at: [f64; 3]| -> Result<[f64; 3], E> {
+            let way = out(pin)?;
+            Ok(std::array::from_fn(|i| at[i] + way[i]))
         };
-        let points = [from, beside(first, from)?, beside(first + 1, to)?, to];
-        let whole = f64::from(PIECES.pow(3));
-        let place = |piece: u32| {
-            let shares = shares(piece);
-            std::array::from_fn(|i| points.iter().zip(shares).map(|(point, share)| point[i] * f64::from(share)).sum::<f64>() / whole)
-        };
-        drawn.push(Jumper { path: of.model.part_paths[cord.part as usize].clone(), line: (0..=PIECES).map(place).collect() });
+        let points = [from, beside(&pins[0], from)?, beside(&pins[1], to)?, to];
+        drawn.push(Jumper { path: of.model.part_paths[cord.part as usize].clone(), points, pins });
     }
     Ok(drawn)
 }

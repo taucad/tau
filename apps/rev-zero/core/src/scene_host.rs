@@ -31,7 +31,7 @@ use crate::ways::Ways;
 use crate::protocol::scene::*;
 use crate::reads::{folder, surface};
 use crate::scene_build::{Mended, Model, Reading, SceneEngine};
-use crate::posing::Poses;
+use crate::posing::{ItemPoses, Poses};
 use crate::scene_draw::{CardShape, compose, picture_content, stands};
 use crate::scene_log::{Contents, Copied, Reply, SceneError, SceneLog, address_of};
 use crate::scene_view::{Done, Export, OnCard, SceneView, SurfaceName, Trouble, Work};
@@ -1478,12 +1478,14 @@ impl SceneHost {
         SceneDrawing { turn, build, troubles, older, building, settled: unsettled.is_empty() }
     }
 
-    /// What the joints of the project's own model do in what a surface draws now. `None` where no hand can work one.
-    pub fn poses(&self, name: u32) -> Option<Arc<Poses>> {
-        let drawings = self.owner().view.drawings(name);
-        let drawing = drawings.iter().find(|drawing| drawing.item == Item::FIRST)?;
-        let model = drawing.draws.as_ref()?.look.model.as_ref().ok()?;
-        Poses::new(Arc::clone(model.linkage.as_ref()?), &stands(drawing, model)).map(Arc::new)
+    /// What the joints do of each thing that a surface draws now. A thing is left out where no hand can work one.
+    pub fn poses(&self, name: u32) -> Vec<ItemPoses> {
+        let of = |drawing: &crate::scene_view::Drawing| {
+            let model = drawing.draws.as_ref()?.look.model.as_ref().ok()?;
+            let poses = Poses::new(Arc::clone(model.linkage.as_ref()?), drawing.item, &stands(drawing, model))?;
+            Some(ItemPoses { item: (drawing.item != Item::FIRST).then(|| item_text(drawing.item)), poses: Arc::new(poses) })
+        };
+        self.owner().view.drawings(name).iter().filter_map(of).collect()
     }
 
     /// The surface's picture shows this drawing, and no older one can be seen in it any more.

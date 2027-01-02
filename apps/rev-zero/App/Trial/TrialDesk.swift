@@ -342,8 +342,8 @@ final class TrialDesk {
     func isNewest(_ scene: UUID) -> Bool { document?.shown?.id == scene }
 
     /// A hand gives a joint another position, which the next picture shows.
-    func work(_ control: String, near: Double, goal: Double) {
-        if pose.give(control, near: near, goal: goal, in: document?.scene) { wake() }
+    func work(_ joint: Joint, near: Double, goal: Double) {
+        if pose.give(joint, near: near, goal: goal, in: document?.scene) { wake() }
     }
 
     /// Time went by. Where the parts of this scene are now, or `nil` where the scene has them itself.
@@ -508,6 +508,12 @@ final class TrialDesk {
     }
 }
 
+/// A joint, by the thing in the scene that has it and its slider there. The project's own model has no name.
+nonisolated struct Joint: Hashable {
+    var item: String?
+    var control: String
+}
+
 /// Where the joints are that a hand works, before any build knows of it.
 ///
 /// A joint only takes parts to another place, so what a hand does to one is drawn in the next picture, from the newest value
@@ -528,26 +534,34 @@ final class PoseDesk {
 
     /// What does not change for as long as a scene is in front.
     private struct Known {
+        /// The joints of one thing, with the body that each part of the scene moves with and the part that each cord is.
+        struct Linked {
+            var item: String?
+            var poses: Poses
+            var bodies: [Int]
+            var cords: [Int?]
+        }
+
         var scene: UUID
-        var bodies: [Int]
         var places: [simd_float4x4]
+        var things: [Linked]
     }
 
-    private var given: [String: Given] = [:]
+    private var given: [Joint: Given] = [:]
     private var isHeld = false
     /// Seconds since the hand lifted, and since anything moved.
     private var sinceLift = 0.0
     private var sinceMove = 1.0
     private var known: Known?
-    private var last: (scene: UUID, values: [JointValue], frame: TrialFrame, isBuilt: Bool)?
+    private var last: (scene: UUID, values: [Joint: Double], frame: TrialFrame, isBuilt: Bool)?
 
     /// The picture changes by itself.
     var isMoving: Bool { !given.isEmpty && sinceMove < 0.1 }
 
     /// A hand has a joint here now. `goal` is what is written down for it.
-    func give(_ control: String, near: Double, goal: Double, in scene: ModelScene?) -> Bool {
-        guard near.isFinite, goal.isFinite, scene?.poses?.works(control: control) == true else { return false }
-        given[control] = Given(near: near, goal: goal, isSeen: given[control]?.isSeen == true)
+    func give(_ joint: Joint, near: Double, goal: Double, in scene: ModelScene?) -> Bool {
+        guard near.isFinite, goal.isFinite, scene?.poses(of: joint.item)?.works(control: joint.control) == true else { return false }
+        given[joint] = Given(near: near, goal: goal, isSeen: given[joint]?.isSeen == true)
         (isHeld, sinceLift, sinceMove) = (true, 0, 0)
         return true
     }
@@ -560,32 +574,37 @@ final class PoseDesk {
     }
 
     /// Something has set this value.
-    func changed(_ control: String, to value: Double?, isFromHand: Bool) {
-        guard let known = given[control], !steerKeeps(isFromHand: isFromHand, isSame: known.goal == value) else { return }
-        given[control] = nil
+    func changed(_ joint: Joint, to value: Double?, isFromHand: Bool) {
+        guard let known = given[joint], !steerKeeps(isFromHand: isFromHand, isSame: known.goal == value) else { return }
+        given[joint] = nil
     }
 
     private var millisecondsSinceLift: UInt32 { UInt32(clamping: Int(min(sinceLift, 1_000) * 1_000)) }
 
-    private var values: [JointValue] {
+    private var values: [Joint: Double] {
         let share = isHeld ? 1 : Double(steerLeft(since: millisecondsSinceLift)) / 1_000
-        return given.sorted { $0.key < $1.key }.map { JointValue(control: $0.key, position: $0.value.place(share: share)) }
+        return given.mapValues { $0.place(share: share) }
+    }
+
+    /// Those of one thing.
+    private static func values(_ all: [Joint: Double], of item: String?) -> [JointValue] {
+        all.filter { $0.key.item == item }.sorted { $0.key.control < $1.key.control }.map { JointValue(control: $0.key.control, position: $0.value) }
     }
 
     /// Where the parts of a scene are after some more time, or `nil` where the scene has them itself.
     func frame(of scene: ModelScene?, after seconds: Double) -> TrialFrame? {
-        guard !given.isEmpty, let scene, let poses = scene.poses else {
+        guard !given.isEmpty, let scene, !scene.poses.isEmpty else {
             if !given.isEmpty, !isHeld { given = [:] }
             (known, last) = (nil, nil)
             return nil
         }
         sinceMove += seconds
         if !isHeld { sinceLift += seconds }
-        for name in given.keys { given[name]?.isSeen = true }
+        for joint in given.keys { given[joint]?.isSeen = true }
         let values = values
         if last?.scene != scene.id || last?.values != values {
             if last?.values != values { sinceMove = 0 }
-            let (frame, isBuilt) = pose(scene, poses, values)
+            let (frame, isBuilt) = pose(scene, values)
             last = (scene.id, values, frame, isBuilt)
         }
         // The build has come, and the picture shows it.
@@ -597,29 +616,48 @@ final class PoseDesk {
         return last?.frame
     }
 
-    private func pose(_ scene: ModelScene, _ poses: Poses, _ values: [JointValue]) -> (TrialFrame, Bool) {
+    private func pose(_ scene: ModelScene, _ values: [Joint: Double]) -> (TrialFrame, Bool) {
         let known = known.flatMap { $0.scene == scene.id ? $0 : nil } ?? Known(
-            scene: scene.id,
-            // Things beside the model have names of their own, which can be the same.
-            bodies: poses.bodies(parts: scene.build.instances.map { $0.beside == nil ? $0.name : nil }).map(Int.init),
-            places: scene.build.instances.map { simd_float4x4(columnMajor: $0.transform) }
+            scene: scene.id, places: scene.build.instances.map { simd_float4x4(columnMajor: $0.transform) },
+            things: scene.poses.map { one in
+                // Each thing has names of its own.
+                let parts = scene.build.instances.map { $0.beside == one.item ? $0.name : nil }
+                return Known.Linked(
+                    item: one.item, poses: one.poses, bodies: one.poses.bodies(parts: parts).map(Int.init),
+                    cords: one.poses.cords(parts: parts).map { $0.map(Int.init) }
+                )
+            }
         )
         self.known = known
-        let numbers = poses.moves(values: values)
-        let moves = stride(from: 0, to: numbers.count, by: 16).map { simd_float4x4(columnMajor: Array(numbers[$0..<$0 + 16])) }
-        let goes = moves.map { !$0.isNear(matrix_identity_float4x4) }
         var frame = TrialFrame(places: known.places, only: [])
-        for (part, body) in known.bodies.enumerated() where body > 0 && body < moves.count && goes[body] {
-            frame.places[part] = moves[body] * known.places[part]
-            frame.only?.insert(part)
+        var isBuilt = true
+        for thing in known.things {
+            let own = Self.values(values, of: thing.item)
+            guard !own.isEmpty else { continue }
+            let numbers = thing.poses.moves(values: own)
+            guard !numbers.isEmpty else { continue }
+            isBuilt = false
+            let moves = stride(from: 0, to: numbers.count, by: 16).map { simd_float4x4(columnMajor: Array(numbers[$0..<$0 + 16])) }
+            let goes = moves.map { !$0.isNear(matrix_identity_float4x4) }
+            for (part, body) in thing.bodies.enumerated() where body > 0 && body < moves.count && goes[body] {
+                frame.places[part] = moves[body] * known.places[part]
+                frame.only?.insert(part)
+            }
+            // A cord stays where it is, and lies round where the parts are now.
+            for shape in thing.cords.isEmpty ? [] : thing.poses.shapes(values: own) {
+                guard let part = thing.cords[Int(shape.cord)], let mesh = scene.meshes[scene.build.instances[part].meshKey],
+                      let bent = GPUMesh(mesh, vertices: shape.vertices, edges: shape.edges) else { continue }
+                frame.shapes[part] = bent
+                frame.only?.insert(part)
+            }
         }
-        return (frame, numbers.isEmpty)
+        return (frame, isBuilt)
     }
 
     /// What a hand takes hold of, where it is now.
     func handle(_ built: Handle, in scene: ModelScene) -> Handle {
-        guard !given.isEmpty, let poses = scene.poses else { return built }
-        return poses.handle(built: built, values: values)
+        guard !given.isEmpty, let poses = scene.poses(of: nil) else { return built }
+        return poses.handle(built: built, values: Self.values(values, of: nil))
     }
 }
 

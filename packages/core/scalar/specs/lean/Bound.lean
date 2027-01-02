@@ -12,8 +12,8 @@ as the premise: a number of the script (`Stands.given`), an angle brought to its
 Gauss-Newton solve found (`solved_sound`). Without its cut the rule of `atan2` is false (`fault_cut`).
 
 Assumptions, each a field or a premise below.
-- `Rounds`: one operation of `+ - * /` and `sqrt` is off by at most `u` of its result, `2^-53`. No number is so small that it
-  loses digits (underflow). `neg`, `abs`, `min`, `max`, `sel`, `floor` and `mod` are exact, and zeros have no sign; the code
+- `Rounds`: one operation of `+ - * /` and `sqrt` is off by at most `u` of its result, `2^-53`; a number and zero make that
+  number. No number is so small that it loses digits (underflow). `neg`, `abs`, `min`, `max`, `sel`, `floor` and `mod` are exact, and zeros have no sign; the code
   asks for a negative zero by itself.
 - `Library`: what the functions of the library are. `sqrt`, `floor` and `trunc` are defined by it; of the others it holds the
   slopes that the rules use, and `Rounds` lets them be off by `2 u` of their result. `bound.test.ts` holds both against higher
@@ -202,11 +202,12 @@ def act (lib : Functions R) : Code → R → R → R → R
   | .exp, x, _, _ => lib.exp x
   | .log, x, _, _ => lib.log x
 
-/-- How many units of its result an instruction may be off by. -/
-def loses : Code → R
-  | .neg | .abs | .min | .max | .sel | .floor | .mod => 0
-  | .add | .sub | .mul | .div | .sqrt => 1
-  | _ => 2
+/-- How many units of its result an instruction may be off by. A number and zero make that number. -/
+def loses : Code → R → R → R
+  | .add, x, y | .sub, x, y => if x = 0 ∨ y = 0 then 0 else 1
+  | .neg, _, _ | .abs, _, _ | .min, _, _ | .max, _, _ | .sel, _, _ | .floor, _, _ | .mod, _, _ => 0
+  | .mul, _, _ | .div, _, _ | .sqrt, _, _ => 1
+  | _, _, _ => 2
 
 /-- The bound of an angle of two numbers, without the jump at the cut. -/
 def turnCore (lib : Functions R) (y x ey ex : R) : Option R :=
@@ -232,7 +233,8 @@ def modCore (lib : Functions R) (u x y ex ey : R) : Option R :=
 /-- The rule of an instruction whose operands all have a bound: `v` is the value that the code computed, of `x`, `y` and `z`. -/
 def core (lib : Functions R) (u : R) :
     Code → (v x y z ex ey ez : R) → Option R
-  | .add, v, _, _, _, ex, ey, _ | .sub, v, _, _, _, ex, ey, _ => some (ex + ey + 2 * u * mag v)
+  | .add, v, x, y, _, ex, ey, _ | .sub, v, x, y, _, ex, ey, _ =>
+    some (ex + ey + if x = 0 ∨ y = 0 then 0 else 2 * u * mag v)
   | .mul, v, x, y, _, ex, ey, _ =>
     some (if (x = 0 ∧ ex = 0) ∨ (y = 0 ∧ ey = 0) then 0 else mag x * ey + mag y * ex + ex * ey + 2 * u * mag v)
   | .div, v, _, y, _, ex, ey, _ => if ey < mag y then some ((ex + mag v * ey) / (mag y - ey) + 2 * u * mag v) else none
@@ -758,7 +760,7 @@ theorem pow_off (lib : Library R) {u v x y x' y' ex ey e : R} (hu : 0 ≤ u) (hx
 /-- Every rule is sound: what the code computed is within the bound of the exact value, where its operands are. -/
 theorem rule_sound (k : Rounds R) (lib : Library R) (c : Code) {v x y w x' y' w' ex ey ew e : R}
     (hx : Off x x' ex) (hy : Off y y' ey) (hw : Off w w' ew)
-    (hv : Off v (act lib.toFunctions c x y w) (loses c * k.u * mag v)) (he : core lib.toFunctions k.u c v x y w ex ey ew = some e) :
+    (hv : Off v (act lib.toFunctions c x y w) (loses c x y * k.u * mag v)) (he : core lib.toFunctions k.u c v x y w ex ey ew = some e) :
     Off v (act lib.toFunctions c x' y' w') ((1 + 8 * k.u) * e) := by
   have hu : 0 ≤ k.u := by have := k.pos; grind
   have vn := OrderedRing.mul_nonneg hu (mag_nonneg v)
@@ -770,8 +772,8 @@ theorem rule_sound (k : Rounds R) (lib : Library R) (c : Code) {v x y w x' y' w'
     have := OrderedRing.mul_nonneg hu q.nonneg
     exact (p.trans q).mono (by grind)
   cases c <;> simp only [act, loses] at hv ⊢
-  case add => simp only [core] at he; cases he; exact settle hu (by grind) (by grind) hv (off_scaled hu (by grind) (add_off hx hy))
-  case sub => simp only [core] at he; cases he; exact settle hu (by grind) (by grind) hv (off_scaled hu (by grind) (sub_off hx hy))
+  case add => simp only [core] at he; cases he; exact settle hu (by grind) (by split <;> grind) hv (off_scaled hu (by grind) (add_off hx hy))
+  case sub => simp only [core] at he; cases he; exact settle hu (by grind) (by split <;> grind) hv (off_scaled hu (by grind) (sub_off hx hy))
   case mul =>
     simp only [core] at he; cases he
     split
@@ -1046,7 +1048,7 @@ inductive Stands (k : Rounds R) (lib : Library R) (p : Registers R) (i : Nat) : 
   | given (same : p.v i = p.z i) (bound : ∀ b, p.e i = some b → 0 ≤ b)
   /-- An instruction. `kept`: the code's bound is no less than the rule's, whatever an operand without one is off by. -/
   | rule (c : Code) (a b d : Nat) (before : a < i ∧ b < i ∧ d < i)
-      (computed : Off (p.v i) (act lib.toFunctions c (p.v a) (p.v b) (p.v d)) (loses c * k.u * mag (p.v i)))
+      (computed : Off (p.v i) (act lib.toFunctions c (p.v a) (p.v b) (p.v d)) (loses c (p.v a) (p.v b) * k.u * mag (p.v i)))
       (exact : p.z i = act lib.toFunctions c (p.z a) (p.z b) (p.z d))
       (kept : ∀ e, p.e i = some e → ∀ ea eb ed, Fits (p.e a) ea → Fits (p.e b) eb → Fits (p.e d) ed →
         ∃ r, core lib.toFunctions k.u c (p.v i) (p.v a) (p.v b) (p.v d) ea eb ed = some r ∧ (1 + 8 * k.u) * r ≤ e)

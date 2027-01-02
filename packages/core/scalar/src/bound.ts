@@ -247,7 +247,8 @@ function ruleBound(compiled: Compiled, registers: Float64Array, bounds: Float64A
   switch (code) {
     case 2:
     case 3: {
-      off = ex + ey + unit * Math.abs(value);
+      // A number and zero make that number.
+      off = ex + ey + (x === 0 || y === 0 ? 0 : unit * Math.abs(value));
       break;
     }
     case 4: {

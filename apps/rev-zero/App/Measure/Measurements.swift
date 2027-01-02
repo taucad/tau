@@ -43,7 +43,13 @@ final class Measurements {
         if let old = await Self.read(), old.version == log.version {
             log = old
             // It was in use when it was last written, so it did not end by being put away.
-            if old.isInUse { log.endings += 1 }
+            if old.isInUse {
+                log.endings += 1
+                // Then the lines so far are all there is, and the next one says what was being done.
+                if let last = log.kernelTrial?.last, last != "Done", last != "Stopped", !last.hasPrefix("Failed") {
+                    log.kernelTrial?.append(KernelTiming.closed)
+                }
+            }
         }
         log.starts += 1
         isLoaded = true
@@ -85,11 +91,11 @@ final class Measurements {
     }
 
     /// Two seconds after the last thing that was counted.
-    private func save() {
+    private func save(soon: Bool = false) {
         guard isLoaded else { return }
         saving?.cancel()
         saving = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            do { try await Task.sleep(for: .seconds(soon ? 0 : 2)) } catch { return }
             guard let log = self?.log else { return }
             await Self.write(log)
         }
@@ -314,6 +320,7 @@ final class Measurements {
                     if isDone { kernelsDone? += 1 }
                     noteMemory()
                     noteHeat()
+                    save(soon: true)
                 }
                 self?.log.kernelTrial?.append("Done")
             } catch is CancellationError {

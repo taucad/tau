@@ -288,7 +288,8 @@ impl KernelTrial {
             Err(error) => {
                 let mut until = Timed::default();
                 match (&replicad, &solidgrad) {
-                    (Some(kernel), _) => kernel.steps(&mut until)?,
+                    // Where the step that took too long still goes on, they stay unknown.
+                    (Some(kernel), _) => kernel.steps(&mut until).unwrap_or_default(),
                     (_, Some(kernel)) => kernel.steps(&mut until),
                     _ => {}
                 }

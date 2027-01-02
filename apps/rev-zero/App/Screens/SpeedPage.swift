@@ -82,6 +82,7 @@ struct SpeedPage: View {
         return switch end {
         case "Done": "Done. The report has the times."
         case "Stopped": "Stopped. The report has the times so far."
+        case KernelTiming.closed: "Rev0 closed by itself before the end. The report has the times until then."
         default: "It did not work. The report says why."
         }
     }

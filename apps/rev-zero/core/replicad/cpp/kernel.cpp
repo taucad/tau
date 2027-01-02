@@ -561,7 +561,9 @@ RzFile* rz_step(RzEngine* e, const RzShape* const* shapes, const RzText* titles,
 RzFile* rz_spent(RzEngine* e) {
   auto* f = new RzFile;
   try {
-    Turn t(e, {});
+    // A call that was told to stop can still be in there, or never end. Counts are not worth waiting long for.
+    auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    Turn t(e, {[](const void* end) { return std::chrono::steady_clock::now() > *static_cast<const std::chrono::steady_clock::time_point*>(end); }, &until});
     for (auto& [of, spent] : e->runtime.memory.spent) {
       auto [slot, type] = of; auto& label = slot->label;
       auto whole = [](double it) { return std::to_string(static_cast<uint64_t>(it)); };
@@ -569,6 +571,7 @@ RzFile* rz_spent(RzEngine* e) {
     }
     e->runtime.memory.spent.clear();
   }
+  catch (const Stopped&) { f->error = RzFailed; f->message = "OpenCascade is still busy"; }
   catch (const std::bad_alloc&) { f->error = RzMemory; }
   catch (const std::exception& x) { f->error = RzFailed; f->message = x.what(); }
   return f;

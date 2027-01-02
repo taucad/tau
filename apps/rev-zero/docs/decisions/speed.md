@@ -39,6 +39,7 @@ Whether SolidGrad and the rates of sliders can be switched on for everybody rest
 - **The core does all of it** (`core/src/kernel_trial.rs`), so `core/examples/kernel_trial.rs` prints the same lines on a computer, and CI does in the simulator.
 - **The rates are checked while they are timed.** Every length in a model is made to grow together, and then each volume has to grow by three times itself, whatever the model is. CI fails when one does not.
 - **A kernel that fails or takes longer than a minute still says what it did until then.**
+- **Each line is kept as it comes.** If the app closes by itself, the report still has every line before that, says so, and the next line in order is what closed it.
 - **How times are added up is proved** in `core/src/kernel_times.rs`: each step is counted once, in the row of its kind, and the script, the steps and what was measured come to the whole.
 
 ## D1121: In ordinary use the app counts what the exact kernels wait for

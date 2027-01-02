@@ -62,3 +62,9 @@ The times of OpenCascade are those of a whole build, with the script. Built whol
 ## D1341: A step of SolidGrad gives up when nobody waits for it
 
 The kernel asks in each of its long loops, on every thread. It gave up within 10 milliseconds wherever we stopped the vase. What a step came to that gave up is not kept, so the next build makes it again, and the model is told to be stopped and not to be at fault.
+
+## D1342: Triangles of SolidGrad keep no record of how they move
+
+With rates, the kernel writes down for each point of a mesh how it depends on every number of its surface. A fitted surface has thousands of them, and with rates it also has more pieces, each with points of its own. The twisted vase came to 1.4 million triangles and 10 gigabytes of memory, which closed the app on an iPhone. Nobody reads that record, so the app now asks for a mesh without it (`mesh_still`). The vase takes 0.1 million triangles and less than half a gigabyte, and its triangles are made in 1.7 instead of 16.2 seconds. Without rates every triangle stays as it was. Volumes and the surfaces themselves still have their rates.
+
+If a slider is to move the triangles by their rates one day, those have to be worked out for that slider alone and not recorded for all numbers.

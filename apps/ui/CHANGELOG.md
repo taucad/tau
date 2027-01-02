@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.22.0 (2027-01-02)
+
+### Features
+
+- feat(runtime): add a USD kernel that places parts from every other kernel (#4470) (d3869ec51)
+- feat(ui): Count what the release check says of a parameter drag (#4508) (8dbd042f4)
+- feat(brep-table-core): Check every drawn step for unsound faces (#4484) (99c7e7d13)
+
+### Fixes
+
+- fix(brep-lift-core): keep the seam of a circle right wherever a drag moves it (#4541) (46c962e57)
+- fix(brep-lift-core): Leave shells whose rim the kernel makes otherwise to the kernel (#4520) (17901b841)
+- fix(replicad): Build from kept shapes what a new session builds (#4045) (d88b12230)
+- fix(brep-lift-core): Hold a solved corner to 4e-11 mm of its faces (#4509) (394d9b93f)
+- fix(ui): Keep a late table of an earlier drag off the picture (#4494) (4df80d689)
+- fix(brep-lift-core): Credit a shell in its own solid alone, also in a compound (#4490) (fc4bc5ee8)
+- fix(ui): leave the iPhone link file out of the offline list (#4492) (d0f3b273d)
+
+### Performance
+
+- perf(ui): Plan each step of a parameter drag once (#4519) (a4a40dbbf)
+
+### Other changes
+
+- refactor(brep-table-core): Take one input in applyOutputs (#4507) (3bfe39fdb)
+
 ## 0.21.0 (2026-12-31)
 
 ### Features

@@ -385,5 +385,7 @@ theorem nested_sets_write_once :
 #print axioms Warehouse.written_twice_hides_the_variant
 #print axioms Warehouse.two_sets_one_property_is_refused
 #print axioms Warehouse.nested_sets_write_once
+#print axioms Warehouse.opening_a_joint_is_allowed
+#print axioms Warehouse.other_ends_of_a_joint_are_refused
 
 end Warehouse

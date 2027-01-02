@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { evaluateScalarProgram } from '#evaluate.js';
 import { evaluateDirectly, interestingDouble } from '#expression.test-support.js';
 import type { Expression } from '#expression.test-support.js';
-import { scalarOpArity } from '#instruction.js';
+import { scalarOpArity, scalarOps } from '#instruction.js';
 import type { ScalarRegisterOp } from '#instruction.js';
 import { scalarRuntime } from '#tracer/runtime.js';
 import { Scalar, isScalar, nodeOf } from '#tracer/scalar.js';
@@ -141,6 +141,26 @@ describe('createScalarTracer', () => {
       expect(guards).toHaveLength(1);
       expect(guards[0]).toMatchObject({ kind: plain.guards[0]!.kind, pointers: ['/a'], value: { value: 2 } });
     }
+  });
+
+  it('should name a number that the kernel is given, and take the name back where the roots compute it too', () => {
+    const tracer = createScalarTracer();
+    const { w } = tracer.parameters({ w: 10 });
+    const half = scalarRuntime.div(w, 3) as Scalar;
+    const placed = scalarRuntime.add(half, 1) as Scalar;
+    const root = scalarRuntime.mul(placed, 7) as Scalar;
+    const { names, program } = tracer.compile({ roots: [root], given: [placed] });
+    expect(names).toEqual([{ name: 'given', reg: expect.any(Number) }]);
+    expect(scalarOps[program.ops[names[0]!.name === 'given' ? names[0]!.reg : -1]!]).toBe('add');
+    expect(tracer.compile({ roots: [root, half], given: [placed, half] }).names).toHaveLength(2);
+    // The way to a second root goes through the number: there it is rounded by the program.
+    expect(tracer.compile({ roots: [root, half], given: [half] }).names).toEqual([
+      { name: 'given', reg: expect.any(Number) },
+    ]);
+    // What changes nothing computes nothing.
+    const same = scalarRuntime.mul(1, placed) as Scalar;
+    expect(tracer.compile({ roots: [same], given: [placed] }).names).toHaveLength(1);
+    expect(tracer.compile({ roots: [root] }).names).toEqual([]);
   });
 
   it('should refuse to compile a geometry read', () => {

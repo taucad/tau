@@ -622,10 +622,15 @@ function namesOf(
       continue;
     }
     seen.add(next);
-    const isGiven = top.has(next) && next.exact;
-    (isGiven ? inputs : own).add(memo.get(next.id)!);
-    if (!isGiven) {
-      open.push(...next.operands);
+    const reg = memo.get(next.id)!;
+    if (top.has(next) && next.exact) {
+      inputs.add(reg);
+      continue;
+    }
+    open.push(...next.operands);
+    // One of `x * 1` is that of `x`, and computes nothing.
+    if (next.operands.every((operand) => typeof operand === 'number' || memo.get(operand.id) !== reg)) {
+      own.add(reg);
     }
   }
   return [...inputs]

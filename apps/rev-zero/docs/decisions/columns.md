@@ -13,6 +13,7 @@ The owner sent two pictures of an iPad with the sessions open at the right. Ther
 - The list, while it shows the sessions, lost its cross, which closed another column. It has the button that hides it.
 - Where the model is narrower than 352 points, the room's button goes into the menu under the name, so the name keeps 96. An upright phone 320 wide is among them.
 - In a session's pill the count gives way before the name is cut.
+- The arrow back takes the place of the cross where something lies beneath, and "Close threads" is then in the thread's menu. Both stood beside each other at first (D249), which the owner found a bit off. Apple's page on sheets shows a cross at the first step and the arrow in its place at the next. It costs a tap to close a deeper thread, and gives its name 52 points more.
 - The escape gesture goes one step back in a session, where it closed them all.
 
 **Weighed and left.** One bar across the window puts five buttons over the panel and takes its cross from its corner (D233). The system's inspector decides by the kind of device and not by the room there is. A floating card needs glass over a model that turns, or a card in a card. Tabs in the panel's row would repeat the buttons at the bottom.
@@ -23,7 +24,7 @@ The owner sent two pictures of an iPad with the sessions open at the right. Ther
 - What a row holds fits into its column beside a name of at least 96 points over the model and 172 in a panel, and the title is clear of the buttons.
 - Nothing stands in two places. The button that opens a column is there exactly while the column is not.
 - A button goes into the menu only where the name would have less than its room, and the way back from the room never does.
-- What is open has a cross, and an arrow beside it exactly when something lies beneath.
+- What is open has one way out at the start of its row: the arrow exactly when something lies beneath, and else the cross. Going back always comes to the cross.
 - Going from one panel to another changes nothing in any other row. Opening one changes the model's row only when its width changes.
 
 **Not proved, but measured:** that the system's bar is no wider than its column, and that the rows are level. `DemoRows` looks at every view that CI photographs, and a view that breaks it fails.

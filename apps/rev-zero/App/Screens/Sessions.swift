@@ -373,10 +373,14 @@ private struct SessionMenu: View {
 private struct RoundSessionMenu: View {
     let team: Team
     let session: TeamMember
+    /// The arrow has the place of the cross.
+    let closes: Bool
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         MenuButton {
             SessionMenuItems(team: team, session: session)
+            if closes { Section { Button("Close \(team.word.many)", systemImage: "sidebar.right", action: app.closeSessions) } }
         } label: {
             Image(systemName: "ellipsis").symbol(in: Theme.target).frame(width: Theme.target, height: Theme.target).contentShape(.circle)
         }
@@ -451,14 +455,12 @@ struct SessionsColumn: View {
 
     private var top: some View {
         let row = panelRow(beside: .sessions(isSession: app.session != nil, isNested: app.trail.count > 1), wantsWhole: false, hasParameters: false)
-        return PanelHeader(close: app.closeSessions) {
-            // Opened from the project itself, the way back is the cross.
-            if row.hasBack {
-                RoundButton(app.trail.dropLast().last?.session.map { "Back to \($0.title)" } ?? "All \(team.word.many)", symbol: "chevron.left") { app.goBack() }
-            }
+        // Opened from the project itself, the way back is the cross.
+        let words = app.trail.dropLast().last?.session.map { "Back to \($0.title)" } ?? "All \(team.word.many)"
+        return PanelHeader(back: row.hasBack ? (words: words, go: { app.goBack() }) : nil, close: app.closeSessions) {
             if let session = app.session { SessionTitle(team: team, session: session) } else { PageTitle(words: team.word.titles) }
         } actions: {
-            if row.hasMenu, let session = app.session { RoundSessionMenu(team: team, session: session) }
+            if row.hasMenu, let session = app.session { RoundSessionMenu(team: team, session: session, closes: row.closesInMenu) }
         }
     }
 }

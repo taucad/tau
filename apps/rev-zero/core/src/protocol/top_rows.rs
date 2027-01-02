@@ -16,7 +16,7 @@ use super::spacing::{MARGIN, TARGET, WITHIN};
 pub const DIVIDER: u32 = 1;
 /// The least that the project's name keeps in the model's row: about eight letters and the arrow.
 pub const NAME_LEAST: u32 = 2 * TARGET + WITHIN;
-/// The least that a title keeps in a panel's row: what a cross, an arrow and one action leave, or a cross and two actions.
+/// The least that a title keeps in a panel's row: what a cross and two actions leave.
 pub const PANEL_NAME_LEAST: u32 = PANEL - 2 * MARGIN - 3 * (TARGET + WITHIN);
 
 const _: () = assert!(NAME_LEAST >= 2 * TARGET && PANEL_NAME_LEAST >= NAME_LEAST);
@@ -169,12 +169,14 @@ pub fn top_rows(width: u32, height: u32, on: OpenNow) -> TopRows {
     TopRows { columns, list, list_has_sessions, model: row, panel, beside }
 }
 
-/// What the row of a panel holds: the cross first, and then, in this order, the rest.
+/// What the row of a panel holds: one way out first, which is the cross or the arrow, and then, in this order, the rest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Record))]
 pub struct PanelRow {
-    /// The way back, beside the cross (D249).
+    /// The way back, in the place of the cross, because something lies beneath (D249).
     pub has_back: bool,
+    /// The way out of all of it at once is then in the session's menu.
+    pub closes_in_menu: bool,
     /// "Show whole model", at the right.
     pub whole_model: bool,
     /// "Reset all", at the right of that.
@@ -189,6 +191,7 @@ pub fn panel_row(beside: RightColumn, wants_whole: bool, has_parameters: bool) -
     let panel = if let RightColumn::One { panel } = beside { Some(panel) } else { None };
     PanelRow {
         has_back: matches!(beside, RightColumn::Sessions { is_nested: true, .. }),
+        closes_in_menu: matches!(beside, RightColumn::Sessions { is_nested: true, is_session: true }),
         whole_model: wants_whole && panel.is_some(),
         reset_all: has_parameters && panel == Some(Panel::Parameters),
         has_menu: matches!(beside, RightColumn::Sessions { is_session: true, .. }),

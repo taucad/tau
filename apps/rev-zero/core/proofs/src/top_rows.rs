@@ -46,13 +46,13 @@ fn the_row_of_the_model_stays_over_the_model() {
     assert!(place + title as i64 <= row.span.width as i64 - (bar_taken(right) + TITLE_AIR) as i64);
 }
 
-/// The same for a panel: the cross, the way back, the title and the actions stand beside each other inside the column, and
+/// The same for a panel: the way out, the title and the actions stand beside each other inside the column, and
 /// the title keeps its room. Also in the narrowest panel that a person can draw on a Mac something is left of it.
 #[kani::proof]
 fn the_row_of_a_panel_stays_over_the_panel() {
     let (beside, wants_whole, has_parameters) = (kani::any(), kani::any(), kani::any());
     let row = panel_row(beside, wants_whole, has_parameters);
-    let (left, right) = (1 + row.has_back as u32, row.whole_model as u32 + row.reset_all as u32 + row.has_menu as u32);
+    let (left, right) = (1, row.whole_model as u32 + row.reset_all as u32 + row.has_menu as u32);
     assert!(own_room(PANEL, left, right) >= PANEL_NAME_LEAST);
     let width: u32 = kani::any();
     kani::assume(width >= PANEL_LEAST && width <= PANEL_MOST);
@@ -93,14 +93,15 @@ fn a_button_leaves_only_when_it_has_to() {
     assert!(!(row.room_in_menu && (on.in_room || on.is_room_open)));
 }
 
-/// Whatever is beside the model, there is a way out of it: the cross, which every panel's row begins with, is always there.
-/// Beside it is the way back, exactly when something lies beneath, and one step back from the first is the way out as well.
+/// Whatever is beside the model, its row begins with one way out of it: the way back exactly when something lies beneath, and
+/// else the cross. So going back often enough always comes to the cross. From a deeper session the menu closes all at once.
 #[kani::proof]
 fn what_is_open_has_one_way_out() {
     let ((width, height), on): (_, OpenNow) = (any_window(), kani::any());
     let rows = top_rows(width, height, on);
     let row = panel_row(rows.beside, kani::any(), kani::any());
     assert!(row.has_back == (on.trail > 1));
+    assert!(row.closes_in_menu == (row.has_back && row.has_menu));
     assert!(trail_step(on.trail, TrailMove::Closes).keeps == 0);
     if on.trail > 0 {
         let back = trail_step(on.trail, TrailMove::GoesBack { left: on.trail - 1 });

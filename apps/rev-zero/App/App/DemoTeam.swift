@@ -738,6 +738,16 @@ enum DemoTeam {
             await Demo.tellUse(of: id, in: app)
             app.projectInSettings = app.project(id)
         case "threads-open": open("Lid")
+        // The conversation with all threads beside it, and then with one of them. The list has been put away, for this start only.
+        case "threads-beside", "threads-beside-open":
+            app.showsProjects = false
+            UserDefaults.standard.removeObject(forKey: "projects")
+            app.panel = .conversation
+            app.showSessions()
+            if view == "threads-beside-open", let lid = team.members.first(where: { $0.title == "Lid" }) {
+                team.rename(lid, to: "Aerospike engine")
+                open("Aerospike engine")
+            }
         case "threads-long":
             if let lid = team.members.first(where: { $0.title == "Lid" }) { team.rename(lid, to: Demo.longName) }
             open(Demo.longName)

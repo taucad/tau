@@ -20,6 +20,9 @@ struct ProjectTitle: View {
     var turnOnGravity: (() -> Void)?
     /// Works out how the model does: the study with this name, or the only one. None while there is nothing to check.
     var check: ((ProjectStudy.ID?) -> Void)?
+    /// What the row has no room for stands in the menu (`top_rows` in the core).
+    var goToRoom: (() -> Void)?
+    var hasChanges = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -27,6 +30,8 @@ struct ProjectTitle: View {
         MenuButton {
             if let failure = document.failure { Section("Not built") { Text(failure) } }
             if let visit { roomItems(visit.room) }
+            if let goToRoom { Button("See it in the room", systemImage: "arkit", action: goToRoom).disabled(!document.hasModel) }
+            if hasChanges { changes }
             Section {
                 Button(Act.gravity.title, systemImage: "atom") { turnOnGravity?() }.disabled(turnOnGravity == nil)
                 if visit == nil, document.checks.isOffered, document.hasModel {
@@ -98,6 +103,9 @@ struct ProjectTitle: View {
                 isOn: Binding(get: { room.showsBrightness }, set: { isOn in withAnimation(Theme.quick) { room.showsBrightness = isOn } })
             )
         }
+    }
+
+    private var changes: some View {
         Section {
             Button("Undo", systemImage: "arrow.uturn.backward") { Task { await document.undo() } }.disabled(!document.canUndo)
             Button("Redo", systemImage: "arrow.uturn.forward") { Task { await document.redo() } }.disabled(!document.canRedo)

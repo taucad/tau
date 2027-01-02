@@ -218,7 +218,7 @@ In Rev0:
 - Going from one panel to another is one tap.
 - On an upright phone a panel covers the lower half and the model stays usable above it. Where the window is wide enough, as on an iPad and on a phone on its side, it stands beside the model.
 - What changes in a panel changes in the model at the same moment, and in the room.
-- What closes a sheet or a panel is a cross at its top left, everywhere (D233). A sheet gets it from `.closes`, and a panel beside the model from `PanelHeader`. `scripts/lint.sh` refuses one drawn by hand. A row at the bottom, such as the search, still ends with its way out.
+- What closes a sheet or a panel is a cross at its top left, everywhere (D233). Where something lies beneath, the arrow back has its place (D1110). A sheet gets it from `.closes`, and a panel beside the model from `PanelHeader`. `scripts/lint.sh` refuses one drawn by hand. A row at the bottom, such as the search, still ends with its way out.
 - What acts on everything in a panel is a button at its top right, such as "Reset all" for the parameters. It is pale while there is nothing to do, and asks first if something would be lost.
 - A size stands with its unit, `80 mm` or `60°`, when the model says what it counts, and bare when it does not. A person may type any unit of the same kind. What cannot be meant stays in the field with the reason under it, and nothing changes (D472).
 - Touching a part in the model marks its row in the list, and touching the row selects it too. The parts of an assembly each turn beside their name, as the projects do in their list.
@@ -234,25 +234,39 @@ In Rev0:
 - A model written as steps shows its parts above the steps if it has any of them more than once. The heading hides them, so that the steps are never far.
 - Versions of one model are compared side by side (`ComparePage`, D265): to one scale, turned together by one finger, each with its name, its size and Keep. Everything else about a model is done on the main screen.
 
+### Columns
+
+A window is shared out into columns: the list at the left, the model, and a panel at the right. `top_rows` in the core says which are there and what stands in the row of each, with proofs for every window and everything that can be open (D1110). This goes for whatever comes to stand beside something else.
+
+- **Each column has one row of buttons at the top and one at the bottom**, level with those of its neighbours. No column has a second row, and nothing of one column stands in the row of another.
+- **A control stands over what it acts on.** The project's name is in the middle of the model's row, and what changes the model is beside it. What acts on everything in a panel is at the panel's top right.
+- **The way out of a column is at the start of its own row**: one button and never two. It is the cross (D233), or the arrow back where something lies beneath in the same column (D249), as in Apple's sheets of several steps. A session's menu then closes the column at once. The list has the button that hides it at its end.
+- **The button that opens a column stands at the near end of the row beside it, and goes while the column is there.** "Show projects" is at the model's left and the button for all sessions at its right. The buttons of the panels in the bottom row are the exception: they stay, and show which one is on.
+- **A control moves only when its column does.** Going from one panel to another rearranges no other row.
+- **A name keeps its room**: 96 points in the model's row and 172 in a panel's. What does not fit goes into the title's menu, or out of a session's pill, before the name is cut.
+- **A column is plain canvas behind a hairline**, not glass and not a card, and the model is never underneath it. Its width is the core's.
+- **Where there is no room beside the model** the list lies underneath, a panel is a sheet and a session is a screen. Each is then the only column, and has the only row.
+- **A new column** gets its row in `top_rows`, with its proofs, before it gets a view, and is drawn by `PanelColumn` with `.headed`. CI photographs it on an iPad on its side and upright, beside another app, and on a phone on its side.
+
 ### Windows of every shape
 
-- Never ask which device it is. Ask how much room there is: `columns` in the core shares out the width, and `window`, `isPanelBeside` and `isLow` in the environment say how it went.
+- Never ask which device it is. Ask how much room there is: `columns` and `top_rows` in the core share out the width, and `window`, `isPanelBeside` and `isLow` in the environment say how it went.
 - An iPad window can be as narrow as a phone, and a phone on its side is wide and very low. Look at both.
 - In a low window the words and their controls come before pictures, the name and empty space.
 - The keyboard covers a window and does not make it smaller. Nothing beside the model moves because somebody types.
 
 ### Rows of buttons
 
-- A screen has one row of buttons at the top and one at the bottom, at the same heights everywhere. A button never moves up or down from one screen to the next.
+- A screen, and each [column](#columns) of a wide one, has one row of buttons at the top and one at the bottom, at the same heights everywhere. A button never moves up or down from one screen to the next.
 - The system places the buttons of a navigation bar. A row of our own takes the same measures from `topRow` and `bottomRow` in `App/DesignSystem/Rows.swift`, and adds none of its own above or below.
 - Every button in them is `Theme.target` high.
 - Buttons that belong together share one capsule. In a navigation bar the system draws it around a `ToolbarItemGroup`; in a row of our own it is a `ButtonGroup` of `GroupButton`s, such as those at the left of the bar over a model. What is on is a filled disc inside the capsule. A button that stands alone, such as the way out, is a `RoundButton`.
 - Between the two rows there is only the model. Nothing is stacked below the top row or above the bottom one: no hint, no second row of buttons, no card. There are two exceptions: the way back from a part shown alone (`WholeModelButton`), because without it the rest of the model would seem lost, and “Stop” while a board on the desk may move (`BenchStop`), because it has to be under the hand whatever is open.
-- What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". Over a conversation, which covers the model, it has the name and one button for all sessions, with a dot when one waits for the person. Undo, redo and the room come back with the model. The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
+- What a row holds follows what is going on. Over the drawn model the top row has the name and what was done, in the room the size and "Place again". Over a conversation, which covers the model, it has the name and one button for all sessions, with a dot when one waits for the person, until they stand beside it. Undo, redo and the room come back with the model. The bottom row has the composer, and in its place what is heard, what is being done, what the assistant answered or what went wrong.
 - The title of a page in a project is a pill in the middle of the top row (`titlePill`), as high as the buttons: the project's name over the model, over the conversation and in the room, a session's name, and "Threads" (D252). No page writes its title large over its content. A sheet and a panel are not pages, and have plain words.
 - A button on glass that opens a menu is a `MenuButton` with `.glass(in:)` on the outside. The system cuts a picture of the button when the menu closes, and glass in it would lose its edge (D579). What a long hold opens a menu on takes `.holdMenu`.
 - A title of our own goes into the bar with `.barTitle(between:and:)`, which is told the buttons at both sides. A longer name ends in dots and never goes on beneath a button (D579).
-- What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out. What is rarely changed there, such as the lines on edges and the grid, is one step further, in "View", named as in a menu bar.
+- What does not fit goes into the title's menu (`ProjectTitle`). The buttons that stay are those that are pressed often, and the way out. Where the model is narrow the way to the room goes there too (`top_rows`). What is rarely changed there, such as the lines on edges and the grid, is one step further, in "View", named as in a menu bar.
 - Words in a row are two lines at most, and a tap shows all of them. For a problem that is the conversation, never an alert: there a card over the bar has the whole sentence and the buttons that put it right (`RemedyCard`, D545). A page without a conversation shows the same card at once. While credit is coming in it says how far that is, and it says with a tick when there is enough (D581).
 
 ### The name

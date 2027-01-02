@@ -320,10 +320,10 @@ said() {
     title-long | title-long-conversation | threads-long)
       grep '^title: ' "$log" || true
       grep -Eq '^title: from .*, clear of them: true$' "$log" && ! grep -Eq '^title: from .*, clear of them: false$' "$log" || return 1
-      # Over a conversation without sessions the right side is free. In the wider iPad window the list stands beside the
+      # Over a conversation without sessions the right side is free. In the wider iPad windows the list stands beside the
       # model, and the left side is.
       local left=true
-      [[ "$1$prefix" != title-longipad-678- ]] || left=false
+      case "$1$prefix" in title-longipad-678- | title-longipad-sideways-) left=false ;; esac
       [[ "$1" == title-long-conversation ]] || grep -Eq "^title: from .*, buttons at the left: $left, at the right: true," "$log"
       ;;
     # What the app answers and does by itself.
@@ -947,7 +947,7 @@ if wants dark; then views dark projects-working projects-working-list; fi
 if wants phone; then
   # A phone on its side, where there is hardly any height.
   shape=sideways prefix=sideways-
-  views light welcome welcome-more composer photos parameters sidebar-conversation
+  views light welcome welcome-more composer photos parameters sidebar-conversation threads-open threads-nested
   views light composer-pictures threads-status threads-draft threads-pictures compare
   views light threads-writing threads-model threads-model-new
   shape= prefix=
@@ -1203,15 +1203,23 @@ if wants ipad; then
 
   # Beside another app: with room for one column, and as narrow as a phone.
   shape=678x900 prefix=ipad-678-
-  views light parameters sidebar threads-open title-long
+  views light parameters parts sidebar threads-open threads-nested title-long
   # On its side there is room for the sessions, the model and the open session.
   shape=1194x834 prefix=ipad-sideways-
-  views light threads-conversation threads-open threads-nested projects model kernels composer-tapped
+  views light threads-conversation threads-open threads-nested projects model kernels composer-tapped parameters threads-list title-long
+  # The largest iPad on its side, where each column has the most room.
+  shape=1366x1024 prefix=ipad-wide-
+  views light parameters assembly-parts conversation sidebar-conversation threads-beside threads-beside-open threads-open threads-nested room-parameters history-ideas
+  views dark threads-beside-open
   shape=507x900 prefix=ipad-507-
   views light composer parameters composer-tapped composer-left
   # In a window of every width. A share of the list has only some of them.
   for log in "$out"/ipad-*composer-tapped-light.log; do
     [[ ! -e "$log" ]] || opened "$log" || { echo "$log: the card did not open"; failed=1; }
+  done
+  # The list and the panel stand beside the model, and both their rows were measured against its bar (D1110).
+  for log in "$out"/ipad-wide-parameters-light.log "$out"/ipad-sideways-parameters-light.log; do
+    [[ ! -e "$log" ]] || grep -Fxq 'columns: 2 rows beside the bar' "$log" || { echo "$log: the rows were not measured"; failed=1; }
   done
   for log in "$out"/ipad-*composer-left-light.log; do
     [[ ! -e "$log" ]] || left "$log" || { echo "$log: the card did not go back to rest"; failed=1; }

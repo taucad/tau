@@ -106,6 +106,8 @@ final class AppModel {
     /// The assistant's answer that is on the screen. While it is being written it says so by itself.
     var answerInSight: UUID?
     var isInRoom = false
+    /// Its picture is there, and the model stands in it.
+    var isRoomOpen = false
     /// Takes a picture of the room with the model in it, while the room is open.
     var roomPicture: (() async -> UIImage?)?
     var showsSettings = false

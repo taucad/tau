@@ -4,8 +4,8 @@ import SwiftUI
 /// One model, full screen, with everything else a tap away.
 struct ProjectScreen: View {
     let document: ModelDocument
-    /// The button at the left of the title, which `HomeScreen` puts there. None while the list stands beside the model.
-    let left: BarSide
+    /// What stands in the row over the model. The core says it (`top_rows`), and `HomeScreen` puts the button at the left there.
+    let row: ModelRow
     @Environment(AppModel.self) private var app
     @State private var exported: ExportedFile?
     @State private var isExporting = false
@@ -24,31 +24,7 @@ struct ProjectScreen: View {
         let _ = Stress.laysOut("project", Self._printChanges)
         #endif
         @Bindable var app = app
-        HStack(spacing: 0) {
-            model
-            // CUSTOM: the system's inspector dims the model and lies over it when an iPad is upright.
-            if isPanelBeside, app.isAtSessions, let team = app.agent.team {
-                Divider().ignoresSafeArea()
-                SessionsColumn(team: team).modifier(SideColumn(scheme: scheme, close: app.closeSessions))
-            } else if isPanelBeside, !isTalking, let panel = app.panel {
-                Divider().ignoresSafeArea()
-                VStack(spacing: 0) {
-                    PanelHeader(panel.title) { app.panel = nil } actions: {
-                        if SmallWholeModel.isWanted(in: panel, of: document) {
-                            RoundWholeModelButton(document: document)
-                        }
-                        if panel == .parameters, !document.parameters.isEmpty {
-                            ResetAll(document: document) { ask in
-                                RoundButton("Reset all", symbol: "arrow.counterclockwise", action: ask).opacity(document.hasChangedParameters ? 1 : 0.4)
-                            }
-                        }
-                    }
-                    .padding(.top, 8).padding(.bottom, Theme.gap)
-                    PanelContent(panel: panel, document: document)
-                }
-                .modifier(SideColumn(scheme: scheme) { app.panel = nil })
-            }
-        }
+        model
         .background(Theme.canvas)
         .animation(Theme.quick, value: app.panel)
         .animation(Theme.quick, value: app.isAtSessions)
@@ -59,7 +35,7 @@ struct ProjectScreen: View {
         .navigationTitle(document.about.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .barTitle(between: left, and: buttons) { title }
+        .barTitle(between: row.hasListButton ? .one : .none, and: actionsSide(actions: row.actions)) { title }
         // One sheet for every panel, so its buttons change what is in it and it stays up.
         .sheet(isPresented: Binding(get: { isCovered }, set: { if !$0, isCovered { app.panel = nil } })) { PanelSheet(document: document).environment(app).environment(\.isInPanelSheet, true).preferredColorScheme(isRoomOpen ? .dark : app.appearance.scheme) }
         .showsChecks(of: document, here: !isCovered)
@@ -74,6 +50,7 @@ struct ProjectScreen: View {
         .onChange(of: isCovered) { app.wayBack.isPanelLeaving = false }
         .onChange(of: app.isInRoom, initial: true) { if app.isInRoom { enterRoom() } else { leaveRoom() } }
         .onChange(of: isRoomOpen && app.isInRoom) { offerRoomPicture() }
+        .onChange(of: isRoomOpen, initial: true) { app.isRoomOpen = $1 }
         // A session on a phone covers this screen for a while.
         .onAppear(perform: offerRoomPicture)
         .onChange(of: isRoomBlind) {
@@ -93,7 +70,7 @@ struct ProjectScreen: View {
             document.check.problem = nil
         }
         .onChange(of: visit?.room.problem) { if let problem = visit?.room.problem { app.problem = problem } }
-        .onDisappear { app.roomPicture = nil }
+        .onDisappear { (app.roomPicture, app.isRoomOpen) = (nil, false) }
         .alert("The camera is off", isPresented: $isRefused) {
             Button("Not now", role: .cancel) {}
             Button("Open Settings") { if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) } }
@@ -243,15 +220,6 @@ struct ProjectScreen: View {
         return isInPanel ? .panel : .bar
     }
 
-    /// The buttons at the right of the title, as `toolbar` has them.
-    private var buttons: BarSide {
-        if isTalking { return hasSessions ? BarSide(ones: 0, pairs: 0, wides: 1) : .none }
-        let room: UInt8 = RoomCamera.isSupported ? 1 : 0
-        return isRoomOpen ? BarSide(ones: 1 + room, pairs: 0, wides: 0) : BarSide(ones: room, pairs: 1, wides: 0)
-    }
-
-    private var hasSessions: Bool { team?.sessions(of: 0).isEmpty == false }
-
     /// For the menu under the name, while gravity can be turned on.
     private var turnOnGravity: (() -> Void)? {
         guard canTry, !document.trial.isOn else { return nil }
@@ -269,7 +237,9 @@ struct ProjectScreen: View {
             export: export,
             exportChecked: exportChecked,
             turnOnGravity: turnOnGravity,
-            check: check
+            check: check,
+            goToRoom: row.roomInMenu ? { app.isInRoom = true } : nil,
+            hasChanges: row.changesInMenu
         )
         .environment(app)
         .environment(\.colorScheme, scheme)
@@ -277,25 +247,23 @@ struct ProjectScreen: View {
         .animation(Theme.quick, value: isLeaving)
     }
 
-    /// What stands beside the title. `buttons` counts it.
+    /// What stands at the right of the title: what acts on the model, and nothing of the panel beside it. `row` says which.
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        if isTalking {
-            // The conversation covers the model, so what acts on the model waits until it is in sight again.
-            if let team, hasSessions {
-                ToolbarItem(placement: .topBarTrailing) { SessionsButton(team: team) }
-            }
-        } else if let visit, isRoomOpen {
-            // In the room its title holds undo and redo, so that the size and the way out never lose their place.
+        if row.actions == .sessions, let team {
+            ToolbarItem(placement: .topBarTrailing) { SessionsButton(team: team) }
+        }
+        if row.actions == .inRoom {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Place again", systemImage: "viewfinder") { if let camera = visit.camera { visit.room.placeAgain(with: camera) } }
+                Button("Place again", systemImage: "viewfinder") { if let visit, let camera = visit.camera { visit.room.placeAgain(with: camera) } }
             }
-        } else {
+        }
+        if row.actions == .changes || row.actions == .changesAndRoom {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Undo", systemImage: "arrow.uturn.backward") { Task { await document.undo() } }.disabled(!document.canUndo)
                 Button("Redo", systemImage: "arrow.uturn.forward") { Task { await document.redo() } }.disabled(!document.canRedo)
             }
         }
-        if RoomCamera.isSupported, !isTalking {
+        if [.changesAndRoom, .room, .inRoom].contains(row.actions) {
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
                 Toggle(isOn: Binding(get: { app.isInRoom }, set: { app.isInRoom = $0 })) { // NATIVE: filled while it is on
@@ -338,22 +306,6 @@ struct ProjectScreen: View {
                 app.problem = message(for: error)
             }
         }
-    }
-}
-
-/// What stands at the right of the model.
-private struct SideColumn: ViewModifier {
-    let scheme: ColorScheme
-    let close: () -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .frame(width: Theme.panelWidth)
-            .background(Theme.canvas)
-            .environment(\.colorScheme, scheme)
-            .accessibilityElement(children: .contain)
-            .accessibilityAction(.escape, close)
-            .transition(.move(edge: .trailing))
     }
 }
 

@@ -99,13 +99,19 @@ struct PaperFade: View {
 /// The top row of a panel that stands beside the model, which has no bar of the system's: the way out, the title, and at the
 /// right what acts on everything in the panel.
 struct PanelHeader<Title: View, Actions: View>: View {
+    /// Where something lies beneath, one step back stands in the place of the cross, as in Apple's own sheets.
+    var back: (words: String, go: () -> Void)?
     let close: () -> Void
     @ViewBuilder let title: Title
     @ViewBuilder let actions: Actions
 
     var body: some View {
         HStack(spacing: 8) {
-            RoundButton("Close", symbol: "xmark", action: close) // lint: allow this is the one place
+            if let back {
+                RoundButton(back.words, symbol: "chevron.left", action: back.go)
+            } else {
+                RoundButton("Close", symbol: "xmark", action: close) // lint: allow this is the one place
+            }
             title
             Spacer(minLength: 0)
             actions

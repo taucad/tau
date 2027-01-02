@@ -135,9 +135,10 @@ const _: () = assert!(BUBBLE_TOP * 2 + 20 >= BUBBLE_RADIUS * 2);
 // Three buttons leave the card more room than they take, on a phone 393 wide, and a button in the card has room around it.
 const _: () = assert!(ROW > TARGET && ROW_INSET * 2 + TARGET == ROW);
 const _: () = assert!(3 * ROW < 393 - 2 * MARGIN - ROW_GAP - 3 * ROW);
-// Above the keyboard, which leaves 116 below the bar of a phone on its side, the open card fits. Without the keyboard the
-// title is there, also on the lowest phone that has a column: 375, less the bar and the edge below.
-const _: () = assert!(ROW_AIR + ROW_OPEN <= 116 && TITLED > 116 && TITLED <= 375 - 62 - 21);
+// Above the keyboard, which leaves 116 below the bar of a phone on its side, the open card fits. A column reaches up beside
+// that bar, which takes 62 more, and has no room for its title then. Without the keyboard the title is there, also on the
+// lowest phone that has a column: 375, less the edge below.
+const _: () = assert!(ROW_AIR + ROW_OPEN <= 116 && TITLED > 116 + 62 && TITLED <= 375 - 21);
 // The words of a card start no further out than its corners allow.
 const _: () = assert!(PICTURE_INSET < CARD_RADIUS);
 // The words of an answer to tap stand below those of the question, and one of a single line has round ends.

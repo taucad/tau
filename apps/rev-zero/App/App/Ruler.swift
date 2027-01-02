@@ -129,10 +129,12 @@ enum Ruler {
             (seen, still) = (moves, moves == seen ? still + 1 : 0)
         }
         #if os(iOS)
+        await DemoRows.rest()
         // The same for the bar, whose buttons take their places after its title while a list or a panel beside it comes or goes.
-        for _ in 0 ..< 60 where !DemoBar.faults.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+        for _ in 0 ..< 60 where !(DemoBar.faults + DemoRows.faults).isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
         if !DemoBar.faults.isEmpty { DemoBar.report() }
-        var (count, faults) = (0, DemoHold.faults + DemoBar.faults)
+        var (count, faults) = (0, DemoHold.faults + DemoBar.faults + DemoRows.faults)
+        print("columns: \(DemoRows.count) rows beside the bar") // lint: allow read by CI
         #else
         var (count, faults) = (0, [String]())
         #endif

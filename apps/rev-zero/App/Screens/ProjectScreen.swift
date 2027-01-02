@@ -118,14 +118,15 @@ struct ProjectScreen: View {
     private var model: some View {
         ZStack {
             Theme.canvas.ignoresSafeArea()
-            if let visit { RoomLayer(visit: visit, document: document, bottomInset: covered).allowsHitTesting(isRoomOpen) }
+            if let visit { RoomLayer(visit: visit, document: document, bottomInset: covered, listsParts: listsParts).allowsHitTesting(isRoomOpen) }
             if let renderer = app.renderer {
                 ModelView(
                     document: document, renderer: renderer, lines: app.showsLines, grid: app.showsGrid,
                     isAway: visit?.needsViewer == false, isPictured: app.peek?.project == document.id,
-                    viewpoint: viewpoint, onSight: { [document] in document.isInSight = true }, bottomInset: covered
+                    viewpoint: viewpoint, onSight: { [document] in document.isInSight = true }, bottomInset: covered, listsParts: listsParts
                 )
                 .overlay { HandWords(desk: document.trial).allowsHitTesting(false) }
+                .overlay { PartNameTag(desk: document.trial, listsParts: listsParts, hasResult: document.check.isShown || document.sight?.cut != nil).allowsHitTesting(false) }
                 .overlay { CheckMark(desk: document.check).allowsHitTesting(false) }
                 .ignoresSafeArea()
                 .opacity(viewerOpacity)
@@ -206,6 +207,8 @@ struct ProjectScreen: View {
     /// Another project is on its way here and takes a while, and this one makes room for it.
     private var isLeaving: Bool { app.hidesLeft && app.goal != document.id }
 
+    /// The parts list is on the screen, over the model or beside it.
+    private var listsParts: Bool { app.panel == .parts && !(isPanelBeside && app.isAtSessions && app.agent.team != nil) }
     private var isCovered: Bool { app.panel != nil && !isTalking && !isPanelBeside }
     /// The conversation lies over the model on every screen.
     private var isTalking: Bool { app.panel == .conversation }

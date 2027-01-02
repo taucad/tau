@@ -9,6 +9,8 @@ struct RoomLayer: View {
     @Environment(AppModel.self) private var app
     /// Points covered by the bar or a panel's sheet.
     var bottomInset: CGFloat = 0
+    /// The parts list is open, and marks what is selected.
+    var listsParts = false
     private var room: Room { visit.room }
 
     var body: some View {
@@ -24,6 +26,7 @@ struct RoomLayer: View {
             (room.trial.desk, room.hand.desk) = (document.trial, document.trial)
             document.trial.roomHand = room.hand
         }
+        .onChange(of: listsParts, initial: true) { room.hand.listsParts = listsParts }
         .onChange(of: document.scene?.id, initial: true) { show() }
         .onChange(of: document.selection) { show() }
         .onChange(of: document.parts) { show() }
@@ -50,6 +53,7 @@ struct RoomLayer: View {
                 .accessibilityAction { if !room.isPlaced { room.setDown(with: camera) } }
             // Over a camera's picture all controls are dark.
             HandWords(desk: document.trial).environment(\.colorScheme, .dark).allowsHitTesting(false)
+            PartNameTag(desk: document.trial, listsParts: listsParts).environment(\.colorScheme, .dark).allowsHitTesting(false)
         }
         .ignoresSafeArea()
     }

@@ -485,7 +485,10 @@ final class Room {
         // The finger may rest on the glass while the phone moves. A joint waits for the finger, or a hand that trembles
         // with the phone would change the model.
         if hand.touch.physics { hand.follow() }
-        defer { mark() }
+        defer {
+            mark()
+            hand.name(isResting: false)
+        }
         glideOn(after: time)
         // Until ARKit knows where the phone is again, the model would be drawn in a wrong place.
         let isKnown = !isPlaced || camera.sense != .lost
@@ -864,9 +867,9 @@ extension Room: HandHolder {
         guard let camera else { return }
         guard isPlaced else { return setDown(with: camera) }
         guard let outlook, let scene else { return }
-        let part = scene.nearest(origin: outlook.eye, direction: outlook.way(point), tried: tried)?.instance
-        if part != nil { UISelectionFeedbackGenerator().selectionChanged() }
-        hand.desk?.document?.select(part)
+        let hit = scene.nearest(origin: outlook.eye, direction: outlook.way(point), tried: tried)
+        if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
+        _ = hand.pick(hit, at: point)
     }
 
     func remarked() { fill() }

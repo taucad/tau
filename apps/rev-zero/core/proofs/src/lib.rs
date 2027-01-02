@@ -244,6 +244,7 @@ mod part_seal;
 #[cfg(feature = "warehouse")]
 mod part_search;
 mod partners;
+mod pick;
 mod pasting;
 mod physics;
 mod question;

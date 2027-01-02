@@ -885,7 +885,7 @@ final class AgentSession {
                 let fault = if case TeamError.ended(_, let cause) = error { cause?.answerFault ?? .other } else { error.answerFault }
                 // The project's agents have let it rest already.
                 if team?.member(0)?.trouble == nil { app.models.rest(model, after: error) }
-                if isOfferedHere(fault: fault, isAuto: isAuto, hasAnswer: hasAnswer, hasPictures: !request.pictures.isEmpty) { standIn = app.models.standIn(pack) }
+                if isOfferedHere(isShown: app.showsDeviceModels, fault: fault, isAuto: isAuto, hasAnswer: hasAnswer, hasPictures: !request.pictures.isEmpty) { standIn = app.models.standIn(pack) }
             }
             await endPlacing()
             // The conversation keeps all of it, also after a stop.

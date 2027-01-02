@@ -2,6 +2,8 @@
 
 The assistant can be answered by a model that runs on the phone or iPad: Apple's built-in one, or one downloaded from Tau. The decisions are D90 to D95 in [the charter](charter.md).
 
+They are hidden until the person turns on "Models on this device" in Feature flags (D1130).
+
 ## Who answers
 
 `App/Agent/Providers.swift` picks a provider by the model's id. Each takes the request the app already makes and returns the `Reply` the loop already reads.

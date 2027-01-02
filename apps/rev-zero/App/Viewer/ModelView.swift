@@ -24,6 +24,8 @@ struct ModelView: ViewOfSystem {
     var onSight: () -> Void = {}
     /// Points covered by floating controls, so the model is centred in what is left.
     var bottomInset: CGFloat = 0
+    /// The parts list is open, and marks what is selected.
+    var listsParts = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var isCalm
 
@@ -41,8 +43,7 @@ struct ModelView: ViewOfSystem {
         let canvas = ModelCanvas(
             renderer: renderer,
             onShow: { [measurements = document.measurements] in measurements.showed(at: $0, run: $1, rate: $2) },
-            onDrawn: { [measurements = document.measurements] in measurements.drew(in: $0) },
-            onSelect: { [document] in document.selectForNow($0) }
+            onDrawn: { [measurements = document.measurements] in measurements.drew(in: $0) }
         )
         canvas.onSight = onSight
         viewpoint.canvas = canvas
@@ -55,6 +56,7 @@ struct ModelView: ViewOfSystem {
         canvas.isAway = isAway
         guard !isAway else { return }
         canvas.isPictured = isPictured && !isCalm
+        canvas.hand.listsParts = listsParts
         canvas.say(name: "Model of \(document.about.name)", state: document.check.field.map { "Coloured by \($0.name)" } ?? document.isolatedTitle.map { "\($0) shown alone" } ?? document.selectedTitle.map { "\($0) selected" })
         canvas.color(document.check.paint, bending: document.check.bending, cut: document.check.plane, from: document.check.look.cut.map { ViewDirection($0.side) }, around: document.check.surroundings)
         canvas.show(document.shown, selection: document.marked.selection, parts: document.marked.parts, look: document.look, sight: document.sight, palette: colorScheme == .dark ? .dark : .light, lines: lines, grid: grid)
@@ -102,8 +104,6 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     private let onShow: @MainActor @Sendable (Double, UUID, Int) -> Void
     /// How many milliseconds the graphics processor took for a picture.
     private let onDrawn: @MainActor @Sendable (Double) -> Void
-    /// Selects, and says how to take that back.
-    private let onSelect: (Instance?) -> () -> Void
     /// Called once, when the first picture with a model on it is drawn.
     var onSight: (() -> Void)?
     private(set) var scene: ModelScene?
@@ -232,13 +232,11 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     }
 
     init(
-        renderer: Renderer, onShow: @escaping @MainActor @Sendable (Double, UUID, Int) -> Void, onDrawn: @escaping @MainActor @Sendable (Double) -> Void,
-        onSelect: @escaping (Instance?) -> () -> Void
+        renderer: Renderer, onShow: @escaping @MainActor @Sendable (Double, UUID, Int) -> Void, onDrawn: @escaping @MainActor @Sendable (Double) -> Void
     ) {
         self.renderer = renderer
         self.onShow = onShow
         self.onDrawn = onDrawn
-        self.onSelect = onSelect
         super.init(frame: .zero, device: renderer.device)
         hand.holder = self
         delegate = self
@@ -487,6 +485,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             isStale = true
         }
         if let check, check.isShown { mark(for: check, isResting: isResting) }
+        hand.name(isResting: isResting)
         drawable.whenShown { [onShow, run, rate = preferredFramesPerSecond] in onShow($0, run, rate) }
         let commands = renderer.draw(
             drawing, leaving: leaving, camera: camera, palette: palette, scale: Float(density), targets: targets,
@@ -554,11 +553,11 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         // A tap would meet the half that is not drawn.
         guard sight?.cut == nil, !isOnlyTurned else { return }
         let ray = ray(at: point)
-        let hit = scene?.nearest(origin: ray.origin, direction: ray.direction, tried: tried)?.instance
+        let hit = scene?.nearest(origin: ray.origin, direction: ray.direction, tried: tried)
         #if os(iOS)
         if hit != nil { tick.selectionChanged() }
         #endif
-        takeBack = onSelect(hit)
+        takeBack = hand.pick(hit, at: point)
     }
 
     /// The camera as drawn, with the model centred above the floating controls.
@@ -946,6 +945,11 @@ nonisolated extension ModelScene {
             }
         }
         return nearest
+    }
+
+    /// All pieces that go by this name.
+    func pieces(named name: String?, beside: String?) -> [Int] {
+        build.instances.indices.filter { build.instances[$0].name == name && build.instances[$0].beside == beside }
     }
 
     /// What people call a part.

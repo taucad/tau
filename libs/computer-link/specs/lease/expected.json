@@ -1,0 +1,256 @@
+{
+  "configs": {
+    "ComputerLease.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I31 to LC-I35, LC-D23 to LC-D25, corrected"
+    },
+    "ComputerLease.target-live.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I32, LC-I33, LC-I35, LC-D24"
+    },
+    "ComputerLease.target-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LC-I31 to LC-I35, wider"
+    },
+    "ComputerLease.target-live-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LC-I32, LC-I33, LC-I35, LC-D24, wider"
+    },
+    "ComputerLease.mistake-no-grant.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingWithoutGrant"
+      },
+      "kind": "witness",
+      "ref": "LC-I31"
+    },
+    "ComputerLease.mistake-other-person.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingWithoutGrant"
+      },
+      "kind": "witness",
+      "ref": "LC-I31"
+    },
+    "ComputerLease.mistake-other-project.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingWithoutGrant"
+      },
+      "kind": "witness",
+      "ref": "LC-I31"
+    },
+    "ComputerLease.mistake-ended-grant.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingWithoutGrant"
+      },
+      "kind": "witness",
+      "ref": "LC-I31"
+    },
+    "ComputerLease.mistake-two-leases.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OneLiveLease"
+      },
+      "kind": "witness",
+      "ref": "LC-I32"
+    },
+    "ComputerLease.mistake-suspend-under-lease.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverAsleepUnderLease"
+      },
+      "kind": "witness",
+      "ref": "LC-I32"
+    },
+    "ComputerLease.mistake-trusts-record.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverAsleepUnderLease"
+      },
+      "kind": "witness",
+      "ref": "LC-I32, LC-D24 as first written"
+    },
+    "ComputerLease.mistake-lease-during-suspend.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverAsleepUnderLease"
+      },
+      "kind": "witness",
+      "ref": "LC-I32, LC-D24 as first written"
+    },
+    "ComputerLease.mistake-late-suspend.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverAsleepUnderLease"
+      },
+      "kind": "witness",
+      "ref": "LC-I32, LC-D24 as first written"
+    },
+    "ComputerLease.mistake-late-start.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RemovedStaysGone"
+      },
+      "kind": "witness",
+      "ref": "LC-I33, LC-D24 as first written"
+    },
+    "ComputerLease.mistake-no-cold-path.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "WakeLeadsToAwake"
+      },
+      "kind": "witness",
+      "ref": "LC-D24, LC-I32"
+    },
+    "ComputerLease.mistake-endless-lease.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ComesToRest"
+      },
+      "kind": "witness",
+      "ref": "LC-I32"
+    },
+    "ComputerLease.mistake-no-sleep-sent.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EndedLeaseSleeps"
+      },
+      "kind": "witness",
+      "ref": "LC-I32"
+    },
+    "ComputerLease.mistake-turn-after-removal.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoTurnAfterRemoval"
+      },
+      "kind": "witness",
+      "ref": "LC-I33"
+    },
+    "ComputerLease.mistake-revived.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RemovedStaysGone"
+      },
+      "kind": "witness",
+      "ref": "LC-I33"
+    },
+    "ComputerLease.mistake-told-too-early.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoWorkOnceTold"
+      },
+      "kind": "witness",
+      "ref": "LC-I33 as first written"
+    },
+    "ComputerLease.mistake-disk-left.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RemovedLeavesNoSignIn"
+      },
+      "kind": "witness",
+      "ref": "LC-I33"
+    },
+    "ComputerLease.mistake-disk-first.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RemovedLeavesNoSignIn"
+      },
+      "kind": "witness",
+      "ref": "LC-I33 as first written"
+    },
+    "ComputerLease.mistake-checkpoint-with-disk.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoCopyHoldsSignIn"
+      },
+      "kind": "witness",
+      "ref": "LC-I34"
+    },
+    "ComputerLease.mistake-checkpoint-with-image.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoCopyHoldsSignIn"
+      },
+      "kind": "witness",
+      "ref": "LC-I34 as first written"
+    },
+    "ComputerLease.mistake-used-template.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "TemplateNeverSignedIn"
+      },
+      "kind": "witness",
+      "ref": "LC-I34, LC-D23"
+    },
+    "ComputerLease.mistake-cap-at-wake-only.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverAboveCap"
+      },
+      "kind": "witness",
+      "ref": "LC-I35 as first written"
+    },
+    "ComputerLease.mistake-charged-tail.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverAboveCap"
+      },
+      "kind": "witness",
+      "ref": "LC-I35 as first written"
+    },
+    "ComputerLease.mistake-counted-twice.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ChargedOnce"
+      },
+      "kind": "witness",
+      "ref": "LC-I35"
+    },
+    "ComputerLease.mistake-machine-reports.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ChargedOnce"
+      },
+      "kind": "witness",
+      "ref": "LC-I35"
+    },
+    "ComputerLease.charter-sleep-image.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "SignInOnlyOnItsDisk"
+      },
+      "kind": "witness",
+      "ref": "LC-D25 as first written"
+    },
+    "ComputerLease.reach-works-again.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverWorksAgain"
+      },
+      "kind": "witness",
+      "ref": "LC-D24"
+    },
+    "ComputerLease.reach-removed-after-sign-in.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverToldAfterSignIn"
+      },
+      "kind": "witness",
+      "ref": "LC-I33"
+    },
+    "ComputerLease.reach-at-cap.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverAtCap"
+      },
+      "kind": "witness",
+      "ref": "LC-I35"
+    }
+  }
+}

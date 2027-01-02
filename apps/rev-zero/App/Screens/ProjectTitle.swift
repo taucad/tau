@@ -29,7 +29,7 @@ struct ProjectTitle: View {
         // CUSTOM: the system's own title menu can show neither the size nor that a build failed.
         MenuButton {
             if let failure = document.failure { Section("Not built") { Text(failure) } }
-            if let visit { roomItems(visit.room) } else { viewerItems }
+            if let visit { roomItems(visit.room) }
             if let goToRoom { Button("See it in the room", systemImage: "arkit", action: goToRoom).disabled(!document.hasModel) }
             if hasChanges { changes }
             Section {
@@ -45,6 +45,7 @@ struct ProjectTitle: View {
                         Button(CheckRow.title(for: document.check), systemImage: CheckRow.symbol) { check(nil) }
                     }
                 }
+                if visit == nil { viewMenu }
             }
             projectItems
         } label: {
@@ -111,13 +112,16 @@ struct ProjectTitle: View {
         }
     }
 
-    @ViewBuilder private var viewerItems: some View {
+    /// How the model is drawn. It is set once and then left, so it stands a step away, under the name it has in a menu bar.
+    private var viewMenu: some View {
         @Bindable var app = app
-        Section {
-            Toggle("Lines on edges", systemImage: "cube", isOn: $app.showsLines)
-            Toggle("Grid", systemImage: "grid", isOn: $app.showsGrid)
+        return Menu("View", systemImage: "eye") { // NATIVE
+            Group {
+                Toggle("Lines on edges", systemImage: "cube", isOn: $app.showsLines)
+                Toggle("Grid", systemImage: "grid", isOn: $app.showsGrid)
+            }
+            .menuActionDismissBehavior(.disabled)
         }
-        .menuActionDismissBehavior(.disabled)
     }
 
     private var projectItems: some View {

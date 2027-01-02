@@ -221,7 +221,6 @@ final class AppModel {
     }
     func turn(_ flag: FeatureFlag, on isOn: Bool) {
         if isOn { flags.insert(flag) } else { flags.remove(flag) }
-        if flag == .syncing { Task { await syncAll() } }
     }
     /// Whether the app speaks of models on this device. A choice made while it did still counts.
     var showsDeviceModels: Bool { flags.contains(.deviceModels) }
@@ -847,12 +846,12 @@ final class AppModel {
 
     // MARK: - Other devices
 
-    /// The account whose cloud keeps the projects, if the person wants that.
+    /// The account whose cloud keeps the projects: whoever is signed in (D1470).
     private var cloudOwner: String? {
         #if DEBUG
         if let pretended { return pretended }
         #endif
-        return flags.contains(.syncing) && account.isSignedIn ? account.id : nil
+        return account.isSignedIn ? account.id : nil
     }
 
     #if DEBUG
@@ -927,7 +926,7 @@ final class AppModel {
         return try await store.partsSource(of: project.id, named: project.name, as: TauPlace.id(of: project))
     }
 
-    /// Somebody signed in or out, or changed their mind about it.
+    /// Somebody signed in or out.
     func syncAll() async {
         // Versions have the account's name in them, which older versions of the app did not keep.
         if account.isSignedIn, account.id == nil { await account.loadName() }

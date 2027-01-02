@@ -19,6 +19,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .github: .github
         case .models: .deviceModels
         case .signatures: .signatures
+        case .speed: .debugging
         default: nil
         }
     }

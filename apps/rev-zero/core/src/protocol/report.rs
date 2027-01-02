@@ -117,20 +117,20 @@ pub fn picture_line(line: &[u8]) -> Option<(Range<usize>, Range<usize>)> {
 pub enum ReportLink {
     Ready,
     SignIn,
-    Syncing,
-    /// The project is not kept in Tau Cloud, and nothing the person turns on changes that.
+    /// Tau Cloud has it once it was open while somebody was signed in.
+    NotYet,
+    /// It came out of a repository, and is shown to others from there.
     Elsewhere,
 }
 
 /// `is_from_elsewhere` is a project out of a repository, `is_kept` one that Tau Cloud has.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn report_link(is_from_elsewhere: bool, is_kept: bool, is_signed_in: bool, is_syncing: bool) -> ReportLink {
-    match (is_from_elsewhere, is_kept, is_signed_in, is_syncing) {
+pub fn report_link(is_from_elsewhere: bool, is_kept: bool, is_signed_in: bool) -> ReportLink {
+    match (is_from_elsewhere, is_kept, is_signed_in) {
         (true, ..) => ReportLink::Elsewhere,
         (_, true, ..) => ReportLink::Ready,
-        (_, _, false, _) => ReportLink::SignIn,
-        (_, _, _, false) => ReportLink::Syncing,
-        _ => ReportLink::Elsewhere,
+        (_, _, false) => ReportLink::SignIn,
+        _ => ReportLink::NotYet,
     }
 }
 

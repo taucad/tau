@@ -29,3 +29,7 @@ A fault that depends on one model could not be looked into, because the model an
 The account is not in the folder, and nothing is read from anywhere else. The one thing in it about other projects is the list of them that an assistant is told, which an unfinished turn keeps, so those lines are taken out. The page says what is in the zip before it can be shared, and nothing leaves the device unless the person shares it.
 
 To look into one, copy `project` from the zip into the app's `Projects` folder under the id in `about.json`.
+
+## D1471: The Speed page is in the settings only while Debugging is on
+
+The owner asked for it. Its figures help whoever looks into a slow model, and mean little to everybody else. What it reports is counted whether the switch is on or off, so a report also covers the time before.

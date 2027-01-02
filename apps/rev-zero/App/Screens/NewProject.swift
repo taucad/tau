@@ -12,7 +12,7 @@ struct NewProject: View {
                 // At its own size, where every pixel of it is two points, or at half of it. It is this screen's title.
                 Wordmark(height: isLow ? Wordmark.large / 2 : Wordmark.large)
                     .padding(.bottom, Theme.gap)
-                Text("Describe a thing. Get a model you can turn, resize and print.")
+                Text("Describe a thing. Get a model you can turn, resize and build.")
                     .styled(.title)
                 Guidance()
             }
@@ -45,7 +45,7 @@ private struct Guidance: View {
     private static let asking = [
         Hint(title: "What it is for", symbol: "target", words: "What it does, where it goes, and what it has to hold or fit."),
         Hint(title: "The sizes you know", symbol: "ruler", words: "With their unit, such as 80 mm. Measure what it has to fit."),
-        Hint(title: "How it will be made", symbol: "hammer", words: "3D printed, bent from sheet metal, milled or built from wood, and in which material."),
+        Hint(title: "How it will be made", symbol: "hammer", words: "Bent from sheet metal, milled, 3D printed or built from wood, and in which material."),
         Hint(title: "What moves", symbol: "gearshape.2", words: "What opens, slides, turns or comes apart."),
         Hint(title: "How it should look", symbol: "paintbrush", words: "A style, a colour or a finish. You can add a photo too."),
     ]
@@ -59,7 +59,7 @@ private struct Guidance: View {
         #if os(iOS)
         all.append(Hint(title: "Show it in your room", symbol: "arkit", words: "At its true size, through the camera."))
         #endif
-        all.append(Hint(title: "Get it made", symbol: "printer", words: "Share a file for a 3D printer, or see what to buy and make."))
+        all.append(Hint(title: "Build it", symbol: "wrench.and.screwdriver", words: "Share a file for a machine or a workshop, or see what to buy and make."))
         return all
     }()
 
@@ -69,7 +69,7 @@ private struct Guidance: View {
             card(Self.asking)
             VStack(alignment: .leading, spacing: 4) {
                 Text("All in one request").styled(.detail)
-                Text("“A wall hook for a 5 kg bag with a 40 mm strap. 3D printed in PETG, with two holes for 4 mm screws and soft edges.”").styled(.words)
+                Text("“A wall hook for a 5 kg bag with a 40 mm strap. Bent from 3 mm steel, with two holes for 4 mm screws and rounded corners.”").styled(.words)
             }
             .accessibilityElement(children: .combine)
             .padding(.horizontal, Theme.pad)

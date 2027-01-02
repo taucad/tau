@@ -58,7 +58,13 @@ describe('release check count', () => {
   it('should send eight closed fields and nothing of the model', () => {
     const capture = vi.fn<Analytics['capture']>();
     const glass = programOf(`${examples}drinking-glass`);
-    const program = { ...glass, producer: { ...glass.producer, kernelVersion: '1.12.0', lift: 'brep-lift/0' } };
+    // A guard that quotes the script, as its producer may name one.
+    const quoting = { reg: 0, margin: 0, slots: [], source: 'script', name: 'p.wallThickness <= 0 is false' } as const;
+    const program = {
+      ...glass,
+      guards: [...glass.guards, quoting],
+      producer: { ...glass.producer, kernelVersion: '1.12.0', lift: 'brep-lift/1' },
+    };
     recordReleaseCheck(
       { capture },
       { source, check: { outcome: 'differs', maxError: 0.02 }, program, slowestStep: 40, slowestWarmStep: 9 },
@@ -75,14 +81,12 @@ describe('release check count', () => {
           slowest_step_ms: 'over-33',
           slowest_step_after_30_ms: 'to-16',
           kernel_version: '1.12.0',
-          lift_version: 'brep-lift/0',
+          lift_version: 'brep-lift/1',
         },
       ],
     ]);
     /* eslint-enable @typescript-eslint/naming-convention -- restore application naming rules. */
-    // The program's guards do quote the script, so the promise is not an empty one.
     const sent = JSON.stringify(capture.mock.calls);
-    expect(program.guards.some(({ name }) => name?.includes('wallThickness'))).toBe(true);
     for (const { pointer } of program.slots) {
       expect(sent).not.toContain(pointer.slice(1));
     }

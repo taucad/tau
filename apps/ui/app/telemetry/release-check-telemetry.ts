@@ -90,7 +90,7 @@ export const angleTolerance = 1e-6;
 const stepEdges = [4, 8, 16, 33] as const;
 const stepNames = ['to-4', 'to-8', 'to-16', 'to-33', 'over-33'] as const;
 
-/** A release such as `1.12.0` or `1.12.0-beta.4`, and the lift's own `brep-lift/0`. */
+/** A release such as `1.12.0` or `1.12.0-beta.4`, and the lift's own `brep-lift/1`. */
 const versionPattern = /^(?:\d{1,4}\.){2}\d{1,4}(?:-[a-z]{1,10}\.\d{1,4})?$/;
 const liftPattern = /^brep-lift\/\d{1,4}$/;
 const closedVersion = (version: string | undefined, pattern: RegExp): string =>

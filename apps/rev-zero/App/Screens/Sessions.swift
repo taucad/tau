@@ -336,18 +336,17 @@ private struct SessionTitle: View {
     }
 
     private var face: some View {
-        // On a narrow screen the model goes first, then the sign. The title is cut last.
+        // On a narrow screen the sign goes first. The title is cut last.
         ViewThatFits(in: .horizontal) {
-            words(hasSign: true, hasModel: true)
-            words(hasSign: true, hasModel: false)
-            words(hasSign: false, hasModel: false)
+            words(hasSign: true)
+            words(hasSign: false)
         }
         .titlePill(answers: !session.tasks.isEmpty)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func words(hasSign: Bool, hasModel: Bool) -> some View {
+    private func words(hasSign: Bool) -> some View {
         HStack(spacing: 6) {
             // One at rest has no sign, and here no column to keep.
             if hasSign, team.standing(of: session) != .open(status: .idle) { SessionSymbol(team: team, session: session) }
@@ -355,7 +354,6 @@ private struct SessionTitle: View {
             if !session.tasks.isEmpty {
                 Text("\(session.tasks.count { $0.state == .done })/\(session.tasks.count)").styled(.count)
             }
-            if hasModel, session.role == .thread { Text(team.modelTitle(of: session)).styled(.count).lineLimit(1) }
         }
     }
 }

@@ -81,10 +81,10 @@ final class FlyingPicture: UIView {
     required init?(coder: NSCoder) { nil }
 
     /// As large as `room`, and not yet in its place. `isSmall` is as it looks in a conversation.
-    func fill(_ room: CGSize, cornerRadius: CGFloat, showsTop: Bool, isSmall: Bool) {
+    func fill(_ room: CGSize, cornerRadius: CGFloat, line: CGFloat, showsTop: Bool, isSmall: Bool) {
         bounds.size = room
         layer.cornerRadius = cornerRadius
-        layer.borderWidth = isSmall ? 1 : 0
+        layer.borderWidth = line
         let whole = slideFilling(picture: size, room: SlideSize(width: room.width, height: room.height))
         for part in [picture, drawn] {
             part.bounds.size = CGSize(width: whole.width, height: whole.height)

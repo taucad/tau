@@ -170,6 +170,14 @@ final class Slideshow: UIPageViewController, UIPageViewControllerDataSource, UIP
         bar?.view.alpha = slides.hasBar ? barShare : 0
     }
 
+    /// Off its ground the picture has the corners and the line of a small one, without which a white one has no end on a white page.
+    private func edge(_ share: CGFloat) {
+        guard let layer = page?.sheet.layer else { return }
+        layer.masksToBounds = true
+        layer.borderColor = UIColor(Theme.line).resolvedColor(with: traitCollection).cgColor
+        (layer.cornerRadius, layer.borderWidth) = (Theme.pictureRadius * share, share)
+    }
+
     /// The picture on its way, over the ground and under the row at the top. Somebody who wants less motion gets none of it.
     private func flying(_ home: PictureSource.Place?) -> (picture: FlyingPicture, home: PictureSource.Place)? {
         guard let home, let page, let image = page.image, !UIAccessibility.isReduceMotionEnabled else { return nil }
@@ -192,14 +200,14 @@ final class Slideshow: UIPageViewController, UIPageViewControllerDataSource, UIP
             return
         }
         let small = home.convert(home.bounds, to: view)
-        flying.fill(small.size, cornerRadius: home.cornerRadius, showsTop: home.showsTop, isSmall: true)
+        flying.fill(small.size, cornerRadius: home.cornerRadius, line: 1, showsTop: home.showsTop, isSmall: true)
         flying.center = CGPoint(x: small.midX, y: small.midY)
         flying.layoutIfNeeded()
         PicturesOut.shared.name = name(at: slides.place)
         let rest = page.rest(in: view.bounds)
         _ = PictureFlight.move(flying, to: CGPoint(x: rest.midX, y: rest.midY)) { [self] in
             surround(ground: 1, bar: 1)
-            flying.fill(rest.size, cornerRadius: 0, showsTop: false, isSmall: false)
+            flying.fill(rest.size, cornerRadius: 0, line: 0, showsTop: false, isSmall: false)
         } done: {
             page.scroll.isHidden = false
             flying.removeFromSuperview()
@@ -221,13 +229,14 @@ final class Slideshow: UIPageViewController, UIPageViewControllerDataSource, UIP
             return
         }
         let now = page.sheet.convert(page.sheet.bounds, to: view)
-        flying.fill(now.size, cornerRadius: 0, showsTop: false, isSmall: false)
+        let (edge, scale) = (page.sheet.layer, page.scroll.transform.a)
+        flying.fill(now.size, cornerRadius: edge.cornerRadius * scale, line: edge.borderWidth * scale, showsTop: false, isSmall: false)
         flying.center = CGPoint(x: now.midX, y: now.midY)
         flying.layoutIfNeeded()
         let small = home.convert(home.bounds, to: view)
         _ = PictureFlight.move(flying, to: CGPoint(x: small.midX, y: small.midY), at: speed) { [self] in
             surround(ground: 0, bar: 0)
-            flying.fill(small.size, cornerRadius: home.cornerRadius, showsTop: home.showsTop, isSmall: true)
+            flying.fill(small.size, cornerRadius: home.cornerRadius, line: 1, showsTop: home.showsTop, isSmall: true)
         } done: {
             PicturesOut.shared.name = nil
             // SwiftUI draws the small one with its next frame, and until then this one stands there.
@@ -288,6 +297,7 @@ final class Slideshow: UIPageViewController, UIPageViewControllerDataSource, UIP
             tx: slideShift(moved: right, fromMiddle: held.grip.dx, scale: look.scale), ty: slideShift(moved: down, fromMiddle: held.grip.dy, scale: look.scale)
         )
         surround(ground: look.ground, bar: look.bar)
+        edge(1 - look.bar)
     }
 
     func letGo(at speed: CGVector) {
@@ -310,6 +320,7 @@ final class Slideshow: UIPageViewController, UIPageViewControllerDataSource, UIP
         settling = PictureFlight.move(scroll, to: middle, at: speed) { [self] in
             scroll.transform = .identity
             surround(ground: 1, bar: 1)
+            edge(0)
         } done: { [weak self] in self?.settling = [] }
     }
 

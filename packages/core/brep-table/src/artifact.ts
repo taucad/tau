@@ -5,7 +5,14 @@
  * package's.
  */
 
-import type { ScalarGuard, ScalarIssueCode, ScalarProgram, ScalarSlot, ScalarStructural } from '@taucad/scalar-core';
+import type {
+  ScalarGuard,
+  ScalarName,
+  ScalarIssueCode,
+  ScalarProgram,
+  ScalarSlot,
+  ScalarStructural,
+} from '@taucad/scalar-core';
 
 import type { TableIssueCode } from '#issues.js';
 import type { FaceTable } from '#table.js';
@@ -127,6 +134,7 @@ type Untraced = Readonly<{
   program?: undefined;
   outputs?: undefined;
   guards?: undefined;
+  names?: undefined;
   solves?: undefined;
   checked?: undefined;
   notLifted?: undefined;
@@ -160,6 +168,8 @@ export type TracedArtifact = ArtifactBase &
     outputs: readonly ArtifactOutput[];
     /** Each guard's optional `name` is the header's `guardNames` entry. */
     guards: readonly ScalarGuard[];
+    /** What bounds the rounding of single registers. Without it every step goes to the kernel. */
+    names?: readonly ScalarName[];
     solves?: readonly ArtifactSolve[];
     checked: ArtifactChecked;
     /** Float words kept from the base table, counted by reason. */
@@ -182,6 +192,9 @@ export type ParametricArtifact = TableArtifact | AnchorsArtifact | TracedArtifac
 export type ParametricInput<A extends ParametricArtifact = ParametricArtifact> = A extends unknown
   ? Omit<A, 'table' | 'structure'> & Readonly<{ table: Uint8Array<ArrayBuffer> | FaceTable }>
   : never;
+
+/** The kinds of a name record's first word, by code. Its registers follow, in the order listed, and zeros. */
+export const nameKinds = ['given', 'turn', 'solved'] as const;
 
 /** Output word 1: bits 0 to 3 the target, bit 4 `angle`, bits 8 to 15 the section. */
 export const outputBits = { targetMask: 0xf, angle: 0x10, sectionShift: 8, sectionMask: 0xff_00 } as const;

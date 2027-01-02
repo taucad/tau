@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
-import type { ScalarGuard, ScalarProgram, ScalarSlot, ScalarStructural } from '@taucad/scalar-core';
+import type { ScalarGuard, ScalarName, ScalarProgram, ScalarSlot, ScalarStructural } from '@taucad/scalar-core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { artifactIssueCodes } from '#artifact.js';
@@ -133,6 +133,35 @@ describe('writeParametricArtifact and readParametricArtifact', () => {
     const { surface, lines } = artifact.table.header.blocks;
     const blockEnd = Math.max(surface.offset + surface.length, lines ? lines.offset + lines.length : 0);
     expect(program.every((entry) => entry.offset >= blockEnd)).toBe(true);
+  });
+
+  it('round-trips the names, and leaves their section out where there are none', () => {
+    const section = (input: ParametricInput) => {
+      const written = writeParametricArtifact(input);
+      const read = readParametricArtifact(written.ok ? written.value : new Uint8Array());
+      expect(read.issues).toEqual([]);
+      return read.ok
+        ? [read.value.names, read.value.table.header.sections.some((entry) => entry.name === 'names')]
+        : undefined;
+    };
+    const names: ScalarName[] = [
+      { name: 'given', reg: 2 },
+      { name: 'turn', reg: 4, angle: 2, branch: 3 },
+    ];
+    expect(section({ ...tracedCubeInput(), names })).toEqual([names, true]);
+    const { names: none, ...nameless } = tracedCubeInput();
+    expect(section(tracedCubeInput())).toEqual([none, true]);
+    expect(section(nameless)).toEqual([undefined, false]);
+  });
+
+  it.each([
+    ['an unknown kind', 0, 3],
+    ['a word after the registers of a given number', 2, 1],
+  ])('refuses a name with %s', (_name, word, value) => {
+    const bytes = encodeParametricArtifact({ ...tracedCubeInput(), names: [{ name: 'given', reg: 2 }] });
+    // The names are the last section, one record of 32 bytes.
+    new DataView(bytes.buffer).setUint32(bytes.byteLength - 32 + word * 4, value, true);
+    expect(codes(readParametricArtifact(bytes))).toEqual(['PROGRAM_INVALID']);
   });
 
   it('writes capability table and anchors with no program sections', () => {
@@ -288,6 +317,7 @@ describe('writeParametricArtifact and readParametricArtifact', () => {
       { guards: [{ reg: 4, margin: 1e-4, source: 'rule', slots: [2 ** 32] }] },
       'GUARD_INVALID',
     ],
+    ['a fractional register of a name', { names: [{ name: 'given', reg: 1.5 }] }, 'PROGRAM_INVALID'],
   ] as const)('refuses to write %s before encoding it', (_name, change, code) => {
     const written = writeParametricArtifact({ ...tracedCubeInput(), ...change } as unknown as ParametricInput);
     expect(codes(written)).toEqual([code]);

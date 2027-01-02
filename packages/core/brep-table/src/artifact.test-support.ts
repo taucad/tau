@@ -4,7 +4,7 @@
  */
 
 import { createScalarProgramBuilder } from '@taucad/scalar-core';
-import type { ScalarProgram } from '@taucad/scalar-core';
+import type { ScalarName, ScalarProgram } from '@taucad/scalar-core';
 
 import type { ParametricInput, ParametricIssueCode, TracedArtifact } from '#artifact.js';
 import { encodeParametricArtifact } from '#artifact-write.js';
@@ -39,6 +39,7 @@ export function tracedCubeInput(): TracedInput {
       { reg: shift, instance: 0, component: 9 },
     ],
     guards: [{ reg: positive, margin: 1e-4, source: 'rule', slots: [0], name: 'width-positive' }],
+    names: [],
     checked: { base: { maxWordError: 0, words: 3 } },
     notLifted: { 'no-rule': 2 },
   };
@@ -85,12 +86,28 @@ const constants = (count: number): ScalarProgram => ({
   constants: Float64Array.of(0),
 });
 
-/** Valid artifacts, one a capability. */
+/** One name of each kind, over the registers of a program of ten. */
+const oneOfEach = (input: Record<string, unknown>): void => {
+  input['program'] = constants(10);
+  input['names'] = [
+    { name: 'given', reg: 0 },
+    { name: 'turn', reg: 3, angle: 1, branch: 4 },
+    { name: 'solved', point: [5, 6, 7], limit: 2, residual: 8, isolation: 9, equations: 4 },
+  ] satisfies ScalarName[];
+};
+
+/** Valid artifacts, one a capability, and a traced one with names. */
 export const artifactPositiveCorpus: readonly ArtifactCorpusEntry[] = [
   {
     name: 'traced-cube',
     description: 'A traced cube: one slot, three outputs (face box word, frame word, instance translation), one guard',
     bytes: () => encodeParametricArtifact(tracedCubeInput()),
+    code: undefined,
+  },
+  {
+    name: 'traced-names',
+    description: 'A traced cube with the optional names section: a given number, an angle and a solved point',
+    bytes: () => traced(oneOfEach),
     code: undefined,
   },
   {
@@ -187,6 +204,16 @@ export const artifactNegativeCorpus: readonly ArtifactCorpusEntry[] = [
         input['program'] = { ops: Uint8Array.of(1, 2), args: Uint32Array.of(0, 0, 1), constants: new Float64Array(0) };
         input['outputs'] = [{ reg: 0, part: 0, section: 'faces', word: 8 }];
         input['guards'] = [];
+      }),
+  },
+  {
+    name: 'names-invalid',
+    description: 'A name of register 10 of 10',
+    code: 'PROGRAM_INVALID',
+    bytes: () =>
+      traced((input) => {
+        oneOfEach(input);
+        input['names'] = [{ name: 'given', reg: 10 }];
       }),
   },
   {

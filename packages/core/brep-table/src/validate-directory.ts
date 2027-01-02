@@ -12,6 +12,7 @@ import {
   faceTableLimits,
   faceTableMagic,
   none,
+  optionalProgramSection,
   partIdSections,
   partLineSections,
   partSurfaceSections,
@@ -72,7 +73,9 @@ export function expectedSections(
   }
   if (program) {
     for (const name of programSections) {
-      add(name, -1, 'host');
+      if (name !== optionalProgramSection || header.sections.some((entry) => entry.name === name)) {
+        add(name, -1, 'host');
+      }
     }
   }
   return expected;

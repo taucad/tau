@@ -5,17 +5,18 @@
  * container, the capability rules, slots, outputs and the output and section-byte caps (PA-1).
  */
 
-import { scalarReasons, validateScalarGuards, validateScalarProgram } from '@taucad/scalar-core';
+import { scalarReasons, validateScalarGuards, validateScalarNames, validateScalarProgram } from '@taucad/scalar-core';
 import type {
   ScalarGuard,
   ScalarIssue,
   ScalarLevel,
+  ScalarName,
   ScalarProgram,
   ScalarSlot,
   ScalarStructural,
 } from '@taucad/scalar-core';
 
-import { artifactRule, guardSources, outputBits, outputSections } from '#artifact.js';
+import { artifactRule, guardSources, nameKinds, outputBits, outputSections } from '#artifact.js';
 import type {
   ArtifactChecked,
   ArtifactOutput,
@@ -295,7 +296,7 @@ function* decodeArtifact(header: Record<string, unknown>, table: FaceTable): Ste
     return { value: { ...base, capability: capability as 'table' }, issues };
   }
   const entries = new Map<string, SectionEntry>(table.header.sections.map((entry) => [entry.name, entry]));
-  const total = programSections.reduce((sum, name) => sum + entries.get(name)!.length, 0);
+  const total = programSections.reduce((sum, name) => sum + (entries.get(name)?.length ?? 0), 0);
   if (total > parametricLimits.programSectionBytes) {
     issues.push(
       issueOf(
@@ -313,6 +314,7 @@ function* decodeArtifact(header: Record<string, unknown>, table: FaceTable): Ste
   const outputs = yield* checkOutputs(sections.outputs, program.ops.length, table, issues);
   yield;
   const guards = checkGuards(sections, header['guardNames'] as string[] | undefined, program, slots.length, issues);
+  const names = entries.has('names') ? checkNames(sections.names, program.ops.length, issues) : undefined;
   return {
     value: {
       ...base,
@@ -320,6 +322,7 @@ function* decodeArtifact(header: Record<string, unknown>, table: FaceTable): Ste
       program,
       outputs,
       guards,
+      ...(names ? { names } : {}),
       checked: header['checked'] as ArtifactChecked,
       ...(header['solves'] === undefined ? {} : { solves: header['solves'] as ArtifactSolve[] }),
       ...(header['notLifted'] === undefined ? {} : { notLifted: header['notLifted'] as Record<string, number> }),
@@ -445,7 +448,7 @@ const programSectionBytes = (
 ): Record<ProgramSection, Uint8Array<ArrayBuffer>> => {
   const start = table.bytes.byteOffset + table.bodyOffset;
   const copy = (name: ProgramSection): Uint8Array<ArrayBuffer> => {
-    const entry = entries.get(name)!;
+    const entry = entries.get(name) ?? { offset: 0, length: 0 };
     return new Uint8Array(table.bytes.buffer.slice(start + entry.offset, start + entry.offset + entry.length));
   };
   return Object.fromEntries(programSections.map((name) => [name, copy(name)])) as Record<
@@ -720,4 +723,38 @@ const checkGuards = (
     ...scalarIssues(validateScalarGuards(guards, program.ops.length, slotCount), artifactRule.guards, 'guards'),
   );
   return guards;
+};
+
+/** Names: the records, each with zeros after its registers, then `validateScalarNames`. */
+const checkNames = (bytes: Uint8Array<ArrayBuffer>, registers: number, issues: Issue[]): ScalarName[] => {
+  const words = new Uint32Array(bytes.buffer);
+  const names: ScalarName[] = [];
+  for (let at = 0; at < words.length; at += 8) {
+    const [kind, a, b, c, limit, residual, isolation, equations] = words.subarray(at, at + 8) as unknown as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    const name = nameKinds[kind];
+    const used = name === 'given' ? 2 : name === 'turn' ? 4 : 8;
+    if (name === undefined || words.subarray(at + used, at + 8).some((word) => word !== 0)) {
+      const message = `name ${at / 8}: kind ${kind} or its zeros`;
+      issues.push(issueOf('PROGRAM_INVALID', artifactRule.program, message, { section: 'names', word: at }));
+      return [];
+    }
+    names.push(
+      name === 'given'
+        ? { name, reg: a }
+        : name === 'turn'
+          ? { name, reg: a, angle: b, branch: c }
+          : { name, point: [a, b, c], limit, residual, isolation, equations },
+    );
+  }
+  issues.push(...scalarIssues(validateScalarNames(names, registers), artifactRule.program, 'names'));
+  return names;
 };

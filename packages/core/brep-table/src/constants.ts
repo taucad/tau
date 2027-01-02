@@ -235,7 +235,11 @@ export const programSections = [
   'outputs',
   'guards',
   'guardSlots',
+  'names',
 ] as const;
+
+/** The program section an artifact may leave out. A program without it is never drawn: nothing bounds its rounding. */
+export const optionalProgramSection = 'names';
 
 /**
  * A program section of a parametric artifact.
@@ -282,6 +286,7 @@ export const sectionInfo: Readonly<Record<SectionName, { element: SectionElement
   // Four u32 then an f64 margin (parametric-v0.md § 6): its 8-byte alignment holds because a record is 24 bytes.
   guards: { element: 'mixed32', recordBytes: 24 },
   guardSlots: { element: 'u32', recordBytes: 4 },
+  names: { element: 'u32', recordBytes: 32 },
 };
 
 /**

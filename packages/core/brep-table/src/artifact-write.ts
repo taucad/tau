@@ -5,7 +5,9 @@
  * at most once: its records are not checked again inside the artifact, which holds them unchanged.
  */
 
-import { artifactRule, guardSources, outputBits, outputSections } from '#artifact.js';
+import { validateScalarNames } from '@taucad/scalar-core';
+import type { ScalarName } from '@taucad/scalar-core';
+import { artifactRule, guardSources, nameKinds, outputBits, outputSections } from '#artifact.js';
 import type { ArtifactOutput, ParametricInput, ParametricIssueCode } from '#artifact.js';
 import { readArtifactSteps } from '#artifact-read.js';
 import { faceTableMagic, parametricFormat, prefixBytes, prefixVersion, sectionInfo } from '#constants.js';
@@ -104,6 +106,26 @@ export function encodeGuards(
 }
 
 /**
+ * Encodes names as records of 8 `u32` words: the kind, its registers, and zeros.
+ *
+ * @param names - The names.
+ * @returns The `names` section.
+ */
+export function encodeNames(names: readonly ScalarName[]): Uint32Array {
+  const words = new Uint32Array(names.length * 8);
+  for (const [index, name] of names.entries()) {
+    const registers =
+      name.name === 'solved'
+        ? [...name.point, name.limit, name.residual, name.isolation, name.equations]
+        : name.name === 'turn'
+          ? [name.reg, name.angle, name.branch]
+          : [name.reg];
+    words.set([nameKinds.indexOf(name.name), ...registers], index * 8);
+  }
+  return words;
+}
+
+/**
  * Lays out a `TPA0` container without validating it: what `writeParametricArtifact` writes before its check. For
  * tests that need an artifact the validator refuses. The table must read as a `TFT1` table.
  *
@@ -140,6 +162,9 @@ function* encodeSteps(input: ParametricInput | LooseInput): Steps<Uint8Array<Arr
       ['guards', guards.guards],
       ['guardSlots', bytesOf(guards.guardSlots)],
     );
+    if (loose['names'] !== undefined) {
+      sectionBytes.push(['names', bytesOf(encodeNames(loose['names'] as readonly ScalarName[]))]);
+    }
   }
   let cursor = tableBody.byteLength;
   const placed: Array<{ entry: SectionEntry; bytes: Uint8Array<ArrayBuffer> }> = sectionBytes.map(([name, bytes]) => {
@@ -202,7 +227,7 @@ function* encodeSteps(input: ParametricInput | LooseInput): Steps<Uint8Array<Arr
 const isWord = (value: unknown): boolean =>
   Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 0xff_ff_ff_ff;
 
-/** Output and guard fields the binary records hold as `u32`, checked before they are encoded (a `u32` store wraps). */
+/** Output, guard and name fields the binary records hold as `u32`, checked before they are encoded (a `u32` store wraps). */
 const fieldIssues = (input: ParametricInput): Array<ContractIssue<ParametricIssueCode>> => {
   if (input.capability !== 'traced') {
     return [];
@@ -234,6 +259,9 @@ const fieldIssues = (input: ParametricInput): Array<ContractIssue<ParametricIssu
         word: index * 6,
       });
     }
+  }
+  for (const { code, message } of validateScalarNames(input.names ?? [], input.program.ops.length)) {
+    issues.push({ code, rule: artifactRule.program, message, section: 'names' });
   }
   return issues;
 };

@@ -6,6 +6,11 @@
       "codes": []
     },
     {
+      "name": "traced-names",
+      "description": "A traced cube with the optional names section: a given number, an angle and a solved point",
+      "codes": []
+    },
+    {
       "name": "table-cube",
       "description": "The cube at capability table: the width slot structural with no-trace, no program sections",
       "codes": []
@@ -55,6 +60,11 @@
     {
       "name": "program-invalid",
       "description": "Instruction 1 (add) reads register 1, which it writes",
+      "codes": ["PROGRAM_INVALID"]
+    },
+    {
+      "name": "names-invalid",
+      "description": "A name of register 10 of 10",
       "codes": ["PROGRAM_INVALID"]
     },
     {

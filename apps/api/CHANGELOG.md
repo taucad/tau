@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0 (2027-01-02)
+
+### Features
+
+- feat(runtime): add a USD kernel that places parts from every other kernel (#4470) (d3869ec51)
+
 ## 0.25.0 (2026-12-31)
 
 ### Features

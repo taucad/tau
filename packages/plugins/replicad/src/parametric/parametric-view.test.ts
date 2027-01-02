@@ -125,6 +125,13 @@ const sources: Record<string, string> = {
       drawRoundedRectangle(p.width, 12, 2).sketchOnPlane().extrude(6).translate([p.shift, 0, 3]).rotate(p.turn),
     ];
   `,
+  'posed-third.ts': `
+    import { drawRoundedRectangle } from 'replicad';
+    export const defaultParams = { width: 20, shift: 5 };
+    export default (p: typeof defaultParams) => [
+      drawRoundedRectangle(p.width, 12, 2).sketchOnPlane().extrude(6).translate([p.shift / 3 + 1, 0, 3]),
+    ];
+  `,
   // `raise > 0` is false at 0 and stays false below: the base stands on the edge of the test.
   'held.ts': `
     import { drawRoundedRectangle } from 'replicad';
@@ -469,6 +476,16 @@ describe('levels never fail a build', () => {
     expect(calls.comparisons.at(-1)).toMatchObject({ demoted: [] });
     expect(calls.comparisons.at(-1)!.words).toBeGreaterThan(100);
     expect(calls.comparisons.at(-1)!.maxWordError).toBeLessThan(1e-9);
+  });
+
+  it('carries the names of both programs, and draws by no artifact that says nothing of them', async () => {
+    const artifact = await tracedOf('posed-third.ts');
+    expect(artifact.producer.lift).toBe('brep-lift/1');
+    expect(artifact.names?.some(({ name }) => name === 'given')).toBe(true);
+    expect(validateScalarNames(artifact.names!, artifact.program.ops.length)).toEqual([]);
+    expect(planPreview(artifact, { '/shift': 9 }).lane).toBe('program');
+    const { names: _names, ...silent } = artifact;
+    expect(planPreview(silent, { '/shift': 9 })).toEqual({ lane: 'kernel', causes: [{ cause: 'rounding' }] });
   });
 
   it('demotes a pose the kernel does not confirm', async () => {

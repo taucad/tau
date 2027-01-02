@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! Paths in space, and the frame that travels along them.
 //!
 //! A path is a row of straight lines, arcs and smooth curves. The frame on it turns
@@ -455,12 +456,17 @@ impl<T: Real> Track<T> {
     /// The span at `v` and the place in it.
     pub fn locate(&self, layer: usize, v: f64) -> (&Span<T>, f64) {
         let spans = &self.layers[layer];
-        let breaks = self.breaks(layer);
-        let i = (1..spans.len())
-            .find(|&i| v < breaks[i])
-            .unwrap_or(spans.len())
-            - 1;
-        let s = (v - breaks[i]) / (breaks[i + 1] - breaks[i]);
+        // As `breaks` has them, without making all of them for one place.
+        let n = spans.len();
+        let at = |i: usize| i as f64 / n as f64;
+        let mut i = ((v * n as f64) as usize).min(n - 1);
+        while i > 0 && v < at(i) {
+            i -= 1;
+        }
+        while i + 1 < n && v >= at(i + 1) {
+            i += 1;
+        }
+        let s = (v - at(i)) / (at(i + 1) - at(i));
         (&spans[i], s)
     }
 

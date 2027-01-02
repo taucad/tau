@@ -42,9 +42,15 @@ actor EngineHost {
     /// `folder` is where finished geometry is kept, if not with that of every other project. The meshes of `scene` are on
     /// the GPU already, so the first build brings only what it lacks.
     /// `besideScene` is for the project that is open, whose scene has most of the memory for geometry.
-    init(device: any MTLDevice, project: Project, files: [ProjectFile], folder: URL? = nil, besideScene: Bool = false, scene: ModelScene? = nil) {
+    /// `alone` is for timing: it uses nothing that another engine has in memory.
+    init(
+        device: any MTLDevice, project: Project, files: [ProjectFile], folder: URL? = nil, besideScene: Bool = false, scene: ModelScene? = nil,
+        alone: Bool = false
+    ) {
         let plan = memoryPlan(available: UInt64(Self.available))
-        engine = Engine(cacheBytes: besideScene ? Self.cacheBytes(besideScene: true) : plan.engineCacheBytes, folder: (folder ?? Self.folder())?.path(percentEncoded: false))
+        let cacheBytes = besideScene ? Self.cacheBytes(besideScene: true) : plan.engineCacheBytes
+        let place = (folder ?? Self.folder())?.path(percentEncoded: false)
+        engine = alone ? Engine.alone(cacheBytes: cacheBytes, folder: place) : Engine(cacheBytes: cacheBytes, folder: place)
         engine.setEntry(path: project.start)
         engine.setFiles(files: files)
         gpuBudget = Int(plan.gpuBytes)

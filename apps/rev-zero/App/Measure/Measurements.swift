@@ -29,6 +29,12 @@ final class Measurements {
     @ObservationIgnored private var trialTask: Task<Void, Never>?
     /// The timing of an analysis, while it runs.
     private(set) var fieldTask: Task<Void, Never>?
+    /// How many examples both kernels have built, while that is timed.
+    private(set) var kernelsDone: Int?
+    @ObservationIgnored private var kernelTask: Task<Void, Never>?
+
+    /// Only one thing is timed at a time, because two would slow each other down.
+    var isTiming: Bool { trial != nil || fieldTask != nil || kernelsDone != nil }
 
     // MARK: - Life cycle
 
@@ -56,6 +62,7 @@ final class Measurements {
         // Work in the background is slower and would be ended by the system.
         stopTrial()
         stopFieldTrial()
+        stopKernelTrial()
         noteHeat()
         warmth = nil
         // Nothing is drawn while the app is away, and that is no delay.
@@ -102,9 +109,15 @@ final class Measurements {
         case .failure(EngineError.Cancelled): break
         case .failure: log.builds["\(Self.kernel(startingIn: start, source: source)), failed", default: Tally()].fail()
         }
+        noteKernels()
         noteMemory()
         noteHeat()
         save()
+    }
+
+    /// What the kernels for exact shapes counted themselves since the last look.
+    private func noteKernels() {
+        for time in takeKernelTimes() { log.kernels[time.what, default: Tally()].add(time.amount) }
     }
 
     /// A picture of the model reached the screen. `run` tells one movement from the next: between them nothing is
@@ -215,6 +228,7 @@ final class Measurements {
 
     private nonisolated static func kernel(of path: String, uses source: String) -> String {
         let name = kernelName(path) ?? "Other"
+        if name == "Replicad", makerOf(text: source) == .solidGrad { return "SolidGrad" }
         // The library is read whole at every change, so it has times of its own.
         return name == "OpenSCAD" && source.contains("BOSL2/") ? "OpenSCAD with BOSL2" : name
     }
@@ -237,7 +251,7 @@ final class Measurements {
     // MARK: - The examples
 
     func startTrial(renderer: Renderer) {
-        guard trialTask == nil else { return }
+        guard !isTiming else { return }
         trial = Trial(done: 0)
         log.trial = TrialLog(heatBefore: Self.name(of: ProcessInfo.processInfo.thermalState))
         trialTask = Task { [weak self] in
@@ -252,6 +266,7 @@ final class Measurements {
             }
             guard let self else { return }
             if log.trial?.rows.count == Trial.count { log.trial?.heatAfter = Self.name(of: ProcessInfo.processInfo.thermalState) }
+            _ = takeKernelTimes()
             trial = nil
             trialTask = nil
             save()
@@ -264,7 +279,7 @@ final class Measurements {
     // MARK: - An analysis
 
     func startFieldTrial(renderer: Renderer) {
-        guard fieldTask == nil, trialTask == nil else { return }
+        guard !isTiming else { return }
         log.analysis = []
         fieldTask = Task { [weak self] in
             do {
@@ -284,6 +299,37 @@ final class Measurements {
     }
 
     func stopFieldTrial() { fieldTask?.cancel() }
+
+    // MARK: - Both kernels
+
+    func startKernelTrial(_ examples: [Example] = KernelTiming.examples) {
+        guard !isTiming else { return }
+        log.kernelTrial = []
+        kernelsDone = 0
+        kernelTask = Task { [weak self] in
+            do {
+                try await KernelTiming.run(examples) { [weak self] lines, isDone in
+                    guard let self else { return }
+                    log.kernelTrial?.append(contentsOf: lines)
+                    if isDone { kernelsDone? += 1 }
+                    noteMemory()
+                    noteHeat()
+                }
+                self?.log.kernelTrial?.append("Done")
+            } catch is CancellationError {
+                self?.log.kernelTrial?.append("Stopped")
+            } catch {
+                self?.log.kernelTrial?.append("Failed: \(error)")
+            }
+            // What the timing itself asked of the kernels is not ordinary use.
+            _ = takeKernelTimes()
+            self?.kernelsDone = nil
+            self?.kernelTask = nil
+            self?.save()
+        }
+    }
+
+    func stopKernelTrial() { kernelTask?.cancel() }
 
     // MARK: - On disk
 
@@ -330,6 +376,10 @@ nonisolated struct MeasurementLog: Codable, Sendable {
     var trial: TrialLog?
     /// What an analysis took (`FieldTrial`), in lines of the report.
     var analysis: [String]?
+    /// What the kernels for exact shapes took in ordinary use, and what the assistant asked of them.
+    var kernels: [String: Tally] = [:]
+    /// The examples built with both kernels (`KernelTiming`), in lines of the report.
+    var kernelTrial: [String]?
 
     static var currentVersion: String {
         let info = Bundle.main.infoDictionary ?? [:]

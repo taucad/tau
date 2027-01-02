@@ -207,6 +207,9 @@ mod agree;
 mod maker;
 mod materials_proofs;
 mod measure_proofs;
+#[path = "../../src/kernel_times.rs"]
+mod kernel_times;
+mod kernel_times_proofs;
 mod look_proofs;
 mod memory;
 mod merging;

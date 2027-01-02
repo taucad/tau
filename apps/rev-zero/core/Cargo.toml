@@ -76,6 +76,10 @@ name = "kernels"
 required-features = ["replicad"]
 
 [[example]]
+name = "kernel_trial"
+required-features = ["replicad"]
+
+[[example]]
 name = "scripts"
 required-features = ["replicad"]
 

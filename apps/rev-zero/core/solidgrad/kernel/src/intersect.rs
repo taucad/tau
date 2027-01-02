@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! Bounded intersection of any two surfaces, and of a path with a surface.
 //!
 //! A signed distance changes by at most the distance travelled. That one fact
@@ -6,9 +7,12 @@
 use crate::curve::{crosses_cleanly, tangent_change, Curve, Junction, Lookup, Sample, LEAST_SINE};
 use crate::error::{Error, Result};
 use crate::fit;
-use crate::surface::{Kind, Surface};
+use crate::stop;
+use crate::surface::{Kind, Projection, Surface};
 use crate::touch::{self, Held, Valley};
 use crate::vec3::{add, along, cross, dist, dot, norm, scale, solve3, sub, unit, Bounds, P};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::f64::consts::TAU;
 
 /// Smallest box or interval examined, relative to the model size.
@@ -110,6 +114,15 @@ pub fn intersect(
     Ok(intersect_where(a, b, bounds, size, tol, vec![], |_, _, _| Ok(Near::More))?.0)
 }
 
+/// Whether the normals of two surfaces may agree somewhere within `r` of `c`, as they do at
+/// a junction. Each turns by no more than its bound on the way there.
+fn may_hold_junction(a: &Surface, b: &Surface, feet: [&Projection; 2], c: &P, r: f64) -> bool {
+    let [na, nb] = feet.map(|foot| foot.normal);
+    let flip = dot(&na, &nb).signum();
+    let turn = dist(&na, &scale(&nb, &flip));
+    turn <= 1e-9 + a.normal_change(c, r) + b.normal_change(c, r)
+}
+
 /// Find the junction of two surfaces near `x`, if there is one.
 ///
 /// On the first surface, the distance to the second is stationary where the
@@ -117,11 +130,14 @@ pub fn intersect(
 pub(crate) fn junction(a: &Surface, b: &Surface, mut x: P, size: f64) -> Result<Option<Junction>> {
     let start = x;
     let h = 1e-4 * size;
-    let na = a.project(&x).normal;
-    let flip = dot(&na, &b.project(&x).normal).signum();
-    let lean = |x: &P| add(&b.project(x).normal, &scale(&a.project(x).normal, &-flip));
-    let frame = |x: &P| {
-        let n = a.project(x).normal;
+    let flip = dot(&a.project(&x).normal, &b.project(&x).normal).signum();
+    // Both surfaces are asked about points close to the last one, so start from there.
+    let feet = |x: &P, near: Option<&[Projection; 2]>| {
+        let of = |s: &Surface, i: usize| s.project_near(x, near.map(|n| &n[i]));
+        [of(a, 0), of(b, 1)]
+    };
+    let lean = |at: &[Projection; 2]| add(&at[1].normal, &scale(&at[0].normal, &-flip));
+    let frame = |n: P| {
         let side = if n[0].abs() < 0.6 {
             [1.0, 0.0, 0.0]
         } else {
@@ -131,15 +147,16 @@ pub(crate) fn junction(a: &Surface, b: &Surface, mut x: P, size: f64) -> Result<
         (n, u, cross(&n, &u))
     };
     // Rate of `lean` as the point moves along `t`.
-    let turning = |x: &P, t: &P| {
-        let back = scale(&lean(&along(x, -h, t)), &-1.0);
-        scale(&add(&lean(&along(x, h, t)), &back), &(0.5 / h))
+    let turning = |x: &P, at: &[Projection; 2], t: &P| {
+        let [back, ahead] = [-h, h].map(|h| lean(&feet(&along(x, h, t), Some(at))));
+        scale(&sub(&ahead, &back), &(0.5 / h))
     };
+    let mut at = feet(&x, None);
     let mut last = f64::INFINITY;
     for _ in 0..12 {
-        let (n, u, v) = frame(&x);
-        let (off, d) = (lean(&x), a.project(&x).distance);
-        let (hu, hv) = (turning(&x, &u), turning(&x, &v));
+        let (n, u, v) = frame(at[0].normal);
+        let (off, d) = (lean(&at), at[0].distance);
+        let (hu, hv) = (turning(&x, &at, &u), turning(&x, &at, &v));
         let row = |t: &P| add(&scale(&u, &dot(&hu, t)), &scale(&v, &dot(&hv, t)));
         let rhs = [-d, -dot(&off, &u), -dot(&off, &v)];
         // Rows have the size of a curvature, so scale them to compare.
@@ -152,6 +169,7 @@ pub(crate) fn junction(a: &Surface, b: &Surface, mut x: P, size: f64) -> Result<
         if dist(&x, &start) > 0.05 * size {
             return Ok(None);
         }
+        at = feet(&x, Some(&at));
         if last < 1e-13 * size {
             break;
         }
@@ -159,7 +177,7 @@ pub(crate) fn junction(a: &Surface, b: &Surface, mut x: P, size: f64) -> Result<
     if last > 1e-10 * size {
         return Ok(None);
     }
-    let gap = b.project(&x).distance.abs();
+    let gap = at[1].distance.abs();
     if gap > fit::clear() * size {
         return Ok(None);
     }
@@ -167,8 +185,8 @@ pub(crate) fn junction(a: &Surface, b: &Surface, mut x: P, size: f64) -> Result<
         return Err(Error::Tangent { at: x });
     }
     // The gap between the surfaces is a quadratic form in the tangent plane.
-    let (_, u, v) = frame(&x);
-    let (hu, hv) = (turning(&x, &u), turning(&x, &v));
+    let (_, u, v) = frame(at[0].normal);
+    let (hu, hv) = (turning(&x, &at, &u), turning(&x, &at, &v));
     let (p, q, r) = (
         dot(&hu, &u),
         0.5 * (dot(&hu, &v) + dot(&hv, &u)),
@@ -625,7 +643,8 @@ pub fn intersect_where(
     matters: impl Fn(&P, f64, bool) -> Result<Near>,
 ) -> Result<(Vec<Curve>, Vec<Junction>)> {
     let mut seeds: Vec<P> = Vec::new();
-    let mut stack = vec![*bounds];
+    // Each box with the size of the last one around it where a junction was looked for.
+    let mut stack = vec![(*bounds, f64::INFINITY)];
     let mut stuck: Vec<P> = Vec::new();
     // Surfaces that both slide along a line meet in lines like it.
     let across = Some(unit(&cross(&a.z, &b.z)));
@@ -691,7 +710,8 @@ pub fn intersect_where(
     // Where a junction at which the surfaces part slowly was looked for.
     let mut flat: Vec<P> = Vec::new();
     let mut touching = 0;
-    while let Some(cell) = stack.pop() {
+    while let Some((cell, mut sought)) = stack.pop() {
+        stop::check()?;
         let c = cell.center();
         let r = 0.5 * cell.diagonal();
         let reach = r + ROUNDING * size;
@@ -720,12 +740,24 @@ pub fn intersect_where(
             }
         } else {
             if r < 0.002 * size {
-                if let Some(j) = junction(a, b, c, size)? {
+                // From inside a box that led nowhere the search mostly ends at the same
+                // place, so look again only once the box is much smaller, or the last one.
+                let again = 4.0 * r < sought || r < floor(&c);
+                // The box that holds it may count as crossed cleanly, and then only those
+                // around it look. They have to see that far.
+                let found = match again && may_hold_junction(a, b, [&pa, &pb], &c, 4.0 * r) {
+                    true => junction(a, b, c, size)?,
+                    false => None,
+                };
+                if again {
+                    sought = r;
+                }
+                if let Some(j) = found {
                     let known = junctions.iter().any(|k| dist(&k.p, &j.p) < 1e-7 * size);
                     if !known && bounds.contains(&j.p) {
                         junctions.push(j);
                         // Look at this cell again with the junction known.
-                        stack.push(cell);
+                        stack.push((cell, sought));
                         continue;
                     }
                 }
@@ -772,7 +804,7 @@ pub fn intersect_where(
                         if let Some(j) = touch::flat_junction(a, b, &c, size) {
                             if bounds.contains(&j.p) {
                                 junctions.push(j);
-                                stack.push(cell);
+                                stack.push((cell, sought));
                                 continue;
                             }
                         }
@@ -808,7 +840,7 @@ pub fn intersect_where(
                 continue;
             }
         }
-        stack.extend(cell.split());
+        stack.extend(cell.split().into_iter().map(|part| (part, sought)));
     }
     if let Some(at) = stuck.first() {
         return Err(Error::Tangent { at: *at });
@@ -897,6 +929,38 @@ pub fn intersect_where(
     }
 }
 
+/// The curve along which two surfaces meet from `p` to `q`, both known to be on it. This
+/// only follows the one, where `intersect_where` has to look everywhere. There is none
+/// where that does not get there without doubt.
+pub(crate) fn between(
+    a: &Surface,
+    b: &Surface,
+    [p, q]: [P; 2],
+    bounds: &Bounds,
+    size: f64,
+    tol: f64,
+) -> Option<Curve> {
+    let near = |x: &P, y: &P| dist(x, y) < 1e-7 * size;
+    let tips = [a, b].into_iter().flat_map(Surface::points);
+    if tips.into_iter().any(|t| near(&t, &p) || near(&t, &q)) {
+        return None;
+    }
+    let mut met = Vec::new();
+    for x in [p, q] {
+        met.extend(junction(a, b, x, size).ok()?.filter(|j| near(&j.p, &x)));
+    }
+    let way = unit(&sub(&q, &p));
+    let Some(j) = met.first() else {
+        let middle = scale(&add(&p, &q), &0.5);
+        let seed = drop_onto(a, b, middle, 0.25 * dist(&p, &q))?;
+        return Curve::trace_along(a, b, seed, bounds, tol, &[], &[]).ok();
+    };
+    let way = scale(&way, &if near(&j.p, &p) { 1.0 } else { -1.0 });
+    let ahead = |x: &&P| dot(x, &way);
+    let arm = j.arms.iter().max_by(|x, y| ahead(x).total_cmp(&ahead(y)))?;
+    Curve::arm(a, b, j, *arm, None, bounds, tol, &met, &[]).ok()
+}
+
 /// Something that can be cut by a surface.
 pub trait Path {
     fn at(&self, t: f64) -> Result<Sample>;
@@ -932,11 +996,26 @@ pub struct Bound<'a> {
     pub curve: &'a Curve,
     pub a: &'a Surface,
     pub b: &'a Surface,
+    /// Places on it that were asked for, by the bits of their number. One curve is compared
+    /// with many surfaces, and halved at the same places each time.
+    seen: RefCell<HashMap<u64, Sample>>,
+}
+
+impl<'a> Bound<'a> {
+    pub fn new(curve: &'a Curve, a: &'a Surface, b: &'a Surface) -> Self {
+        let seen = RefCell::default();
+        Bound { curve, a, b, seen }
+    }
 }
 
 impl Path for Bound<'_> {
     fn at(&self, t: f64) -> Result<Sample> {
-        self.curve.eval(self.a, self.b, t)
+        if let Some(known) = self.seen.borrow().get(&t.to_bits()) {
+            return Ok(*known);
+        }
+        let new = self.curve.eval(self.a, self.b, t)?;
+        self.seen.borrow_mut().insert(t.to_bits(), new);
+        Ok(new)
     }
     fn turn(&self, c: &P, r: f64) -> f64 {
         if self.curve.is_straight() {
@@ -974,12 +1053,16 @@ pub fn crossings(
     let mut hits: Vec<Hit> = Vec::new();
     let mut stack = vec![(t0, t1)];
     while let Some((lo, hi)) = stack.pop() {
+        stop::check()?;
         let mid = 0.5 * (lo + hi);
         let at = path.at(mid)?;
         // Arc length exceeds stored length slightly on curved spans.
         let r = 0.55 * (hi - lo) + near;
+        if !bounds.touches_ball(&at.p, r) {
+            continue;
+        }
         let foot = s.project(&at.p);
-        if foot.distance.abs() > r || !bounds.touches_ball(&at.p, r) {
+        if foot.distance.abs() > r {
             continue;
         }
         let slope = dot(&at.tangent, &foot.normal).abs();

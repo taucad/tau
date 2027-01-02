@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! Solids whose walls run from section to section.
 //!
 //! Each side of a section is joined to the side with the same number in the next one.
@@ -15,6 +16,7 @@ use crate::scalar::{Real, Var};
 use crate::sketch::{check_rings, direction, Frame, Point2, Ring, Side};
 use crate::solid::{Coedge, Edge, Kink, Place, Solid, Tolerance, Vertex};
 use crate::spline::Grid;
+use crate::spread;
 use crate::strand::{paced, ruled, shared, sheet, weave, End, Strand};
 use crate::surface::{Kind, Surface, IDENTITY};
 use crate::vec3::{add, cross, dist, dot, norm, scale, sub, unit, Bounds, P, V3};
@@ -989,13 +991,9 @@ impl Solid {
     pub(crate) fn check_apart(&self) -> Result<()> {
         let size = self.bounds.diagonal();
         let tol = Tolerance::for_size(size);
-        for e in &self.edges {
+        let alone = |e: &Edge| -> Result<()> {
             let (curve, a, b) = self.bound(e);
-            let path = Bound {
-                curve: &curve,
-                a,
-                b,
-            };
+            let path = Bound::new(&curve, a, b);
             for (i, f) in self.faces.iter().enumerate() {
                 if e.between.contains(&f.surface) || e.on.contains(&f.surface) {
                     continue;
@@ -1030,8 +1028,9 @@ impl Solid {
                     }
                 }
             }
-        }
-        Ok(())
+            Ok(())
+        };
+        spread::each(&self.edges, alone).into_iter().collect()
     }
 
     /// Whether all the edges at a vertex on `s` leave it to the same side, so that the

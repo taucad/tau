@@ -263,7 +263,11 @@ pub(crate) fn of_model(input: &Input, claims: &[Claim], everywhere: bool, stop: 
     // As they stand now, for whoever reads the answer too.
     let controls = kernel.controls(input)?;
     let sliders = if everywhere { sliders(&controls) } else { Vec::new() };
+    let began = std::time::Instant::now();
     let mut checked = kernel.check(input, claims, &sliders, MOST_WORK, stop)?;
+    crate::kernel_news::took(if everywhere { "Claims, for every position of the sliders" } else { "Claims, as the model stands" }, began.elapsed());
+    let open = checked.iter().filter(|one| matches!(one.answer, ClaimAnswer::Open { .. })).count();
+    crate::kernel_news::count("Claims left open at a time, and not ms", open as f64);
     for one in &mut checked {
         let numbers = crate::field::numbers(input, &controls, &one.claim.region.numbers());
         one.numbers = numbers.into_iter().collect::<Option<_>>().unwrap_or_default();

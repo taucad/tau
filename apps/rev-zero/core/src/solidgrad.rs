@@ -2,13 +2,14 @@
 //!
 //! Nothing here decides anything but how a model is handed over: which kernel builds a script is in `exact`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hasher as _;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use openrscad_geom::Mesh;
 use rev_zero_replicad::{Error, Program, Scripts};
-use rev_zero_solidgrad::{Session, Shape as Solid};
+use rev_zero_solidgrad::{Session, Shape as Solid, Stopped, stopping};
 use serde_json::Value;
 
 use crate::claims::exactly::Skin;
@@ -18,6 +19,9 @@ use crate::inspect::{CONTACT, Depth, LoosePart, MAXIMUM_TRIANGLES, Measured, Pla
 use crate::kernel::{
     ExactShape, Identity, Input, Kernel, KeyHasher, Part, Plan, Recipe, Region, Shape, ShapeKey, Stop, no_flat_pattern,
 };
+use crate::kernel_news;
+use crate::kernel_times::StepTime;
+use crate::kernel_trial::{Timed, kind_of_step, timed_run};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
 use crate::replicad::{CHECKED, EXPORTED, Fineness, Said, Stuff, high, names, told, unknown_materials, unknown_ways};
@@ -26,7 +30,7 @@ use crate::second::Volume;
 use crate::source::Parameter;
 use crate::values::{ModelFacts, RuleNow};
 
-const IDENTITY: Identity = Identity { id: "solidgrad", version: "SolidGrad 0.11.0, 3d8de71" };
+const IDENTITY: Identity = Identity { id: "solidgrad", version: "SolidGrad 0.11.0, 81c6c22, Rev0 1" };
 
 pub(crate) struct SolidGrad {
     scripts: Scripts,
@@ -37,7 +41,18 @@ pub(crate) struct SolidGrad {
 
 impl Default for SolidGrad {
     fn default() -> Self {
-        let session = Arc::new(Session::default());
+        Self::with(Session::default())
+    }
+}
+
+impl SolidGrad {
+    /// One whose steps work out this many rates beside each shape.
+    pub fn carrying(rates: usize) -> Self {
+        Self::with(Session::carrying(rates))
+    }
+
+    fn with(session: Session) -> Self {
+        let session = Arc::new(session);
         let steps = Arc::clone(&session);
         Self { scripts: Scripts::new(Box::new(move |step| steps.answer(step))), session, turn: Mutex::new(()) }
     }
@@ -67,7 +82,7 @@ fn placed_at(solid: &Solid) -> Matrix {
 
 /// Triangles where the solid is.
 fn mesh(solid: &Solid, fineness: Fineness) -> Result<Mesh, EngineError> {
-    let made = solid.mesh(solid.pieces(fineness.stray, fineness.turn)).map_err(failed)?;
+    let made = solid.mesh(fineness.stray, fineness.turn).map_err(failed)?;
     Ok(Mesh { verts: made.points, tris: made.triangles })
 }
 
@@ -82,12 +97,20 @@ fn append(all: &mut Mesh, solid: &Solid, Mesh { verts, tris }: &Mesh) {
     }));
 }
 
+/// The same for the kernel, which also asks it within a step.
+fn stopped(stop: &Stop) -> Stopped {
+    let stop = stop.clone();
+    Arc::new(move || stop.check().is_err())
+}
+
 /// Side by side in one mesh.
 fn together(solids: &[Arc<Solid>], fineness: Fineness, stop: &Stop) -> Result<Mesh, EngineError> {
     let mut all = Mesh { verts: Vec::new(), tris: Vec::new() };
     for solid in solids {
         stop.check()?;
-        append(&mut all, solid, &mesh(solid, fineness)?);
+        let made = stopping(stopped(stop), || mesh(solid, fineness));
+        stop.check()?;
+        append(&mut all, solid, &made?);
     }
     Ok(all)
 }
@@ -107,17 +130,30 @@ fn said(part: &Value) -> Said<'_> {
 
 impl SolidGrad {
     fn run(&self, input: &Input<'_>, stop: &Stop) -> Result<Model, EngineError> {
+        let began = Instant::now();
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        kernel_news::took("SolidGrad, waiting for its turn", began.elapsed());
         stop.check()?;
-        let build = |program: &Program, values: &str| self.build(program, values, stop);
+        self.session.spent();
+        let build = |program: &Program, values: &str| {
+            let made = self.build(program, values, stop);
+            let longest = self.session.spent().values().map(|step| step.longest).max().unwrap_or(0);
+            kernel_news::took("SolidGrad, longest step of a build", Duration::from_micros(longest));
+            made
+        };
         let (mut model, mut warnings) = scripted::run(input, stop, &Maker { build: &build, measure: &|model| model.made(stop) })?;
         warnings.append(&mut model.warnings);
         Ok(Model { warnings, ..model })
     }
 
     fn build(&self, program: &Program, values: &str, stop: &Stop) -> Result<Model, Error> {
-        self.session.begin();
-        let (parts, echoes) = self.scripts.run(program, values, &|| stop.check().is_err())?;
+        self.session.begin(stopped(stop));
+        let ran = self.scripts.run(program, values, &|| stop.check().is_err());
+        // The script may have told of a step that gave up as if it were a fault of the model.
+        if stop.check().is_err() {
+            return Err(Error::Stopped);
+        }
+        let (parts, echoes) = ran?;
         let (mut warnings, echoes) = told(echoes);
         let lost = || Error::Failed("The parts of the model were lost".to_owned());
         let parts: Vec<Value> = serde_json::from_str(&parts).map_err(|_| lost())?;
@@ -134,6 +170,43 @@ impl SolidGrad {
             })
         };
         Ok(Model { parts: parts.iter().map(read).collect::<Result<_, Error>>()?, warnings, echoes })
+    }
+
+    /// As [`Replicad::timed`](crate::replicad::Replicad::timed).
+    pub fn timed(&self, input: &Input<'_>, seen: &mut HashSet<[u8; 16]>, stop: &Stop) -> Result<Timed, EngineError> {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        self.session.spent();
+        let (model, mut timed) = timed_run(input, stop, &|program, values| self.build(program, values, stop), &|model: &Model| model.made(stop))?;
+        timed.parts = model.parts.len();
+        self.steps(&mut timed);
+        let began = Instant::now();
+        let fineness = model.fineness();
+        timed.size = began.elapsed();
+        let began = Instant::now();
+        for part in &model.parts {
+            stop.check()?;
+            let volume = part.solids.iter().map(|solid| solid.volume()).sum::<Result<f64, String>>().map_err(failed)?;
+            timed.volumes.push(Volume { title: part.title.clone(), volume });
+        }
+        timed.volume = began.elapsed();
+        for solid in model.solids() {
+            if seen.insert(solid.name) {
+                stop.check()?;
+                let began = Instant::now();
+                let made = mesh(&solid, fineness)?;
+                timed.meshed(made.tris.len(), began.elapsed());
+                timed.swells.push(solid.swells().map_err(failed)?);
+            }
+        }
+        Ok(timed)
+    }
+
+    /// Adds the steps since the last look, also those of a model that came to nothing.
+    pub fn steps(&self, timed: &mut Timed) {
+        for (name, step) in self.session.spent() {
+            let time = StepTime { asked: step.asked, made: step.made, took: step.took, longest: step.longest };
+            timed.put(&name, kind_of_step(&name), time);
+        }
     }
 
     /// The volume of each part, by its exact solids, with the sizes that the model's wishes led to when it was built last.
@@ -167,7 +240,7 @@ impl Model {
     /// For all the parts together, as with Replicad.
     fn fineness(&self) -> Fineness {
         let (mut low, mut high_) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-        for [from, to] in self.solids().iter().map(|solid| solid.bounds()) {
+        for [from, to] in self.solids().iter().map(|solid| solid.around()) {
             for axis in 0..3 {
                 low[axis] = low[axis].min(from[axis]);
                 high_[axis] = high_[axis].max(to[axis]);

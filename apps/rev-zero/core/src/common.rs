@@ -57,6 +57,11 @@ impl<T: Default> Shared<T> {
 }
 
 impl<T> Shared<T> {
+    /// What one engine has for itself.
+    pub fn holding(value: T) -> Self {
+        Self { kept: Arc::new(Kept { value, rooms: Mutex::default() }), who: 0 }
+    }
+
     /// Say how much room this engine has for it. Returns the room of all of them.
     pub fn allow(&self, bytes: usize) -> usize {
         let mut rooms = lock(&self.kept.rooms);

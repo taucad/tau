@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! B-spline surfaces: evaluation, and a closest point found by elimination.
 //!
 //! The surface is divided into pieces. Each has a box that contains it, a cone
@@ -242,15 +243,28 @@ impl Grid {
         let g = self;
         let mid = rect.map(|(a, b)| 0.5 * (a + b));
         let spans = [0, 1].map(|k| g.span(k, mid[k]));
-        // De Boor's recurrence with a different argument at each level.
-        let blossom = |k: usize, c: &[P], m: usize| -> P {
+        // De Boor's recurrence with a different argument at each level. Its shares are the
+        // same for every row and every column.
+        let shares = [0, 1].map(|k| {
             let (p, s, knots) = (g.degree[k], spans[k], &g.knots[k]);
-            let mut c = c.to_vec();
+            let mut out = Vec::with_capacity(p * (p + 1));
             for d in 1..=p {
-                let t = if d <= m { rect[k].1 } else { rect[k].0 };
                 for i in (d..=p).rev() {
                     let (lo, hi) = (knots[s + i - p], knots[s + i + 1 - d]);
-                    let w = (t - lo) / (hi - lo);
+                    let (from, to) = rect[k];
+                    out.push([from, to].map(|t| (t - lo) / (hi - lo)));
+                }
+            }
+            out
+        });
+        let mut c = vec![[0.0; 3]; g.degree[0].max(g.degree[1]) + 1];
+        let mut blossom = |k: usize, points: &mut dyn Iterator<Item = P>, m: usize| -> P {
+            let p = g.degree[k];
+            let mut shares = shares[k].iter();
+            c.iter_mut().zip(points).for_each(|(c, x)| *c = x);
+            for d in 1..=p {
+                for (i, w) in (d..=p).rev().zip(shares.by_ref()) {
+                    let w = w[(d <= m) as usize];
                     c[i] = add(&scale(&c[i - 1], &(1.0 - w)), &scale(&c[i], &w));
                 }
             }
@@ -258,20 +272,18 @@ impl Grid {
         };
         let [p, q] = g.degree;
         let row = g.count(0);
-        let rows: Vec<Vec<P>> = (0..=q)
-            .map(|j| {
-                let at = (spans[1] - q + j) * row + spans[0] - p;
-                (0..=p)
-                    .map(|m| blossom(0, &poles[at..=at + p], m))
-                    .collect()
-            })
-            .collect();
+        let mut rows = vec![[0.0; 3]; (p + 1) * (q + 1)];
+        for (k, out) in rows.iter_mut().enumerate() {
+            let (j, m) = (k / (p + 1), k % (p + 1));
+            let at = (spans[1] - q + j) * row + spans[0] - p;
+            *out = blossom(0, &mut poles[at..=at + p].iter().copied(), m);
+        }
         (0..=q)
             .map(|m| {
                 (0..=p)
                     .map(|i| {
-                        let column: Vec<P> = rows.iter().map(|r| r[i]).collect();
-                        blossom(1, &column, m)
+                        let mut column = rows[i..].iter().step_by(p + 1).copied();
+                        blossom(1, &mut column, m)
                     })
                     .collect()
             })
@@ -1656,6 +1668,26 @@ impl Tree {
             let du = (f * h[2] - g * h[1]) / det;
             let dv = (g * h[0] - f * h[1]) / det;
             let step = norm(&add(&scale(&s.su, &du), &scale(&s.sv, &dv)));
+            let size = norm(&s.p) + norm(q) + 1.0;
+            let (mut du, mut dv) = (du, dv);
+            if end.is_none() && step > 1e-9 * size {
+                // At a side of the surface from which both the way down and the step lead
+                // out, go along the side. Where that ends, the surface is left for good.
+                let out = |k: usize, at: f64, slope: f64, by: f64| {
+                    let open = !self.grid.closed[k];
+                    open && (at == reach[k].0 && slope < 0.0 && by < 0.0
+                        || at == reach[k].1 && slope > 0.0 && by > 0.0)
+                };
+                let (past_u, past_v) = (out(0, u, f, du), out(1, v, g, dv));
+                if past_u || past_v {
+                    du = if past_u { 0.0 } else { f / h[0] };
+                    dv = if past_v { 0.0 } else { g / h[2] };
+                    let left = norm(&add(&scale(&s.su, &du), &scale(&s.sv, &dv)));
+                    if left <= 1e-12 * size {
+                        return None;
+                    }
+                }
+            }
             let old = (u, v);
             let du = end.map_or(du, |(far, end)| {
                 // A step to the side turns further around the point the closer it is.
@@ -1672,7 +1704,6 @@ impl Tree {
             u = to.0.clamp(reach[0].0, reach[0].1);
             v = to.1.clamp(reach[1].0, reach[1].1);
             let free = (u, v) == to;
-            let size = norm(&s.p) + norm(q) + 1.0;
             if (u, v) == old && step > 1e-9 * size {
                 return None;
             }
@@ -1735,13 +1766,16 @@ impl Tree {
     }
 
     pub fn foot(&self, q: &P) -> Foot {
-        if let Some((p, f)) = *self.last.lock().unwrap() {
+        // Other threads may ask about the same surface. None waits for that.
+        if let Some((p, f)) = self.last.try_lock().ok().and_then(|last| *last) {
             if p == *q {
                 return f;
             }
         }
         let f = self.search(q, None);
-        *self.last.lock().unwrap() = Some((*q, f));
+        if let Ok(mut last) = self.last.try_lock() {
+            *last = Some((*q, f));
+        }
         f
     }
 

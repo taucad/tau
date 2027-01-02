@@ -118,6 +118,14 @@ inline void* cast(void* p, const Class* have, const Class* want) {
   return nullptr;
 }
 
+// What one kind of call came to since somebody asked last, in microseconds.
+struct Spent { size_t asked = 0, ran = 0; double took = 0, longest = 0; };
+// Counts a call that fails as well.
+struct Timed {
+  Spent& to; std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
+  ~Timed() { double took = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count(); to.ran++; to.took += took; to.longest = std::max(to.longest, took); }
+};
+
 // ---- the memory of earlier calls
 struct Memory {
   // `strong` keeps a call and its results. `weak` finds one that something else still keeps, so an
@@ -129,6 +137,9 @@ struct Memory {
   double floor = 0;
   Ref<std::atomic<size_t>> kept = std::make_shared<std::atomic<size_t>>(0);
   size_t calls = 0, ran = 0;
+  // By the function and the class of what it was asked of: a builder often does all its work in a function that every
+  // builder has. Never more than there are of these.
+  std::map<std::pair<const Slot*, const Class*>, Spent> spent;
 
   void collect(Out& o, std::vector<Ref<State>>& to) { if (auto s = o.state.lock()) to.push_back(s); for (auto& f : o.fields) collect(f.second, to); }
   // Ends a run. Forgets every finished builder. An assembly runs one script after another, so how many runs ago a call
@@ -320,6 +331,7 @@ inline Val show(Ctx c, Out& o, const Ref<Step>& s, int& n) {
 }
 inline Val dispatch(Ctx c, Slot& slot, Box* self, size_t n, const Val* v, Val* ex) {
   Memory& m = runtime()->memory; m.calls++;
+  Spent& spent = m.spent[{&slot, self ? self->state->type : nullptr}]; spent.asked++;
   try {
     if (runtime()->stop()) throw Stopped();
     std::vector<In> in(n); std::vector<Box*> boxes(n);
@@ -357,7 +369,8 @@ inline Val dispatch(Ctx c, Slot& slot, Box* self, size_t n, const Val* v, Val* e
     int made = 0;
     if (!known) {
       auto began = std::chrono::steady_clock::now();
-      perform(*step); m.ran++; name(step->out, step, made, keep);
+      { Timed timed{spent}; perform(*step); }
+      m.ran++; name(step->out, step, made, keep);
       double took = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count();
       // Counting a shape takes time too, so only of those that took more.
       step->count(STEP + (took > 1'000 ? bulk(keep) : 0), m.kept);

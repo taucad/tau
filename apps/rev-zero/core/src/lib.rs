@@ -64,6 +64,11 @@ pub mod heat;
 mod grasp;
 mod inspect;
 mod kernel;
+mod kernel_news;
+#[cfg_attr(not(feature = "replicad"), allow(dead_code))]
+mod kernel_times;
+#[cfg_attr(not(feature = "replicad"), allow(dead_code, unused_imports))]
+mod kernel_trial;
 mod landings;
 mod libraries;
 mod lines;
@@ -181,6 +186,8 @@ pub use landings::*;
 pub use libraries::library_reference;
 pub use listing::{ListedPart, NeededPackage};
 pub use measure::*;
+pub use kernel_news::{KernelTime, take_kernel_times};
+pub use kernel_trial::{KernelLook, KernelTrial, kernel_looks};
 pub use mesh::PartMesh;
 pub use morph::{Passage, trace_passage};
 pub use names::*;

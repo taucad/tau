@@ -1,3 +1,4 @@
+// Changed for Rev0, as README.md beside `src` says.
 //! Prototype geometry core for SolidGrad.
 //!
 //! Edges are defined by the surfaces that meet there, decisions are bounded by
@@ -43,7 +44,9 @@ mod slab;
 mod slip;
 mod solid;
 mod spline;
+mod spread;
 mod step;
+mod stop;
 mod strand;
 mod surface;
 mod sweep;
@@ -77,6 +80,7 @@ pub use scalar::{Jet, Real, Var};
 pub use section::Section;
 pub use sketch::{extrude, polygon, Frame, Point2, Side, Spline};
 pub use solid::{Coedge, Edge, Face, Kink, Place, Solid, SurfaceRecord, Tolerance, Vertex};
+pub use stop::{stopping, Stopped};
 pub use strand::{Ellipse, Strand};
 pub use surface::{Kind, Placement, Projection, Surface};
 pub use sweep::helix;

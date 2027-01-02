@@ -199,6 +199,7 @@ unsafe extern "C" {
         count: usize,
         stop: StopCall,
     ) -> *mut RawFile;
+    fn rz_spent(engine: *mut RawEngine) -> *mut RawFile;
     fn rz_file_error(file: *const RawFile, message: *mut Text) -> u32;
     fn rz_file_text(file: *const RawFile) -> Text;
     fn rz_file_free(file: *mut RawFile);
@@ -612,6 +613,19 @@ impl Engine {
         unsafe {
             let made = rz_step(own.engine.0.as_ptr(), shapes.as_ptr(), titles.as_ptr(), parts.len(), StopCall::new(&stop));
             let file = Owned::new(made, rz_file_free)?;
+            let raw = file.0.as_ptr();
+            let mut message = Text::EMPTY;
+            outcome(rz_file_error(raw, &raw mut message), message)?;
+            Ok(rz_file_text(raw).read())
+        }
+    }
+
+    /// As `rz_spent` writes it.
+    pub fn spent(&self) -> Result<String, Error> {
+        let own = self.raw()?;
+        // SAFETY: the engine is alive as long as `own`, and the text is read while `file` holds it.
+        unsafe {
+            let file = Owned::new(rz_spent(own.engine.0.as_ptr()), rz_file_free)?;
             let raw = file.0.as_ptr();
             let mut message = Text::EMPTY;
             outcome(rz_file_error(raw, &raw mut message), message)?;

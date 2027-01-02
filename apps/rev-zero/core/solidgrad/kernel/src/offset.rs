@@ -89,7 +89,7 @@ pub(crate) fn lifted(s: &SurfaceRecord, by: &Var, size: f64) -> Result<Surface<V
     }
     let target = |u: f64, v: f64| {
         let m = s.shape.motion(u, v);
-        along(&m.p, by.v, &s.shape.normal_motion(u, v).n)
+        along(&m.p, by.v, &s.shape.normal_field(u, v).n)
     };
     let sample = |u: f64, v: f64| moved(s, u, v, by);
     let mut tips = [const { None }; 2];

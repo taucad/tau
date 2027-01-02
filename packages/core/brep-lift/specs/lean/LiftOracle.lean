@@ -27,6 +27,9 @@ Commands:
   the two or three separated by `;`, print `R <the value of the guard>`.
 - `WAY <sides> <sides>` prints `R <the value of the guard>` for an outline at the base and now. A side is `<ax>,<ay>,<bx>,<by>`
   and of an arc also `,<cx>,<cy>,<r>,<turn>,<sweep>`; they are separated by `;`.
+- `ALONG <directions>` of two prints `R <the square of the sine between them>`.
+- `SPIN <images> <images> <directions>` prints `R <the square of a length>`: how far the second direction is from where the
+  first has turned to, which the images of the three axes at the base and now tell.
 - `F <says> <shell>.<wall>,…` adds a face, and `CREDIT <shell>` prints `C <walls>` of the faces so far; `T <name>`
   starts a case with no faces and prints `T <name>`.
 -/
@@ -126,6 +129,14 @@ def runLine (faces : List VertexOwner.Face) (line : String) : List VertexOwner.F
     | [n, d] => (faces, value (VertexOwner.divisorRoom (VertexOwner.dot n d)))
     | _ => (faces, [s!"E {line}"])
   | ["WAY", base, now] => (faces, value (VertexOwner.wayRoom (outlineOf base) (outlineOf now)))
+  | ["ALONG", rows] =>
+    match (rows.splitOn ";").map rowOf with
+    | [n, d] => (faces, value (VertexOwner.sineSquare n d))
+    | _ => (faces, [s!"E {line}"])
+  | ["SPIN", base, now, directions] =>
+    match (base.splitOn ";").map rowOf, (now.splitOn ";").map rowOf, (directions.splitOn ";").map rowOf with
+    | [a, b, c], [i, j, k], [x, drawn] => (faces, value (VertexOwner.turnedFrom ⟨(a, b, c), (i, j, k)⟩ x drawn))
+    | _, _, _ => (faces, [s!"E {line}"])
   | ["F", says, sides] => (faces ++ [⟨says = "1", (items sides).map sideOf⟩], [])
   | ["CREDIT", shell] => (faces, [s!"C {listText (VertexOwner.credit shell.toNat! faces)}"])
   | _ => (faces, [s!"E {line}"])

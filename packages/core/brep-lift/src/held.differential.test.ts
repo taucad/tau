@@ -1,16 +1,18 @@
 // @vitest-environment node
 /**
- * The guards of what the base decides against the Lean model `specs/lean/Held.lean`: the divisors of a vertex, and the way
- * round of an outline. `brep-lift-core:formal:lean` writes the goldens and fails on stale ones, so this test needs no Lean.
+ * The guards of what the base decides against the Lean model `specs/lean/Held.lean`: the divisors of a vertex, the way
+ * round of an outline, and the directions of a finder and of a seam. `brep-lift-core:formal:lean` writes the goldens and fails on stale ones, so this test needs no Lean.
  */
 import { scalarGuardMargins } from '@taucad/scalar-core';
 import { describe, expect, it } from 'vitest';
 
 import { committedTrace, fractionOf, goldensOf, isUpdating, randomOf } from '#oracle.test-support.js';
 import { areaOf, divisorRoom } from '#room.js';
+import { guardFinders } from '#rules/finder.js';
 import type { OutlineSide } from '#room.js';
 import { equations } from '#solve.js';
 import type { Equation } from '#solve.js';
+import { turnedFrom } from '#surfaces.js';
 import { arithmetic, createTape } from '#tape.js';
 import type { Term, Vec, Vec2 } from '#tape.js';
 
@@ -76,6 +78,55 @@ const wayOf = (base: readonly Side[]): ((now: readonly Side[]) => number) => {
   return (now) => tape.builder.follow(now.flatMap((side) => side.filter((_, index) => index !== 7)))()[register]!;
 };
 
+/** What a finder that chose a face as parallel to XY holds at zero, as a function of the normal of the face, squared. */
+const along = (() => {
+  const tape = createTape();
+  const math = arithmetic(tape);
+  const n: Vec = [tape.slot(0, 0), tape.slot(1, 0), tape.slot(2, 1)];
+  const steps = guardFinders({
+    tape,
+    input: { slots: [] },
+    resolve: () => undefined,
+    finders: [
+      {
+        operation: 'shell',
+        elements: 'faces',
+        clauses: [{ rule: 'faces.parallelTo', args: ['XY'] }],
+        operand: {
+          surfaces: [{ label: 'face', shape: { kind: 'plane', p: math.kv([0, 0, 0]), n } }],
+          aux: [],
+          leaves: [],
+        },
+        consumes: [],
+      },
+    ],
+    blended: [],
+    exists: () => true,
+    offset: new Map(),
+  } as unknown as Parameters<typeof guardFinders>[0]);
+  let step = steps.next();
+  while (!step.done) {
+    step = steps.next();
+  }
+  const r = step.value.coincidences[0]?.value.r;
+  // With no value the comparison fails for every case.
+  return (values: readonly number[]): number => (r === undefined ? Number.NaN : tape.builder.follow(values)()[r]! ** 2);
+})();
+
+/** How far a direction is drawn from where it turned to, squared, as a function of the images of the axes now. */
+const spun = (base: ReadonlyArray<readonly number[]>, [direction, drawn]: ReadonlyArray<readonly number[]>) => {
+  const tape = createTape();
+  const math = arithmetic(tape);
+  const images = base.map((row, at) => row.map((value, axis) => tape.slot(at * 3 + axis, value)) as unknown as Vec);
+  const spin = (d: Vec): Vec => images[d.findIndex(({ v }) => v === 1)]!;
+  const kept = math.kv(drawn as unknown as Parameters<typeof math.kv>[0]);
+  const off = turnedFrom(math, spin, direction as unknown as Parameters<typeof turnedFrom>[2], kept);
+  return (now: ReadonlyArray<readonly number[]>): number => {
+    const registers = tape.builder.follow(now.flat())();
+    return off.reduce((total, { r }) => total + registers[r]! ** 2, 0);
+  };
+};
+
 const listText = (values: readonly number[]): string => values.map((value) => fractionOf(value)).join(',');
 
 const cases = (() => {
@@ -132,7 +183,28 @@ const cases = (() => {
     const text = (sides: readonly Side[]): string => sides.map((side) => listText(side)).join(';');
     return { line: `WAY ${text(base)} ${text(now)}`, answer: () => wayOf(base)(now), scale: 1e4 };
   });
-  return [...planes, ...pairs, ...slopes, ...ways];
+  const directions = Array.from({ length: 100 }, (_, index) => {
+    const n = index % 3 === 0 ? [1, ...row().slice(1)] : beside([0, 0, random() < 0.5 ? 1 : -1]);
+    return { line: `ALONG ${rowsText([n, [0, 0, 1]])}`, answer: () => along(n), scale: 100 };
+  });
+  const spins = Array.from({ length: 100 }, (_, index) => {
+    const axes = [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ];
+    // Any numbers do; every third is right, for it stays as it was.
+    const base = index % 2 === 0 ? axes : [row(), row(), row()];
+    const x = row();
+    const now = index % 3 === 0 ? axes : [row(), row(), row()];
+    const drawn = [x, index % 3 === 0 ? x : row()];
+    return {
+      line: `SPIN ${rowsText(base)} ${rowsText(now)} ${rowsText(drawn)}`,
+      answer: () => spun(base, drawn)(now),
+      scale: 1e4,
+    };
+  });
+  return [...planes, ...pairs, ...slopes, ...ways, ...directions, ...spins];
 })();
 const lines = cases.map(({ line }) => line);
 
@@ -156,6 +228,6 @@ describe('the guards of what the base decides (Lean goldens)', () => {
     const sides = goldens.map(
       (value, index) => `${lines[index]!.split(' ', 1)[0]!} ${String(value > scalarGuardMargins.topology)}`,
     );
-    expect(new Set(sides).size).toBe(8);
+    expect(new Set(sides).size).toBe(12);
   });
 });

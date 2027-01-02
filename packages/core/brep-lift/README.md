@@ -40,8 +40,14 @@ numbers; it never predicts topology.
 - **What a vertex is divided by stays off zero.** Where walls come to line up, or the axes of two round walls that touch
   come to meet, only rounding is left of the divisor, and the corner would be anywhere. There the drag goes to the kernel,
   and past it the program draws again. The place of an edge that a finder reads is held the same way. So is the tip of a
-  cone: every angle is the same point there, so a parameter that turns the cone and moves something else goes to the
-  kernel (`specs/lean/Held.lean`).
+  cone: every angle is the same point there, so a parameter that turns the cone and moves something else, or turns a cone
+  that is mirrored as well, goes to the kernel (`specs/lean/Held.lean`).
+- **What is zero at the base is asked for by a value that sees a small change.** A finder's direction is held by the sine,
+  as the kernel asks; one less the cosine is half its square and sees no small turn. What is zero near the base must be
+  zero far from it as well, or a small number times a square would pass.
+- **A seam turns with its solid.** The kernel chooses where a cylinder that lies along no axis, or along one the other way,
+  has its seam, and no rule names that place. A parameter that turns such a solid is exact only where the seam is drawn
+  where the turn takes it; else it goes to the kernel. So is a turned sphere.
 - **A vertex follows its own shape.** Where its faces leave a vertex free, the extrusion or revolution that made one of
   them places it: by a point of its outline, or else by the diameter of its circle. Whatever else goes through the vertex
   at the base is then ignored. With neither, the planes that go through it at the base place it by chance, whichever
@@ -52,7 +58,8 @@ numbers; it never predicts topology.
   in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
   outline with no such direction, or a drag that needs another one, goes to the kernel too. Of two
   or three sides each pair shares a corner, so nothing touches where such an outline turns over: a triangle keeps the sign
-  of its turn, and one with an arc that of its area.
+  of its turn, and one with an arc that of its area. The hollow of a shell has no such guard, for its sides need not meet.
+  That one of four sides or more cannot turn over and touch itself nowhere is argued in `rules/booleans.ts`, not proved.
 - **An outline may be cut out of others.** The outlines that a 2D fuse or cut joined are guarded side by side, as the
   extrusions of a boolean are: a hole that comes to a side, to another hole or out of a larger one sends the drag to the
   kernel. No guard describes a tool that has a hole of its own, nor

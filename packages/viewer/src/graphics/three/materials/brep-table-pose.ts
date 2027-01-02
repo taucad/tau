@@ -1,12 +1,13 @@
 /**
  * The pose of a table's joints (BRep WGSL blueprint, work package W42 slice 5): a link's motion as the instance transforms of
- * the parts it carries. The mesh view's pose composer moves a marker for each part, so which part follows which link is
+ * the parts it carries. The mesh view's pose composer moves a marker for each of them, so which part follows which link is
  * decided once for both views; here the markers' matrices become the table's own. Nothing of a pose is in the table (I1).
  */
 
 import { Matrix4, Object3D } from 'three';
 import { instanceTransform, transformBox } from '@taucad/brep-table-core';
 import type { ArtifactOutput, FaceTable, FaceTableHeader } from '@taucad/brep-table-core';
+import type { Mechanism } from '@taucad/kinematics';
 import { drawnInstancesOf } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePack } from '#graphics/three/materials/brep-table-pack.js';
 import type { BrepTablePreviewPlan } from '#graphics/three/materials/brep-table-preview-source.js';
@@ -26,14 +27,14 @@ const isStill = ({ elements }: Matrix4): boolean =>
   elements.every((value, index) => Math.abs(value - identity.elements[index]!) <= still);
 
 /**
- * The pose of one table on screen.
+ * The pose of one table on screen: of the parts that a link of its mechanism names. No other part can move.
  *
  * @public
  */
 export type BrepTablePose = Readonly<{
-  /** What a pose composer poses: a marker for each part, under glTF space. It goes into the table's group. */
+  /** What a pose composer poses: a marker for each of these parts, under glTF space. It goes into the table's group. */
   frame: Object3D;
-  /** The words a pose writes: the transforms of the drawn instances. */
+  /** The words a pose writes: the transforms of these parts. */
   outputs: readonly ArtifactOutput[];
   /** Their values at the markers' pose; `undefined` when no part is away from its committed place. */
   plan: () => BrepTablePreviewPlan | undefined;
@@ -59,33 +60,35 @@ const posedTransform = (motion: Matrix4, committed: ArrayLike<number>): number[]
 };
 
 /**
- * Creates the markers of a table's parts.
+ * Creates the markers of the parts that the links of a mechanism name.
  *
  * @param pack - The pack on the presenter.
- * @param componentIds - The component of each drawn instance.
- * @param unitId - The unit the components belong to.
+ * @param components - The component of each drawn instance, the unit they belong to, and the table's mechanism.
  * @returns The pose; drop it when the presenter shows another pack.
  * @public
  */
 export const createBrepTablePose = (
   { table }: Pick<BrepTablePack, 'table'>,
-  componentIds: ReadonlyMap<number, string>,
-  unitId: string,
+  {
+    componentIds,
+    unitId,
+    mechanism,
+  }: Readonly<{ componentIds: ReadonlyMap<number, string>; unitId: string; mechanism: Mechanism }>,
 ): BrepTablePose => {
+  const linked = new Set(Object.values(mechanism.links).flatMap(({ components }) => components));
   const frame = new Object3D();
   frame.name = 'TauBrepTablePose';
   frame.matrixAutoUpdate = false;
   frame.matrix.copy(gltfToTable);
   frame.matrixWorldNeedsUpdate = true;
-  const parts = drawnInstancesOf(table).flatMap(({ instance, part }) => {
-    const componentId = componentIds.get(instance);
-    if (componentId === undefined) {
+  const parts = [...componentIds].flatMap(([instance, componentId]) => {
+    if (!linked.has(componentId)) {
       return [];
     }
     const marker = new Object3D();
     setModelComponentOwner(marker, { unitId, componentId });
     frame.add(marker);
-    return [{ instance, part, marker, committed: [...instanceTransform(table, instance)] }];
+    return [{ instance, marker, committed: [...instanceTransform(table, instance)] }];
   });
   const transformsNow = (): number[][] =>
     parts.map(({ marker, committed }) =>
@@ -112,10 +115,13 @@ export const createBrepTablePose = (
       }
       const words = new Uint32Array(table.words(-1, 'instances'));
       const floats = new Float32Array(words.buffer);
-      const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (const [index, transform] of transformsNow().entries()) {
-        const { instance, part } = parts[index]!;
-        floats.set(transform, instance * instanceRecord.words + instanceRecord.transformAt);
+        floats.set(transform, parts[index]!.instance * instanceRecord.words + instanceRecord.transformAt);
+      }
+      const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      for (const { instance, part } of drawnInstancesOf(table)) {
+        const at = instance * instanceRecord.words + instanceRecord.transformAt;
+        const transform = floats.subarray(at, at + transformWords);
         const posed = transformBox(
           table.header.parts[part]!.bounds,
           transform as unknown as Parameters<typeof transformBox>[1],

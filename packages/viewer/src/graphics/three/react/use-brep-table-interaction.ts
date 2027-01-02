@@ -71,8 +71,8 @@ export type ShownBrepTable = Readonly<{
   presenter: BrepTablePresenter;
   pack: BrepTablePack;
   components: BrepTableComponents;
-  /** Where the joints put its parts. */
-  pose: BrepTablePose;
+  /** Where the joints put its parts, when it has any. */
+  pose: BrepTablePose | undefined;
   /** The words the artifact's program writes, when it has one: the edge lines will follow its steps. */
   programOutputs: readonly ArtifactOutput[] | undefined;
 }>;

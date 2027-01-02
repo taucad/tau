@@ -165,6 +165,11 @@ describe('the joints of the table view', () => {
     setCanvasSize(512 * scale, 384 * scale);
     const pose = { yaw: 35, shoulder: -20, elbow: 55, reach: 0.04 };
     const viewer = await mountViewer(withMechanism(await benchModel('six-axis-arm'), armMechanism), { fov: 40 });
+    // What the two views differ by with no joint moved, most of it along edges, on this adapter.
+    await viewer.show({ kind: 'table', enableLines: false });
+    const tableAtRest = await capture();
+    await viewer.show({ kind: 'mesh', enableLines: false });
+    const meshAtRest = await capture();
     await viewer.show({ kind: 'mesh' });
     const atRest = await capture();
     await poseJoints(viewer, pose);
@@ -201,6 +206,7 @@ describe('the joints of the table view', () => {
       picked: samples.filter(({ id }) => id !== '').length,
       components: components.size,
       wrong: wrong.length,
+      rest: difference(meshAtRest, tableAtRest, page),
       surfaces: difference(meshWithout, tableWithout, page),
       moved: difference(atRest, meshWith, page),
       mesh: covered(meshLines, tableLines),
@@ -220,7 +226,8 @@ describe('the joints of the table view', () => {
     expect(results.components).toBeGreaterThan(5);
     expect(wrong).toEqual([]);
     expect(results.moved.mean).toBeGreaterThan(20);
-    expect(results.surfaces.mean).toBeLessThanOrEqual(2);
+    // 1.07 times; an elbow that is wrong by 0.3 degrees makes it 2.3.
+    expect(results.surfaces.mean).toBeLessThanOrEqual(1.25 * results.rest.mean);
     expect(results.mesh.pixels).toBeGreaterThan(500);
     expect(results.mesh.share).toBeGreaterThanOrEqual(0.99);
     expect(results.table.share).toBeGreaterThanOrEqual(0.94);

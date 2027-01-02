@@ -18,7 +18,6 @@ import { planPreview } from '@taucad/scalar-core';
 import {
   brepTableMediaType,
   intersectRay,
-  mechanismReference,
   readFaceTable,
   readParametricArtifact,
   writeParametricArtifact,
@@ -36,6 +35,7 @@ import { CadViewer } from '#cad/cad-viewer.jsx';
 import { defaultViewerEnvironment, ViewerEnvironmentProvider } from '#environment/viewer-environment.jsx';
 import { createBrepTableComponents } from '#graphics/metadata/brep-table-component-manifest.js';
 import { ExactMeasurementProvider } from '#graphics/three/react/exact-measurement.jsx';
+import { tableWithMechanism } from '#graphics/three/materials/brep-table.test-utils.js';
 import type { ModelBox } from '#graphics/three/materials/brep-table.test-utils.js';
 import type { ExactOccurrenceDistance } from '#graphics/three/react/exact-measurement.jsx';
 import { getBrepTablePick } from '#graphics/three/react/use-brep-table-interaction.js';
@@ -133,21 +133,6 @@ const withJson = (mesh: Uint8Array<ArrayBuffer>, json: unknown): Uint8Array<Arra
   view.setUint32(8, glb.length, true);
   view.setUint32(12, padded.length, true);
   return glb;
-};
-
-/** A table with a mechanism in its header. */
-const tableWithMechanism = (table: Uint8Array<ArrayBuffer>, mechanism: Mechanism): Uint8Array<ArrayBuffer> => {
-  const prefix = new Uint32Array(table.slice(0, 16).buffer);
-  const header = JSON.parse(new TextDecoder().decode(table.subarray(16, 16 + prefix[2]!))) as Record<string, unknown>;
-  const text = new TextEncoder().encode(JSON.stringify({ ...header, mechanism: mechanismReference(mechanism) }));
-  const size = Math.ceil(text.length / 16) * 16;
-  const body = table.subarray(prefix[3]);
-  const bytes = new Uint8Array(16 + size + body.length).fill(0x20, 16, 16 + size);
-  prefix.set([size, 16 + size], 2);
-  bytes.set(new Uint8Array(prefix.buffer));
-  bytes.set(text, 16);
-  bytes.set(body, 16 + size);
-  return bytes;
 };
 
 /**

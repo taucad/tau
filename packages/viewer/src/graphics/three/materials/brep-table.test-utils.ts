@@ -1,7 +1,29 @@
 /* Tables written for a test: the shapes the committed tables do not have. */
-import { faceKind, identityTransform, readFaceTable, writeFaceTable } from '@taucad/brep-table-core';
+import {
+  faceKind,
+  identityTransform,
+  mechanismReference,
+  readFaceTable,
+  writeFaceTable,
+} from '@taucad/brep-table-core';
 import type { FaceTable } from '@taucad/brep-table-core';
 import { writeGlb } from '@taucad/geometry-core';
+import type { Mechanism } from '@taucad/kinematics';
+
+/** A table with a mechanism in its header. */
+export const tableWithMechanism = (table: Uint8Array<ArrayBuffer>, mechanism: Mechanism): Uint8Array<ArrayBuffer> => {
+  const prefix = new Uint32Array(table.slice(0, 16).buffer);
+  const header = JSON.parse(new TextDecoder().decode(table.subarray(16, 16 + prefix[2]!))) as Record<string, unknown>;
+  const text = new TextEncoder().encode(JSON.stringify({ ...header, mechanism: mechanismReference(mechanism) }));
+  const size = Math.ceil(text.length / 16) * 16;
+  const body = table.subarray(prefix[3]);
+  const bytes = new Uint8Array(16 + size + body.length).fill(0x20, 16, 16 + size);
+  prefix.set([size, 16 + size], 2);
+  bytes.set(new Uint8Array(prefix.buffer));
+  bytes.set(text, 16);
+  bytes.set(body, 16 + size);
+  return bytes;
+};
 
 /** A Bézier-set record: patches side by side along `v` over [0, 1]², each a net of `[x, y, z, w]` poles (not multiplied by `w`), `u` fastest. */
 export const bezierRecord = (

@@ -205,9 +205,10 @@ export function BrepTableMesh({
   const presenterRef = useRef<BrepTablePresenter | undefined>(undefined);
   /** The bytes of the artifact on screen, and what is drawn over its table. */
   const drawnRef = useRef<
-    Readonly<{ content: Uint8Array<ArrayBuffer>; overlay: BrepTableOverlay; pose: BrepTablePose }> | undefined
+    | Readonly<{ content: Uint8Array<ArrayBuffer>; overlay: BrepTableOverlay; pose: BrepTablePose | undefined }>
+    | undefined
   >(undefined);
-  /** The last table on screen: one that draws the same keeps its joints' markers, and its mechanism. */
+  /** The last table on screen: one that draws the same, with the same mechanism, keeps its joints' markers. */
   const lastShownRef = useRef<ShownOfUnit | undefined>(undefined);
   /** The last step, kept for the artifact it belongs to. */
   const stepRef = useRef<BrepTablePreviewStep | undefined>(undefined);
@@ -283,7 +284,7 @@ export function BrepTableMesh({
     }
   }, [invalidate]);
   const drawPose = useCallback((): void => {
-    drawnRef.current?.overlay.pose(drawnRef.current.pose.plan());
+    drawnRef.current?.overlay.pose(drawnRef.current.pose?.plan());
   }, []);
 
   const sectionClip = useSectionClip();
@@ -350,15 +351,23 @@ export function BrepTableMesh({
       geometryHash: settled.key,
       mechanism: last?.components.mechanism,
     });
+    const { mechanism, componentIds } = components;
     const isSame =
       last?.pack === pack &&
       last.unitId === unitId &&
-      [...components.componentIds].every(([instance, id]) => last.components.componentIds.get(instance) === id);
+      last.components.mechanism === mechanism &&
+      [...componentIds].every(([instance, id]) => last.components.componentIds.get(instance) === id);
     return {
       presenter,
       pack,
       components,
-      pose: isSame ? last.pose : createBrepTablePose(pack, components.componentIds, unitId),
+      // Most tables have no joints, and a marker for each of thousands of parts takes longer than a frame.
+      pose:
+        mechanism === undefined
+          ? undefined
+          : isSame
+            ? last.pose
+            : createBrepTablePose(pack, { componentIds, unitId, mechanism: mechanism.value }),
       programOutputs: read?.capability === 'traced' ? read.outputs : undefined,
       unitId,
       content: settled.content,
@@ -368,7 +377,7 @@ export function BrepTableMesh({
   const groupRef = useRef<Group | null>(null);
   const { attachScene, onPointerDown } = useKinematicsViewer({
     unitId,
-    scene: shown?.pose.frame,
+    scene: shown?.pose?.frame,
     getPickableMeshes: noMeshes,
     getPickedComponentId: pickedComponentId,
     onPosed: drawPose,
@@ -406,7 +415,7 @@ export function BrepTableMesh({
       content: shown.content,
       pose: shown.pose,
       overlay: createBrepTableOverlay(shown.presenter, {
-        poseOutputs: shown.pose.outputs,
+        poseOutputs: shown.pose?.outputs ?? [],
         programOutputs: shown.programOutputs,
         onPosed: (moved) => followPoseRef.current?.(moved),
         onStepped: (moved) => followRef.current?.(moved),
@@ -456,7 +465,7 @@ export function BrepTableMesh({
     <group ref={groupRef} scale={millimetresToMetres} name='TauBrepTable' {...handlers}>
       {/* A refused table draws nothing; the presenter keeps its buffers for the next table that loads. */}
       {shown === undefined ? undefined : <primitive object={shown.presenter.mesh} />}
-      {shown === undefined ? undefined : (
+      {shown?.pose === undefined ? undefined : (
         <primitive key={shown.pose.frame.uuid} ref={attachScene} object={shown.pose.frame} />
       )}
     </group>

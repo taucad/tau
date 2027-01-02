@@ -1,17 +1,19 @@
 // @vitest-environment node
 /**
- * What the base decides of a corner that is carried along a line, of the frame of a cone and of its apex, each past the
- * place where that no longer holds. The divisors and the area of an outline are in `held.differential.test.ts`.
+ * What the base decides of a corner that is carried along a line, of the frame of a cone, of its apex and of a seam, each
+ * past the place where that no longer holds. The divisors and the area of an outline are in `held.differential.test.ts`.
  */
 import { failedScalarGuards, scalarGuardMargins } from '@taucad/scalar-core';
 import type { ScalarGuard } from '@taucad/scalar-core';
 import { describe, expect, it } from 'vitest';
 
 import type { BaseRecord } from '#base.js';
+import { liftInputOf, loadModel, loadTrace, replicadRules } from '#fixtures.test-support.js';
+import { lift } from '#lift.js';
 import { equations } from '#solve.js';
 import { apexAngle, createRecorder, plainRecord } from '#surfaces.js';
 import type { ScalarRecord } from '#surfaces.js';
-import { arithmetic, createTape } from '#tape.js';
+import { arithmetic, createTape, isAlong } from '#tape.js';
 import type { Term, Vec } from '#tape.js';
 import { solveVertices } from '#vertices.js';
 
@@ -184,5 +186,53 @@ describe('the angle of a point of a cone', () => {
     expect(Math.abs(at(1).registers[moved.r]!)).toBeGreaterThan(0.4);
     const beside: Vec = [math.add(slot, 1e-3), math.term(0), math.term(3)];
     expect(apexAngle(math, beside, math.atan2(beside[1], beside[0]))).toBeUndefined();
+  });
+});
+
+describe('two directions along one line', () => {
+  it('should be told by the sine, which sees a tilt that the cosine does not', () => {
+    const tilted = (angle: number) => [Math.sin(angle), 0, Math.cos(angle)] as const;
+    for (const angle of [0, 1e-10, Math.PI, Math.PI - 1e-10]) {
+      expect(isAlong([0, 0, 1], tilted(angle)), String(angle)).toBe(true);
+    }
+    // Under 1e-12 from a cosine of 1, and 0.001 mm on 1,000.
+    for (const angle of [1e-6, -1e-6, Math.PI + 1e-6, 1, Math.PI / 2]) {
+      expect(isAlong([0, 0, 1], tilted(angle)), String(angle)).toBe(false);
+    }
+  });
+});
+
+describe('the seam of a round face', () => {
+  const glass = loadModel('drinking-glass');
+  const trace = loadTrace('drinking-glass');
+  const plane = trace.operations.findIndex(({ args }) => args.includes('XZ'));
+  /** What the glass is refused for when a parameter that is 0 at the base moves it, by where its outline is drawn. */
+  const refused = (drawnOn: 'XZ' | 'YZ', op: 'rotate' | 'translate', args: readonly unknown[]): string[] => {
+    const operations = trace.operations.map((operation, index) =>
+      index === plane
+        ? { ...operation, args: operation.args.map((value) => (value === 'XZ' ? drawnOn : value)) }
+        : operation,
+    );
+    const slot = { ...trace.slots[0]!, name: 'moved', pointer: '/moved', base: 0 };
+    const { demoted } = lift(
+      liftInputOf(glass, {
+        ...trace,
+        slots: [...trace.slots, slot],
+        operations: [...operations, { op, args }],
+        rules: new Map([...replicadRules, ['rotate', 'solid.rotate'], ['translate', 'solid.translate']]),
+      }),
+    );
+    return demoted.flatMap(({ detail = '' }) => (detail.includes('seam') ? [detail] : []));
+  };
+  const moved = { op: 'parameter', value: 0, operands: [], label: '/moved' };
+  const about = (axis: readonly number[]) => [moved, [0, 0, 0], axis];
+
+  it('should turn with its solid, or go to the kernel where no rule names it', () => {
+    // The table has the seam where an outline on XZ starts. One on YZ makes the same glass, and its seam by no rule.
+    expect(refused('XZ', 'rotate', about([0, 0, 1]))).toEqual([]);
+    expect(refused('YZ', 'rotate', about([0, 0, 1]))).toContainEqual(expect.stringContaining('its seam turns with it'));
+    expect(refused('YZ', 'translate', [[moved, 0, 0]])).toEqual([]);
+    // About the line of the seam itself the axis turns and the seam stays.
+    expect(refused('YZ', 'rotate', about([1, 0, 0]))).toEqual([]);
   });
 });

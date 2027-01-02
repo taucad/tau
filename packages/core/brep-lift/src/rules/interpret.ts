@@ -8,7 +8,7 @@ import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expre
 import type { SlotResolver } from '#expression.js';
 import { aheadOf, betweenRoom, leanRoom, onceRoom, rimRoom, riseRoom, shellTolerance } from '#room.js';
 import type { BaseRecord } from '#base.js';
-import { add3, arithmetic, cross3, dot3, isNear, said, scale3, sub3, valuesOf } from '#tape.js';
+import { add3, arithmetic, cross3, dot3, isAlong, isNear, said, scale3, sub3, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec2, Vec3, Tape } from '#tape.js';
 import { axisOf, leastSweep, meridianIn, offsetSurface, revolvesAbout } from '#surfaces.js';
 import type { Axis, RuleShape, RuleSurface } from '#surfaces.js';
@@ -1219,9 +1219,7 @@ export function* interpret(
     const at = leaves
       .flatMap((leaf) => endsOf(leaf))
       .find((p) => Math.abs(dot3(valuesOf(p), normal) - lower(by).v) < 1e-6);
-    const isAcross = leaves.every(
-      ({ plane, isTurned }) => !isTurned && Math.abs(dot3(valuesOf(plane.n), normal)) > 1 - 1e-12,
-    );
+    const isAcross = leaves.every(({ plane, isTurned }) => !isTurned && isAlong(valuesOf(plane.n), normal));
     const round = (part: Region): Region =>
       'parts' in part
         ? { ...part, parts: [round(part.parts[0]), round(part.parts[1])] }
@@ -1260,7 +1258,7 @@ export function* interpret(
       for (const { n, d } of planes.values()) {
         const off = dot3(valuesOf(n), origin) - d.v;
         const lean = Math.abs(dot3(valuesOf(n), z));
-        const isEnd = kind === 'torus' && lean > 1 - 1e-9;
+        const isEnd = kind === 'torus' && isAlong(valuesOf(n), z);
         const by = turns === 1 && !isEnd ? 0 : Math.sign(off);
         if ((kind === 'sphere' || isEnd || lean < 1e-9) && Math.abs(off - by * radius.v) < 1e-6) {
           near.push({ n, d: add(d, mul(radius, by)), isEnd });
@@ -1447,7 +1445,8 @@ export function* interpret(
     /** Whether it is a mirror, in which every outline goes round the other way. */
     isMirror?: boolean;
   }>;
-  const place = (operand: RuleSolid, { family, at, turned = (d) => d, atBase, isMirror }: Move): RuleSolid => {
+  const place = (operand: RuleSolid, { family, at, turned: turn, atBase, isMirror }: Move): RuleSolid => {
+    const turned = turn ?? ((d: Vec) => d);
     const shapeOf = (shape: RuleShape): RuleShape => {
       switch (shape.kind) {
         case 'plane': {
@@ -1471,6 +1470,7 @@ export function* interpret(
       shape: shapeOf(surface.shape),
       anchors: surface.anchors.map((q) => at(q)),
       xdirs: surface.xdirs.map((d) => turned(d)),
+      spin: turn ? (d) => turn(surface.spin?.(d) ?? d) : surface.spin,
       bounds: surface.bounds?.map((q) => atBase(q)),
     });
     const surfaces = new Map(operand.surfaces.map((surface) => [surface, move(surface)]));
@@ -1873,7 +1873,8 @@ export function* interpret(
             ...made,
             blended: fillets,
             surfaces: made.surfaces.map((surface, at) =>
-              at < operand.surfaces.length ? surface : { ...surface, offer },
+              // What is made on a solid that was turned is turned with it from there on, and lies as it does before.
+              at < operand.surfaces.length ? surface : { spin: operand.surfaces[0]?.spin, ...surface, offer },
             ),
           });
           break;

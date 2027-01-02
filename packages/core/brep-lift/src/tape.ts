@@ -285,6 +285,11 @@ export const cross3 = (a: Vec3, b: Vec3): Vec3 => [
   a[0] * b[1] - a[1] * b[0],
 ];
 export const length3 = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
+/**
+ * Whether two unit vectors run along one line, by the sine between them. One less the cosine is half the square of the
+ * angle: under 1e-12 it takes a tilt of 1.4e-6 for none, which is 0.001 mm on 1,000.
+ */
+export const isAlong = (a: Vec3, b: Vec3): boolean => length3(cross3(a, b)) < 1e-9;
 export const unit3 = (a: Vec3): Vec3 => scale3(a, 1 / (length3(a) || 1));
 export const distance3 = (a: Vec3, b: Vec3): number => length3(sub3(a, b));
 /**

@@ -54,6 +54,23 @@ describe('face finder clauses', () => {
     });
   });
 
+  it('should see that an offset moves off the height by the square of a small number', () => {
+    // Under 1e-9 mm near the base, where identities are looked for, and 0.002 mm once the thickness is 300 more.
+    const height = boxTrace.operations[shellFinder]!.args[1] as LiftNode;
+    const base = box.defaults['thickness'] as number;
+    const thickness: LiftNode = { op: 'parameter', value: base, operands: [], label: '/thickness' };
+    const off: LiftNode = { op: 'sub', value: 0, operands: [thickness, base] };
+    const square: LiftNode = { op: 'mul', value: 0, operands: [{ op: 'mul', value: 0, operands: [off, off] }, 2e-8] };
+    const offset: LiftNode = { op: 'add', value: height.value, operands: [height, square] };
+    const result = lift(
+      liftInputOf(box, withOperation(boxTrace, shellFinder, { op: 'FaceFinder.inPlane', args: ['XY', offset] })),
+    );
+    expect(result.artifact.slots.find((slot) => slot.name === 'thickness')).toMatchObject({
+      level: 'structural',
+      reason: 'equality',
+    });
+  });
+
   it('should guard an offset that is the height on one piece of a maximum only', () => {
     const height = boxTrace.operations[shellFinder]!.args[1] as LiftNode;
     const most: LiftNode = { op: 'max', value: height.value, operands: [height, 1] };
@@ -176,6 +193,47 @@ describe('edge finder clauses on a solid of revolution', () => {
 
   it('compares with the documented tolerance', () => {
     expect(finderClauseTolerance).toBe(1e-6);
+  });
+});
+
+describe('a face that a finder leaves out by its direction', () => {
+  it('should not come as near to it as a sine over the margin: nothing is drawn there that was not', () => {
+    const tape = createTape();
+    const math = arithmetic(tape);
+    const turn = tape.slot(0, 1);
+    const leaning = [math.sin(turn), math.term(0), math.cos(turn)];
+    const level = math.kv([0, 0, 1]);
+    const surfaces = [level, leaning].map((n, index) => ({
+      label: `face ${String(index)}`,
+      shape: { kind: 'plane', p: math.kv([0, 0, 0]), n },
+    }));
+    const steps = guardFinders({
+      tape,
+      input: { slots: [] },
+      resolve: () => undefined,
+      finders: [
+        {
+          operation: 'shell',
+          offer: 'shell',
+          elements: 'faces',
+          clauses: [{ rule: 'faces.parallelTo', args: ['XY'] }],
+          operand: { surfaces, aux: [], leaves: [] },
+          consumes: [],
+        },
+      ],
+      blended: [],
+      exists: () => true,
+      offset: new Map([['shell', new Set(surfaces)]]),
+    } as unknown as Parameters<typeof guardFinders>[0]);
+    let step = steps.next();
+    while (!step.done) {
+      step = steps.next();
+    }
+    const { guards, marks } = step.value;
+    expect(marks).toEqual([]);
+    expect(guards.map(({ name }) => name)).toEqual(['finder:shell: face 1 stays outside faces.parallelTo']);
+    const passes = (angle: number): boolean => tape.builder.follow([angle])()[guards[0]!.value.r]! > 1e-4;
+    expect([1, 0.015, 0.013, 1e-3, 0].map((angle) => passes(angle))).toEqual([true, true, false, false, false]);
   });
 });
 

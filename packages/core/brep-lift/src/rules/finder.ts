@@ -23,7 +23,8 @@ export const finderClauseTolerance = 1e-6;
 /** Replicad's `inBox` does not find an edge that is all inside the box, but nearer than this (mm) to a side of it. */
 export const insideDepth = 1e-3;
 
-type Atom = Readonly<{ value: Term; kind: 'eq' | 'le' }>;
+/** `off`: what says instead of `value` how far an atom that does not hold is from holding. */
+type Atom = Readonly<{ value: Term; kind: 'eq' | 'le'; off?: Term }>;
 type Element =
   | Readonly<{ kind: 'face'; surface: RuleSurface }>
   | Readonly<{
@@ -120,15 +121,42 @@ export type FinderContext = Readonly<{
 export function* guardFinders(context: FinderContext): Generator<undefined, FinderGuards> {
   const { tape, input, resolve, finders, blended, exists, offset } = context;
   const math = arithmetic(tape);
-  const { term, sub, mul, abs, max, vdot, vunit, vadd, vmul, sqrt, add, div, neg, sub2, dot2, cross2, along2 } = math;
+  const {
+    term,
+    sub,
+    mul,
+    abs,
+    max,
+    vdot,
+    vunit,
+    vcross,
+    vlen,
+    vadd,
+    vmul,
+    sqrt,
+    add,
+    div,
+    neg,
+    sub2,
+    dot2,
+    cross2,
+    along2,
+  } = math;
   const { scalar, vector, planeOf } = clauseReader(math, resolve);
   const guards: Array<{ name: string; value: Term }> = [];
   const coincidences: Array<{ value: Term; detail: string }> = [];
   const marks: LiftMark[] = [];
   let certified = 0;
 
-  // 1 − |cos| between two unit vectors: 0 when parallel.
-  const parallel = (a: Vec, b: Vec): Term => sub(1, abs(vdot(vunit(a), vunit(b))));
+  /**
+   * That two directions are parallel: the sine between them, as the kernel asks (`atAngleWith`, 1e-6 radians). 1 − |cos|
+   * is half its square, so at zero it does not see a small turn (`specs/lean/Held.lean`); it is only what keeps
+   * directions apart that are not parallel, for it asks for more.
+   */
+  const parallel = (a: Vec, b: Vec): Atom => {
+    const [u, v] = [vunit(a), vunit(b)];
+    return { value: vlen(vcross(u, v)), kind: 'eq', off: sub(1, abs(vdot(u, v))) };
+  };
 
   const edgesOf = (surfaces: readonly RuleSurface[]): Element[] => {
     const axis = surfaces
@@ -244,7 +272,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         !tape.live(d[0]) &&
         !tape.live(d[1]) &&
         !tape.live(d[2]) &&
-        Math.abs(Math.abs(d[k]!.v) - Math.hypot(d[0].v, d[1].v, d[2].v)) < 1e-12
+        Math.hypot(...d.map(({ v }, at) => (at === k ? 0 : v))) < 1e-9
       );
     });
     if (axisIndex === undefined) {
@@ -282,7 +310,7 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
         return [{ value: term(1), kind: 'eq' }];
       }
       const other = isDirection ? vector(args[0]) : planeOf(args[0]);
-      const turned: Atom = { value: parallel(flat.n, other), kind: 'eq' };
+      const turned = parallel(flat.n, other);
       const off = sub(vdot(flat.p, other), scalar(name === 'inPlane' ? (args[1] ?? 0) : 0));
       if (!isFace && (turned.value.v > finderClauseTolerance || (isDirection && tape.live(turned.value)))) {
         // The kernel reads the tangent of a circle at one point and the place of another: a plane that is not the
@@ -353,9 +381,10 @@ export function* guardFinders(context: FinderContext): Generator<undefined, Find
               }
             }
           } else {
-            let worst = violation(list[0]!);
-            for (const atom of list.slice(1)) {
-              worst = max(worst, violation(atom));
+            const outside = list.map(({ value, kind, off = value }) => violation({ value: off, kind }));
+            let worst = outside[0]!;
+            for (const value of outside.slice(1)) {
+              worst = max(worst, value);
             }
             if (element.kind === 'circle' && element.exists) {
               // Outside the clause, or no longer an edge at all.

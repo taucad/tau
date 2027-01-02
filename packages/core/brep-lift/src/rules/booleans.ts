@@ -21,9 +21,9 @@
  * fillet stands for the space within its radius of the plane of its edges.
  *
  * An outline drawn by hand must not come to touch itself, in an operand or in a solid of its own, whatever a shell or a
- * fillet made of that one: two sides with no common corner stay apart, and two with one do not meet a second time. So one
- * of four sides or more never turns over either. Of three or two each pair shares a corner: a triangle keeps the sign of its
- * turn there, and one with an arc that of its area (`specs/lean/Held.lean`). A
+ * fillet made of that one: two sides with no common corner stay apart, and two with one do not meet a second time. Nor may
+ * it turn over, which one long step can do past every guard between two sides: each keeps the sign of its area
+ * (`specs/lean/Held.lean`), but not the hollow of a shell, whose sides need not meet. A
  * solid of its own is looked at as its outline alone (`loose`), whose lines and arc ends may turn: the ends of a line
  * and the tips an arc is inside of are still what a constant direction must separate.
  *
@@ -60,7 +60,7 @@
  * every drag the guards admit. A fillet also keeps room for its blends: what a chosen edge touches stays one radius
  * from every other face, two where that one has a chosen edge too. A sharp corner is refused.
  */
-import { add3, arithmetic, cross3, dot3, length3, said, scale3, sub3, unit3, valuesOf } from '#tape.js';
+import { add3, arithmetic, cross3, dot3, isAlong, length3, said, scale3, sub3, unit3, valuesOf } from '#tape.js';
 import type { Tape, Term, Vec, Vec3 } from '#tape.js';
 import { createLowering, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
@@ -230,7 +230,6 @@ type Separation = Readonly<{
   ways: readonly Way[];
 }>;
 
-const sameDirection = (a: Vec3, b: Vec3): boolean => Math.abs(Math.abs(dot3(a, b)) - 1) < 1e-12;
 const perpendicular = (a: Vec3, b: Vec3): boolean => Math.abs(dot3(a, b)) < 1e-12;
 
 /** A unit vector with its rounding errors gone, so that a coordinate it leaves out stays out of the program. */
@@ -249,8 +248,8 @@ const oriented = (a: Vec3): Vec3 => {
 };
 
 /** How far a bound reaches from its point along a unit direction, as a factor of its radius. */
-const reach = (bound: Bound, n: Vec3): number =>
-  bound.circle ? Math.sqrt(Math.max(0, 1 - dot3(bound.circle.axis, n) ** 2)) : 0;
+const reach = ({ circle }: Bound, n: Vec3): number =>
+  !circle || isAlong(circle.axis, n) ? 0 : length3(cross3(circle.axis, n));
 
 /** The extent of some bounds along a direction at the base. */
 const extentOf = (hull: readonly Bound[], n: Vec3): readonly [number, number] => {
@@ -455,11 +454,6 @@ export function* guardBooleans({
         ...(segment.kind === 'arc' ? { turn: segment.turn, isWhole } : { along: n }),
       });
     }
-    if (!outline.simple && drawn.length > 1 && leaf.room === undefined) {
-      // One that turns over has every wall's outside within. Of two or three sides with an arc it need touch itself nowhere
-      // but at its corners on the way; of others the guards that keep its sides apart may all pass on the far side.
-      push('profile: an outline keeps its way round', math.held(areaOf(math, drawn)));
-    }
     const turn = 'boolean: a corner keeps its turn';
     // Each segment starts where the one before it ends, for every slot value.
     for (const [index, wall] of walls.entries()) {
@@ -495,6 +489,12 @@ export function* guardBooleans({
         );
         push(turn, sub(math.held(sine), leastAngle));
       }
+    }
+    if (!outline.simple && !leaf.room && drawn.length > 1) {
+      // One that turns over has every wall's outside within. Of two or three sides with an arc it need touch itself nowhere
+      // but at its corners on the way; of others the guards that keep its sides apart may all pass on the far side.
+      // The sides of a hollow need not meet, and the area of an open outline changes with its place.
+      push('profile: an outline keeps its way round', math.held(areaOf(math, drawn)));
     }
     if (leaf.isTurned && !leaf.loose) {
       return turnedOf(leaf, walls, origin);
@@ -571,11 +571,11 @@ export function* guardBooleans({
         hull: own,
         directions: [y],
         neighbours: new Set(),
-        ...(isPlane && sameDirection(wall.n, y)
+        ...(isPlane && isAlong(wall.n, y)
           ? {}
           : {
               across: [x, z].map((unit) => ({ unit, oneSided: false })),
-              ...(isPlane && sameDirection(wall.n, x)
+              ...(isPlane && isAlong(wall.n, x)
                 ? { r: radii[0]!, isWhole: true }
                 : { bore: extreme(radii, min), turns: true }),
             }),
@@ -727,11 +727,11 @@ export function* guardBooleans({
       // Seen along the axis, that is: an arc about another one keeps its length.
       const n = f.r ? f.n : g.n;
       const around = [f, g].map((side) =>
-        side.p && side.r && side.hull.length > 1 && sameDirection(side.n!, n!)
+        side.p && side.r && side.hull.length > 1 && isAlong(side.n!, n!)
           ? { ...side, hull: [{ p: side.p, circle: { axis: side.n!, r: side.r } }] }
           : side,
       );
-      return (around[0] !== f || around[1] !== g) && (!across || sameDirection(n!, across))
+      return (around[0] !== f || around[1] !== g) && (!across || isAlong(n!, across))
         ? apart(around[0]!, around[1]!, name, n, room)
         : false;
     }
@@ -768,7 +768,7 @@ export function* guardBooleans({
   };
   /** The values that are zero while two faces lie on one surface; undefined for faces that cannot. */
   const surfaceDifferences = (f: Face, g: Face): Term[] | undefined => {
-    if (f.turns ?? g.turns ?? ((f.r === undefined) !== (g.r === undefined) || !sameDirection(f.n, g.n))) {
+    if (f.turns ?? g.turns ?? ((f.r === undefined) !== (g.r === undefined) || !isAlong(f.n, g.n))) {
       return undefined;
     }
     const d = vsub(g.p, f.p);
@@ -846,7 +846,7 @@ export function* guardBooleans({
       }
       // A solid of revolution that the end is in has a wall over it, or under it.
       if (
-        !other.caps.every((end) => sameDirection(end.n, n)) ||
+        !other.caps.every((end) => isAlong(end.n, n)) ||
         !other.sides.every((wall) => apart(wall, g, `${name}: a wall stays off an end`, n))
       ) {
         return false;
@@ -872,11 +872,11 @@ export function* guardBooleans({
     if (f.turns ?? g.turns) {
       // A wall that turns is square to the ends of its own extrusion alone, and to planes parallel to them.
       const [wall, other] = f.turns ? [f, g] : [g, f];
-      return !other.turns && !other.r && wall.along !== undefined && sameDirection(other.n, wall.along);
+      return !other.turns && !other.r && wall.along !== undefined && isAlong(other.n, wall.along);
     }
     return f.r === undefined && g.r === undefined
       ? perpendicular(f.n, g.n)
-      : sameDirection(f.n, g.n) && (f.r === undefined || g.r === undefined);
+      : isAlong(f.n, g.n) && (f.r === undefined || g.r === undefined);
   };
   /** Every face of the two operands that are compared. */
   let faces: readonly Face[] = [];
@@ -893,7 +893,7 @@ export function* guardBooleans({
     if (
       !run ||
       wall.r !== undefined ||
-      (g.turns ?? (g.r ? !g.isWhole || (wall.turns ?? !sameDirection(run, g.n)) : !perpendicular(run, g.n)))
+      (g.turns ?? (g.r ? !g.isWhole || (wall.turns ?? !isAlong(run, g.n)) : !perpendicular(run, g.n)))
     ) {
       return false;
     }
@@ -956,7 +956,7 @@ export function* guardBooleans({
         h === wall ||
         h === g ||
         neighbours.has(h) ||
-        (isPlane && [run, ...(g.r ? [] : [g.n]), ...(wall.turns ? [] : [n])].some((way) => sameDirection(h.n, way))) ||
+        (isPlane && [run, ...(g.r ? [] : [g.n]), ...(wall.turns ? [] : [n])].some((way) => isAlong(h.n, way))) ||
         apart(h, wall, label) ||
         apart(h, g, label)
       ) {
@@ -1155,7 +1155,7 @@ export function* guardBooleans({
     const name = `finder:${use.operation}`;
     const { n } = solids[0]!.caps[0]!;
     demand(
-      solids.every(({ caps }) => sameDirection(caps[0]!.n, n)),
+      solids.every(({ caps }) => isAlong(caps[0]!.n, n)),
       'extrusions along different axes',
     );
     demand(!solids.some(({ turns }) => turns), 'a finder beside a side that turns');
@@ -1375,7 +1375,7 @@ export function* guardBooleans({
           if (!place) {
             return true;
           }
-          const isSquare = Math.abs(dot3(wall.n, unit)) < 1e-12 || sameDirection(wall.n, unit);
+          const isSquare = Math.abs(dot3(wall.n, unit)) < 1e-12 || isAlong(wall.n, unit);
           demand(
             solids.length === 1 || wall.turn !== undefined || isSquare,
             'a wall at an angle to the plane of a clause',

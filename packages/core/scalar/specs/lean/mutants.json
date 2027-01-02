@@ -131,8 +131,8 @@
     "id": "bound-atan2-turns-by-one-number",
     "drift": "only the first number turns an angle",
     "file": "src/bound.ts",
-    "find": "Math.abs(x) * ey + Math.abs(y) * ex",
-    "replace": "Math.abs(x) * ey",
+    "find": "(Math.abs(x) * ey + Math.abs(y) * ex) / reach",
+    "replace": "(Math.abs(x) * ey) / reach",
     "test": "src/bound.differential.test.ts"
   },
   {

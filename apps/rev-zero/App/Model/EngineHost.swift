@@ -13,6 +13,8 @@ nonisolated struct ModelScene: Sendable {
     var excerpt: Excerpt?
     /// How it follows from the scene before, for whoever shows it first.
     var handover = Handover(nil)
+    /// What its joints do to the parts, for a hand that works them. None where it has no joint to work.
+    var poses: Poses?
 }
 
 /// Runs the native engine off the main thread, one call at a time, and owns the GPU copies.

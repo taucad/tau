@@ -887,6 +887,8 @@ if wants work; then
   # A hand moves the forearm in one step that undo takes back.
   grep -Eq '^hand: pulled to (-?[0-9.]+), one undo is as written, redo is \1$' "$out/arm-hand-light.log" || failed=1
   grep -Fxq 'hand: how far it goes is drawn, with its stops: true' "$out/arm-hand-light.log" || failed=1
+  # The part is under the finger without a build, whatever a build takes (D1460).
+  grep -Eq '^hand: the picture is behind the finger by [01] points, and waited for a build: false$' "$out/arm-hand-light.log" || failed=1
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true

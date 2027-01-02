@@ -31,7 +31,8 @@ use crate::ways::Ways;
 use crate::protocol::scene::*;
 use crate::reads::{folder, surface};
 use crate::scene_build::{Mended, Model, Reading, SceneEngine};
-use crate::scene_draw::{CardShape, compose, picture_content};
+use crate::posing::Poses;
+use crate::scene_draw::{CardShape, compose, picture_content, stands};
 use crate::scene_log::{Contents, Copied, Reply, SceneError, SceneLog, address_of};
 use crate::scene_view::{Done, Export, OnCard, SceneView, SurfaceName, Trouble, Work};
 use crate::source::{Parameter, ParameterOverride, is_same};
@@ -1475,6 +1476,14 @@ impl SceneHost {
         let page = owner.page_on(name);
         let building = unsettled.iter().filter_map(|item| page.map(|page| owner.called(page, *item))).collect();
         SceneDrawing { turn, build, troubles, older, building, settled: unsettled.is_empty() }
+    }
+
+    /// What the joints of the project's own model do in what a surface draws now. `None` where no hand can work one.
+    pub fn poses(&self, name: u32) -> Option<Arc<Poses>> {
+        let drawings = self.owner().view.drawings(name);
+        let drawing = drawings.iter().find(|drawing| drawing.item == Item::FIRST)?;
+        let model = drawing.draws.as_ref()?.look.model.as_ref().ok()?;
+        Poses::new(Arc::clone(model.linkage.as_ref()?), &stands(drawing, model)).map(Arc::new)
     }
 
     /// The surface's picture shows this drawing, and no older one can be seen in it any more.

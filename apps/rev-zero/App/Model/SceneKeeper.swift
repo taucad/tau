@@ -767,6 +767,7 @@ actor SceneKeeper {
             if last.map({ !Self.looksSame($0.build, build) }) ?? true {
                 var next = ModelScene(build: build, meshes: meshes.filter { drawing.keys.contains($0.key) }, pictures: pictures)
                 next.build.milliseconds = worked / .milliseconds(1)
+                next.poses = host.poses(name: Self.surface)
                 next.handover = Handover(last.map { Arrival(of: next, after: $0, device: device) })
                 last = next
             }

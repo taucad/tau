@@ -346,7 +346,7 @@ final class Renderer {
 
     /// Where a part of the scene is drawn now.
     func place(of part: Int, in drawing: Drawing) -> simd_float4x4? {
-        if let places = drawing.trial?.places, places.indices.contains(part) { return places[part] }
+        if let place = drawing.trial?.place(of: part) { return place }
         guard let place = drawing.parts.firstIndex(of: part) else { return nil }
         if let shares = drawing.motion?.shares, let path = drawing.paths.first(where: { $0.place == place })?.path {
             return path.transform(offset: shares.offset, speed: shares.speed)
@@ -376,16 +376,17 @@ final class Renderer {
 
     /// The instances where they are now. A new buffer for each frame that moves one, for the reason above.
     private func placed(_ drawing: Drawing) -> (any MTLBuffer)? {
-        if let places = drawing.trial?.places {
-            var uniforms = drawing.uniforms
-            for (place, part) in drawing.parts.enumerated() where places.indices.contains(part) { uniforms[place].transform = places[part] }
-            return buffer(uniforms)
-        }
-        guard !drawing.paths.isEmpty, let shares = drawing.motion?.shares else { return drawing.instances }
+        let shares = drawing.paths.isEmpty ? nil : drawing.motion?.shares
+        guard drawing.trial != nil || shares != nil else { return drawing.instances }
         var uniforms = drawing.uniforms
-        for (place, path) in drawing.paths {
-            uniforms[place].transform = path.transform(offset: shares.offset, speed: shares.speed)
-            uniforms[place].color = path.color(uniforms[place].color, offset: shares.offset)
+        if let shares {
+            for (place, path) in drawing.paths {
+                uniforms[place].transform = path.transform(offset: shares.offset, speed: shares.speed)
+                uniforms[place].color = path.color(uniforms[place].color, offset: shares.offset)
+            }
+        }
+        if let trial = drawing.trial {
+            for (place, part) in drawing.parts.enumerated() { if let now = trial.place(of: part) { uniforms[place].transform = now } }
         }
         return buffer(uniforms)
     }

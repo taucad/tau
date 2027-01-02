@@ -127,6 +127,9 @@ final class ModelDocument: Identifiable, ModelInWords {
     @ObservationIgnored private let store: ProjectStore
     @ObservationIgnored private let stage: SceneKeeper
     @ObservationIgnored private var gesture: String?
+    /// How what a hand gives gets to the scene: the newest value, and never one behind another (`steer.rs`).
+    @ObservationIgnored private var steer = steerInitial()
+    @ObservationIgnored private var held: Held?
     /// How often the scene was asked for something, and the last of these, which waits for those before it.
     @ObservationIgnored private(set) var asks = 0
     @ObservationIgnored private var asking: Task<SceneAnswer?, Never>?
@@ -176,6 +179,14 @@ final class ModelDocument: Identifiable, ModelInWords {
         var files: [String: String]
         var start: String
         var overrides: [String: String]
+    }
+
+    /// What a hand changes.
+    private struct Held {
+        /// The project as the scene has it, or is about to.
+        var sent: Snapshot
+        /// The newest for a thing beside the model, which is not in the project's values.
+        var beside: SceneChange?
     }
 
     @ObservationIgnored let id: UUID
@@ -448,8 +459,10 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     func isChanged(_ parameter: Parameter) -> Bool { project.overrides[parameter.name] != nil }
 
-    /// `gesture` names a continuous drag, which becomes one undo step however many values it passes through.
-    func set(_ parameter: Parameter, to literal: String, gesture: String? = nil) {
+    /// `gesture` names a continuous drag, which becomes one undo step however many values it passes through. `near` is where the
+    /// finger has a joint, which is written down in round numbers.
+    func set(_ parameter: Parameter, to literal: String, gesture: String? = nil, near: Double? = nil) {
+        if gesture != nil, !isFixed, let goal = Double(literal) { trial.work(parameter.name, near: near ?? goal, goal: goal) }
         guard literal != self.literal(of: parameter) else { return }
         var overrides = project.overrides
         overrides[parameter.name] = literal == parameter.literal ? nil : literal
@@ -487,21 +500,17 @@ final class ModelDocument: Identifiable, ModelInWords {
         let own = literal == parameter.literal ? nil : literal
         let change = SceneChange.of(item.item, [.value(value: SceneValue(name: parameter.name, literal: own))])
         if let gesture {
-            if gesture != self.gesture {
-                if self.gesture != nil { ask(.lift) }
-                ask(.hold([.item(item: item.item, part: .value(name: parameter.name))]))
-            }
-            ask(.drag(change))
+            hold([.item(item: item.item, part: .value(name: parameter.name))], for: gesture, onlyMoves: false)
+            held?.beside = change
         } else {
             endGesture()
             ask(.change(change))
         }
-        self.gesture = gesture
         items[place].values.removeAll { $0.name == parameter.name }
         if let own { items[place].values.append(ParameterOverride(name: parameter.name, literal: own)) }
         settle(\.canUndo, at: true)
         settle(\.canRedo, at: false)
-        if gesture == nil { save() }
+        if gesture == nil { save() } else { go(.moved) }
     }
 
     func reset(_ parameter: Parameter) { set(parameter, to: parameter.literal) }
@@ -550,7 +559,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         // What the person holds stays in their hand when an agent asks, and lifts when they ask for something else.
         if !step.isAgents, gesture != nil {
             save()
-            gesture = nil
+            letGo()
         }
         return await ask(step, in: view).value
     }
@@ -1150,11 +1159,57 @@ final class ModelDocument: Identifiable, ModelInWords {
 
     /// The end of a drag: the next change starts a new undo step.
     func endGesture() {
+        trial.pose.lift()
         guard gesture != nil else { return }
-        gesture = nil
-        ask(.lift)
+        letGo()
         // What a finger holds is recorded when it lifts, and no save before that has it.
         save()
+    }
+
+    /// A hand takes these, unless it has them already.
+    private func hold(_ things: [SceneThing], for gesture: String, onlyMoves: Bool) {
+        guard gesture != self.gesture else { return }
+        letGo()
+        (self.gesture, held) = (gesture, Held(sent: snapshot))
+        ask(.hold(things))
+        go(.took(onlyMoves: onlyMoves))
+    }
+
+    private func letGo() {
+        guard gesture != nil else { return }
+        gesture = nil
+        trial.pose.lift()
+        go(.lifted)
+    }
+
+    /// The rule says when the scene gets the newest value.
+    private func go(_ event: SteerEvent) {
+        let step = steerStep(steer: steer, event: event)
+        steer = step.steer
+        if step.sends, let held {
+            let change = held.beside ?? Self.change(from: held.sent, to: snapshot)
+            self.held?.sent = snapshot
+            if change.files.isEmpty, change.start == nil, change.values.isEmpty, change.items.isEmpty {
+                // It was brought back to where it was.
+                go(.answered)
+            } else {
+                let answer = ask(.drag(change))
+                Task { [weak self] in
+                    _ = await answer.value
+                    self?.go(.answered)
+                }
+            }
+        }
+        if step.lifts {
+            held = nil
+            ask(.lift)
+        }
+    }
+
+    /// Whether these values do nothing else than move parts that are in the picture, so that nothing waits for a build.
+    private func onlyMoves(_ values: [String]) -> Bool {
+        guard let poses = scene?.poses, poses.onlyMoves(), !values.isEmpty else { return false }
+        return values.allSatisfy { poses.works(control: $0) }
     }
 
     /// Whether a finger is on a control.
@@ -1226,21 +1281,21 @@ final class ModelDocument: Identifiable, ModelInWords {
         let step = Snapshot(files: files ?? self.files, start: start ?? project.start, overrides: overrides ?? project.overrides)
         guard step.files != self.files || step.start != project.start || step.overrides != project.overrides else { return nil }
         let things = Self.differences(step, snapshot)
-        let change = Self.change(from: snapshot, to: step)
-        let answer: Task<SceneAnswer?, Never>
+        var answer: Task<SceneAnswer?, Never>?
         if let gesture {
-            if gesture != self.gesture {
-                if self.gesture != nil { ask(.lift) }
-                ask(.hold(things.files.map { .file(path: $0) } + things.values.map { .value(name: $0) }))
-            }
-            answer = ask(.drag(change))
+            hold(
+                things.files.map { .file(path: $0) } + things.values.map { .value(name: $0) }, for: gesture,
+                onlyMoves: things.files.isEmpty && onlyMoves(things.values)
+            )
         } else {
+            let change = Self.change(from: snapshot, to: step)
+            letGo()
             answer = ask(.change(change))
         }
-        self.gesture = gesture
-        apply(step)
+        apply(step, isFromHand: gesture != nil)
         settle(\.canUndo, at: true)
         settle(\.canRedo, at: false)
+        if gesture != nil { go(.moved) }
         return answer
     }
 
@@ -1248,6 +1303,11 @@ final class ModelDocument: Identifiable, ModelInWords {
     @discardableResult
     private func ask(_ ask: SceneAsk, in view: String? = nil, isForAgent: Bool = false) -> Task<SceneAnswer?, Never> {
         let view = view ?? self.view
+        switch ask {
+        case .hold, .drag, .lift: break
+        // What a hand gave last comes before anything else that the person does.
+        default: if !ask.isAgents, !isForAgent { letGo() }
+        }
         asks += 1
         show()
         // What lands where nobody looks is built when somebody asks for it.
@@ -1303,7 +1363,7 @@ final class ModelDocument: Identifiable, ModelInWords {
         }
         if let problem { failure = problem }
         // What the person did meanwhile is on its way there, and is in the page that comes after it.
-        guard number == asks else { return }
+        guard number == asks, !steer.waits else { return }
         let isElsewhere = page.view != view || page.isLook != isLook || page.isLook && page.version != version
         let isOther = page.version != version
         settle(\.view, at: page.view)
@@ -1320,6 +1380,7 @@ final class ModelDocument: Identifiable, ModelInWords {
             let step = Snapshot(files: page.files.merging([page.start: ""]) { text, _ in text }, start: page.start, overrides: page.overrides)
             if step.files != files || step.start != project.start || step.overrides != project.overrides {
                 apply(step, isChange: !isElsewhere)
+                held?.sent = step
             } else if isOther, !isElsewhere {
                 // Such as a question about the model, which is no text of it and has to reach the project's files all the same.
                 project.updatedAt = .now
@@ -1340,11 +1401,15 @@ final class ModelDocument: Identifiable, ModelInWords {
     }
 
     /// Turning to another version is no change of the project.
-    private func apply(_ snapshot: Snapshot, isChange: Bool = true) {
+    private func apply(_ snapshot: Snapshot, isChange: Bool = true, isFromHand: Bool = false) {
         let textChanged = snapshot.files != files || snapshot.start != project.start
         revision += 1
         let things = Self.differences(snapshot, self.snapshot)
         if textChanged { engine.setFiles(snapshot.files, start: snapshot.start, insteadOf: files) }
+        for name in things.values {
+            let literal = snapshot.overrides[name] ?? parameters.first { $0.name == name }?.literal
+            trial.pose.changed(name, to: literal.flatMap(Double.init), isFromHand: isFromHand)
+        }
         // A variant can bring values and joints of its own.
         let isOther = !Set(things.values).isDisjoint(with: variants)
         files = snapshot.files

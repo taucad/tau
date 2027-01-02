@@ -323,22 +323,29 @@ final class ModelHand: NSObject {
         if asked == nil, let seen = outlook.place(of: at) { landing.slip = CGVector(dx: landing.start.x - seen.x, dy: landing.start.y - seen.y) }
         self.landing = landing
         taken = nil
-        if !touch.physics, let handle = holder?.scene?.handle(of: landing.part) { grasp = Grasp(handle, at: at) }
+        if !touch.physics, let handle = self.handle(of: landing.part) { grasp = Grasp(handle, at: at) }
         follow()
     }
 
     private func end(putBack: Bool) {
         if let grasp {
-            if putBack { work(grasp.handle.control, grasp.handle.position) }
+            if putBack { work(grasp.handle.control, grasp.handle.position, near: grasp.handle.position) }
             self.grasp = nil
             desk?.document?.endGesture()
         }
         holder?.redraw()
     }
 
-    private func work(_ control: String, _ position: Double) {
+    /// What a hand can work of a part, where that is now.
+    private func handle(of part: Int) -> Handle? {
+        guard let scene = holder?.scene, let built = scene.handle(of: part) else { return nil }
+        return desk?.pose.handle(built, in: scene) ?? built
+    }
+
+    /// `near` is as near to the finger as the joint can be, and what is drawn. `position` is that in round numbers.
+    private func work(_ control: String, _ position: Double, near: Double) {
         guard let document = desk?.document, let parameter = document.parameters.first(where: { $0.name == control }) else { return }
-        document.set(parameter, to: writtenNumber(number: position), gesture: "hand on \(control)")
+        document.set(parameter, to: writtenNumber(number: position), gesture: "hand on \(control)", near: near)
     }
 
     /// The part goes after the finger. Also when the finger rests and the phone moves, as in the room.
@@ -360,12 +367,11 @@ final class ModelHand: NSObject {
             guard along > 0.01 else { return }
             desk?.pull(TrialHand(part: landing.part, point: landing.own, target: outlook.eye + way * (landing.depth / along)))
         } else if var grasp {
-            let before = grasp.place.chosen
+            let before = grasp.place.position
             grasp.follow(landing.goal, in: outlook)
             self.grasp = grasp
             value = graspWords(handle: grasp.handle, place: grasp.place)
-            if grasp.place.chosen != before { work(grasp.handle.control, grasp.place.chosen) }
-            // From where the joint puts the point, and not from where the picture has it, which comes a moment later.
+            if grasp.place.position != before { work(grasp.handle.control, grasp.place.chosen, near: grasp.place.position) }
             let gap = outlook.place(of: grasp.point).map { hypot($0.x - landing.goal.x, $0.y - landing.goal.y) } ?? 0
             self.grasp?.gap = gap
             let isAtEnd = touchAtEnd(isAtLimit: grasp.place.isAtLimit, hasLeft: grasp.hasLeft, line: UInt32(clamping: Int(gap * 10)))
@@ -591,7 +597,7 @@ final class ModelHand: NSObject {
             if marks.mark == .held, taken == nil { taken = way.handle.position }
             (handle, now, was) = (way.handle, way.handle.position, taken ?? way.handle.position)
         } else {
-            guard holder.isWorked, desk.document?.isFixed == false, let found = grasp?.handle ?? scene.handle(of: part) else { return nil }
+            guard holder.isWorked, desk.document?.isFixed == false, let found = grasp?.handle ?? self.handle(of: part) else { return nil }
             (handle, now, was) = (found, grasp?.place.position ?? found.position, found.position)
         }
         let columns = [outlook.seen.columns.0, outlook.seen.columns.1, outlook.seen.columns.2, outlook.seen.columns.3]
@@ -630,6 +636,13 @@ final class ModelHand: NSObject {
     #if DEBUG
     /// The parameter that the hand works, for CI, which has no finger.
     var control: String? { grasp?.handle.control }
+
+    /// How far the part is drawn from where the joint puts it, in the view's points: what the picture lags behind the finger.
+    var lag: CGFloat? {
+        guard let grasp, let landing, let outlook = holder?.outlook, let at = place(of: landing, isDrawn: true),
+              let drawn = outlook.place(of: at), let wanted = outlook.place(of: grasp.point) else { return nil }
+        return hypot(drawn.x - wanted.x, drawn.y - wanted.y)
+    }
 
     /// Where a finger can take hold of something, or of a part with this in its name.
     func places(of name: String = "", from part: CGRect = CGRect(x: 0.1, y: 0.2, width: 0.8, height: 0.6)) -> [CGPoint] {

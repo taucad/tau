@@ -67,6 +67,8 @@ final class TrialDesk {
     }
 
     @ObservationIgnored weak var document: ModelDocument?
+    /// The joints that a hand works while no physics is on.
+    @ObservationIgnored let pose = PoseDesk()
     /// The hands on the model, in the viewer and in the room while that is open.
     @ObservationIgnored weak var viewerHand: ModelHand?
     @ObservationIgnored weak var roomHand: ModelHand?
@@ -98,7 +100,7 @@ final class TrialDesk {
     /// Not in a look at an earlier version, which cannot be changed.
     var canKeep: Bool { isFree && document?.isFixed == false }
     /// Whether the picture changes by itself.
-    var isMoving: Bool { state.stage == .running }
+    var isMoving: Bool { state.stage == .running || pose.isMoving }
 
     // MARK: - What the person does
 
@@ -339,9 +341,14 @@ final class TrialDesk {
     /// Whether the viewer shows what the project has now.
     func isNewest(_ scene: UUID) -> Bool { document?.shown?.id == scene }
 
+    /// A hand gives a joint another position, which the next picture shows.
+    func work(_ control: String, near: Double, goal: Double) {
+        if pose.give(control, near: near, goal: goal, in: document?.scene) { wake() }
+    }
+
     /// Time went by. Where the parts of this scene are now, or `nil` where the scene has them itself.
-    func frame(of scene: UUID?, after seconds: Double) -> TrialFrame? {
-        guard trialIsShown(trial: state), let scene, scene == self.scene else { return nil }
+    func frame(of scene: ModelScene?, after seconds: Double) -> TrialFrame? {
+        guard trialIsShown(trial: state), let scene, scene.id == self.scene else { return pose.frame(of: scene, after: seconds) }
         if state.stage == .running {
             let tick = trialTick(pace: pace, by: UInt32(min(max(seconds, 0), 1) * 1_000_000))
             pace = tick.pace
@@ -498,5 +505,129 @@ final class TrialDesk {
             let lost = [kept.broken.isEmpty ? nil : "What came apart inside \(named(kept.broken)) could not be kept.", kept.bent.isEmpty ? nil : "How \(named(kept.bent)) bent could not be kept."].compactMap(\.self)
             if !lost.isEmpty { problem = (lost + ["The rest stands where the trial left it."]).joined(separator: " ") }
         }
+    }
+}
+
+/// Where the joints are that a hand works, before any build knows of it.
+///
+/// A joint only takes parts to another place, so what a hand does to one is drawn in the next picture, from the newest value
+/// and whatever scene is in front (`core/src/posing.rs`). A build that arrives meanwhile has the same parts in the same places
+/// and changes nothing that is seen. Once the scene in front has every value, this has nothing to add and lets go of them.
+///
+/// When it lets go is the core's to say (`steer.rs`). It hands out the same frames as a trial, so whatever draws, marks or measures a part that physics moves does so here too.
+final class PoseDesk {
+    private struct Given {
+        /// As near to the finger as the joint can be.
+        var near: Double
+        /// What was written down, where it comes to rest when the hand lifts.
+        var goal: Double
+        var isSeen = false
+
+        func place(share: Double) -> Double { share == 0 ? goal : goal + (near - goal) * share }
+    }
+
+    /// What does not change for as long as a scene is in front.
+    private struct Known {
+        var scene: UUID
+        var bodies: [Int]
+        var places: [simd_float4x4]
+    }
+
+    private var given: [String: Given] = [:]
+    private var isHeld = false
+    /// Seconds since the hand lifted, and since anything moved.
+    private var sinceLift = 0.0
+    private var sinceMove = 1.0
+    private var known: Known?
+    private var last: (scene: UUID, values: [JointValue], frame: TrialFrame, isBuilt: Bool)?
+
+    /// The picture changes by itself.
+    var isMoving: Bool { !given.isEmpty && sinceMove < 0.1 }
+
+    /// A hand has a joint here now. `goal` is what is written down for it.
+    func give(_ control: String, near: Double, goal: Double, in scene: ModelScene?) -> Bool {
+        guard near.isFinite, goal.isFinite, scene?.poses?.works(control: control) == true else { return false }
+        given[control] = Given(near: near, goal: goal, isSeen: given[control]?.isSeen == true)
+        (isHeld, sinceLift, sinceMove) = (true, 0, 0)
+        return true
+    }
+
+    /// The hand lifts. What it gave in one go, such as a number that was typed, no picture has shown: that glides like any change.
+    func lift() {
+        guard isHeld else { return }
+        isHeld = false
+        given = given.filter { $0.value.isSeen }
+    }
+
+    /// Something has set this value.
+    func changed(_ control: String, to value: Double?, isFromHand: Bool) {
+        guard let known = given[control], !steerKeeps(isFromHand: isFromHand, isSame: known.goal == value) else { return }
+        given[control] = nil
+    }
+
+    private var millisecondsSinceLift: UInt32 { UInt32(clamping: Int(min(sinceLift, 1_000) * 1_000)) }
+
+    private var values: [JointValue] {
+        let share = isHeld ? 1 : Double(steerLeft(since: millisecondsSinceLift)) / 1_000
+        return given.sorted { $0.key < $1.key }.map { JointValue(control: $0.key, position: $0.value.place(share: share)) }
+    }
+
+    /// Where the parts of a scene are after some more time, or `nil` where the scene has them itself.
+    func frame(of scene: ModelScene?, after seconds: Double) -> TrialFrame? {
+        guard !given.isEmpty, let scene, let poses = scene.poses else {
+            if !given.isEmpty, !isHeld { given = [:] }
+            (known, last) = (nil, nil)
+            return nil
+        }
+        sinceMove += seconds
+        if !isHeld { sinceLift += seconds }
+        for name in given.keys { given[name]?.isSeen = true }
+        let values = values
+        if last?.scene != scene.id || last?.values != values {
+            if last?.values != values { sinceMove = 0 }
+            let (frame, isBuilt) = pose(scene, poses, values)
+            last = (scene.id, values, frame, isBuilt)
+        }
+        // The build has come, and the picture shows it.
+        if steerRests(isHeld: isHeld, since: millisecondsSinceLift, isBuilt: last?.isBuilt == true) {
+            given = [:]
+            (known, last) = (nil, nil)
+            return nil
+        }
+        return last?.frame
+    }
+
+    private func pose(_ scene: ModelScene, _ poses: Poses, _ values: [JointValue]) -> (TrialFrame, Bool) {
+        let known = known.flatMap { $0.scene == scene.id ? $0 : nil } ?? Known(
+            scene: scene.id,
+            // Things beside the model have names of their own, which can be the same.
+            bodies: poses.bodies(parts: scene.build.instances.map { $0.beside == nil ? $0.name : nil }).map(Int.init),
+            places: scene.build.instances.map { simd_float4x4(columnMajor: $0.transform) }
+        )
+        self.known = known
+        let numbers = poses.moves(values: values)
+        let moves = stride(from: 0, to: numbers.count, by: 16).map { simd_float4x4(columnMajor: Array(numbers[$0..<$0 + 16])) }
+        let goes = moves.map { !$0.isNear(matrix_identity_float4x4) }
+        var frame = TrialFrame(places: known.places, only: [])
+        for (part, body) in known.bodies.enumerated() where body > 0 && body < moves.count && goes[body] {
+            frame.places[part] = moves[body] * known.places[part]
+            frame.only?.insert(part)
+        }
+        return (frame, numbers.isEmpty)
+    }
+
+    /// What a hand takes hold of, where it is now.
+    func handle(_ built: Handle, in scene: ModelScene) -> Handle {
+        guard !given.isEmpty, let poses = scene.poses else { return built }
+        return poses.handle(built: built, values: values)
+    }
+}
+
+nonisolated extension simd_float4x4 {
+    /// The same place, but for what is lost when one is worked out in two ways: less than a hundredth of a millimetre.
+    func isNear(_ other: simd_float4x4) -> Bool {
+        let off = self - other
+        let turn = simd_max(simd_max(simd_abs(off.columns.0), simd_abs(off.columns.1)), simd_abs(off.columns.2))
+        return simd_reduce_max(turn) < 1e-5 && simd_reduce_max(simd_abs(off.columns.3)) < 0.01
     }
 }

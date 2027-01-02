@@ -339,11 +339,22 @@ impl<O: Owner + ?Sized> Surfaces<O> {
         }
     }
 
-    /// Whether a lane of any surface needs a mesh on the graphics card.
-    fn is_held(&self, mesh: &O::Mesh, owner: &O) -> bool {
-        self.surfaces.iter().any(|surface| {
-            surface.items.iter().any(|placed| placed.lane.on_card().any(|shape| has(&owner.meshes(shape), mesh)))
-        })
+    /// The meshes that the lanes of all surfaces need on the graphics card, each once. It is worked out once for a step and not
+    /// for each mesh: a shape of a thousand parts would otherwise be listed again for every one of them.
+    fn held(&self, owner: &O) -> List<O::Mesh> {
+        let mut held = List::new();
+        for surface in self.surfaces.iter() {
+            for placed in surface.items.iter() {
+                for shape in placed.lane.on_card() {
+                    for mesh in owner.meshes(shape).iter() {
+                        if !has(&held, mesh) {
+                            held.push(mesh.clone());
+                        }
+                    }
+                }
+            }
+        }
+        held
     }
 
     fn fill_card(&mut self, owner: &mut O) {
@@ -370,8 +381,9 @@ impl<O: Owner + ?Sized> Surfaces<O> {
             self.relied = List::new();
         }
         let mut card = List::new();
+        let held = self.held(owner);
         for mesh in self.card.iter() {
-            let stays = has(&self.relied, mesh) || self.is_held(mesh, owner);
+            let stays = has(&self.relied, mesh) || has(&held, mesh);
             if stays {
                 card.push(mesh.clone());
             } else {

@@ -155,3 +155,32 @@ The ring needs to know where the point that was taken is in each frame. On a rig
 5. **VoiceOver** says "Holding", the name, the value once the finger rests, and "As far as it goes".
 6. **Asked for in words**, with `pull` in the assistant's tool `show`: "pull the index flexor with 5 newtons". It turns physics on, pulls evenly for 2 s in sight of the person with the same marks, lets go, and says which parts went how far (`trial_host/asked.rs`). Nothing is felt, because no finger is on it. A finger of the person's goes first. No part is pulled harder than a finger may, and the answer says so. `try_model` stays the one for the assistant's own questions.
 7. Later: a second finger that turns the view while the first holds. A joint that clicks back to where it was taken. A feel when a joint breaks (D336). A word for why something does not move.
+
+## D1460: What a hand does to a joint is drawn in the next picture, and never waits for a build
+
+The owner moved doors and lids of an assembly of 1,900 parts, and they came seconds after the finger, went on moving when it had left, and lost their mark on the way. The value beside the finger was right all the time. Only the picture was late.
+
+**What was wrong.** A joint changes no shape, and yet each step of a finger was a change of the scene that had to be built before it was seen. The steps went to the scene one behind the other, and none was ever left out. On the owner's model a build took about 175 ms on a fast computer, so a finger that made 60 steps a second left the picture further behind with each. Most of each build went into two things that had nothing to do with the joint: which meshes a drawing still holds was looked up for every mesh in all others, and the parts list worked out the axes of each part for every pair.
+
+**What holds now**, for every kind of joint (turns, slides, balls, what is held fast, followers, chains, circles), in the viewer and in the room, for a finger on a part and for a slider:
+
+- **The picture is the newest value over whatever was built last.** A model brings what its joints do along with it (`core/src/posing.rs`), and each picture asks that where the parts are. It is the same solver that a build uses. A build that arrives has the same parts in the same places, so nothing moves, fades or loses its mark.
+- **No value waits behind another** (`steer_step`). The scene has one value to answer at a time, and then gets the newest. Where a joint only moves parts it gets none before the hand lifts. A tendon, a cord or a circuit has to be built to be seen, and follows a build behind while the parts do not wait.
+- **The finger has the joint where it is, and the number is round.** The part follows the finger itself. When it lifts, the joint goes the last half step to the number that is written down in a quarter of a second.
+- **A number that is typed glides**, as every other change does (D104).
+- **A build of such a change is about seven times as fast** (175 ms to 25 ms on that model), which everything else that changes an assembly gains too.
+
+| Claim                                                                                      | Proof in `core/proofs/src/steer.rs`             |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| With the old rule values pile up behind a finger                                           | `a_row_of_values_is_what_went_wrong`            |
+| What the slider says, what was given and what was sent agree at every moment, by induction | `all_that_is_said_holds_at_every_moment`        |
+| The picture has the newest value whatever was built                                        | `the_picture_never_waits`                       |
+| The scene is asked for one value at a time while a hand is down                            | `no_value_waits_behind_another`                 |
+| The last value is sent, before the hand's lifting                                          | `the_last_value_is_never_lost`                  |
+| A hand that rests is caught up with                                                        | `a_hand_that_rests_is_caught_up_with`           |
+| The picture goes by the scene alone only once that has every value                         | `the_scene_alone_is_drawn_only_when_it_has_all` |
+| A joint comes to rest without a jump                                                       | `a_joint_comes_to_rest`                         |
+
+The proofs are about the rule and hold for any number of steps. They assume that the scene answers what it is asked in order (`specs/scene`). That the parts are where a build has them is arithmetic in floating point and is not proved: `core/examples/posing.rs` works every joint of every example in CI and compares each part with a full build, to a hundredth of a millimetre. That the app draws what the rule says is a claim about Swift, and the view `arm-hand` measures it: the part is under the finger with no build in between.
+
+Left for later: a joint of a thing that was put beside the model is not in a hand, and its slider goes by way of a build, one value at a time.

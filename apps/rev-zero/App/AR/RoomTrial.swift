@@ -47,10 +47,14 @@ final class RoomTrial {
 
     /// Such a part cannot be drawn together with others that stay.
     func moves(_ part: Int, of scene: UUID?) -> Bool {
-        scene.map { isOn && (frame?.shapes[part] != nil || desk?.isLoose(part, of: $0) == true) } ?? false
+        if let only = frame?.only { return only.contains(part) }
+        return scene.map { isOn && (frame?.shapes[part] != nil || desk?.isLoose(part, of: $0) == true) } ?? false
     }
 
     // MARK: - What is bent
+
+    /// Which parts a hand has moved by their joints.
+    var worked: Set<Int> { frame?.only ?? [] }
 
     /// Which parts are drawn bent.
     var bent: Set<Int> { Set(frame?.shapes.keys.map { $0 } ?? []) }
@@ -73,7 +77,7 @@ final class RoomTrial {
     // MARK: - Time
 
     /// How the parts of a scene are after some more time, if a trial of it is on.
-    func go(on scene: UUID?, after time: TimeInterval) -> TrialFrame? {
+    func go(on scene: ModelScene?, after time: TimeInterval) -> TrialFrame? {
         sinceLight += time
         guard let now = desk?.frame(of: scene, after: time) else { return nil }
         frame = now

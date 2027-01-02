@@ -82,7 +82,7 @@ pub(crate) fn mode_in(r: &mut Reader<'_>) -> Option<DisplayMode> {
     }
 }
 
-fn point_out(w: &mut Writer, point: &[f64]) {
+pub(crate) fn point_out(w: &mut Writer, point: &[f64]) {
     point.iter().for_each(|value| w.f64(*value));
 }
 

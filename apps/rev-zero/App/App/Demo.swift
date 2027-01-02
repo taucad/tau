@@ -1511,7 +1511,11 @@ enum Demo {
         // Towards the far end, which moves the most, and in the middle of what is seen there.
         let far = forearm.sorted { $0.x < $1.x }.suffix(forearm.count / 3).sorted { $0.y < $1.y }
         guard let start = far.isEmpty ? nil : far[far.count / 2] else { return print("hand: found no forearm") } // lint: allow read by CI
+        let built = document.scene?.id
         try await pull(from: start)
+        // A few pictures later, with no build in between, the part is where the finger has it.
+        try await Task.sleep(for: .milliseconds(200))
+        print("hand: the picture is behind the finger by \(canvas.hand.lag.map { "\(Int($0.rounded())) points" } ?? "nothing held"), and waited for a build: \(document.scene?.id != built)") // lint: allow read by CI
         canvas.hand.lifted(at: CACurrentMediaTime())
         canvas.hand.left()
         let pulled = position()

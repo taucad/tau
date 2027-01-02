@@ -130,12 +130,16 @@ final class Room {
         last?.leaving.forEach { $0.removeFromParent() }
         gliding = nil
         // A trial that is kept has the parts where this scene has them. After any other they start anew.
-        let wasTried = trial.isOn
+        // What a hand has moved by its joint is where it is, whichever build is in front.
+        let before = trial.frame, wasTried = before != nil && before?.only == nil
         trial.end()
+        let now = trial.go(on: scene, after: 0)
         if let scene, let old = self.scene, !wasTried {
             // Without a picture in between nothing was worked out yet, and a long list of that is not worth it.
             let motion = last.flatMap { $0.motion.steps.count > 200 ? nil : $0.motion }
-            gliding = RoomGlide(to: scene, from: old, last: motion, gap: sinceScene, fadesOnly: UIAccessibility.isReduceMotionEnabled)
+            gliding = RoomGlide(
+                to: scene, from: old, last: motion, before: before, now: now, gap: sinceScene, fadesOnly: UIAccessibility.isReduceMotionEnabled
+            )
             let gone = gliding?.motion.leaving?.parts ?? []
             for (index, (part, place)) in zip(shown, Self.places(in: old)).enumerated() where gone.contains(place) {
                 guard let copy = part.entity?.clone(recursive: false) ?? alone(part, at: index, in: old) else { continue }
@@ -143,7 +147,7 @@ final class Room {
                 gliding?.leaving.append(copy)
             }
         }
-        if last != nil || wasTried { settle() }
+        if last != nil || wasTried { settle(as: before?.only == nil ? nil : before) }
         hand.relocate(to: scene)
         self.scene = scene
         sinceScene = 0
@@ -173,7 +177,7 @@ final class Room {
         for (part, index) in zip(shown, Self.places(in: scene)) {
             // Parts on their way are never in a group.
             guard let entity = part.entity else { continue }
-            if let path = motion.paths[index] {
+            if let path = motion.paths[index], !trial.worked.contains(index) {
                 entity.transform = Transform(matrix: path.transform(offset: shares.offset, speed: shares.speed))
             }
             if motion.arriving.contains(index) { entity.components.set(OpacityComponent(opacity: motion.arrived)) }
@@ -188,22 +192,28 @@ final class Room {
 
     /// The parts are where the trial has them, and go back to where they belong when it is over.
     private func follow(after time: TimeInterval) {
-        let last = trial.frame, bent = trial.bent
-        if let now = trial.go(on: scene?.id, after: time) {
-            if last == nil || trial.bent != bent {
+        let last = trial.frame, bent = trial.bent, worked = trial.worked
+        if let now = trial.go(on: scene, after: time) {
+            if last == nil || trial.bent != bent || trial.worked != worked {
                 // The way to the scene is cut short, because the trial began where it ends.
-                if gliding != nil { arrive() }
+                if gliding != nil, now.only == nil { arrive() }
                 fill()
             }
             trial.bend()
-            hand.showNews()
-            for (part, index) in zip(shown, Self.places(in: scene)) where now.places.indices.contains(index) && trial.moves(index, of: scene?.id) {
+            if now.only == nil { hand.showNews() }
+            // One that is back where it was built is there from now on too.
+            for (part, index) in zip(shown, Self.places(in: scene)) where now.places.indices.contains(index) && (trial.moves(index, of: scene?.id) || worked.contains(index)) {
                 part.entity?.transform = Transform(matrix: now.places[index])
             }
             if light?.isBusy == false, trial.wantsLight() { relight() }
         } else if let last, let scene, trial.isNewest(scene.id) {
             // Before the trial lets go of its meshes: a part tells the next one from its last by where it is in memory.
-            gliding = UIAccessibility.isReduceMotionEnabled ? nil : RoomGlide(backTo: scene, from: last)
+            let back = UIAccessibility.isReduceMotionEnabled ? nil : RoomGlide(backTo: scene, from: last)
+            // The build has come that a hand asked for: nothing goes back, and whatever else glides goes on.
+            if last.only == nil || back != nil {
+                gliding?.leaving.forEach { $0.removeFromParent() }
+                gliding = back
+            }
             trial.end()
             settle()
             fill()
@@ -234,18 +244,18 @@ final class Room {
     private func arrive() {
         gliding?.leaving.forEach { $0.removeFromParent() }
         gliding = nil
-        settle()
+        settle(as: trial.frame)
         fill()
         guard let next = waiting else { return }
         waiting = nil
         change(to: next)
     }
 
-    /// Every part whole and where it belongs.
-    private func settle() {
-        for part in shown {
+    /// Every part whole and where it belongs, or where a hand has it.
+    private func settle(as held: TrialFrame? = nil) {
+        for (part, index) in zip(shown, Self.places(in: scene)) {
             part.entity?.components.remove(OpacityComponent.self)
-            part.entity?.transform = Transform(matrix: simd_float4x4(columnMajor: part.instance.transform))
+            part.entity?.transform = Transform(matrix: held?.place(of: index) ?? simd_float4x4(columnMajor: part.instance.transform))
         }
     }
 
@@ -293,7 +303,9 @@ final class Room {
                 }
                 entity.model?.materials = [material(instance, at: index, isSelected: isSelected, isBent: bend != nil)]
                 // One on its way gets its place with the next picture.
-                if gliding?.motion.paths[places[index]] == nil { entity.transform = Transform(matrix: simd_float4x4(columnMajor: instance.transform)) }
+                if gliding?.motion.paths[places[index]] == nil || trial.worked.contains(places[index]) {
+                    entity.transform = Transform(matrix: trial.frame?.place(of: places[index]) ?? simd_float4x4(columnMajor: instance.transform))
+                }
                 if gliding?.motion.arriving.contains(places[index]) != true { entity.components.remove(OpacityComponent.self) }
                 if old?.entity == nil { model.addChild(entity) }
                 put(Shown(instance: instance, isSelected: isSelected, bend: bending, entity: entity), at: index)
@@ -840,7 +852,7 @@ extension Room: HandHolder {
     }
 
     func drawnPlace(of part: Int) -> simd_float4x4? {
-        if let places = trial.places { return places.indices.contains(part) ? places[part] : nil }
+        if let place = trial.frame?.place(of: part) { return place }
         guard let index = Self.places(in: scene).firstIndex(of: part), index < shown.count else { return nil }
         return shown[index].entity?.transform.matrix ?? simd_float4x4(columnMajor: shown[index].instance.transform)
     }

@@ -19,14 +19,16 @@ use openusd::usd::{Prim, PrimPredicate, Stage};
 use openusd::vt::Value;
 use openusd_schemas::geom::XformCache;
 
-use super::{failed, fasten};
+use super::{controls, failed, fasten};
 use crate::engine::EngineError;
 use crate::protocol::units::ModelUnit;
 
 /// Degrees for a joint that turns, the assembly's unit of length for one that slides.
 pub(super) use crate::world::names::POSITION;
 use crate::protocol::linkage::joint_rank;
-use crate::mechanism::{self, Follows, Going, Mechanism, Move, Stop};
+use crate::matrix::Matrix;
+use crate::mechanism::{self, Follows, Mechanism, Move, Stop};
+use crate::posing::{Control, Linkage};
 use crate::world::names::{BALL, BY_LOOP, CLOSES_LOOP, COLLISION, DISTANCE, FOLLOWS, HOLDS, KINEMATIC, OTHER_JOINT, RATIO, RIGID_BODY, SLIDES, TURNS};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -255,9 +257,7 @@ pub(super) struct Joints {
     moving: fasten::Moving,
     /// The body of each place in the mechanism. The ground comes first.
     bodies: Vec<Option<Path>>,
-    of: Mechanism,
-    /// The millimetres in a unit of the stage.
-    millimetres: f64,
+    linkage: Linkage,
 }
 
 impl Joints {
@@ -340,41 +340,37 @@ impl Joints {
             let own = number(&stage.prim(joint.path.clone()).map_err(failed)?, POSITION)?.unwrap_or(0.0) + joint.ratio * all[leader].drawn - joint.drawn;
             joints[index].follows = Some(Follows { joint: leader, ratio, from: own * unit(index) });
         }
-        let of = Mechanism::new(joints, &held, &within);
-        Ok(Self { all, problems, moving, bodies, of, millimetres })
-    }
-
-    /// The stage's units in one of the mechanism's, for how far a joint goes.
-    fn unit(&self, joint: usize) -> f64 {
-        if self.all[joint].kind == Kind::Slides { self.millimetres } else { 1.0 }
+        let top = controls::top(stage);
+        let named = |path: &Path| Some(super::joint_control(&controls::called(path, top.as_ref()?)?));
+        let linkage = Linkage {
+            controls: all.iter().map(|joint| Control { name: named(&joint.path), drawn: joint.drawn, is_tied: joint.follows.is_some() }).collect(),
+            bodies: bodies.iter().map(|body| body.as_ref().map_or_else(String::new, |path| path.as_str().to_owned())).collect(),
+            of: Mechanism::new(joints, &held, &within),
+            held,
+            within,
+            millimetres,
+            set: vec![0.0; all.len()],
+            frame: Matrix::IDENTITY,
+            cords: Vec::new(),
+            only_moves: false,
+        };
+        Ok(Self { all, problems, moving, bodies, linkage })
     }
 
     /// What a slider for the position of a joint runs over. `None` when it is not the person's to set.
     pub fn range(&self, joint: usize) -> Option<(f64, f64)> {
-        // One that follows nothing that is there is not theirs either.
-        if self.all[joint].follows.is_some() || !self.of.is_set(joint) {
-            return None;
-        }
-        let whole = (self.all[joint].kind == Kind::Turns).then_some((-180.0, 180.0));
-        let unit = self.unit(joint);
-        let drawn = self.all[joint].drawn;
-        self.of.range(joint).map(|(least, most)| (least / unit + drawn, most / unit + drawn)).or(whole)
+        self.linkage.range(joint)
     }
 
     /// Where the file sets each joint, in the mechanism's units.
     fn set(&self, stage: &Stage) -> Result<Vec<f64>, EngineError> {
-        let each = self.all.iter().enumerate().map(|(index, joint)| Ok((position(&stage.prim(joint.path.clone()).map_err(failed)?)? - joint.drawn) * self.unit(index)));
+        let each = self.all.iter().enumerate().map(|(index, joint)| Ok(self.linkage.meant(index, position(&stage.prim(joint.path.clone()).map_err(failed)?)?)));
         each.collect()
-    }
-
-    /// What the file would say for a place of a joint in the mechanism.
-    fn said(&self, joint: usize, at: f64) -> f64 {
-        at / self.unit(joint) + self.all[joint].drawn
     }
 
     /// Whether anything goes round in a circle.
     fn has_loops(&self) -> bool {
-        !self.of.loops.is_empty()
+        !self.linkage.of.loops.is_empty()
     }
 
     fn name(&self, joint: usize) -> &str {
@@ -384,12 +380,12 @@ impl Joints {
     /// What is wrong with how the parts are joined.
     fn told(&self) -> Vec<String> {
         let mut told = Vec::new();
-        for own in &self.of.loops {
-            let joints: Vec<usize> = (0..self.all.len()).filter(|joint| self.of.loop_of(*joint).is_some_and(|other| std::ptr::eq(other, own))).collect();
+        for own in &self.linkage.of.loops {
+            let joints: Vec<usize> = (0..self.all.len()).filter(|joint| self.linkage.of.loop_of(*joint).is_some_and(|other| std::ptr::eq(other, own))).collect();
             // An author who says that a circle closes knows that it does. A weld that closes one lets nothing go, so it is no step of it,
             // and is found by what it holds.
-            let bodies: BTreeSet<usize> = joints.iter().flat_map(|joint| [self.of.joints[*joint].from, self.of.joints[*joint].to]).collect();
-            let is_in = |joint: usize| bodies.contains(&self.of.joints[joint].from) && bodies.contains(&self.of.joints[joint].to);
+            let bodies: BTreeSet<usize> = joints.iter().flat_map(|joint| [self.linkage.of.joints[*joint].from, self.linkage.of.joints[*joint].to]).collect();
+            let is_in = |joint: usize| bodies.contains(&self.linkage.of.joints[joint].from) && bodies.contains(&self.linkage.of.joints[joint].to);
             if !own.set.is_empty() || (0..self.all.len()).any(|joint| self.all[joint].closes && is_in(joint)) {
                 continue;
             }
@@ -417,8 +413,8 @@ impl Joints {
 
     /// Two pins that should be in one line and are not.
     fn out_of_line(&self, joints: &[usize]) -> Option<String> {
-        let turns: Vec<&mechanism::Joint> = joints.iter().map(|joint| &self.of.joints[*joint]).filter(|joint| joint.kind == mechanism::Kind::Turns).collect();
-        let name = |joint: &mechanism::Joint| self.of.joints.iter().position(|other| std::ptr::eq(other, joint)).map(|at| self.name(at).to_owned());
+        let turns: Vec<&mechanism::Joint> = joints.iter().map(|joint| &self.linkage.of.joints[*joint]).filter(|joint| joint.kind == mechanism::Kind::Turns).collect();
+        let name = |joint: &mechanism::Joint| self.linkage.of.joints.iter().position(|other| std::ptr::eq(other, joint)).map(|at| self.name(at).to_owned());
         let (one, other, apart) = turns.iter().enumerate().flat_map(|(at, one)| turns[at + 1..].iter().map(move |other| (*one, *other))).find_map(|(one, other)| {
             let axis = Vec3d::from(one.axis);
             let between = Vec3d::from(other.at) - Vec3d::from(one.at);
@@ -433,137 +429,12 @@ impl Joints {
 }
 
 impl Joints {
-    /// The joint that carries another one.
-    fn below(&self, joint: usize) -> Option<usize> {
-        self.of.hangs(self.of.joints[joint].to)?;
-        self.moved_by(self.of.joints[joint].from)
-    }
-
-    /// The nearest joint that a body hangs on.
-    fn moved_by(&self, body: usize) -> Option<usize> {
-        let mut at = body;
-        for _ in 0..self.bodies.len() {
-            let (joint, _, from) = self.of.hangs(at)?;
-            if joint.is_some() {
-                return joint;
-            }
-            at = from;
-        }
-        None
-    }
-
-    /// The joint that a hand works when it takes hold of what `joint` moves, the joint whose position that
-    /// sets, and how far the first goes for each step of the second. A circle that follows itself has none.
-    fn worked(&self, joint: usize) -> Option<(usize, usize, f64)> {
-        // Held fast to something: that is what moves.
-        let mut hand = joint;
-        for _ in 0..self.all.len() {
-            if matches!(self.all[hand].kind, Kind::Holds | Kind::Ball) {
-                hand = self.below(hand)?;
-            }
-        }
-        let (mut leader, mut ratio) = (hand, 1.0);
-        for _ in 0..self.all.len() {
-            if let Some(by) = self.of.joints[leader].follows {
-                ratio *= by.ratio;
-                leader = by.joint;
-            }
-        }
-        // What rides on its own leader swings with it, so the hand works the leader itself.
-        let mut under = Some(hand);
-        for _ in 0..self.all.len() {
-            under = under.and_then(|joint| self.below(joint));
-            if under == Some(leader) {
-                return Some((leader, leader, 1.0));
-            }
-        }
-        (!matches!(self.all[hand].kind, Kind::Holds | Kind::Ball) && ratio != 0.0).then_some((hand, leader, ratio))
-    }
-
-    /// What a hand can take hold of, as the joints are now.
-    fn grips(&self, posed: &mechanism::Posed, to: &[f64]) -> Vec<Grip> {
-        let mut grips = Vec::new();
-        for (body, path) in self.bodies.iter().enumerate() {
-            let (Some(path), Some((_, is_reversed, _))) = (path, self.of.hangs(body)) else { continue };
-            let Some(joint) = self.moved_by(body) else { continue };
-            let grip = match self.of.loop_of(joint) {
-                None if !is_reversed => self.grip(joint, path, posed),
-                own => {
-                    // Of the joints that can be set, the one that moves it most.
-                    let sets: Vec<usize> = own.map_or_else(|| vec![joint], |own| own.set.clone());
-                    let moving = sets.into_iter().filter_map(|set| Some((set, self.of.going(posed, to, set, body)?)));
-                    let most = |going: &Going| match going {
-                        Going::Turns { ratio, .. } => *ratio,
-                        Going::Slides { ratio, .. } => *ratio,
-                    };
-                    moving.max_by(|(_, one), (_, other)| most(one).total_cmp(&most(other))).and_then(|(set, going)| self.grip_of(set, path, posed, going))
-                }
-            };
-            grips.extend(grip);
-        }
-        grips
-    }
-
-    fn grip_of(&self, set: usize, body: &Path, posed: &mechanism::Posed, going: Going) -> Option<Grip> {
-        let (min, max) = self.range(set)?;
-        let unit = self.unit(set);
-        let (turns, ratio, pivot, axis) = match going {
-            Going::Turns { at, axis, ratio } => (true, ratio * unit, at, axis),
-            Going::Slides { axis, ratio } => (false, ratio * unit / self.millimetres, self.of.joints[set].at, axis),
-        };
-        Some(Grip {
-            body: body.clone(),
-            control: self.all[set].path.clone(),
-            position: self.said(set, posed.positions[set]?),
-            min,
-            max,
-            turns,
-            ratio,
-            pivot: Vec3d::from(pivot) * (1.0 / self.millimetres),
-            axis: Vec3d::from(axis),
-        })
-    }
-
-    fn grip(&self, joint: usize, body: &Path, posed: &mechanism::Posed) -> Option<Grip> {
-        let (hand, leader, ratio) = self.worked(joint)?;
-        let (min, max) = self.range(leader)?;
-        let own = &self.of.joints[hand];
-        let carried = posed.moves[own.from];
-        Some(Grip {
-            body: body.clone(),
-            control: self.all[leader].path.clone(),
-            position: self.said(leader, posed.positions[leader]?),
-            min,
-            max,
-            turns: self.all[hand].kind == Kind::Turns,
-            ratio: ratio * self.unit(leader) / self.unit(hand),
-            pivot: Vec3d::from(carried.apply(own.at)) * (1.0 / self.millimetres),
-            axis: Vec3d::from(carried.turned(own.axis)),
-        })
-    }
-
     /// A move as the stage has it: a row before the matrix, and its own unit of length.
     fn matrix(&self, by: &Move) -> Mat4d {
         let [x, y, z] = by.turn;
-        let [a, b, c] = by.by.map(|v| v / self.millimetres);
+        let [a, b, c] = by.by.map(|v| v / self.linkage.millimetres);
         Mat4d::from([[x[0], y[0], z[0], 0.0], [x[1], y[1], z[1], 0.0], [x[2], y[2], z[2], 0.0], [a, b, c, 1.0]])
     }
-}
-
-/// What a hand can take hold of to work a joint, on the stage as it is posed.
-pub(super) struct Grip {
-    /// The part it moves, with everything in it.
-    pub body: Path,
-    /// The joint whose position is to be set.
-    pub control: Path,
-    pub position: f64,
-    pub min: f64,
-    pub max: f64,
-    pub turns: bool,
-    /// How far the part goes for each step of the position.
-    pub ratio: f64,
-    pub pivot: Vec3d,
-    pub axis: Vec3d,
 }
 
 /// What is wrong with the joints of a stage as it is written, whatever is fastened to it.
@@ -573,18 +444,18 @@ pub(crate) fn told(stage: &Stage) -> Result<Vec<String>, EngineError> {
     Ok(joints.problems.into_iter().chain(told).collect())
 }
 
-/// Put every part where its joint is set to. Returns what a hand can work, and what is wrong with the joints.
-pub(super) fn pose(stage: &Stage) -> Result<(Vec<Grip>, Vec<String>), EngineError> {
-    let joints = Joints::read(stage)?;
+/// Put every part where its joint is set to. Returns what they do with any other values, and what is wrong with them.
+pub(super) fn pose(stage: &Stage) -> Result<(Linkage, Vec<String>), EngineError> {
+    let mut joints = Joints::read(stage)?;
     let mut problems = joints.problems.clone();
     problems.extend(joints.told());
     problems.extend(joints.open());
     let set = joints.set(stage)?;
-    let posed = joints.of.pose(&set);
+    let posed = joints.linkage.of.pose(&set);
     for (own, stop) in &posed.stopped {
-        let own = &joints.of.loops[*own];
+        let own = &joints.linkage.of.loops[*own];
         for joint in own.set.iter().filter(|joint| posed.positions[**joint].is_none_or(|is| (is - set[**joint]).abs() > 1e-6)) {
-            let (is, unit) = (joints.said(*joint, posed.positions[*joint].unwrap_or(0.0)), joints.said(*joint, set[*joint]));
+            let (is, unit) = (joints.linkage.said(*joint, posed.positions[*joint].unwrap_or(0.0)), joints.linkage.said(*joint, set[*joint]));
             let why = match stop {
                 Stop::AtEnd(other) => format!("{} is at its end there", joints.name(*other)),
                 Stop::Reach => "the parts do not reach any further".to_owned(),
@@ -592,8 +463,8 @@ pub(super) fn pose(stage: &Stage) -> Result<(Vec<Grip>, Vec<String>), EngineErro
             problems.push(format!("{}: it stops at {is:.2} on the way to {unit}, because {why}", joints.name(*joint)));
         }
     }
-    for (index, joint) in joints.all.iter().enumerate().filter(|(index, _)| joints.of.loop_of(*index).is_none()) {
-        let position = joints.said(index, posed.positions[index].unwrap_or(0.0));
+    for (index, joint) in joints.all.iter().enumerate().filter(|(index, _)| joints.linkage.of.loop_of(*index).is_none()) {
+        let position = joints.linkage.said(index, posed.positions[index].unwrap_or(0.0));
         if let Some((lower, upper)) = joint.limits.filter(|(lower, upper)| position < lower - 1e-6 || position > upper + 1e-6) {
             problems.push(format!("{}: it is at {position}, outside its limits of {lower} to {upper}", joint.path));
         }
@@ -602,9 +473,9 @@ pub(super) fn pose(stage: &Stage) -> Result<(Vec<Grip>, Vec<String>), EngineErro
         }
     }
     problems.dedup();
-    let grips = joints.grips(&posed, &set);
+    joints.linkage.set = set;
     if posed.moves.iter().all(|by| *by == Move::NONE) {
-        return Ok((grips, problems));
+        return Ok((joints.linkage, problems));
     }
     let mut places = XformCache::default();
     let mut moves = Vec::new();
@@ -632,7 +503,7 @@ pub(super) fn pose(stage: &Stage) -> Result<(Vec<Grip>, Vec<String>), EngineErro
         }
     }
     joints.write(stage, &posed)?;
-    Ok((grips, problems))
+    Ok((joints.linkage, problems))
 }
 
 impl Joints {
@@ -643,7 +514,7 @@ impl Joints {
             if here == joint {
                 return true;
             }
-            at = self.of.joints[here].follows.map(|by| by.joint);
+            at = self.linkage.of.joints[here].follows.map(|by| by.joint);
         }
         false
     }
@@ -653,13 +524,13 @@ impl Joints {
         if !self.has_loops() {
             return Ok(());
         }
-        for (index, joint) in self.all.iter().enumerate().filter(|(index, _)| self.of.loop_of(*index).is_some()) {
+        for (index, joint) in self.all.iter().enumerate().filter(|(index, _)| self.linkage.of.loop_of(*index).is_some()) {
             let Some(at) = posed.positions[index] else { continue };
             // Whoever reads one that follows adds what the other gives.
             let leader = joint.follows.as_ref().and_then(|path| self.all.iter().position(|other| other.path == *path));
-            let given = leader.and_then(|leader| Some(joint.ratio * self.said(leader, posed.positions[leader]?))).unwrap_or(0.0);
+            let given = leader.and_then(|leader| Some(joint.ratio * self.linkage.said(leader, posed.positions[leader]?))).unwrap_or(0.0);
             let attribute = stage.prim(joint.path.clone()).map_err(failed)?.create_attribute(POSITION, "double").map_err(failed)?;
-            let value = self.said(index, at) - given;
+            let value = self.linkage.said(index, at) - given;
             let value = if matches!(attribute.get::<Value>().map_err(failed)?, Some(Value::Float(_))) { Value::Float(value as f32) } else { Value::Double(value) };
             attribute.set(value).map_err(failed)?;
         }

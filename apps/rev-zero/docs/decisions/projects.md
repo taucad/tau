@@ -106,5 +106,6 @@ The owner found a list full of empty boxes on a new Mac. A project was listed as
 There were four things to ask for, such as “A phone stand”. The owner found them noisy: they made what somebody else wanted, and said nothing about how to ask for one's own. In their place the page now says what a good request has in it, shows one that has all of it, and lists what can be asked for.
 
 - **It is only read.** Nothing on it is a button, so the bar to ask in is the one thing to do.
+- **It takes no side for one way of making.** The owner asked for “build” in place of “print”, so the words hold for a workshop as much as for a printer.
 - **It promises only what a person has without turning anything on.** What is behind a switch in Feature flags is not listed, and the view through the camera is left out on a Mac. Circuits are left out until they were tried on a real board.
 - **The words are in the app and not in the content pack**, because they say what this version can do. `starters` stays in the pack as an empty list: an app from before reads no pack without it, and so loses its examples too.

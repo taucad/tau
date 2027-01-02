@@ -7,7 +7,6 @@
 
 def Xform "Part" (
     kind = "component"
-    payload = @./model.ts@
     prepend apiSchemas = ["PhysicsMassAPI"]
     variants = {
         string encoder = "false"
@@ -52,38 +51,67 @@ def Xform "Part" (
         }
     }
 
-    def Xform "Face"
+    def Xform "Body" (
+        doc = "The motor itself, which is screwed on"
+        payload = @./model.ts@
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
     {
-        custom token tau:mate:kind = "face"
-        double3 xformOp:translate = (0, 0, 0)
-        float xformOp:rotateY = 90
-        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+        custom string tau:part:params:piece = "Body"
+
+        def Xform "Face"
+        {
+            custom token tau:mate:kind = "face"
+            double3 xformOp:translate = (0, 0, 0)
+            float xformOp:rotateY = 90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+        }
+
+        def Xform "Hole_1"
+        {
+            custom token tau:mate:kind = "thread-internal"
+            custom string tau:mate:size = "M1.6"
+            double3 xformOp:translate = (0, 4.5, 0)
+            float xformOp:rotateY = 90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+        }
+
+        def Xform "Hole_2"
+        {
+            custom token tau:mate:kind = "thread-internal"
+            custom string tau:mate:size = "M1.6"
+            double3 xformOp:translate = (0, -4.5, 0)
+            float xformOp:rotateY = 90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+        }
     }
 
-    def Xform "Shaft"
+    def Xform "Rotor" (
+        doc = "The shaft, which turns in it"
+        payload = @./model.ts@
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
     {
-        custom token tau:mate:kind = "shaft"
-        custom string tau:mate:size = "3"
-        double3 xformOp:translate = (0, 0, 0)
-        float xformOp:rotateY = 90
-        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+        custom string tau:part:params:piece = "Rotor"
+
+        def Xform "Shaft"
+        {
+            custom token tau:mate:kind = "shaft"
+            custom string tau:mate:size = "3"
+            double3 xformOp:translate = (0, 0, 0)
+            float xformOp:rotateY = 90
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+        }
     }
 
-    def Xform "Hole_1"
+    def PhysicsRevoluteJoint "Turn" (
+        doc = "The shaft turns without an end"
+    )
     {
-        custom token tau:mate:kind = "thread-internal"
-        custom string tau:mate:size = "M1.6"
-        double3 xformOp:translate = (0, 4.5, 0)
-        float xformOp:rotateY = 90
-        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
-    }
-
-    def Xform "Hole_2"
-    {
-        custom token tau:mate:kind = "thread-internal"
-        custom string tau:mate:size = "M1.6"
-        double3 xformOp:translate = (0, -4.5, 0)
-        float xformOp:rotateY = 90
-        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY"]
+        rel physics:body0 = </Part/Body>
+        rel physics:body1 = </Part/Rotor>
+        uniform token physics:axis = "X"
+        point3f physics:localPos0 = (0, 0, 0)
+        point3f physics:localPos1 = (0, 0, 0)
     }
 }

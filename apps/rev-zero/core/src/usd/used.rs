@@ -10,7 +10,7 @@ use std::sync::Arc;
 use openusd::sdf::Path;
 use openusd::usd::{Prim, PrimPredicate, Stage};
 
-use super::controls::top;
+use super::controls::{self, top};
 use super::driven::Came;
 use super::mapper::{self, PARAMETERS, SOURCE};
 use super::{failed, shown, source_of};
@@ -71,9 +71,15 @@ pub(super) fn thing(stage: &Stage, files: &Recorder, given: &[ParameterOverride]
     let Some(part) = seal::itself(&prim, IN_PROJECT).map_err(failed)? else { return Ok(None) };
     let own = top.name().unwrap_or_default();
     let bare = |name: &str| name.strip_prefix(own).and_then(|rest| rest.strip_prefix('.')).unwrap_or(name).to_owned();
+    // How far a joint of the part has gone is no value of a parameter.
+    let (mut positions, mut rest) = (Vec::new(), Vec::new());
+    for one in given {
+        if controls::is_position(stage, &top, &one.name)? { positions.push(one.clone()) } else { rest.push(one) }
+    }
+    let given = rest;
     let values: Vec<_> = given.iter().map(|one| (bare(&one.name), one.literal.clone())).collect();
     let opened = datasheet::of_project(&part, files);
-    let mut written = Vec::new();
+    let mut written = positions;
     if let Some(Ok(opened)) = &opened {
         let (supply, _) = datasheet::supply_of_values(&opened.sheet, &values);
         let labels: HashMap<_, _> = opened.sheet.sets().into_iter().map(|(set, _)| (set.name, set.labels)).collect();

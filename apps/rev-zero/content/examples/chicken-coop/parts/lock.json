@@ -21,20 +21,20 @@
       "needs": {}
     },
     "rev0/tee-hinge": {
-      "pin": "sha256:eed5c8d6769d7c093e9795767fb2f9cc822af7a9071e722a707197090b0ed4ce",
-      "at": 4,
+      "pin": "sha256:ac0aa06ead565744d61da5b30ac688df5bc051f27544451dc7dd4cc9b57c3714",
+      "at": 6,
       "files": {
-        "model.ts": "926fe4ec671b629dcb186d876c0ae00c7277229140a308f1e4bedb6ac6079d1f",
-        "part.usda": "e80a34a35fe8c771a8ec8c429f7a967f54f08a32b773c02ddca24bfd3ca8a872"
+        "model.ts": "380656f5d90dd118a943b482dfe310cafd7ef304636be05e886d7b10d25e3953",
+        "part.usda": "51f77f541f151842ee4346b54048ce39a04ebff3ea3fe0b318f39c7694d40ac6"
       },
       "needs": {}
     },
     "rev0/tower-bolt": {
-      "pin": "sha256:53a7dfec44814b722e0f852fe892cdac2d5e9f9778efae92b4fe01ae5f3e7a93",
-      "at": 4,
+      "pin": "sha256:ac1ba40042b85f21f3b5c900aa59e7335c45777cc6efcbc04c22688e621ea519",
+      "at": 6,
       "files": {
-        "model.ts": "dd809a006f9361775aa6c0b85e87775b5eed329c1c559f38ae9b2afc7e75b587",
-        "part.usda": "88b6f9e8095af5fee016a22696a1b928f806c7df41c32fc95962ca80a49fbad1"
+        "model.ts": "89892cf9be581a00c955dec06ac0523e58f0e12b9f810a23156257386edbdc2b",
+        "part.usda": "50abc71962bb2606973963a96843cc65acb38344ef29b28fbf5ec0146e9f5844"
       },
       "needs": {}
     }

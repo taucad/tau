@@ -57,8 +57,13 @@ pub struct PartOpinion<N> {
     pub said: PartSaid,
 }
 
-/// Whether a project may write this attribute on a prim inside a part from a library: its look, and notes.
+/// Whether a project may write this attribute on a prim inside a part from a library: its look, notes, and how far one of the
+/// part's joints has gone. Which pieces the joint holds, about what line and between which ends stays the part's own.
 pub fn part_inside_is_open(attribute: &[u8]) -> bool {
+    is_look(attribute) || attribute == b"tau:joint:position"
+}
+
+fn is_look(attribute: &[u8]) -> bool {
     matches!(attribute, b"primvars:displayColor" | b"primvars:displayOpacity") || is_under(attribute, b"tau:note:")
 }
 
@@ -66,7 +71,7 @@ pub fn part_inside_is_open(attribute: &[u8]) -> bool {
 /// where it stands, whether it is seen, how it is made, where to buy it and how a trial holds it.
 pub fn part_root_is_open(property: &[u8], declared: bool) -> bool {
     declared
-        || part_inside_is_open(property)
+        || is_look(property)
         || is_place(property)
         || matches!(property, b"xformOpOrder" | b"visibility" | b"tau:part:made")
         || matches!(property, b"physics:kinematicEnabled" | b"physics:rigidBodyEnabled" | b"physics:velocity" | b"physics:angularVelocity")

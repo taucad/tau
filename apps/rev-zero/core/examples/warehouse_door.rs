@@ -23,6 +23,7 @@ type Failure = Box<dyn Error>;
 
 const SCREW: &str = "rev0/iso-4762";
 const WASHER: &str = "rev0/iso-7089";
+const HINGE: &str = "rev0/butt-hinge";
 const OWN: &str = "own/cable-clip";
 const HEAD: &str = "#usda 1.0\n(\n    defaultPrim = \"World\"\n    metersPerUnit = 0.001\n    upAxis = \"Z\"\n)\n\ndef Xform \"World\"\n{\n";
 const BODY: &str = "    custom double tau:part:params:plate = 8 (\n        doc = \"Height of the plate\"\n    )\n\n    def Xform \"Plate\" (\n        payload = @./plate.scad@\n    )\n    {\n    }\n";
@@ -45,7 +46,8 @@ fn library(root: &Path, number: u64) -> Result<(String, String), Failure> {
     }
     let screw = "d = 3; // mm\ndk = 5.5; // mm\nk = 3; // mm\nlength = 12; // mm\ncylinder(d = dk, h = k);\ntranslate([0, 0, -length]) cylinder(d = d, h = length + 1);\n";
     let washer = "d1 = 3.2; // mm\nd2 = 7; // mm\nh = 0.5; // mm\ndifference() { cylinder(d = d2, h = h); translate([0, 0, -1]) cylinder(d = d1, h = h + 2); }\n";
-    for (part, model) in [(SCREW, screw), (WASHER, washer)] {
+    let hinge = "height = 25; // mm\nopen = 25; // mm\nleaf = 1; // mm\nknuckle = 3; // mm\nhole = 3; // mm\nholes = 2;\nknuckles = 3;\npiece = \"\";\ntranslate([piece == \"Swing\" ? -open / 2 : 2, 0, 0]) cube([open / 2 - 2, leaf, height]);\n";
+    for (part, model) in [(SCREW, screw), (WASHER, washer), (HINGE, hinge)] {
         files.remove(&format!("{part}/model.ts")).ok_or("there is no model")?;
         files.insert(format!("{part}/model.scad"), format!("{model}// State {number}\n").into_bytes());
         let sheet = files.get_mut(&format!("{part}/part.usda")).ok_or("there is no datasheet")?;
@@ -172,6 +174,17 @@ impl Project {
         let size = build.bounds.map(|bounds| bounds.min.iter().zip(&bounds.max).map(|(min, max)| max - min).collect()).unwrap_or_default();
         Ok((drawing.troubles.into_iter().chain(build.warnings).chain(build.degradations).collect(), size))
     }
+
+    /// Where everything stands that is drawn.
+    fn places(&self) -> Result<Vec<Vec<f64>>, Failure> {
+        self.host.open_surface(1);
+        self.run();
+        let drawing = self.host.draw(1);
+        self.host.close_surface(1);
+        self.run();
+        let build = drawing.build.ok_or("nothing is drawn")?;
+        Ok(build.instances.iter().map(|one| one.transform.iter().map(|number| f64::from(*number)).collect()).collect())
+    }
 }
 
 fn finding(project: &Project) -> Result<(), Failure> {
@@ -252,7 +265,26 @@ fn placing(project: &Project, newer: &(String, String)) -> Result<(), Failure> {
     let answer = project.propose(set(name, "70"), Vec::new())?;
     println!("  70 long comes to {answer:?}");
     check(matches!(&answer, SceneAnswer::Worse { why: Some(why), .. } if why.contains("length")), "a wrong value is refused by name")?;
-    check(matches!(project.propose(set(name, "20"), Vec::new())?, SceneAnswer::Landed { .. }), "and a right one is taken")
+    check(matches!(project.propose(set(name, "20"), Vec::new())?, SceneAnswer::Landed { .. }), "and a right one is taken")?;
+
+    // A part with a joint in it has that to set as well, and is folded that far.
+    let hinge = project.place("Hinge", json!({ "part": HINGE, "set": { "size": "25 x 25" } }))?;
+    let turn = |literal: &str| SceneChange {
+        items: vec![SceneItemChange { item: hinge.clone(), change: SceneTrait::Value { value: SceneValue { name: "Turn.position".to_owned(), literal: Some(literal.to_owned()) } } }],
+        ..change(&[])
+    };
+    let is = |project: &Project| project.host.controls_of_item(hinge.clone(), None).and_then(|all| Some(all.into_iter().find(|one| one.name == "Turn.position")?.literal));
+    check(is(project).as_deref() == Some("0"), &format!("a hinge can be turned: {:?}", is(project)))?;
+    let before = project.places()?;
+    let answer = project.propose(turn("-60"), Vec::new())?;
+    check(matches!(answer, SceneAnswer::Landed { .. }), &format!("it turns: {answer:?}"))?;
+    let after = project.places()?;
+    // One leaf stands where it was, and the other has turned by those 60 degrees.
+    let moved: Vec<_> = before.iter().zip(&after).filter(|(old, new)| old.iter().zip(*new).any(|(old, new)| (old - new).abs() > 1e-4)).collect();
+    check(before.len() == after.len() && moved.len() == 1, &format!("one leaf turns and the other stays: {} of {}", moved.len(), before.len()))?;
+    let trace: f64 = (0..3).flat_map(|row| (0..3).map(move |column| (row, column))).map(|(row, column)| moved[0].0[row * 4 + column] * moved[0].1[row * 4 + column]).sum();
+    check((trace - 2.0).abs() < 1e-3, &format!("by as much as was said: {trace}"))?;
+    check(project.host.part_faults(None).is_empty(), "as the same part")
 }
 
 fn writing(project: &Project) -> Result<(), Failure> {
@@ -299,14 +331,16 @@ fn blocks(guide: &str) -> Vec<(&str, &str)> {
 fn guide(project: &Project) -> Result<(), Failure> {
     let pack: Value = serde_json::from_str(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../content/pack.json"))?)?;
     let blocks = blocks(pack["guides"]["find_part"].as_str().ok_or("there is no guide")?);
-    let [("usda", screw), ("usda", sheet), ("scad", model)] = blocks[..] else { return Err(format!("the guide has {} texts", blocks.len()).into()) };
+    let [("usda", screw), ("usda", hinge), ("usda", sheet), ("scad", model)] = blocks[..] else { return Err(format!("the guide has {} texts", blocks.len()).into()) };
     let clip = "    def Xform \"Clip\" (\n        references = @./parts/own/cable-clip/part.usda@\n    )\n    {\n        custom double tau:part:params:cable = 8\n    }\n";
     let own = [("parts/own/cable-clip/part.usda", sheet), ("parts/own/cable-clip/model.scad", model)];
-    let answer = project.write(&[("main.usda", &assembly(&format!("{screw}{clip}"))), own[0], own[1]])?;
+    let answer = project.write(&[("main.usda", &assembly(&format!("{screw}{hinge}{clip}"))), own[0], own[1]])?;
     check(matches!(answer, SceneAnswer::Landed { .. }), &format!("what the guide shows lands: {answer:?}"))?;
-    check(project.held()? == [OWN, SCREW], "with the screw that both need")?;
+    check(project.held()? == [OWN, HINGE, SCREW], "with the hinge, and the screw that both need")?;
     let (wrong, _) = project.drawn()?;
     check(wrong.is_empty(), &format!("and all of it is built: {wrong:?}"))?;
+    let answer = project.told(json!({ "part": HINGE }))?;
+    check(answer["fasten"].as_str().is_some_and(|told| told.contains("Leaf/Seat, Swing/Seat")), &format!("a hinge tells how it is held: {}", answer["fasten"]))?;
     let told = project.told(json!({ "part": OWN, "set": { "cable": 13 } }))?;
     check(told["refused"].as_str().is_some_and(|told| told.contains("above cable: 13; 3 to 12")), &format!("an own part has its ends: {told}"))?;
     check(project.told(json!({ "query": "cable clip" }))?["parts"][0]["part"] == OWN, "and is found")?;

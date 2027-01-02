@@ -1,0 +1,79 @@
+#usda 1.0
+(
+    defaultPrim = "All"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A lid on a wall, with a hinge round the corner. The hinge is flat in its datasheet, and is folded to fit.
+#
+# moves: Hinge/Turn.position
+# stands: Hinge/Turn.position -90
+# still: /All/Wall
+# meets: /All/Hinge/Leaf 0 5.3 0 = /All/Hinge/Band 0 5.3 0
+def Xform "All"
+{
+    def Xform "Wall"
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 400
+            custom double tau:part:params:y = 20
+            custom double tau:part:params:z = 300
+            double3 xformOp:translate = (-150, -25.3, -320)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Strap"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (50, -5.3, -20)
+            quatd xformOp:orient = (0.5, -0.5, 0.5, 0.5)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "Lid" (
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 400
+            custom double tau:part:params:y = 394.7
+            custom double tau:part:params:z = 20
+            double3 xformOp:translate = (-150, -400, -20)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Edge"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (6, -12.75, 0)
+            quatd xformOp:orient = (0.707106781187, 0, 0, 0.707106781187)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "Hinge" (
+        references = @./parts/rev0/tee-hinge/part.usda@
+    )
+    {
+    }
+
+    def PhysicsFixedJoint "On_wall"
+    {
+        rel physics:body0 = </All/Wall/Strap>
+        rel physics:body1 = </All/Hinge/Band/Seat>
+    }
+
+    def PhysicsFixedJoint "On_lid"
+    {
+        rel physics:body0 = </All/Lid/Edge>
+        rel physics:body1 = </All/Hinge/Leaf/Seat>
+    }
+}

@@ -1,0 +1,23 @@
+#usda 1.0
+(
+    defaultPrim = "All"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A hinge that is put into the door and held to nothing. It goes with the door as one piece, and that is told.
+#
+# still: /All/Door
+# tells: /All/Door/Hinge: nothing holds Leaf or Swing
+def Xform "All"
+{
+    def Xform "Door"
+    {
+        def Xform "Hinge" (
+            references = @./parts/rev0/butt-hinge/part.usda@
+        )
+        {
+        }
+
+    }
+}

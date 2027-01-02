@@ -7,7 +7,6 @@
 
 def Xform "Part" (
     kind = "component"
-    payload = @./model.ts@
     prepend apiSchemas = ["MaterialBindingAPI"]
     variants = {
         string length_of_band = "250"
@@ -104,6 +103,104 @@ def Xform "Part" (
             custom int tau:part:params:leaf_holes = 3
             custom int tau:part:params:band_holes = 4
             custom double tau:part:params:hole = 4.5
+
+            over "Leaf"
+            {
+                def Xform "Pin"
+                {
+                    custom token tau:mate:kind = "axis"
+                    double3 xformOp:translate = (0, 5.3, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
+
+                def Xform "Seat"
+                {
+                    custom token tau:mate:kind = "seat"
+                    double3 xformOp:translate = (-12.75, 0, 6)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-12.75, 2.3, 10)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-12.75, 2.3, 50)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_3"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-12.75, 2.3, 90)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+            }
+
+            over "Band"
+            {
+                def Xform "Seat"
+                {
+                    custom token tau:mate:kind = "seat"
+                    double3 xformOp:translate = (25.3, 0, 50)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (35, 2.3, 50)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (100, 2.3, 50)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_3"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (165, 2.3, 50)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_4"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (230, 2.3, 50)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+            }
+
+            over "Turn"
+            {
+                point3f physics:localPos0 = (0, 5.3, 0)
+                point3f physics:localPos1 = (0, 5.3, 0)
+            }
         }
         "300" {
             custom string tau:part:params:length_of_band = "300"
@@ -114,6 +211,122 @@ def Xform "Part" (
             custom int tau:part:params:leaf_holes = 4
             custom int tau:part:params:band_holes = 5
             custom double tau:part:params:hole = 4.5
+
+            over "Leaf"
+            {
+                def Xform "Pin"
+                {
+                    custom token tau:mate:kind = "axis"
+                    double3 xformOp:translate = (0, 5.3, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
+
+                def Xform "Seat"
+                {
+                    custom token tau:mate:kind = "seat"
+                    double3 xformOp:translate = (-17.75, 0, 6.9)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-17.75, 2.3, 11.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-17.75, 2.3, 42.1667)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_3"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-17.75, 2.3, 72.8333)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_4"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-17.75, 2.3, 103.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+            }
+
+            over "Band"
+            {
+                def Xform "Seat"
+                {
+                    custom token tau:mate:kind = "seat"
+                    double3 xformOp:translate = (29.3, 0, 57.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (42, 2.3, 57.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (100.5, 2.3, 57.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_3"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (159, 2.3, 57.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_4"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (217.5, 2.3, 57.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_5"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (276, 2.3, 57.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+            }
+
+            over "Turn"
+            {
+                point3f physics:localPos0 = (0, 5.3, 0)
+                point3f physics:localPos1 = (0, 5.3, 0)
+            }
         }
         "350" {
             custom string tau:part:params:length_of_band = "350"
@@ -124,6 +337,122 @@ def Xform "Part" (
             custom int tau:part:params:leaf_holes = 4
             custom int tau:part:params:band_holes = 5
             custom double tau:part:params:hole = 4.5
+
+            over "Leaf"
+            {
+                def Xform "Pin"
+                {
+                    custom token tau:mate:kind = "axis"
+                    double3 xformOp:translate = (0, 5.3, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
+
+                def Xform "Seat"
+                {
+                    custom token tau:mate:kind = "seat"
+                    double3 xformOp:translate = (-17.75, 0, 7.62)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-17.75, 2.3, 12.7)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-17.75, 2.3, 46.5667)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_3"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-17.75, 2.3, 80.4333)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_4"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-17.75, 2.3, 114.3)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+            }
+
+            over "Band"
+            {
+                def Xform "Seat"
+                {
+                    custom token tau:mate:kind = "seat"
+                    double3 xformOp:translate = (33.3, 0, 63.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (49, 2.3, 63.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (117.25, 2.3, 63.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_3"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (185.5, 2.3, 63.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_4"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (253.75, 2.3, 63.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_5"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (322, 2.3, 63.5)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+            }
+
+            over "Turn"
+            {
+                point3f physics:localPos0 = (0, 5.3, 0)
+                point3f physics:localPos1 = (0, 5.3, 0)
+            }
         }
         "400" {
             custom string tau:part:params:length_of_band = "400"
@@ -134,6 +463,122 @@ def Xform "Part" (
             custom int tau:part:params:leaf_holes = 4
             custom int tau:part:params:band_holes = 5
             custom double tau:part:params:hole = 4.5
+
+            over "Leaf"
+            {
+                def Xform "Pin"
+                {
+                    custom token tau:mate:kind = "axis"
+                    double3 xformOp:translate = (0, 5.8, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
+
+                def Xform "Seat"
+                {
+                    custom token tau:mate:kind = "seat"
+                    double3 xformOp:translate = (-18, 0, 8.4)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-18, 2.8, 14)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-18, 2.8, 51.3333)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_3"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-18, 2.8, 88.6667)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_4"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-18, 2.8, 126)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+            }
+
+            over "Band"
+            {
+                def Xform "Seat"
+                {
+                    custom token tau:mate:kind = "seat"
+                    double3 xformOp:translate = (37.8, 0, 70)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (56, 2.8, 70)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (134, 2.8, 70)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_3"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (212, 2.8, 70)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_4"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (290, 2.8, 70)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_5"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (368, 2.8, 70)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+            }
+
+            over "Turn"
+            {
+                point3f physics:localPos0 = (0, 5.8, 0)
+                point3f physics:localPos1 = (0, 5.8, 0)
+            }
         }
         "450" {
             custom string tau:part:params:length_of_band = "450"
@@ -144,6 +589,122 @@ def Xform "Part" (
             custom int tau:part:params:leaf_holes = 4
             custom int tau:part:params:band_holes = 5
             custom double tau:part:params:hole = 5.5
+
+            over "Leaf"
+            {
+                def Xform "Pin"
+                {
+                    custom token tau:mate:kind = "axis"
+                    double3 xformOp:translate = (0, 5.8, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
+
+                def Xform "Seat"
+                {
+                    custom token tau:mate:kind = "seat"
+                    double3 xformOp:translate = (-18, 0, 9)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-18, 2.8, 15)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-18, 2.8, 55)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_3"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-18, 2.8, 95)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_4"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-18, 2.8, 135)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+            }
+
+            over "Band"
+            {
+                def Xform "Seat"
+                {
+                    custom token tau:mate:kind = "seat"
+                    double3 xformOp:translate = (41.8, 0, 75)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (63, 2.8, 75)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (150.75, 2.8, 75)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_3"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (238.5, 2.8, 75)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_4"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (326.25, 2.8, 75)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_5"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (414, 2.8, 75)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+            }
+
+            over "Turn"
+            {
+                point3f physics:localPos0 = (0, 5.8, 0)
+                point3f physics:localPos1 = (0, 5.8, 0)
+            }
         }
         "600" {
             custom string tau:part:params:length_of_band = "600"
@@ -154,6 +715,131 @@ def Xform "Part" (
             custom int tau:part:params:leaf_holes = 4
             custom int tau:part:params:band_holes = 6
             custom double tau:part:params:hole = 5.5
+
+            over "Leaf"
+            {
+                def Xform "Pin"
+                {
+                    custom token tau:mate:kind = "axis"
+                    double3 xformOp:translate = (0, 5.8, 0)
+                    uniform token[] xformOpOrder = ["xformOp:translate"]
+                }
+
+                def Xform "Seat"
+                {
+                    custom token tau:mate:kind = "seat"
+                    double3 xformOp:translate = (-23, 0, 9.96)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-23, 2.8, 16.6)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-23, 2.8, 60.8667)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_3"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-23, 2.8, 105.1333)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_4"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (-23, 2.8, 149.4)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+            }
+
+            over "Band"
+            {
+                def Xform "Seat"
+                {
+                    custom token tau:mate:kind = "seat"
+                    double3 xformOp:translate = (53.8, 0, 83)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_1"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (84, 2.8, 83)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_2"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (177.6, 2.8, 83)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_3"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (271.2, 2.8, 83)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_4"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (364.8, 2.8, 83)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_5"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (458.4, 2.8, 83)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+
+                def Xform "Hole_6"
+                {
+                    custom token tau:mate:kind = "hole"
+                    custom string tau:mate:size = "{hole}"
+                    double3 xformOp:translate = (552, 2.8, 83)
+                    double xformOp:rotateX = -90
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX"]
+                }
+            }
+
+            over "Turn"
+            {
+                point3f physics:localPos0 = (0, 5.8, 0)
+                point3f physics:localPos1 = (0, 5.8, 0)
+            }
         }
     }
 
@@ -162,8 +848,32 @@ def Xform "Part" (
         custom string tau:material:id = "steel-s235"
     }
 
-    def Xform "Pin"
+    def Xform "Leaf" (
+        doc = "The leaf at -X for the frame, with the pin"
+        payload = @./model.ts@
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
     {
-        custom token tau:mate:kind = "axis"
+        custom string tau:part:params:piece = "Leaf"
+    }
+
+    def Xform "Band" (
+        doc = "The band at +X along the door, which turns on the pin"
+        payload = @./model.ts@
+        prepend apiSchemas = ["PhysicsRigidBodyAPI"]
+    )
+    {
+        custom string tau:part:params:piece = "Band"
+    }
+
+    def PhysicsRevoluteJoint "Turn" (
+        doc = "0 is a closed door. Above 0 it opens to the side of the knuckle"
+    )
+    {
+        rel physics:body0 = </Part/Leaf>
+        rel physics:body1 = </Part/Band>
+        uniform token physics:axis = "Z"
+        float physics:lowerLimit = -90
+        float physics:upperLimit = 180
     }
 }

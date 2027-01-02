@@ -22,10 +22,12 @@ export const defaultParams = {
   across: mm(10),
   near: mm(14.2),
   far: mm(-34.2),
+  // One of its pieces alone, by the name that the datasheet has for it. With nothing said it is the whole part.
+  piece: '',
 };
 
 export default function main(p = defaultParams) {
-  const { wide, middle, deck, dome, boss, tab } = p;
+  const { wide, middle, deck, dome, boss, tab, piece } = p;
   const slab = (drawing, from, to) => drawing.sketchOnPlane('XY', from).extrude(to - from);
   const rows = p.across ? [-p.across / 2, p.across / 2] : [0];
   const holes = [p.near, p.far].flatMap((x) => rows.map((y) => makeCylinder(p.hole / 2, tab, [x, y, 0])));
@@ -34,8 +36,9 @@ export default function main(p = defaultParams) {
     .fuse(slab(drawRoundedRectangle(p.tabs, wide, 1).translate(middle, 0), 0, tab))
     .fuse(slab(over, deck, dome));
   if (boss > dome) body = body.fuse(makeCylinder(p.boss_d / 2, boss - dome, [0, 0, dome]));
-  return [
+  const all = [
     { shape: body.cutAll(holes), name: 'Case', color: '#26282c' },
     { shape: makeCylinder(p.spline / 2, p.top - boss, [0, 0, boss]), name: 'Shaft', color: '#e6e6e2' },
   ];
+  return all.filter((one) => !piece || (piece === 'Rotor') === (one.name === 'Shaft'));
 }

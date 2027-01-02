@@ -1,0 +1,81 @@
+#usda 1.0
+(
+    defaultPrim = "All"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A fan on a panel and a wheel for a belt on a stud. Nothing is fast to what turns.
+#
+# moves: Fan/Turn.position
+# moves: Idler/Turn.position
+# still: /All/Fan/Frame
+# still: /All/Idler/Inner
+def Xform "All"
+{
+    def Xform "Panel"
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 80
+            custom double tau:part:params:y = 80
+            custom double tau:part:params:z = 5
+            double3 xformOp:translate = (-40, -40, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Hole"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Fan" (
+        references = @./parts/rev0/axial-fan/part.usda@
+    )
+    {
+    }
+
+    def PhysicsFixedJoint "Fan_on_panel"
+    {
+        rel physics:body0 = </All/Panel/Hole>
+        rel physics:body1 = </All/Fan/Frame/Inlet>
+    }
+
+    def Xform "Plate"
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 80
+            custom double tau:part:params:y = 80
+            custom double tau:part:params:z = 5
+            double3 xformOp:translate = (100, -40, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Stud"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (140, 0, 5)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Idler" (
+        references = @./parts/rev0/timing-idler/part.usda@
+    )
+    {
+    }
+
+    def PhysicsFixedJoint "Idler_on_stud"
+    {
+        rel physics:body0 = </All/Plate/Stud>
+        rel physics:body1 = </All/Idler/Inner/Bore>
+    }
+}

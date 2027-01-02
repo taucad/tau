@@ -1,0 +1,48 @@
+#usda 1.0
+(
+    defaultPrim = "All"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# One leaf is on the post, and the other one is held by nothing.
+#
+# moves: Hinge/Turn.position
+# still: /All/Post
+# tells: /All/Hinge: nothing holds Leaf
+def Xform "All"
+{
+    def Xform "Post"
+    {
+        def Xform "Wood" (
+            payload = @./board.scad@
+        )
+        {
+            custom double tau:part:params:x = 100
+            custom double tau:part:params:y = 50
+            custom double tau:part:params:z = 500
+            double3 xformOp:translate = (-100, -50, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Low"
+        {
+            custom token tau:mate:kind = "seat"
+            double3 xformOp:translate = (-14.43, 0, 74.75)
+            quatd xformOp:orient = (-0.707106781187, 0.707106781187, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient"]
+        }
+    }
+
+    def Xform "Hinge" (
+        references = @./parts/rev0/butt-hinge/part.usda@
+    )
+    {
+    }
+
+    def PhysicsFixedJoint "On_post"
+    {
+        rel physics:body0 = </All/Post/Low>
+        rel physics:body1 = </All/Hinge/Swing/Seat>
+    }
+}

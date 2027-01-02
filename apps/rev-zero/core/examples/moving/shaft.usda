@@ -1,0 +1,119 @@
+#usda 1.0
+(
+    defaultPrim = "All"
+    metersPerUnit = 0.001
+    upAxis = "Z"
+)
+
+# A shaft in two bearings, with a pulley on it. The two turn about one line, so one value turns all of it.
+#
+# moves: Left/Turn.position
+# still: /All/Stand/Left_wall
+# still: /All/Right/Outer
+# meets: /All/Right/Inner 0 0 0 = /All/Right/Outer 0 0 0
+# meets: /All/Pulley 0 0 0 = /All/Right/Inner 0 0 -40
+def Xform "All"
+{
+    def Xform "Stand"
+    {
+        def Xform "Left_wall"
+        {
+            def Xform "Wood" (
+                payload = @./board.scad@
+            )
+            {
+                custom double tau:part:params:x = 60
+                custom double tau:part:params:y = 60
+                custom double tau:part:params:z = 10
+                double3 xformOp:translate = (-30, -30, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+        }
+
+        def Xform "Right_wall"
+        {
+            def Xform "Wood" (
+                payload = @./board.scad@
+            )
+            {
+                custom double tau:part:params:x = 60
+                custom double tau:part:params:y = 60
+                custom double tau:part:params:z = 10
+                double3 xformOp:translate = (-30, -30, 80)
+                uniform token[] xformOpOrder = ["xformOp:translate"]
+            }
+
+        }
+
+        def Xform "Left_bore"
+        {
+            custom token tau:mate:kind = "bore"
+            double3 xformOp:translate = (0, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Right_bore"
+        {
+            custom token tau:mate:kind = "bore"
+            double3 xformOp:translate = (0, 0, 80)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Xform "Shaft" (
+        references = @./parts/rev0/ground-shaft/part.usda@
+    )
+    {
+    }
+
+    def Xform "Left" (
+        references = @./parts/rev0/deep-groove-ball-bearing/part.usda@
+    )
+    {
+    }
+
+    def Xform "Right" (
+        references = @./parts/rev0/deep-groove-ball-bearing/part.usda@
+    )
+    {
+    }
+
+    def Xform "Pulley" (
+        references = @./parts/rev0/timing-pulley/part.usda@
+    )
+    {
+        double3 xformOp:translate = (0, 0, 40)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    def PhysicsFixedJoint "Left_in"
+    {
+        rel physics:body0 = </All/Stand/Left_bore>
+        rel physics:body1 = </All/Left/Outer/Outside>
+    }
+
+    def PhysicsFixedJoint "Right_in"
+    {
+        rel physics:body0 = </All/Stand/Right_bore>
+        rel physics:body1 = </All/Right/Outer/Outside>
+    }
+
+    def PhysicsFixedJoint "Shaft_in_left"
+    {
+        rel physics:body0 = </All/Left/Inner/Bore>
+        rel physics:body1 = </All/Shaft/Outside>
+    }
+
+    def PhysicsFixedJoint "Shaft_in_right"
+    {
+        rel physics:body0 = </All/Right/Inner>
+        rel physics:body1 = </All/Shaft>
+    }
+
+    def PhysicsFixedJoint "Pulley_on_shaft"
+    {
+        rel physics:body0 = </All/Shaft>
+        rel physics:body1 = </All/Pulley>
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "computer-link-rules"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+description = "The rules a device, the relay and a computer share when Rev0 uses a linked computer: pure steps without I/O, proved with Kani"
+
+[workspace]
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

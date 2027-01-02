@@ -1,0 +1,253 @@
+{
+  "configs": {
+    "ComputerGrants.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-D14, LC-D15, LC-I14 to LC-I19"
+    },
+    "ComputerGrants.target-two-devices.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-D14, LC-D15, LC-I14 to LC-I19"
+    },
+    "ComputerGrants.target-scope.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-D14, LC-D15, LC-I14 to LC-I19"
+    },
+    "ComputerGrants.target-machine.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-D14, LC-D15, LC-I14 to LC-I19"
+    },
+    "ComputerGrants.target-live.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I17, LC-I19"
+    },
+    "ComputerGrants.nightly-two.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "heapGigabytes": 3,
+      "ref": "LC-D14, LC-D15, LC-I14 to LC-I19"
+    },
+    "ComputerGrants.nightly-three.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "heapGigabytes": 3,
+      "ref": "LC-D14, LC-D15, LC-I14 to LC-I19"
+    },
+    "ComputerGrants.nightly-live.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "heapGigabytes": 3,
+      "ref": "LC-I17, LC-I19"
+    },
+    "ComputerGrants.nightly-no-view.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "heapGigabytes": 3,
+      "ref": "LC-D14, LC-D15, LC-I14 to LC-I19"
+    },
+    "ComputerGrants.mistake-gate-ignores-ceiling.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEffectWithoutLiveGrant"
+      },
+      "kind": "witness",
+      "ref": "LC-I14, LC-I15"
+    },
+    "ComputerGrants.mistake-device-widens.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CeilingOnlyByPerson"
+      },
+      "kind": "witness",
+      "ref": "LC-I16"
+    },
+    "ComputerGrants.mistake-answer-twice.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "SettlesOnce"
+      },
+      "kind": "witness",
+      "ref": "LC-I19"
+    },
+    "ComputerGrants.mistake-other-request.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "GrantForWhatWasShown"
+      },
+      "kind": "witness",
+      "ref": "LC-I19"
+    },
+    "ComputerGrants.mistake-once-again-after-crash.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OneEffectPerRequest"
+      },
+      "kind": "witness",
+      "ref": "LC-I18"
+    },
+    "ComputerGrants.mistake-late-message-revives.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RevokedStaysRevoked"
+      },
+      "kind": "witness",
+      "ref": "LC-I17"
+    },
+    "ComputerGrants.mistake-lowering-keeps-grants.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "GrantInsideCeiling"
+      },
+      "kind": "witness",
+      "ref": "LC-I15"
+    },
+    "ComputerGrants.mistake-standing-starts-machine.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "PhysicalStartConfirmed"
+      },
+      "kind": "witness",
+      "ref": "LC-D14: a physical start is confirmed each time"
+    },
+    "ComputerGrants.mistake-grant-in-other-thread.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEffectWithoutLiveGrant"
+      },
+      "kind": "witness",
+      "ref": "LC-I14"
+    },
+    "ComputerGrants.mistake-effect-before-line.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "WrittenBeforeEffect"
+      },
+      "kind": "witness",
+      "ref": "LC-D14, LC-I18"
+    },
+    "ComputerGrants.mistake-timeout-is-stopped.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoFalseStop"
+      },
+      "kind": "witness",
+      "ref": "LC-I17"
+    },
+    "ComputerGrants.mistake-stop-without-bound.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RevokeEndsWork"
+      },
+      "kind": "witness",
+      "ref": "LC-I17"
+    },
+    "ComputerGrants.mistake-question-waits-forever.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "QuestionSettles"
+      },
+      "kind": "witness",
+      "ref": "LC-I19"
+    },
+    "ComputerGrants.mistake-no-after-yes.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "DeniedNeverRuns"
+      },
+      "kind": "witness",
+      "ref": "LC-I19"
+    },
+    "ComputerGrants.mistake-stopped-work-starts.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StoppedNeverStarts"
+      },
+      "kind": "witness",
+      "ref": "LC-D14, LC-I28"
+    },
+    "ComputerGrants.charter-check-only-at-gate.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEffectWithoutLiveGrant"
+      },
+      "kind": "witness",
+      "ref": "LC-I14, LC-I17; correction to LC-D14"
+    },
+    "ComputerGrants.charter-answer-names-hash.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "GrantOnlyByPerson"
+      },
+      "kind": "witness",
+      "ref": "LC-I19; correction to LC-I19"
+    },
+    "ComputerGrants.charter-revoke-not-on-disk.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RevokedStaysRevoked"
+      },
+      "kind": "witness",
+      "ref": "LC-I17; correction to LC-D14"
+    },
+    "ComputerGrants.charter-stop-needs-grant.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StopNeverWaits"
+      },
+      "kind": "witness",
+      "ref": "LC-D14, LC-I28; correction to LC-D14"
+    },
+    "ComputerGrants.charter-leftover-work.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RevokeEndsWork"
+      },
+      "kind": "witness",
+      "ref": "LC-I17; correction to LC-I17"
+    },
+    "ComputerGrants.charter-question-outlives-cut.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "QuestionInsideCeiling"
+      },
+      "kind": "witness",
+      "ref": "LC-I15; correction to LC-I15"
+    },
+    "ComputerGrants.charter-removed-device-approval-stays.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RemovedLeavesNothing"
+      },
+      "kind": "witness",
+      "ref": "LC-I17; needs a ruling"
+    },
+    "ComputerGrants.reach-covered.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverRunsCovered"
+      },
+      "kind": "witness",
+      "ref": "Shows that a standing or thread grant is used"
+    },
+    "ComputerGrants.reach-machine.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverStartsMachine"
+      },
+      "kind": "witness",
+      "ref": "Shows that a machine is started"
+    },
+    "ComputerGrants.reach-leftover.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverLeftRunning"
+      },
+      "kind": "witness",
+      "ref": "Shows that work outlives a crash and is reported"
+    }
+  }
+}

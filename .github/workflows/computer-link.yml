@@ -1,0 +1,36 @@
+name: Computer link
+
+# The rules a device, the relay and a computer share when Rev0 uses a linked computer (`libs/computer-link/rules`):
+# every step is proved with Kani, and every planted mistake has to fail its proof. The TLA+ families beside it run
+# with the other models, through `formal:tla`.
+on:
+  pull_request:
+    paths: [libs/computer-link/rules/**, .github/workflows/computer-link.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: computer-link-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: libs/computer-link/rules
+
+jobs:
+  rules:
+    name: Proofs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: libs/computer-link/rules
+      - name: Check the format and the build
+        run: cargo fmt --check && cargo check --locked
+      - name: Install Kani
+        run: cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup
+      - name: Prove the rules
+        run: cargo kani -j --output-format=terse

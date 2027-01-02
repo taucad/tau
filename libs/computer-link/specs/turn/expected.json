@@ -1,0 +1,192 @@
+{
+  "configs": {
+    "FarTurn.target.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "FarTurn.target-device.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "FarTurn.target-credit.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "FarTurn.target-models.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "FarTurn.target-sessions.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "FarTurn.target-live.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "FarTurn.target-live-others.cfg": {
+      "tier": "pr",
+      "expect": "pass"
+    },
+    "FarTurn.mistake-charter-change-from-next-request.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "EachPayerItsOwn"
+      },
+      "kind": "witness",
+      "ref": "LC-I23, LC-D4 with D805"
+    },
+    "FarTurn.mistake-change-moves-payer.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnePayer"
+      },
+      "kind": "witness",
+      "ref": "LC-I22"
+    },
+    "FarTurn.mistake-charter-prompt-before-its-stop.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoPromptAfterStop"
+      },
+      "kind": "witness",
+      "ref": "LC-I28, LC-I2, LC-D11"
+    },
+    "FarTurn.mistake-stop-not-heeded.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoPromptAfterStop"
+      },
+      "kind": "witness",
+      "ref": "LC-I28"
+    },
+    "FarTurn.mistake-limit-goes-to-tau.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingFallsBackToTau"
+      },
+      "kind": "witness",
+      "ref": "LC-I24"
+    },
+    "FarTurn.mistake-far-turn-in-credit-line.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyCreditReachesTau"
+      },
+      "kind": "witness",
+      "ref": "LC-I23"
+    },
+    "FarTurn.mistake-away-holds-all.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AwayHoldsOnlyItsOwn"
+      },
+      "kind": "witness",
+      "ref": "LC-I27"
+    },
+    "FarTurn.mistake-no-credit-holds-all.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "TausPausesHoldOnlyTaus"
+      },
+      "kind": "witness",
+      "ref": "LC-I27"
+    },
+    "FarTurn.mistake-stop-shown-late.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StopShowsAtOnce"
+      },
+      "kind": "witness",
+      "ref": "LC-I28"
+    },
+    "FarTurn.mistake-confirmed-when-heard.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ConfirmedHasEnded"
+      },
+      "kind": "witness",
+      "ref": "LC-I28"
+    },
+    "FarTurn.mistake-second-prompt.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnePromptAtATime"
+      },
+      "kind": "witness",
+      "ref": "LC-I30"
+    },
+    "FarTurn.mistake-left-running.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OneSessionPerKey"
+      },
+      "kind": "witness",
+      "ref": "LC-I30"
+    },
+    "FarTurn.mistake-no-clock.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "FarTurnsRest"
+      },
+      "kind": "witness",
+      "ref": "LC-I26"
+    },
+    "FarTurn.mistake-clock-leaves-program.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingRunsForgotten"
+      },
+      "kind": "witness",
+      "ref": "LC-I26 LC-I28"
+    },
+    "FarTurn.mistake-no-deadline.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StopSettles"
+      },
+      "kind": "witness",
+      "ref": "LC-I28"
+    },
+    "FarTurn.mistake-no-credit-ends-all.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoPauseEndsOthers"
+      },
+      "kind": "witness",
+      "ref": "LC-I27, LC-D20"
+    },
+    "FarTurn.mistake-away-stalls-all.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OthersRest"
+      },
+      "kind": "witness",
+      "ref": "LC-I27"
+    },
+    "FarTurn.mistake-late-answer-dropped.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "LogIsTheTruth"
+      },
+      "kind": "witness",
+      "ref": "LC-D11, LC-I26"
+    },
+    "FarTurn.mistake-late-answer-undoes-stop.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RestIsFinal"
+      },
+      "kind": "witness",
+      "ref": "LC-I28"
+    },
+    "FarTurn.target-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass"
+    },
+    "FarTurn.target-live-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass"
+    }
+  }
+}

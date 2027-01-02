@@ -1,0 +1,177 @@
+{
+  "configs": {
+    "LinkPairing.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I9 to LC-I12"
+    },
+    "LinkPairing.target-two-phones.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I9 to LC-I12"
+    },
+    "LinkPairing.target-two-sessions.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I12"
+    },
+    "LinkPairing.target-two-codes.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I9, LC-I10"
+    },
+    "LinkPairing.charter-wording.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I9 to LC-I12 as worded do not catch the fault that mistake-age-at-opening-only shows"
+    },
+    "LinkPairing.mistake-secret-twice.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OneDevicePerSecret"
+      },
+      "kind": "witness",
+      "ref": "LC-I9: the secret works twice"
+    },
+    "LinkPairing.mistake-refusal-forgotten.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoneAfterRefusal"
+      },
+      "kind": "witness",
+      "ref": "LC-I9: a refused secret can be tried again"
+    },
+    "LinkPairing.mistake-late-confirm.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoneAfterEnd"
+      },
+      "kind": "witness",
+      "ref": "LC-I9: the secret's end is not checked when the person confirms"
+    },
+    "LinkPairing.mistake-scan-stores.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyConfirmed"
+      },
+      "kind": "witness",
+      "ref": "LC-I9: scanning alone stores the device"
+    },
+    "LinkPairing.mistake-code-from-keys.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyOwnDevices"
+      },
+      "kind": "witness",
+      "ref": "LC-I9, LC-D9: the short code is made from the two lasting keys alone"
+    },
+    "LinkPairing.mistake-relay-says-removed.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverBack"
+      },
+      "kind": "witness",
+      "ref": "LC-I10: the computer trusts the relay for removals"
+    },
+    "LinkPairing.mistake-older-list.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverBack"
+      },
+      "kind": "witness",
+      "ref": "LC-I10: the computer takes an older list"
+    },
+    "LinkPairing.mistake-list-in-memory.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverBack"
+      },
+      "kind": "witness",
+      "ref": "LC-I10: a restart forgets the newest list"
+    },
+    "LinkPairing.mistake-session-stays.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NothingAfterRemoval"
+      },
+      "kind": "witness",
+      "ref": "LC-I10: taking in a removal does not close the open session"
+    },
+    "LinkPairing.mistake-no-age-limit.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoSessionUnderOldList"
+      },
+      "kind": "witness",
+      "ref": "LC-I11: a session can open under a list of any age"
+    },
+    "LinkPairing.mistake-age-at-opening-only.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ServedAtMostLimit"
+      },
+      "kind": "witness",
+      "ref": "LC-I11, LC-D10 as the charter words them: the age limit is checked only when a session opens"
+    },
+    "LinkPairing.mistake-age-from-arrival.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ServedAtMostLimit"
+      },
+      "kind": "witness",
+      "ref": "LC-I11: the age runs from the time the list arrived"
+    },
+    "LinkPairing.mistake-open-on-first-message.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OpenNeedsRecord"
+      },
+      "kind": "witness",
+      "ref": "LC-I12: a session opens on the first handshake message"
+    },
+    "LinkPairing.mistake-other-session.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OnlyInOwnSession"
+      },
+      "kind": "witness",
+      "ref": "LC-I12: a record of another session is accepted"
+    },
+    "LinkPairing.target-live.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-D9, LC-D10: an undisturbed pairing completes and the device is served"
+    },
+    "LinkPairing.target-live-removal.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I10: a removal reaches a connected computer"
+    },
+    "LinkPairing.mistake-refresh-keeps-number.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StoredDeviceIsServed"
+      },
+      "kind": "witness",
+      "ref": "LC-D10: a list signed again keeps its number, so the computer never takes it"
+    },
+    "LinkPairing.mistake-relay-holds-list.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RemovalReaches"
+      },
+      "kind": "witness",
+      "ref": "LC-I10: not a switch of the design: the relay never passes the removal on"
+    },
+    "LinkPairing.wide-two-codes.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LC-I9, LC-I10"
+    },
+    "LinkPairing.wide-older-lists.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LC-I10, LC-I11"
+    }
+  }
+}

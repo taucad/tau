@@ -1,0 +1,266 @@
+{
+  "configs": {
+    "LinkDelivery.limit-claim-then-runs.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEffectAfterClosed"
+      },
+      "kind": "witness",
+      "ref": "LC-I4: with the claim too, a claimed call that is closed as \"unknown\" can still run"
+    },
+    "LinkDelivery.limit-unknown-then-runs.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NoEffectAfterClosed"
+      },
+      "kind": "witness",
+      "ref": "LC-I4: a call closed as \"unknown\" at the deadline can still run afterwards"
+    },
+    "LinkDelivery.mistake-any-device-runs.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CallRunsAtMostOnce"
+      },
+      "kind": "witness",
+      "ref": "LC-I4: two devices run one call"
+    },
+    "LinkDelivery.mistake-charter-away.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AwayMeansNeverRan"
+      },
+      "kind": "witness",
+      "ref": "LC-I4, LC-D18: the charter as written. The agent is told that the device is away, and the call runs after that"
+    },
+    "LinkDelivery.mistake-done-before-effect.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "DoneMeansRan"
+      },
+      "kind": "witness",
+      "ref": "LC-I4: \"done\" is written before the effect, which then does not happen"
+    },
+    "LinkDelivery.mistake-no-counter.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CommandsInOrder"
+      },
+      "kind": "witness",
+      "ref": "LC-I2: without a strict counter the relay leaves a command out"
+    },
+    "LinkDelivery.mistake-no-deadline.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CallsSettle"
+      },
+      "kind": "witness",
+      "ref": "LC-I5: without a deadline a call to a device that never returns is open for ever"
+    },
+    "LinkDelivery.mistake-no-key.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "AtMostOneEffectPerKey"
+      },
+      "kind": "witness",
+      "ref": "LC-I1: a command sent again without a key adds a second row"
+    },
+    "LinkDelivery.mistake-no-resend.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "Resolved"
+      },
+      "kind": "witness",
+      "ref": "LC-I5: a device that does not send its outbox again leaves a command unanswered"
+    },
+    "LinkDelivery.mistake-no-started-mark.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CallRunsAtMostOnce"
+      },
+      "kind": "witness",
+      "ref": "LC-I4: a device that forgets it started a call runs it again"
+    },
+    "LinkDelivery.mistake-old-session-command.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "CommandsInOrder"
+      },
+      "kind": "witness",
+      "ref": "LC-I2: a command of an older session is taken in place of a new one"
+    },
+    "LinkDelivery.mistake-old-session-row.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ProjectionIsPrefix"
+      },
+      "kind": "witness",
+      "ref": "LC-I3: a row of an older session is taken twice"
+    },
+    "LinkDelivery.mistake-row-before-disk.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ProjectionIsPrefix"
+      },
+      "kind": "witness",
+      "ref": "LC-I3: a row is sent before it is on disk, and a crash takes it back"
+    },
+    "LinkDelivery.reach-done.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NeverDone"
+      },
+      "kind": "witness",
+      "ref": "LC-I4: the good path is reached, a call ends as done"
+    },
+    "LinkDelivery.target-claim.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I4, LC-D18: the second correction. The device claims a call in the log before it runs it"
+    },
+    "LinkDelivery.target-live-claim.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I5: the same with the claim"
+    },
+    "LinkDelivery.target-live-gone.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I5: a device that never comes back. The deadline settles its calls"
+    },
+    "LinkDelivery.target-live.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I5: every command is answered, and every call is settled by its device. No deadline is needed while the device comes back"
+    },
+    "LinkDelivery.target-old-records.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I1 to LC-I4: the relay keeps every record for ever and repeats an old hello"
+    },
+    "LinkDelivery.target-order.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I1 to LC-I3: three commands"
+    },
+    "LinkDelivery.target-two-calls.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I4: two calls"
+    },
+    "LinkDelivery.target-two-devices.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I1 to LC-I4: two devices in one thread"
+    },
+    "LinkDelivery.target-two-threads.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I1 to LC-I4: two threads over one link"
+    },
+    "LinkDelivery.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I1 to LC-I4: one device, one thread, every failure once"
+    },
+    "LinkDelivery.wide-claim.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LC-I4: the claim, with a command and a repeated hello"
+    },
+    "LinkDelivery.wide-live.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LC-I5: with a repeated hello"
+    },
+    "LinkDelivery.wide-old-records.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LC-I1 to LC-I4: every record is kept, with a crash of the computer"
+    },
+    "LinkDelivery.wide-two-devices-computer-crash.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LC-I1 to LC-I4: two devices and a crash of the computer",
+      "heapGigabytes": 2
+    },
+    "LinkDelivery.wide-two-devices-device-crash.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LC-I1 to LC-I4: two devices and a crash of a device",
+      "heapGigabytes": 2
+    },
+    "LinkDelivery.wide-two-threads.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LC-I1 to LC-I4: two threads, every failure once"
+    },
+    "LinkDelivery.wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LC-I1 to LC-I4: two commands, a call, every failure once"
+    },
+    "RelayHolder.mistake-no-check.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "OneHolder"
+      },
+      "kind": "witness",
+      "ref": "LC-I6: a machine that trusts its own memory"
+    },
+    "RelayHolder.mistake-number-falls-late.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RightMachine"
+      },
+      "kind": "witness",
+      "ref": "LC-I6: after the number fell, the computer has a connection and the registry does not name it"
+    },
+    "RelayHolder.mistake-number-falls.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "NumberOnlyRises"
+      },
+      "kind": "witness",
+      "ref": "LC-I6: a registry that loses its number"
+    },
+    "RelayHolder.mistake-number-on-arrival-live.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "ComputerIsReached"
+      },
+      "kind": "witness",
+      "ref": "LC-I6, LC-I5: the same, and nothing ever puts it right"
+    },
+    "RelayHolder.mistake-number-on-arrival.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "RightMachine"
+      },
+      "kind": "witness",
+      "ref": "LC-I6: the charter does not say who gives the number. If the registry does, a late request of an old connection wins"
+    },
+    "RelayHolder.mistake-old-connection.cfg": {
+      "tier": "pr",
+      "expect": {
+        "violated": "StaleNeverTaken"
+      },
+      "kind": "witness",
+      "ref": "LC-I6: the computer takes records from a connection it has left"
+    },
+    "RelayHolder.target-live.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I6, LC-I5: when failures stop, devices reach the computer"
+    },
+    "RelayHolder.target-wide.cfg": {
+      "tier": "nightly",
+      "expect": "pass",
+      "ref": "LC-I6: three machines, more failures"
+    },
+    "RelayHolder.target.cfg": {
+      "tier": "pr",
+      "expect": "pass",
+      "ref": "LC-I6: one holder, the later connection wins, the number only rises"
+    }
+  }
+}

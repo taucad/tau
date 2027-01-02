@@ -98,7 +98,7 @@ The owner found a list full of empty boxes on a new Mac. A project was listed as
 - **Whoever draws a picture sends it.** It goes to the cloud when it is drawn, at the next look if there is no connection. A picture that a device drew takes the place of the one there. One from before Rev0 counted this may be older than another device's, so it is sent only where there is none (`preview_sending` in `previews.rs`). So the projects that people have already get theirs as soon as a device that has the picture is opened with this version.
 - **The list does not say that a picture is new**, only when the project was changed, and the picture follows some time later. So one that is here is asked for again after as long as the change was old, five minutes at least, and one that is missing every five minutes. Proved: a picture that comes late is always found, and a list that nobody changes is asked about less and less.
 - **It is not in the project's folder.** That is made when the project comes, and what is in it says whether the project is here. The picture moves there with the download, so nothing goes blank in between, and the first drawing replaces it.
-- **Pictures go when the account does.** Signing out, turning syncing off and another account remove those of projects that are not here.
+- **Pictures go when the account does.** Signing out and another account remove those of projects that are not here.
 - **Tau keeps WebP**, which Apple's systems read and do not write. The core writes it, with the crates `png`, which OpenRSCAD brings anyway, and `image-webp`. Nothing is lost in it, and a picture takes about 100 to 200 KB.
 
 ## D269: A new project begins with what to say and what Rev0 can do, and no examples to tap
@@ -109,3 +109,12 @@ There were four things to ask for, such as “A phone stand”. The owner found 
 - **It takes no side for one way of making.** The owner asked for “build” in place of “print”, so the words hold for a workshop as much as for a printer.
 - **It promises only what a person has without turning anything on.** What is behind a switch in Feature flags is not listed, and the view through the camera is left out on a Mac. Circuits are left out until they were tried on a real board.
 - **The words are in the app and not in the content pack**, because they say what this version can do. `starters` stays in the pack as an empty list: an app from before reads no pack without it, and so loses its examples too.
+
+## D1470: Syncing is always on. Whoever is signed in has their projects on all their devices
+
+It was a switch in Feature flags, off at first, until the owner had tried it between two devices. It worked, and the owner asked for it to be on for good, so the switch is gone.
+
+- **Signing in is the only condition.** Signed out, a project is on this device alone, and everything works as before. A project of another account is never sent (`goes_to_cloud`).
+- **A project goes there when it is open.** One that was made before, and not opened since, is only on this device until then. A report of it says so where its link would be (`ReportLink::NotYet`).
+- **Nothing interrupts the person** when the plan has no room or there is no connection. The project's settings say why it stays here.
+- **Privacy and Account in the settings say it**, because the words of the switch were the only ones that did. Conversations stay on the device.

@@ -229,8 +229,7 @@ private struct ReportLinkSection: View {
                 }
                 if let problem { Text(problem).styled(.words, .back) }
             case .signIn: SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
-            case .syncing: Button("Turn on syncing") { app.turn(.syncing, on: true) }
-            case .elsewhere: EmptyView()
+            case .notYet, .elsewhere: EmptyView()
             }
         } header: {
             Text("Link")
@@ -254,7 +253,7 @@ private struct ReportLinkSection: View {
         case .ready where isOlder: "The link shows an earlier version of this report."
         case .ready: "The link shows this report and its files, without signing in, and nothing else of the project. Turn it off and the link stops working for good."
         case .signIn: "Sign in to share this report as a link."
-        case .syncing: "A link needs the project in Tau Cloud. Syncing keeps your projects there and the same on all your devices."
+        case .notYet: "A link needs the project in Tau Cloud. It goes there by itself when you open it and there is a connection."
         case .elsewhere: "This project is not kept in Tau Cloud, so there is no link. Share the PDF instead."
         }
     }

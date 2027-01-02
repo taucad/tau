@@ -1,6 +1,6 @@
 [
   {
-    "name": "brep-lift-core, the root and `/check` — measured 21.49 kB brotli on 2027-01-02, with seams that turn with their solid, identities that hold far from the base and guards that hold in every drag what a vertex is divided by and the way round of an outline (20.33 kB on 2026-12-31; 20.8 kB raised to 21.6 kB, within npm-policy § 7), up from 17.92 kB on 2026-12-29 with the guards for what a table can hold, bases that are not closed, refusals that name the value, the rule for what may place a vertex, and shells that answer for their own solid of a compound; raised from 18.5 kB, as approved by the operator on 2026-12-26 and again for the merge that brings both sides together",
+    "name": "brep-lift-core, the root and `/check` — measured 21.51 kB brotli on 2027-01-02, with seams that turn with their solid, identities that hold far from the base and guards that hold in every drag what a vertex is divided by and the way round of an outline (20.33 kB on 2026-12-31; 20.8 kB raised to 21.6 kB, within npm-policy § 7), up from 17.92 kB on 2026-12-29 with the guards for what a table can hold, bases that are not closed, refusals that name the value, the rule for what may place a vertex, and shells that answer for their own solid of a compound; raised from 18.5 kB, as approved by the operator on 2026-12-26 and again for the merge that brings both sides together",
     "path": ["dist/**/*.mjs", "!dist/rules/**"],
     "limit": "21.6 kB"
   },

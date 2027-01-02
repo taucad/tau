@@ -14,7 +14,7 @@ Only how long it takes, when it stops, and how fine its triangles are. A file wi
 | `blend.rs`                          | A joint is followed from end to end first, and searched for only if that fails. Lengths along a path take fewer points. What only rates need is left out without rates.                                               |
 | `spline.rs`                         | The search for a closest point goes along a side it would leave by, and ends where that leads out. Control points of a part are worked out without repeating divisions.                                               |
 | `overlap.rs`, `path.rs`             | The check that a sweep does not meet itself remembers each stretch, and compares few points before it looks for folds.                                                                                                |
-| `mesh.rs`, `patch.rs`               | `mesh_each` takes a number of sides for each surface. No work on rates without rates. Normals are remembered.                                                                                                         |
+| `mesh.rs`, `patch.rs`               | `mesh_each` takes a number of sides for each surface. `mesh_still` keeps no record of rates. Normals are remembered.                                                                                                  |
 
 ## To bring in a newer one
 

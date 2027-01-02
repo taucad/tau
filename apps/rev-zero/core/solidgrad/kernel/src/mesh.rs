@@ -173,6 +173,8 @@ enum Anchor {
 
 /// What the first attempts at a mesh showed.
 struct Plan {
+    /// Whether the mesh is asked how it moves with each parameter.
+    rates: bool,
     /// How many times more points each edge gets.
     finer: Vec<usize>,
     /// Pairs of points, lower first, that no side inside a face may join.
@@ -236,7 +238,7 @@ fn axis(k: usize) -> P {
 /// Counts the smooth pieces of a freeform surface along `u` or `v`. A mesh edge
 /// should not pass over a whole piece, where it could miss a wave. A piece that
 /// turns less than the mesh allows counts for that share only, but never for
-/// nothing: a flat piece still needs points that show how it would bend.
+/// nothing: a flat piece still needs points that show how it would bend, if anybody asks.
 struct Ruler {
     marks: Vec<(f64, f64)>,
     /// Whether the end is the start of another lap.
@@ -244,7 +246,7 @@ struct Ruler {
 }
 
 impl Ruler {
-    fn new(s: &Surface, k: usize, step: f64) -> Self {
+    fn new(s: &Surface, k: usize, step: f64, rates: bool) -> Self {
         let (along, across) = (s.breaks(k), s.breaks(1 - k));
         let normal = |t: f64, other: f64| {
             let q = if k == 0 { [t, other] } else { [other, t] };
@@ -252,7 +254,7 @@ impl Ruler {
         };
         let pieces = along.len().saturating_sub(1) as f64;
         let whole = along.last().unwrap_or(&0.0) - along.first().unwrap_or(&0.0);
-        let least = (TAU / step / 6.0 / pieces).max(0.5);
+        let least = (TAU / step / 6.0 / pieces).max(if rates { 0.5 } else { 0.0 });
         let mut count = 0.0;
         let mut marks: Vec<_> = along.first().map(|t| (*t, 0.0)).into_iter().collect();
         for w in along.windows(2) {
@@ -354,6 +356,16 @@ impl Solid {
     /// A closed mesh in which a full circle on each surface has at least as many sides as
     /// `each` says, and never more than `segments`. Edges follow the finer of their two sides.
     pub fn mesh_each(&self, segments: usize, each: &[usize]) -> Result<Mesh> {
+        self.planned(segments, each, true)
+    }
+
+    /// The same mesh, which does not say how it moves with any parameter. Each point of a fitted
+    /// surface depends on thousands of numbers, and the record of that can take gigabytes.
+    pub fn mesh_still(&self, segments: usize, each: &[usize]) -> Result<Mesh> {
+        self.planned(segments, each, false)
+    }
+
+    fn planned(&self, segments: usize, each: &[usize], rates: bool) -> Result<Mesh> {
         let mut last = Error::InvalidInput("a circle needs at least three sides");
         if segments < 3 {
             return Err(last);
@@ -361,6 +373,7 @@ impl Solid {
         // Edges that nearly meet can need finer points than their own shape.
         // Then only the edges around the face that needs it get them.
         let mut plan = Plan {
+            rates,
             finer: vec![1; self.edges.len()],
             split: HashSet::new(),
             beside: HashMap::new(),
@@ -696,6 +709,7 @@ impl Solid {
         }
         let same = vec![1; self.edges.len()];
         let plan = Plan {
+            rates: true,
             finer: same,
             split: HashSet::new(),
             beside: HashMap::new(),
@@ -754,14 +768,16 @@ impl Solid {
             );
         }
         let vertices = live.len();
-        let still = self.parameters() == 0;
+        let count = if plan.rates { self.parameters() } else { 0 };
+        let still = count == 0;
         live.resize(vertices + 3 * self.vertices.len(), true);
         let sides = |s: usize| each.get(s).map_or(segments, |n| (*n).clamp(3, segments));
         let steps: Vec<f64> = (0..self.surfaces.len())
             .map(|s| TAU / sides(s) as f64)
             .collect();
-        let ruler =
-            |(s, step): (&SurfaceRecord, &f64)| [0, 1].map(|k| Ruler::new(&s.shape, k, *step));
+        let ruler = |(s, step): (&SurfaceRecord, &f64)| {
+            [0, 1].map(|k| Ruler::new(&s.shape, k, *step, plan.rates))
+        };
         let mut b = Builder {
             solid: self,
             rulers: self.surfaces.iter().zip(&steps).map(ruler).collect(),
@@ -794,7 +810,6 @@ impl Solid {
                 .inspect_err(|_| failed.extend(f.loops.iter().flatten().map(|c| c.edge)))?;
         }
 
-        let count = self.parameters();
         let mut inputs = vec![vec![0.0; b.live.len()]; count];
         for (s, base) in self.surfaces.iter().zip(&b.base) {
             for i in 0..s.source.size() {
@@ -805,8 +820,10 @@ impl Solid {
             }
         }
         let mut torn: Vec<bool> = vec![false; count];
-        self.kinks.iter().for_each(|k| torn[k.parameter] = true);
-        for i in 0..self.vertices.len() {
+        if plan.rates {
+            self.kinks.iter().for_each(|k| torn[k.parameter] = true);
+        }
+        for i in 0..if plan.rates { self.vertices.len() } else { 0 } {
             for (k, w) in self.vertex_rate(i)?.into_iter().enumerate() {
                 match w {
                     Some(w) => (0..3).for_each(|m| inputs[k][vertices + 3 * i + m] = w[m]),

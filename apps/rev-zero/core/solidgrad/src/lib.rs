@@ -65,9 +65,9 @@ impl Shape {
     pub fn mesh(&self, stray: f64, turn: f64) -> Result<Mesh, String> {
         let each: Vec<usize> = describe::radii(&self.base).into_iter().map(|radius| pieces(radius, stray, turn)).collect();
         let most = each.iter().copied().max().unwrap_or(pieces(0.0, stray, turn));
-        let made = quietly(|| self.base.mesh_each(most, &each).map_err(|error| error.to_string()));
+        let made = quietly(|| self.base.mesh_still(most, &each).map_err(|error| error.to_string()));
         // Where surfaces nearly touch, their triangles may only fit together if all are as fine.
-        let mesh = made.or_else(|_| quietly(|| self.base.mesh(most).map_err(|error| error.to_string())))?;
+        let mesh = made.or_else(|_| quietly(|| self.base.mesh_still(most, &[]).map_err(|error| error.to_string())))?;
         Ok(Mesh { points: mesh.positions, triangles: mesh.triangles })
     }
 

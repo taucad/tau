@@ -273,7 +273,8 @@ impl Replicad {
     /// Builds the model as [`Kernel::plan`] and its recipes do, and says what took how long. Only shapes that are not in
     /// `seen` get triangles, as with a build after another.
     pub fn timed(&self, input: &Input<'_>, seen: &mut HashSet<[u8; 16]>, stop: &Stop) -> Result<Timed, EngineError> {
-        self.engine.spent().map_err(failed)?;
+        // Only so that what was done before is not counted here.
+        let _ = self.engine.spent();
         let (model, mut timed) = timed_run(input, stop, &|program, values| self.engine.run(program, values, stop), &|model| self.made(model, stop))?;
         timed.parts = model.parts.len();
         self.steps(&mut timed)?;

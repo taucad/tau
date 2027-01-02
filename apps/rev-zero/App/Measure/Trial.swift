@@ -108,6 +108,8 @@ nonisolated struct TrialRow: Codable, Sendable {
 /// writes the lines. This adds what only the system knows: memory and heat.
 nonisolated enum KernelTiming {
     static let examples = Example.all.filter { modelKind(path: $0.entry) == .exact }
+    /// Stands at the end of the lines when the app did not live to see theirs.
+    static let closed = "Rev0 closed by itself before the next line"
 
     typealias Add = @MainActor @Sendable ([String], _ isDone: Bool) -> Void
 
@@ -119,8 +121,8 @@ nonisolated enum KernelTiming {
             await add([example.name], false)
             for look in kernelLooks() {
                 var lines = try await apart(trial) { try $0.look(at: look) }
-                let memory = Footprint.read().map { Report.whole($0.now) } ?? "-"
-                if !lines.isEmpty { lines[0] += "; \(memory) MB, \(Measurements.name(of: ProcessInfo.processInfo.thermalState))" }
+                let memory = Footprint.read().map { "\(Report.whole($0.now)) MB, \(Report.whole($0.most)) at most so far" } ?? "-"
+                if !lines.isEmpty { lines[0] += "; \(memory), \(Measurements.name(of: ProcessInfo.processInfo.thermalState))" }
                 await add(lines, false)
             }
             await add([], true)

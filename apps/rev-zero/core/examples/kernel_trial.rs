@@ -1,6 +1,8 @@
 //! Times models with both kernels as Settings does on a device, and prints the same lines.
 //!
 //! `cargo run --release --features replicad --example kernel_trial -- <folder>/main.ts...`
+//!
+//! `LOOKS=SolidGrad,OneRate` does only those.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -30,7 +32,11 @@ fn time(path: &Path) -> Result<bool, Error> {
     gather(folder, folder, &mut files)?;
     let trial = KernelTrial::new(files, entry.to_owned());
     let mut is_right = true;
+    let wanted = std::env::var("LOOKS").ok();
     for look in kernel_looks() {
+        if wanted.as_ref().is_some_and(|wanted| !wanted.split(',').any(|it| it == format!("{look:?}"))) {
+            continue;
+        }
         for line in trial.look(look)? {
             is_right &= !line.contains("WRONG");
             println!("{line}");

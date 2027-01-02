@@ -102,7 +102,8 @@ export type TableMechanism = Readonly<{ ref: string; value?: Readonly<Record<str
  * Names a resolved mechanism for a table's header.
  *
  * @param value - The mechanism, as plain JSON.
- * @returns The value with its `ref`: `sha256:` and the SHA-256 of its JSON text, as the header spells it.
+ * @returns The value with its `ref`: `sha256:` and the SHA-256 of the UTF-8 of `JSON.stringify(value)`. The text in a header
+ *   can be spelled another way: a reader parses it, and hashes what ECMAScript's `JSON.stringify` makes of the result.
  * @public
  */
 export const mechanismReference = (value: Readonly<Record<string, unknown>>): Required<TableMechanism> => ({

@@ -211,6 +211,19 @@ export const negativeCorpus: readonly CorpusEntry[] = [
       }),
   },
   {
+    name: 'header-nested-too-deep',
+    description: 'A mechanism with 100 lists one in the other',
+    code: 'TABLE_LIMIT_EXCEEDED',
+    bytes: () =>
+      withHeader(mechanismTable(), (header) => {
+        let value: unknown = [];
+        for (let depth = 1; depth < 100; depth++) {
+          value = [value];
+        }
+        header.mechanism = mechanismReference({ value });
+      }),
+  },
+  {
     name: 'section-out-of-range',
     description: 'The body is 8 bytes short of the last section',
     code: 'TABLE_SECTION_OUT_OF_RANGE',

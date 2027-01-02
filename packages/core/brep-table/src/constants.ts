@@ -189,6 +189,8 @@ export const faceTableLimits = {
   surfaceBlockBytes: 64 * 2 ** 20,
   linesBlockBytes: 64 * 2 ** 20,
   headerBytes: 16 * 2 ** 20,
+  /** Lists and objects one in the other. */
+  headerDepth: 64,
   tableBytes: 256 * 2 ** 20,
 } as const;
 

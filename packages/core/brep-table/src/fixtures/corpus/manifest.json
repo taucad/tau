@@ -68,6 +68,11 @@
       "codes": ["TABLE_HEADER_INVALID"]
     },
     {
+      "name": "header-nested-too-deep",
+      "description": "A mechanism with 100 lists one in the other",
+      "codes": ["TABLE_LIMIT_EXCEEDED"]
+    },
+    {
       "name": "section-out-of-range",
       "description": "The body is 8 bytes short of the last section",
       "codes": ["TABLE_SECTION_OUT_OF_RANGE"]

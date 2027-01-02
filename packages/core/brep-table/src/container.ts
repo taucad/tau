@@ -5,7 +5,6 @@
  */
 
 import {
-  faceTableFormat,
   faceTableLimits,
   faceTableMagic,
   magicTft0,
@@ -13,9 +12,9 @@ import {
   prefixBytes,
   prefixVersion,
 } from '#constants.js';
-import { headerShapeProblems, isObject } from '#header.js';
-import type { FaceTableHeader } from '#header.js';
+import { isObject } from '#header.js';
 import type { TableIssue } from '#issues.js';
+import { isNestedDeeper } from '#nesting.js';
 
 /**
  * A container whose prefix passed rule V1: the parsed header, not yet checked against a format.
@@ -100,6 +99,19 @@ export function readContainer(
   if (typeof parsed === 'string') {
     return { container: undefined, issues: [v1('TABLE_HEADER_INVALID', parsed)] };
   }
+  // Before anything walks the header: every later reader may call itself for what is nested.
+  if (isNestedDeeper(parsed, faceTableLimits.headerDepth)) {
+    return {
+      container: undefined,
+      issues: [
+        {
+          code: 'TABLE_LIMIT_EXCEEDED',
+          rule: 3,
+          message: `a header nested deeper than ${faceTableLimits.headerDepth} lists and objects`,
+        },
+      ],
+    };
+  }
   const issues: TableIssue[] = [];
   // A parametric artifact may add its program sections to the table's limit (parametric-v0.md § 9).
   const limit =
@@ -138,27 +150,3 @@ const parseHeader = (text: Uint8Array<ArrayBuffer>): Record<string, unknown> | s
   }
   return isObject(parsed) ? parsed : 'the header is not one JSON object';
 };
-
-/**
- * Checks that a `TFT1` container's header is a face table header that later rules can read: the `format` tag, then
- * the shape of § 3 (unknown keys refused).
- *
- * @param container - A container from {@link readContainer}.
- * @returns The header, or one V1 issue.
- */
-export function faceTableHeaderOf(container: Container): FaceTableHeader | TableIssue {
-  if (container.magic !== faceTableMagic.table) {
-    return v1('TABLE_MAGIC_INVALID', 'magic TPA0: a parametric artifact; its reader validates the table inside it');
-  }
-  const { format } = container.header;
-  if (format !== faceTableFormat) {
-    return typeof format === 'string' && format.startsWith('tau.face-table/')
-      ? v1('TABLE_VERSION_UNSUPPORTED', `format ${format}`)
-      : v1('TABLE_HEADER_INVALID', `format ${JSON.stringify(format)}`);
-  }
-  const problems = headerShapeProblems(container.header);
-  if (problems.length > 0) {
-    return v1('TABLE_HEADER_INVALID', problems.join('; '));
-  }
-  return container.header as FaceTableHeader;
-}

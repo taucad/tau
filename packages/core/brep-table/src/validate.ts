@@ -15,7 +15,7 @@ import {
   programSections,
   recordWords,
 } from '#constants.js';
-import { faceTableHeaderOf, readContainer } from '#container.js';
+import { readContainer } from '#container.js';
 import { headerShapeProblems, isObject } from '#header.js';
 import type { FaceTableHeader } from '#header.js';
 import { toRead } from '#issues.js';
@@ -54,11 +54,11 @@ export function readFaceTable(bytes: Uint8Array<ArrayBuffer>, options: ValidateO
   if (!container) {
     return toRead(undefined as unknown as FaceTable, issues);
   }
-  const header = faceTableHeaderOf(container);
-  if ('code' in header) {
-    return toRead(undefined as unknown as FaceTable, [...issues, header]);
+  if (container.magic !== faceTableMagic.table) {
+    const message = 'magic TPA0: a parametric artifact; its reader validates the table inside it';
+    return toRead(undefined as unknown as FaceTable, [...issues, { code: 'TABLE_MAGIC_INVALID', rule: 1, message }]);
   }
-  const body = readFaceTableBody(bytes, header, container.bodyOffset, options);
+  const body = readFaceTableBody(bytes, container.header, container.bodyOffset, options);
   return body.ok ? toRead(body.value, issues) : toRead(undefined as unknown as FaceTable, [...issues, ...body.issues]);
 }
 

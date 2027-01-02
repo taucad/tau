@@ -166,5 +166,21 @@
     "find": "(reversed !== twin) === sense < 0;",
     "replace": "reversed !== twin || sense > 0;",
     "test": "src/writings.differential.test.ts"
+  },
+  {
+    "id": "nested-one-deeper",
+    "drift": "a header may be nested one deeper than the limit",
+    "file": "src/nesting.ts",
+    "find": "round < most &&",
+    "replace": "round <= most &&",
+    "test": "src/nesting.differential.test.ts"
+  },
+  {
+    "id": "nested-in-the-first",
+    "drift": "only the first list of each level is looked into",
+    "file": "src/nesting.ts",
+    "find": "level = level.flatMap(",
+    "replace": "level = level.slice(0, 1).flatMap(",
+    "test": "src/nesting.differential.test.ts"
   }
 ]

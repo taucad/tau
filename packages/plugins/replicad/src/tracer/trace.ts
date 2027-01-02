@@ -21,6 +21,7 @@ import type { OperationCache, OperationRequest, ResolveSite } from 'replicad';
 import { validateScalarGuards, validateScalarProgram } from '@taucad/scalar-core';
 import type {
   ScalarGuard,
+  ScalarName,
   ScalarLevel,
   ScalarProgram,
   ScalarReason,
@@ -105,6 +106,7 @@ export type ReplicadPoseProgram = {
     readonly component: number;
   }>;
   readonly guards: readonly ScalarGuard[];
+  readonly names: readonly ScalarName[];
 };
 
 /** An escape with the author's source site. @internal */
@@ -192,6 +194,14 @@ const parametersIn = (value: unknown, into: Set<number>, depth = 0): Set<number>
   }
   return into;
 };
+
+/** The scalars a value holds, in arrays and plain objects. */
+const scalarsIn = (value: unknown, depth = 0): Scalar[] =>
+  value instanceof Scalar
+    ? [value]
+    : depth > 6 || typeof value !== 'object' || value === null || !(Array.isArray(value) || isPlainObject(value))
+      ? []
+      : Object.values(value).flatMap((item) => scalarsIn(item, depth + 1));
 
 /** How many functions a value holds, as the seam looks for them. */
 const functionsIn = (value: unknown, depth = 0): number =>
@@ -992,7 +1002,8 @@ const analyse = (
     }
     const compiled = (() => {
       try {
-        return tracer.compile({ roots, guards: true });
+        const placed = new Set(chains.flatMap((chain) => [...chain].flatMap(({ args }) => args)));
+        return tracer.compile({ roots, guards: true, given: scalarsIn([...placed]) });
       } catch {
         // A guard on a value read from evaluated geometry has no program: its parameters are not pose.
         return undefined;
@@ -1016,6 +1027,7 @@ const analyse = (
             ...target,
           })),
           guards: compiled.guards,
+          names: compiled.names,
         };
       }
     }

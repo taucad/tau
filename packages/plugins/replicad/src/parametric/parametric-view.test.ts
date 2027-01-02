@@ -21,8 +21,15 @@ import { defineRuntime } from '@taucad/runtime/worker';
 import { asKnownArtifact } from '@taucad/runtime/types';
 import { readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
 import type { ParametricArtifact, TracedArtifact } from '@taucad/brep-table-core';
-import { createScalarProgramBuilder, planPreview, scalarOpArity, scalarOps } from '@taucad/scalar-core';
-import type { ScalarRegisterOp } from '@taucad/scalar-core';
+import {
+  createScalarProgramBuilder,
+  planPreview,
+  remapScalarNames,
+  scalarOpArity,
+  scalarOps,
+  validateScalarNames,
+} from '@taucad/scalar-core';
+import type { ScalarName, ScalarRegisterOp } from '@taucad/scalar-core';
 import type { AssembledProgram } from '#parametric/assemble.js';
 import type * as CommitCheck from '#parametric/commit-check.js';
 import { replicadKernel } from '#replicad.kernel.js';
@@ -339,7 +346,7 @@ const pointsInside = (artifact: TracedArtifact, count: number): Array<Record<str
 const frozen =
   (name: string) =>
   (result: LiftCore.LiftResult): LiftCore.LiftResult => {
-    const { program, slots, outputs, guards } = result.artifact;
+    const { program, slots, outputs, guards, names } = result.artifact;
     const target = slots.findIndex((slot) => slot.name === name);
     const builder = createScalarProgramBuilder();
     const registers: number[] = [];
@@ -361,13 +368,22 @@ const frozen =
         );
       }
     }
+    const frozenProgram = builder.build();
+    // Some registers hold one constant now, and cannot have two names.
+    const kept: ScalarName[] = [];
+    for (const name of remapScalarNames(names, registers)) {
+      if (validateScalarNames([...kept, name], frozenProgram.ops.length).length === 0) {
+        kept.push(name);
+      }
+    }
     return {
       ...result,
       artifact: {
         ...result.artifact,
-        program: builder.build(),
+        program: frozenProgram,
         outputs: outputs.map((output) => ({ ...output, reg: registers[output.reg]! })),
         guards: guards.map((guard) => ({ ...guard, reg: registers[guard.reg]! })),
+        names: kept,
       },
     };
   };

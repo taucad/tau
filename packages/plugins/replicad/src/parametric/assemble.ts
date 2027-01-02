@@ -17,12 +17,14 @@ import { liftInterpreter } from '@taucad/brep-lift-core/rules';
 import {
   createScalarProgramBuilder,
   evaluateScalarProgram,
+  remapScalarNames,
   scalarOpArity,
   scalarOps,
   scalarProgramLimits,
 } from '@taucad/scalar-core';
 import type {
   ScalarGuard,
+  ScalarName,
   ScalarProgram,
   ScalarProgramBuilder,
   ScalarReason,
@@ -59,7 +61,7 @@ export type AssembleInput = Readonly<{
 /** The program half of a traced artifact, as the comparison at commit keeps it. @internal */
 export type AssembledProgram = Pick<
   TracedArtifact,
-  'slots' | 'structural' | 'program' | 'outputs' | 'guards' | 'checked' | 'solves' | 'notLifted'
+  'slots' | 'structural' | 'program' | 'outputs' | 'guards' | 'names' | 'checked' | 'solves' | 'notLifted'
 >;
 
 /** The artifact's bytes, and its program when it has one. @internal */
@@ -140,11 +142,34 @@ const heldGuards = (
   });
 };
 
+type NamedProgram = Readonly<{ registers: readonly number[]; names: readonly ScalarName[] }>;
+
+/**
+ * The names of two programs in the joined one. A number that one of them is given and the other computes is rounded there:
+ * it has no name.
+ */
+const joinedNames = (...programs: readonly [NamedProgram, NamedProgram]): ScalarName[] => {
+  const moved = programs.map(({ registers, names }) => ({
+    all: new Set(registers),
+    names: remapScalarNames(names, registers),
+  }));
+  const given = moved.map(({ names }) => new Set(names.flatMap((name) => (name.name === 'given' ? [name.reg] : []))));
+  return moved.flatMap(({ names }, index) =>
+    names.filter((name) => {
+      const other = 1 - index;
+      if (name.name !== 'given' || !moved[other]!.all.has(name.reg)) {
+        return true;
+      }
+      return index === 0 && given[other]!.has(name.reg);
+    }),
+  );
+};
+
 /** Join the pose program to a lifted one (or to nothing). */
 function* withPose(
   { pose, slots, instances }: PoseInput,
   lifted?: AssembledProgram,
-): Steps<Pick<AssembledProgram, 'program' | 'outputs' | 'guards' | 'checked'>> {
+): Steps<Pick<AssembledProgram, 'program' | 'outputs' | 'guards' | 'names' | 'checked'>> {
   const builder = createScalarProgramBuilder();
   const kept = lifted ? yield* append(builder, lifted.program, (slot) => slot) : [];
   const order = pose.slots.map((pointer) => slots.findIndex((slot) => slot.pointer === pointer));
@@ -173,6 +198,7 @@ function* withPose(
     program,
     outputs,
     guards,
+    names: joinedNames({ registers: kept, names: lifted?.names ?? [] }, { registers: placed, names: pose.names }),
     checked: {
       base: { maxWordError: Math.max(lifted?.checked.base.maxWordError ?? 0, poseError), words: outputs.length },
     },
@@ -238,7 +264,7 @@ type TableInput = Readonly<{
 const commonOf = ({ table, trace, kernelVersion }: TableInput) =>
   ({
     format: 'tau.parametric/0',
-    producer: { kernel: 'replicad', kernelVersion, tracer: 'replicad-trace/1', lift: 'brep-lift/0' },
+    producer: { kernel: 'replicad', kernelVersion, tracer: 'replicad-trace/1', lift: 'brep-lift/1' },
     table: table.read,
     slots: trace?.slots ?? [],
     structural: trace?.structural ?? [],

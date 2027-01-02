@@ -998,7 +998,8 @@ describe('boolean guards', () => {
     ['bulge-arc.ts', 0.99],
     ['bulge-wall.ts', 0.98],
     ['hollow-seam.ts', -0.1988],
-    ['flat-cone.ts', 479.999],
+    // At 479.999 rounding may move its words too far already.
+    ['flat-cone.ts', 479.995],
     ['hidden-join.ts', 0.21],
     ['hidden-corner.ts', -0.19],
     ['level-cut.ts', 1],

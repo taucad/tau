@@ -82,6 +82,13 @@ pub fn route(chosen: bool, named: bool, ready: bool) -> Route {
     }
 }
 
+/// Whether a model on this device stands in a list to choose from. `is_shown` is the person's switch in Feature flags. One
+/// that was chosen before the switch was off goes on answering (D96), so it stays where it can be seen and changed.
+#[cfg_attr(not(kani), uniffi::export)]
+pub fn is_listed_here(is_shown: bool, is_chosen: bool) -> bool {
+    is_shown || is_chosen
+}
+
 /// Where a setting of a project is read: its model, how hard that thinks, what it designs for, its team and its variants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(kani), derive(uniffi::Enum))]

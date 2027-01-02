@@ -100,3 +100,11 @@ The owner found a list full of empty boxes on a new Mac. A project was listed as
 - **It is not in the project's folder.** That is made when the project comes, and what is in it says whether the project is here. The picture moves there with the download, so nothing goes blank in between, and the first drawing replaces it.
 - **Pictures go when the account does.** Signing out, turning syncing off and another account remove those of projects that are not here.
 - **Tau keeps WebP**, which Apple's systems read and do not write. The core writes it, with the crates `png`, which OpenRSCAD brings anyway, and `image-webp`. Nothing is lost in it, and a picture takes about 100 to 200 KB.
+
+## D269: A new project begins with what to say and what Rev0 can do, and no examples to tap
+
+There were four things to ask for, such as “A phone stand”. The owner found them noisy: they made what somebody else wanted, and said nothing about how to ask for one's own. In their place the page now says what a good request has in it, shows one that has all of it, and lists what can be asked for.
+
+- **It is only read.** Nothing on it is a button, so the bar to ask in is the one thing to do.
+- **It promises only what a person has without turning anything on.** What is behind a switch in Feature flags is not listed, and the view through the camera is left out on a Mac. Circuits are left out until they were tried on a real board.
+- **The words are in the app and not in the content pack**, because they say what this version can do. `starters` stays in the pack as an empty list: an app from before reads no pack without it, and so loses its examples too.

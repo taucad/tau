@@ -206,7 +206,7 @@ In Rev0:
 - **At rest** it is one row, 52 points high (`ROW`): the screen's own buttons, as high as the box beside them, then the box with its hint and the microphone. In a wide window, such as an iPad's, the box also has the plus menu before the hint and, where they fit, the names of the assistant's model and of the design (D582). On a phone they come with the keyboard. What stands in that place instead, such as a search, is as high.
 - What the model is designed for (D257) is chosen in the plus menu, which says the present choice under "Design for". On the projects page, where a new design begins, it also stands beside the assistant's model; in a project and its threads it does not (D576). The kernel follows it, unless it is on Auto.
 - The names stand in a row that scrolls, so a long name or one more choice never pushes the microphone and Send away.
-- **Tapped**, it opens to the full width with the words on top and one row of controls below. It closes to the same row, and keeps an unsent draft.
+- **Tapped**, it opens to the full width with the words on top and one row of controls below. A tap anywhere outside it closes it to the same row (D583), which keeps an unsent draft; what was tapped gets that tap as well. Pictures that wait to be sent keep it open, without the keyboard.
 - A 36-point disc still has a 44-point target.
 - Send appears filled only when there is something to send.
 - Listening, working and writing use the same card in the same place.
@@ -444,7 +444,7 @@ In CI every photographed conversation and every `MarkedRow` is measured on scree
 
 ### Empty, waiting and wrong
 
-- **Empty**: say what will be here and how to begin, in one line, with the control for it in reach. Such words are a `Vacancy`, and `Filled` draws them in place of the rows, never over them (D790). Count every row of the page, not only those it is named for.
+- **Empty**: say what will be here and how to begin, in one line, with the control for it in reach. Only the page of a new project says more: what to put into a request and what Rev0 can do, to be read and not tapped (D269). Such words are a `Vacancy`, and `Filled` draws them in place of the rows, never over them (D790). Count every row of the page, not only those it is named for.
 - **Waiting**: under a second, show nothing. After that, say what is happening. Keep the last good model on screen.
 - **Wrong**: say what happened and what to do next, beside the thing it is about. Keep what the person typed. An alert is only for something that concerns the whole app.
 

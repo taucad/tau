@@ -21,7 +21,7 @@ struct AccountPage: View {
                 }
             } else {
                 Section {
-                    Text("Tau’s models need a Tau account. Models on this device, and everything else, work without one.").styled(.words, .back)
+                    Text("Tau’s models need a Tau account. \(app.showsDeviceModels ? "Models on this device, and everything else, work" : "Everything else works") without one.").styled(.words, .back)
                     SignInButton().listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 12, trailing: 16))
                 }
             }
@@ -202,7 +202,7 @@ struct PrivacyPage: View {
             Section("On this device") {
                 Text("Your projects and conversations are kept here and nowhere else. If you delete the app, they go with it.")
                 Text("What you dictate is turned into words on the device. A change to a size is made here too when Rev0 is sure of it, and then nothing is sent.")
-                Text("When you pick a model on this device, all of a request stays here. If you pick one of Tau’s models later, it gets the model you made, but not what you said.")
+                if app.showsDeviceModels { Text("When you pick a model on this device, all of a request stays here. If you pick one of Tau’s models later, it gets the model you made, but not what you said.") }
             }
             Section("With a request to Tau’s models") {
                 Text(requestWords(companies: companies))

@@ -377,6 +377,7 @@ enum Demo {
         app.instructions = view.hasPrefix("settings") || view.hasPrefix("project-") ? "My printer has a 0.4 mm nozzle. I use M3 screws." : ""
         app.turn(.debugging, on: ["project-debug", "room-bright"].contains(view))
         app.roomBrightness = view == "room-bright" ? 1 : 0
+        app.turn(.deviceModels, on: view == "device" || view == "settings-models" || view.hasPrefix("device-models"))
         app.turn(.github, on: view.hasPrefix("settings-github") || view == "link-private")
         app.turn(.signatures, on: view == "settings-signatures" || view.hasPrefix("settings-github"))
         app.gitHubKeys.show(["one": .on])
@@ -385,7 +386,7 @@ enum Demo {
         // Written straight away, so CI sees it even if the app then stops.
         setvbuf(stdout, nil, _IONBF, 0)
         print("button shapes: \(UIAccessibility.buttonShapesEnabled ? "on" : "off")") // lint: allow read by CI
-        if view == "welcome" { return print("demo ready: welcome") } // lint: allow read by CI
+        if view.hasPrefix("welcome") { return print("demo ready: \(view)") } // lint: allow read by CI
         do {
             if DemoTogether.views.contains(view) { return try await DemoTogether.run(view, in: app) }
             if view.hasPrefix("assembly"), let example = Example.with(id: "heat-exchanger") {
@@ -658,6 +659,12 @@ enum Demo {
                 _ = await app.go(to: .projects)
                 try await Task.sleep(for: .seconds(1))
                 try await DemoHold.write()
+            case "composer-left":
+                await app.close()
+                _ = await app.go(to: .projects)
+                try await Task.sleep(for: .seconds(1))
+                try await DemoHold.write()
+                try await DemoHold.leave()
             case "composer-pictures":
                 try await Task.sleep(for: .seconds(1))
                 prepared = Composer(draft: "Make the cup taller, with a rim like the one in these pictures and a foot as wide as the tray", pictures: await photos(of: app, count: 6))

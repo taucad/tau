@@ -20,13 +20,24 @@ enum DemoRows {
         func updateUIView(_ place: Place, context: Context) {}
     }
 
+    /// Waits until no row has moved for a second, because a column slides in and one that is on its way is not measured.
+    static func rest() async {
+        var (seen, still) = ([CGRect](), 0)
+        for _ in 0 ..< 60 where still < 4 {
+            try? await Task.sleep(for: .milliseconds(250))
+            let now = windows.flatMap { window in views(in: window).filter { $0 is Mark.Place }.map { $0.convert($0.bounds, to: window) } }
+            (seen, still) = (now, now == seen ? still + 1 : 0)
+        }
+    }
+
+    private static var windows: [UIWindow] { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow } }
+
     /// How many rows were last measured against the bar, because nothing is off either where nothing was looked at.
     private(set) static var count = 0
 
     static var faults: [String] {
         count = 0
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
-              window.rootViewController?.presentedViewController == nil else { return [] }
+        guard let window = windows.first, window.rootViewController?.presentedViewController == nil else { return [] }
         let all = views(in: window).filter { !$0.bounds.isEmpty && isSeen($0) }
         func place(_ view: UIView) -> CGRect { view.convert(view.bounds, to: window) }
         // What has been moved aside to show the list beneath it is no column beside it.

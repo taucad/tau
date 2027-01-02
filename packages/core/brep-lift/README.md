@@ -58,9 +58,9 @@ numbers; it never predicts topology.
   revolution. One that crosses or touches itself at the base has no `exact` parameters, and one side coming to another
   in a drag sends the drag to the kernel. Sides are kept apart by one direction each pair, chosen at the base, so an
   outline with no such direction, or a drag that needs another one, goes to the kernel too. Of two
-  or three sides each pair shares a corner, so nothing touches where such an outline turns over: a triangle keeps the sign
-  of its turn, and one with an arc that of its area. The hollow of a shell has no such guard, for its sides need not meet.
-  That one of four sides or more cannot turn over and touch itself nowhere is argued in `rules/booleans.ts`, not proved.
+  or three sides each pair shares a corner, so nothing touches where such an outline turns over, and one long step may take
+  any other past every guard: each outline keeps the sign of its area. The hollow of a shell has no such guard, for its
+  sides need not meet.
 - **An outline may be cut out of others.** The outlines that a 2D fuse or cut joined are guarded side by side, as the
   extrusions of a boolean are: a hole that comes to a side, to another hole or out of a larger one sends the drag to the
   kernel. No guard describes a tool that has a hole of its own, nor
@@ -134,6 +134,9 @@ numbers; it never predicts topology.
   `edge.pointAt(0.5)`), the middle of a circle is written with the circle's own centre, radius and height, and every
   test of every edge it was asked about keeps its outcome. A middle that may be of two edges, a solid with a side that is no
   whole circle, or a test that reads the middle of another edge too leaves the fillet to the kernel.
+- **What rounding may move is named.** The lift says which registers are numbers of the script, angles brought to their
+  branch and points of an iterated solve (`LiftedArtifact.names`). `planPreview` bounds the rounding of each step by them
+  and sends one that may be off to the kernel; a name that the lift forgets refuses a step and never draws one.
 - **An identity stays one.** A zero that holds through `max`, `abs`, a root or another function of several pieces is
   guarded too, for it may hold on one piece only.
 - **Kernel-neutral.** No kernel import: a kernel plugin maps its operation names to the rule vocabulary

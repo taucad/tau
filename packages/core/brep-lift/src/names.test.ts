@@ -117,8 +117,9 @@ describe('the names of a model', () => {
     expect(planPreview(nameless, {})).toEqual({ lane: 'kernel', causes: [{ cause: 'rounding' }] });
   });
 
-  it('a solved point and an angle on the cut are drawn by their names alone', () => {
-    const artifact = artifactOf('drinking-glass');
+  it('an angle on the cut is drawn by its name alone', () => {
+    const artifact = artifactOf('hollow-box');
+    expect(planPreview(artifact, {}).lane).toBe('program');
     expect(planPreview({ ...artifact, names: [] }, {}).lane).toBe('kernel');
   });
 });

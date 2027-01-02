@@ -259,8 +259,8 @@
     "id": "isolation-without-its-radius",
     "drift": "the isolation does not count the radius",
     "file": "src/solve.ts",
-    "find": "mul(sqrt(max(least, term(0))), radius)",
-    "replace": "sqrt(max(least, term(0)))",
+    "find": "mul(mul(isolation, radius), sameSide)",
+    "replace": "mul(isolation, sameSide)",
     "test": "src/root.differential.test.ts"
   },
   {
@@ -363,16 +363,16 @@
     "id": "outline-of-three-turns-over",
     "drift": "an outline of three sides with an arc may turn over",
     "file": "src/rules/booleans.ts",
-    "find": "drawn.length < 4 &&",
-    "replace": "drawn.length < 3 &&",
+    "find": "!leaf.room && drawn.length > 1",
+    "replace": "!leaf.room && drawn.length > 1 && drawn.length !== 3",
     "test": "src/rules/booleans.test.ts"
   },
   {
     "id": "outline-of-two-turns-over",
     "drift": "an outline of an arc and its chord may turn over",
     "file": "src/rules/booleans.ts",
-    "find": "drawn.length > 1 &&",
-    "replace": "drawn.length > 2 &&",
+    "find": "!leaf.room && drawn.length > 1",
+    "replace": "!leaf.room && drawn.length > 2",
     "test": "src/rules/booleans.test.ts"
   },
   {

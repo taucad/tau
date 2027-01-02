@@ -258,7 +258,11 @@ const leaningOf = (seed: number, count: number): Asked[] => {
   const random = randomOf(seed);
   const between = (low: number, high: number): number => Math.round((low + random() * (high - low)) * 1024) / 1024;
   return Array.from({ length: count }, (_, index) => {
-    const [across, rise] = [between(-0.5, 0.5), (index % 2 === 0 ? 1 : -1) * between(0.25, index % 3 === 0 ? 4 : 400)];
+    // Every fourth is short, and leans by so little that what leaning makes it longer counts.
+    const isShort = index % 4 === 3;
+    const way = index % 2 === 0 ? 1 : -1;
+    const across = isShort ? between(-0.25, 0.25) / 1024 : between(-0.5, 0.5);
+    const rise = way * (isShort ? between(0.01, 0.1) : between(0.25, index % 3 === 0 ? 4 : 400));
     const length = Math.hypot(across, rise);
     return {
       line: `LEAN ${[across, rise, length].map((value) => fractionOf(value)).join(' ')}`,

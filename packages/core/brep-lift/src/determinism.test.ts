@@ -10,14 +10,14 @@ import { describe, expect, it } from 'vitest';
 import { liftInputOf, loadModel, loadTrace } from '#fixtures.test-support.js';
 import { lift } from '#lift.js';
 
-/** SHA-256 of the program's three arrays and of the outputs, guards, slots and `notLifted`. */
+/** SHA-256 of the program's three arrays and of the outputs, guards, names, slots and `notLifted`. */
 function hashOf(model: string): string {
   const { artifact } = lift(liftInputOf(loadModel(model), loadTrace(model)));
   const hash = createHash('sha256');
   for (const array of [artifact.program.ops, artifact.program.args, artifact.program.constants]) {
     hash.update(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
   }
-  hash.update(JSON.stringify([artifact.outputs, artifact.guards, artifact.slots, artifact.notLifted]));
+  hash.update(JSON.stringify([artifact.outputs, artifact.guards, artifact.names, artifact.slots, artifact.notLifted]));
   return hash.digest('hex');
 }
 

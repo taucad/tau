@@ -154,6 +154,18 @@ export function riseRoom({ sub, mul }: Arithmetic, rise: Term, length: Term): Te
 }
 
 /**
+ * Whether a line that turns about an axis leans enough to make a cone. Leaning makes it longer than its rise by what
+ * `length - |rise|` is, two numbers that are almost equal; as a quotient nothing cancels (`specs/lean/Room.lean`).
+ * @param math - The arithmetic.
+ * @param way - How far it goes across the axis, and along it.
+ * @param length - Its length.
+ * @returns A twentieth of its slope or 500 times what leaning makes it longer, the lesser.
+ */
+export function leanRoom({ min, mul, div, add, abs }: Arithmetic, [across, rise]: Vec2, length: Term): Term {
+  return min(mul(abs(div(across, rise)), 0.05), mul(div(mul(across, across), add(length, abs(rise))), 500));
+}
+
+/**
  * The least size, at the base and in every drag, of a number that a vertex is divided by: the determinant of three planes,
  * that of the two whose line a quadric cuts, and how steeply the line of a corner meets a plane. Where walls come to line
  * up only rounding is left of it. For unit normals a vertex is off by what it leaves of its planes over this, and no more

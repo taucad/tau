@@ -83,6 +83,9 @@ export function createLowering(
   read?: (label: string) => Term | undefined,
 ): (value: LiftExpression) => Term {
   const memo = new Map<LiftNode, Term>();
+  /** Whether the program computes a node bit for bit as the script does, so that the kernel is given the same number. */
+  const given = new Map<LiftNode, boolean>();
+  const isGiven = (value: LiftExpression): boolean => typeof value === 'number' || given.get(value)!;
   const lower = (value: LiftExpression): Term => {
     if (typeof value === 'number') {
       return math.term(value);
@@ -93,8 +96,11 @@ export function createLowering(
     }
     const operands = (): Term[] => value.operands.map((operand) => lower(operand));
     let out: Term;
+    let isSame = value.op !== 'read' && value.op !== 'hypot';
     if (value.op === 'parameter') {
       out = resolve(value, exact) ?? math.term(value.value);
+      // A scaled one is divided, where the script has the number itself.
+      isSame = out.v === value.value && !math.tape.isOwn(out);
     } else if (value.op === 'read') {
       const known = read?.(String(value.label));
       if (!known) {
@@ -102,16 +108,15 @@ export function createLowering(
       }
       out = known;
     } else if (value.op in unary) {
-      out = math.tape.op(unary[value.op as keyof typeof unary], operands()[0]!);
+      out = math.tape.scriptOp(unary[value.op as keyof typeof unary], operands()[0]!);
     } else if (value.op in binary) {
       const [a, b] = operands();
-      out = math.tape.op(binary[value.op as keyof typeof binary], a!, b);
+      out = math.tape.scriptOp(binary[value.op as keyof typeof binary], a!, b);
     } else if (value.op === 'min' || value.op === 'max') {
       const items = operands();
-      const pick = math[value.op];
       out = items[0]!;
       for (const item of items.slice(1)) {
-        out = pick(out, item);
+        out = math.tape.scriptOp(value.op, out, item);
       }
     } else if (value.op === 'hypot' && !exact) {
       let sum = math.term(0);
@@ -123,9 +128,17 @@ export function createLowering(
       throw new Unliftable('no-rule', `The operation "${value.op}" has no instruction.`);
     }
     memo.set(value, out);
+    given.set(value, isSame && value.operands.every((operand) => isGiven(operand)));
     return out;
   };
-  return lower;
+  return (value) => {
+    const out = lower(value);
+    // What a guard of the script tests is no number that the kernel is given.
+    if (!exact && isGiven(value)) {
+      math.tape.name({ name: 'given', reg: out.r });
+    }
+    return out;
+  };
 }
 
 /**

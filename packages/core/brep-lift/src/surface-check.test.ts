@@ -85,6 +85,7 @@ const programOn = (table: FaceTable, outputs: TracedArtifact['outputs'] = []): T
     program: builder.build(),
     outputs,
     guards: [],
+    names: [],
     checked: { base: { maxWordError: 0, words: outputs.length } },
   };
 };

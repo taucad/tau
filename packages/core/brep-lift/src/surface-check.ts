@@ -15,7 +15,10 @@ import { demoteSlots, liftAngleTolerance, liftWordTolerance } from '#check.js';
  * What the check reads of the previous artifact.
  * @public
  */
-export type CheckedArtifact = Pick<TracedArtifact, 'table' | 'slots' | 'structural' | 'program' | 'outputs' | 'guards'>;
+export type CheckedArtifact = Pick<
+  TracedArtifact,
+  'table' | 'slots' | 'structural' | 'program' | 'outputs' | 'guards' | 'names'
+>;
 
 /**
  * What one check found.

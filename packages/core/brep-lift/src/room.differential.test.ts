@@ -18,6 +18,7 @@ import {
   aheadOf,
   betweenRoom,
   boxRoom,
+  leanRoom,
   onceRoom,
   quarterRoom,
   rimRoom,
@@ -252,11 +253,26 @@ const reviewedOf = (seed: number, count: number): Asked[] => {
     return { line: line('RISE', rise, length), size: 4000, answer: () => riseRoom(math, term(rise), term(length)).v };
   });
 };
+/** A line that leans, by its way across the axis and along it and by its length. */
+const leaningOf = (seed: number, count: number): Asked[] => {
+  const random = randomOf(seed);
+  const between = (low: number, high: number): number => Math.round((low + random() * (high - low)) * 1024) / 1024;
+  return Array.from({ length: count }, (_, index) => {
+    const [across, rise] = [between(-0.5, 0.5), (index % 2 === 0 ? 1 : -1) * between(0.25, index % 3 === 0 ? 4 : 400)];
+    const length = Math.hypot(across, rise);
+    return {
+      line: `LEAN ${[across, rise, length].map((value) => fractionOf(value)).join(' ')}`,
+      size: 1,
+      answer: () => leanRoom(math, [term(across), term(rise)], term(length)).v,
+    };
+  });
+};
 const questions = [
   ...generate(20_261_231, 120),
   ...arcsOf(20_270_101, 120),
   ...ringsOf(20_270_102, 120),
   ...reviewedOf(20_270_103, 240),
+  ...leaningOf(20_270_104, 120),
 ];
 const builds = facesOf(20_261_232, 120);
 const shells = [0, 1, 2];

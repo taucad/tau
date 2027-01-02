@@ -15,7 +15,7 @@ Commands:
   `P <what places the vertex> <its points or planes> <the marked ones>`.
 - `TRIM <radius> <sine> <cosine>`, `WALL <length> <trims>`, `RIM <shift>`, `BETWEEN <distance> <squares>`,
   `ONCE <past> <rest>`, `RING <major> <minors>`, `QUARTER <past> <quarter> <radius>`,
-  `RISE <rise> <length>`, `BOX <size> <farthest>`, `GAP <points> <points> <room>` and `BLEND <points> <radius> <points> <room>` print
+  `RISE <rise> <length>`, `LEAN <across> <rise> <length>`, `BOX <size> <farthest>`, `GAP <points> <points> <room>` and `BLEND <points> <radius> <points> <room>` print
   `R <the value of the guard>`.
 - `AHEAD <side> <hollow>`, each `<x>,<y>`, prints `R <the product>`.
 - `OWN <faces> <solids>`, each a list of lists separated by `;`, prints `O <solids> <what each face says>`: the solids
@@ -102,6 +102,7 @@ def runLine (faces : List VertexOwner.Face) (line : String) : List VertexOwner.F
   | ["QUARTER", past, quarter, radius] =>
     (faces, value (VertexOwner.quarterRoom (number past) (number quarter) (number radius)))
   | ["RISE", rise, length] => (faces, value (VertexOwner.riseRoom (number rise) (number length)))
+  | ["LEAN", across, rise, length] => (faces, value (VertexOwner.leanRoom (number across) (number rise) (number length)))
   | ["BOX", size, farthest] => (faces, value (VertexOwner.box (number size) (number farthest)))
   | ["GAP", under, over, room] => (faces, value (VertexOwner.gap (numbers under) (numbers over) (number room)))
   | ["BLEND", edge, radius, over, room] =>

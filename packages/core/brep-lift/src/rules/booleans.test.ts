@@ -1012,6 +1012,18 @@ describe('guardBooleans', () => {
         ],
         [6, 4, 1],
       ],
+      // No arc, and a top that a long step takes past the bottom.
+      [
+        'four sides',
+        (p: Scalars) => [
+          op('draw', [0, 0]),
+          op('pen.lineTo', [20, 0]),
+          op('pen.lineTo', [20, p['y']!]),
+          op('pen.lineTo', [1, p['y']!]),
+          op('pen.close'),
+        ],
+        [10, 2, -10],
+      ],
     ] as const)('should keep the way round of an outline of %s', (_, outline, [y, near, over]) => {
       const model = guard({ y }, (p) => [...outline(p), ...extruded]);
       const way = (at: number) => model.failed({ y: at }).filter((name) => name.includes('keeps its way round'));

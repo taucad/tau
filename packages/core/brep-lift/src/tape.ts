@@ -5,7 +5,7 @@
  * that depends on a slot from one that does not.
  */
 import { applyScalarOp, createScalarProgramBuilder } from '@taucad/scalar-core';
-import type { ScalarProgramBuilder, ScalarRegisterOp } from '@taucad/scalar-core';
+import type { ScalarName, ScalarProgramBuilder, ScalarRegisterOp } from '@taucad/scalar-core';
 
 /**
  * Registers dropped from a computation: one, or two sets together. Joining two costs one pair, however many they hold.
@@ -62,6 +62,14 @@ export type Tape = Readonly<{
   k(value: number): Term;
   slot(index: number, value: number): Term;
   op(op: ScalarRegisterOp, a: Term, b?: Term, c?: Term): Term;
+  /** `op` as the script does it. What the rules compute themselves is no number of the script, though it may be equal. */
+  scriptOp(op: ScalarRegisterOp, a: Term, b?: Term, c?: Term): Term;
+  /** Whether a rule computed a number. */
+  isOwn(value: Term): boolean;
+  /** Say what a register is, so that its bound of rounding is not the one of its instruction. */
+  name(name: ScalarName): void;
+  /** The names so far, each of registers that no name before it has. */
+  names(): ScalarName[];
   /** Whether a number depends on a slot. */
   live(value: Term): boolean;
   /** Whether a number was computed with a function of several pieces: what holds near the base may not hold far away. */
@@ -92,6 +100,23 @@ export function createTape(): Tape {
   /** The number each register holds at the base. */
   const terms: Term[] = [];
   const pieced = new Set<number>();
+  const names: ScalarName[] = [];
+  /** What the rules computed: rounded here, and not in the kernel, whatever the script does elsewhere. */
+  const own = new Set<number>();
+  // oxlint-disable-next-line max-params -- an operation and its one to three operands.
+  const scriptOp: Tape['op'] = (op, a, b, c) => {
+    // Asking again gives the register the builder already has, and its number.
+    const r = builder.emit(op, c ? [a.r, b!.r, c.r] : b ? [a.r, b.r] : [a.r]);
+    let kept = terms[r];
+    if (!kept) {
+      kept = { v: applyScalarOp(op, c ? [a.v, b!.v, c.v] : b ? [a.v, b.v] : [a.v]), r };
+      terms[r] = kept;
+      if (piecedOps.has(op) || [a, b, c].some((item) => item && pieced.has(item.r))) {
+        pieced.add(r);
+      }
+    }
+    return withHidden(kept, union(union(a.h, b?.h), c?.h));
+  };
   return {
     builder,
     k: (value) => ({ v: value, r: builder.constant(value) }),
@@ -102,17 +127,29 @@ export function createTape(): Tape {
     },
     // oxlint-disable-next-line max-params -- an operation and its one to three operands.
     op(op, a, b, c) {
-      // Asking again gives the register the builder already has, and its number.
-      const r = builder.emit(op, c ? [a.r, b!.r, c.r] : b ? [a.r, b.r] : [a.r]);
-      let kept = terms[r];
-      if (!kept) {
-        kept = { v: applyScalarOp(op, c ? [a.v, b!.v, c.v] : b ? [a.v, b.v] : [a.v]), r };
-        terms[r] = kept;
-        if (piecedOps.has(op) || [a, b, c].some((item) => item && pieced.has(item.r))) {
-          pieced.add(r);
-        }
+      const out = scriptOp(op, a, b, c);
+      if (out.r !== a.r && out.r !== b?.r && out.r !== c?.r) {
+        own.add(out.r);
       }
-      return withHidden(kept, union(union(a.h, b?.h), c?.h));
+      return out;
+    },
+    scriptOp,
+    isOwn: (value) => own.has(value.r),
+    name(name) {
+      names.push(name);
+    },
+    names() {
+      const taken = new Set<number>();
+      return names.filter((name) => {
+        const registers = name.name === 'solved' ? name.point : [name.reg];
+        if (registers.some((r) => taken.has(r)) || (name.name === 'given' && own.has(name.reg))) {
+          return false;
+        }
+        for (const r of registers) {
+          taken.add(r);
+        }
+        return true;
+      });
     },
     live: (value) => builder.constantOf(value.r) === undefined,
     pieced: (value) => pieced.has(value.r),

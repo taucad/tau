@@ -2,7 +2,14 @@ import type { FaceTable, PartShadows } from '@taucad/brep-table-core';
 import type { guardBooleans } from '#rules/booleans.js';
 import type { guardFinders } from '#rules/finder.js';
 import type { interpret } from '#rules/interpret.js';
-import type { ScalarGuard, ScalarProgram, ScalarReason, ScalarSlot, ScalarStructural } from '@taucad/scalar-core';
+import type {
+  ScalarGuard,
+  ScalarName,
+  ScalarProgram,
+  ScalarReason,
+  ScalarSlot,
+  ScalarStructural,
+} from '@taucad/scalar-core';
 
 /**
  * A traced value as the lift reads it: a plain number, or an expression node. `@taucad/scalar-core/tracer`'s `Scalar`
@@ -189,6 +196,8 @@ export type LiftedArtifact = Readonly<{
   program: ScalarProgram;
   outputs: readonly LiftOutput[];
   guards: readonly ScalarGuard[];
+  /** What bounds the rounding of single registers, in the order of their registers. */
+  names: readonly ScalarName[];
   solves?: ReadonlyArray<
     Readonly<{
       kind: 'gauss-newton';

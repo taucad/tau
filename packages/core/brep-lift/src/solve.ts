@@ -350,7 +350,8 @@ export function equations(math: Arithmetic) {
     }
     // The bound grows with the number of equations, and from six on the limit falls with it instead.
     const limit = rootResidualLimit * Math.min(1, 6 / list.length);
-    guard(`${label}: Gauss-Newton residual < ${String(limit)} mm`, sub(limit, residual), 'solve');
+    const most = term(limit);
+    guard(`${label}: Gauss-Newton residual < ${String(limit)} mm`, sub(most, residual), 'solve');
     const minor = (i: number, j: number): Term =>
       sub(mul(normal[i]![i]!, normal[j]![j]!), mul(normal[i]![j]!, normal[j]![i]!));
     const least = div(det3(normal), add(add(minor(0, 1), minor(0, 2)), minor(1, 2)));
@@ -364,11 +365,16 @@ export function equations(math: Arithmetic) {
       }
     }
     const sameSide = math.held(div(side, abs(side)));
-    guard(
-      `${label}: Gauss-Newton root stays isolated`,
-      mul(mul(sqrt(max(least, term(0))), radius), sameSide),
-      'topology',
-    );
+    const isolation = sqrt(max(least, term(0)));
+    guard(`${label}: Gauss-Newton root stays isolated`, mul(mul(isolation, radius), sameSide), 'topology');
+    math.tape.name({
+      name: 'solved',
+      point: [x[0].r, x[1].r, x[2].r],
+      limit: most.r,
+      residual: residual.r,
+      isolation: isolation.r,
+      equations: list.length,
+    });
     return x;
   };
 

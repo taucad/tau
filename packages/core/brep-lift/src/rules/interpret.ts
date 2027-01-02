@@ -6,7 +6,7 @@
  */
 import { createLowering, isLiftExpression, pointersOf, Unliftable } from '#expression.js';
 import type { SlotResolver } from '#expression.js';
-import { aheadOf, betweenRoom, onceRoom, rimRoom, riseRoom, shellTolerance } from '#room.js';
+import { aheadOf, betweenRoom, leanRoom, onceRoom, rimRoom, riseRoom, shellTolerance } from '#room.js';
 import type { BaseRecord } from '#base.js';
 import { add3, arithmetic, cross3, dot3, isNear, said, scale3, sub3, valuesOf } from '#tape.js';
 import type { Term, Vec, Vec2, Vec3, Tape } from '#tape.js';
@@ -805,8 +805,7 @@ export function* interpret(
           // To the kernel a line that leaning makes up to 1e-7 mm longer is upright, and one that leans less than
           // 0.00045 is another kind of surface (`GeomAdaptor_SurfaceOfRevolution::GetType`). It may lean either way. The
           // first counts for a line under 0.1 mm long, the second for others: each is kept twice over or more.
-          const longer = sub(long, abs(rise));
-          guard(`${label}: leans`, math.min(mul(abs(slope), 0.05), mul(longer, 500)));
+          guard(`${label}: leans`, leanRoom(math, [sub(rb, ra), rise], long));
           put({ kind: 'cone', p, a: zAxis, r: ra, slope }, [at(b[1])]);
         }
       }

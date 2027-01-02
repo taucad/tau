@@ -7,7 +7,9 @@
 /* oxlint-disable no-bitwise -- Slot dependence is a bit mask over slot indices. */
 import {
   pruneScalarProgramSteps,
+  remapScalarNames,
   scalarGuardMargins,
+  scalarOpCode,
   scalarProgramLimits,
   scalarSlotMaskSteps,
 } from '@taucad/scalar-core';
@@ -688,7 +690,9 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       }
       const turns = floor(add(div(sub(x, reference), tau), 0.5));
       const y = sub(x, mul(turns, tau));
-      guard(`${label}: periodic branch held`, sub(0.9 * Math.PI, abs(sub(y, reference))), 'topology', radius);
+      const branch = sub(0.9 * Math.PI, abs(sub(y, reference)));
+      guard(`${label}: periodic branch held`, branch, 'topology', radius);
+      tape.name({ name: 'turn', reg: y.r, angle: x.r, branch: branch.r });
       return y;
     };
     // oxlint-disable-next-line max-params -- a record, a point, the base uv and a label for its guards.
@@ -1217,6 +1221,10 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
     word: output.word,
     ...(output.angle ? { angle: true } : {}),
   }));
+  // A slot and a constant are exact without a name.
+  const names = remapScalarNames(tape.names(), optimized.registers).filter(
+    (name) => name.name !== 'given' || optimized.program.ops[name.reg]! > scalarOpCode.slot,
+  );
   const newtonVertices = statistics.newton;
   return {
     artifact: {
@@ -1227,6 +1235,7 @@ export function* liftSteps(input: LiftInput): Generator<undefined, LiftResult> {
       program: optimized.program,
       outputs: programOutputs,
       guards: programGuards,
+      names,
       ...(newtonVertices > 0
         ? {
             solves: [

@@ -414,5 +414,21 @@
     "find": "const room = max(sqrt(dd), abs(sub(a.radius, b.radius)));",
     "replace": "const room = term(1);",
     "test": "src/finder.test.ts"
+  },
+  {
+    "id": "lean-by-a-slope-alone",
+    "drift": "a short line that leans less than the kernel sees is a cone",
+    "file": "src/room.ts",
+    "find": "mul(div(mul(across, across), add(length, abs(rise))), 500)",
+    "replace": "mul(add(length, abs(rise)), 500)",
+    "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "area-of-few-sides-alone",
+    "drift": "an outline of four sides or more may turn over",
+    "file": "src/rules/booleans.ts",
+    "find": "drawn.length > 1 && leaf.room === undefined",
+    "replace": "drawn.length > 1 && drawn.length < 4 && leaf.room === undefined",
+    "test": "src/rules/booleans.test.ts"
   }
 ]

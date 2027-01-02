@@ -8,7 +8,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { faceTableMagic, partWordsOf, readFaceTable, readParametricArtifact } from '@taucad/brep-table-core';
 import type { FaceTable, TracedArtifact } from '@taucad/brep-table-core';
-import { createScalarProgramBuilder, scalarOpArity, scalarOps } from '@taucad/scalar-core';
+import { createScalarProgramBuilder, remapScalarNames, scalarOpArity, scalarOps } from '@taucad/scalar-core';
 import type { ScalarProgram, ScalarRegisterOp } from '@taucad/scalar-core';
 
 import { liftInputOf, loadModel, loadTrace } from '#fixtures.test-support.js';
@@ -178,6 +178,7 @@ export function corrupted(
     program: rebuilt,
     outputs,
     guards: artifact.guards.map((guard) => ({ ...guard, reg: map[guard.reg]! })),
+    names: remapScalarNames(artifact.names ?? [], map),
   };
 }
 

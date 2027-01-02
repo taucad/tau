@@ -12,7 +12,7 @@ opens the outline (`between_kept`); the ends of a face's trims, rounded to 32 bi
 (`box_held`); a hollow has room just where its side goes the way of the side it is moved from (`hollow_room`); an arc that touched an
 opened face meets it at one place within the kernel's reach (`once_met`), where else it is a tie (`crossings_tie`); a
 torus and each that it is the offset of keep off their axis (`ring_clear`), where else they reach it (`ring_met`); what ends on a circle keeps off its quarter points by more than
-the tolerance of a shell (`quarter_kept`); a line about an axis rises enough to make a cone (`rise_kept`); the solid
+the tolerance of a shell (`quarter_kept`); a line about an axis rises enough to make a cone (`rise_kept`), and how much longer leaning makes it is a quotient in which nothing cancels (`longer_is`); the solid
 that a face is of is among those it may be of, and what the face says holds for each of them (`owner_among`,
 `said_own`); and what is said of a wall depends on the faces of its own shell alone (`credit_own`). What was wrong before
 is a `decide` theorem of each kind.
@@ -409,6 +409,23 @@ theorem rise_kept {rise length : Rat} (positive : 0 ≤ length) (guard : 0 < ris
 /-- 0.0001 mm on 1,460 mm. -/
 theorem fault_flat : riseRoom (1/10000) 1460 < 0 := by decide +kernel
 
+/-! ## A line that leans, without a difference of almost equal numbers (PA-14) -/
+
+def bare (a : Rat) : Rat := if 0 ≤ a then a else -a
+/-- What leaning makes a line longer than its rise. -/
+def longer (across rise length : Rat) : Rat := across * across / (length + bare rise)
+def leanRoom (across rise length : Rat) : Rat := smaller (bare (across / rise) * (5/100)) (longer across rise length * 500)
+
+/-- It is what the length is over the rise. -/
+theorem longer_is {across rise length : Rat} (rises : rise ≠ 0) (positive : 0 ≤ length)
+    (right : length * length = across * across + rise * rise) : longer across rise length = length - bare rise := by
+  have s : 0 < bare rise ∧ bare rise * bare rise = rise * rise := by unfold bare; split <;> constructor <;> grind
+  have room : length + bare rise ≠ 0 := by grind
+  unfold longer
+  have h : across * across = (length - bare rise) * (length + bare rise) := by grind
+  rw [h]
+  grind
+
 end VertexOwner
 
 #print axioms VertexOwner.blend_touches
@@ -438,6 +455,7 @@ end VertexOwner
 #print axioms VertexOwner.hollow_room
 #print axioms VertexOwner.fault_nine_side
 #print axioms VertexOwner.smaller_pos
+#print axioms VertexOwner.longer_is
 #print axioms VertexOwner.crossings_tie
 #print axioms VertexOwner.once_met
 #print axioms VertexOwner.once_under

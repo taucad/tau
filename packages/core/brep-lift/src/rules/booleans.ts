@@ -455,8 +455,9 @@ export function* guardBooleans({
         ...(segment.kind === 'arc' ? { turn: segment.turn, isWhole } : { along: n }),
       });
     }
-    if (!outline.simple && drawn.length > 1 && drawn.length < 4 && drawn.some(({ arc }) => arc)) {
-      // Such an outline can turn over and touch itself nowhere but at its corners. Every wall then has its outside within.
+    if (!outline.simple && drawn.length > 1 && leaf.room === undefined) {
+      // One that turns over has every wall's outside within. Of two or three sides with an arc it need touch itself nowhere
+      // but at its corners on the way; of others the guards that keep its sides apart may all pass on the far side.
       push('profile: an outline keeps its way round', math.held(areaOf(math, drawn)));
     }
     const turn = 'boolean: a corner keeps its turn';

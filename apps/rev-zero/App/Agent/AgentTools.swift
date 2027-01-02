@@ -300,7 +300,7 @@ enum AgentTool: String, CaseIterable {
                 "said": TeamTool.said("Only with model: "), "quote": TeamTool.quote("Only with model: "),
                 "effort": ["type": "string", "enum": .array(Effort.allCases.map { .string($0.rawValue) })],
                 "lines": ["type": "boolean", "description": "Lines on the edges of the model."],
-                "debugging": ["type": "boolean", "description": "Offer a debug zip of each project in its settings. It is a feature flag."],
+                "debugging": ["type": "boolean", "description": "Offer a debug zip of each project in its settings, and the page Speed in the app's settings, which times the app. It is a feature flag."],
                 "github": ["type": "boolean", "description": "Offer a page in the settings to connect GitHub, open models from repositories and send changes back. It is a feature flag."],
                 "grid": ["type": "boolean", "description": "The grid under the model."],
             ], required: [])

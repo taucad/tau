@@ -16,7 +16,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .debugging: "Adds a zip of the whole project to each project’s settings. With it, whoever looks into a fault can open the same model. In the room it adds “Adjust brightness” to the menu at the top."
+        case .debugging: "Adds a zip of the whole project to each project’s settings. With it, whoever looks into a fault can open the same model. It also adds the page Speed to these settings, which times Rev0 on this device. In the room it adds “Adjust brightness” to the menu at the top."
         case .deviceModels: "Adds Apple’s model and models you can download to the list of models, and a page for them to these settings. While this is off, a project that already uses one keeps it, and downloads stay where they are."
         case .github: "Adds a page to these settings where you connect GitHub and open models from your repositories. You send changes back from the project’s settings."
         case .signatures: "Signs what you make with a key that only this device has, and adds a page with it to the settings."

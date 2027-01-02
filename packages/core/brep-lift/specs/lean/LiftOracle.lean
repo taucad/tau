@@ -1,11 +1,12 @@
 import VertexOwner
 import Room
 import Root
+import Line
 
 /-!
-Oracle for `VertexOwner`, `Room` and `Root`: replays a trace and prints what the models decide.
-`owner.differential.test.ts`, `room.differential.test.ts` and `root.differential.test.ts` write the traces and compare
-the TypeScript with these goldens. Numbers are
+Oracle for `VertexOwner`, `Room`, `Root` and `Line`: replays a trace and prints what the models decide.
+`owner.differential.test.ts`, `room.differential.test.ts`, `root.differential.test.ts` and `line.differential.test.ts` write
+the traces and compare the TypeScript with these goldens. Numbers are
 `<numerator>/<denominator>`; a list is separated by commas, and `-` is an empty one.
 
 Commands:
@@ -20,6 +21,7 @@ Commands:
   by their places, and the faces' surfaces, separated by `;`. Two surfaces are the same where their last digits are.
 - `LEFT <residuals>` and `APART <gradients> <radius>`, the gradients `<x>,<y>,<z>` separated by `;`, print
   `R <the value of the guard>`, that of `APART` times its own size.
+- `CROSS <a> <b> <c> <root> <side>` prints both crossings of a line and a quadric, each as `R <where on the line>`.
 - `F <says> <shell>.<wall>,…` adds a face, and `CREDIT <shell>` prints `C <walls>` of the faces so far; `T <name>`
   starts a case with no faces and prints `T <name>`.
 -/
@@ -96,6 +98,9 @@ def runLine (faces : List VertexOwner.Face) (line : String) : List VertexOwner.F
   | ["OWN", piece, solids] => (faces, [ownText (lists piece) (lists solids)])
   | ["LEFT", values] => (faces, value (VertexOwner.residual (numbers values)))
   | ["APART", rows, r] => (faces, value (VertexOwner.isolation ((rows.splitOn ";").map rowOf) (number r)))
+  | ["CROSS", a, b, c, root, side] =>
+    let found := VertexOwner.crossings (number a) (number b) (number c) (number root) (number side)
+    (faces, value found.1 ++ value found.2)
   | ["F", says, sides] => (faces ++ [⟨says = "1", (items sides).map sideOf⟩], [])
   | ["CREDIT", shell] => (faces, [s!"C {listText (VertexOwner.credit shell.toNat! faces)}"])
   | _ => (faces, [s!"E {line}"])

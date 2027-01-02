@@ -57,6 +57,9 @@ const moved: Record<string, string> = {
   'hole-round.ts': `drawRoundedRectangle(40, 40, 8).cut(drawCircle(4).translate(p.x + 6, 12)).sketchOnPlane('YZ').extrude(7)`,
   'notch-flush.ts': holed('drawRectangle(10, 10).translate(p.x + 5, 15)'),
   'hole-flush.ts': holed('drawRectangle(10, 10).translate(15 + p.x, 3)'),
+  // A circle that moves by its own radius, to where the lines through its seam start: there `c` of the quadratic is zero.
+  'circle-left.ts': `drawCircle(0.3).translate(p.x * 0.1, 0).sketchOnPlane().extrude(1)`,
+  'circle-mirror.ts': `drawCircle(8.430077).mirror([p.x, p.x]).sketchOnPlane().extrude(10)`,
   'hole-tool.ts': holed('drawCircle(9).cut(drawCircle(p.x + 4))'),
   // The post stands on the plane of the plate's top: over a hole, where all of its end shows, or beside it.
   'post-over-hole.ts': `${holed('drawCircle(6)')}.fuse(drawCircle(3).sketchOnPlane().extrude(10).translate([0, 0, 7 + p.x]))`,
@@ -1034,6 +1037,9 @@ describe('boolean guards', () => {
     ['holes.ts', 9],
     ['hole-in-hole.ts', 3.99],
     ['hole-round.ts', 5.9],
+    ['circle-left.ts', -3],
+    ['circle-mirror.ts', 4.2150385],
+    ['circle-mirror.ts', 4.215038499999],
     ['notch-flush.ts', 9.97],
     ['notch-flush.ts', -19.97],
     ['post-by-hole.ts', -2],

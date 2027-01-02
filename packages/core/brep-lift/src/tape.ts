@@ -61,7 +61,7 @@ export type Tape = Readonly<{
   builder: ScalarProgramBuilder;
   k(value: number): Term;
   slot(index: number, value: number): Term;
-  op(op: ScalarRegisterOp, a: Term, b?: Term): Term;
+  op(op: ScalarRegisterOp, a: Term, b?: Term, c?: Term): Term;
   /** Whether a number depends on a slot. */
   live(value: Term): boolean;
   /** Whether a number was computed with a function of several pieces: what holds near the base may not hold far away. */
@@ -100,18 +100,19 @@ export function createTape(): Tape {
       terms[r] = { v: value, r };
       return terms[r];
     },
-    op(op, a, b) {
+    // oxlint-disable-next-line max-params -- an operation and its one to three operands.
+    op(op, a, b, c) {
       // Asking again gives the register the builder already has, and its number.
-      const r = builder.emit(op, b ? [a.r, b.r] : [a.r]);
+      const r = builder.emit(op, c ? [a.r, b!.r, c.r] : b ? [a.r, b.r] : [a.r]);
       let kept = terms[r];
       if (!kept) {
-        kept = { v: applyScalarOp(op, b ? [a.v, b.v] : [a.v]), r };
+        kept = { v: applyScalarOp(op, c ? [a.v, b!.v, c.v] : b ? [a.v, b.v] : [a.v]), r };
         terms[r] = kept;
-        if (piecedOps.has(op) || pieced.has(a.r) || (b && pieced.has(b.r))) {
+        if (piecedOps.has(op) || [a, b, c].some((item) => item && pieced.has(item.r))) {
           pieced.add(r);
         }
       }
-      return withHidden(kept, union(a.h, b?.h));
+      return withHidden(kept, union(union(a.h, b?.h), c?.h));
     },
     live: (value) => builder.constantOf(value.r) === undefined,
     pieced: (value) => pieced.has(value.r),
@@ -168,6 +169,8 @@ export function arithmetic(tape: Tape) {
   const atan2 = (y: Term, x: Term | number): Term => tape.op('atan2', y, term(x));
   const min = (a: Term, b: Term): Term => tape.op('min', a, b);
   const max = (a: Term, b: Term): Term => tape.op('max', a, b);
+  /** `b` where `a` is over zero, else `c`. */
+  const sel = (a: Term, b: Term, c: Term): Term => tape.op('sel', a, b, c);
   const hypot = (a: Term, b: Term): Term => sqrt(add(mul(a, a), mul(b, b)));
   const vec = (x: Term | number, y: Term | number, z: Term | number): Vec => [term(x), term(y), term(z)];
   const kv = (a: Vec3): Vec => [tape.k(a[0]), tape.k(a[1]), tape.k(a[2])];
@@ -211,6 +214,7 @@ export function arithmetic(tape: Tape) {
     atan2,
     min,
     max,
+    sel,
     floor: unary('floor'),
     hypot,
     vec,

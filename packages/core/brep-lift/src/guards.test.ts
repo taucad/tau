@@ -180,6 +180,23 @@ describe('vertex solves: synthetic constructions past their break', () => {
     expect(has(run.at([5, a]).failing, 'roots stay apart')).toBe(true);
   });
 
+  it('line against a cylinder: the seam is right where the circle has moved by its radius', () => {
+    // A circle of 0.3 mm about (x, 0), and the corner on its far side from the origin, moved there from (-0.3, 0).
+    const run = synthetic((slot, math, sink) => {
+      const eqs = equations(math);
+      const origin: Vec = [slot(0, 0), math.term(0), math.term(0)];
+      const record: ScalarRecord = { kind: 'cylinder', ...frame(math), origin, radius: math.term(0.3) };
+      const p = eqs.plane(math.kv([0, 0, 1]), math.kv([0, 0, 0]));
+      const q = eqs.plane(math.kv([0, 1, 0]), math.kv([0, 0, 0]));
+      return eqs.lineQuadric(p, q, record, [-0.3, 0, 0], sink, 'seam');
+    });
+    for (const x of [-0.3, -3 * 0.1, -0.3 - 1e-12, -0.3 + 1e-12, 0.3, 3 * 0.1, 0.3 - 1e-12, 0, 5, -5]) {
+      const { point, failing } = run.at([x]);
+      expect(Math.abs(point![0] - (x - 0.3)), String(x)).toBeLessThan(2e-15);
+      expect(failing, String(x)).toEqual([]);
+    }
+  });
+
   it('line against a cone: the root stays on its nappe when it reaches the apex first', () => {
     // A 45° cone about Z with radius R0 at z = 0 (apex at z = −R0), cut by the line y = 0, x = s (z + c) with s = 1.01:
     // the root near the apex has radius s (R0 − c) / (s + 1) and the other root is far, so the roots stay apart while

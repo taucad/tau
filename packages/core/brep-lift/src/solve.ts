@@ -31,6 +31,34 @@ export const newtonIterations = 9;
 export const rootResidualLimit = 4e-11;
 
 /**
+ * Where a line crosses a quadric: the roots `(-b ∓ s·√disc) / 2a` of `a t² + b t + c`, with `s` the sign of `b` at the base.
+ *
+ * Written like that, one of them is a difference of two numbers that may be equal but for rounding. Which one it is turns
+ * round with the sign of `b`: for a circle, where its centre comes to the other side of the origin. So the sign is asked for
+ * at every value, and each root is a quotient with `|b| + √disc`, where nothing cancels (`specs/lean/Line.lean`).
+ * @param math - The arithmetic.
+ * @param coefficients - `a`, `b` and `c`.
+ * @param root - The root of the discriminant.
+ * @returns Both roots, or `undefined` where `b` and the root are zero at the base.
+ */
+export function crossings(
+  math: Arithmetic,
+  [a, b, c]: readonly [Term, Term, Term],
+  root: Term,
+): readonly [Term, Term] | undefined {
+  const { add, mul, div, neg, abs, sel } = math;
+  const sum = add(abs(b), root);
+  if (sum.v < 1e-300) {
+    return undefined;
+  }
+  const side = Math.sign(b.v) || 1;
+  const turned = mul(b, -side);
+  const far = div(sum, mul(a, 2));
+  const near = div(mul(c, 2), sum);
+  return [mul(sel(turned, near, neg(far)), side), mul(sel(turned, far, neg(near)), side)];
+}
+
+/**
  * Equation helpers bound to one tape.
  * @param math - The arithmetic.
  * @returns The helpers.
@@ -204,12 +232,10 @@ export function equations(math: Arithmetic) {
       return undefined;
     }
     const root = sqrt(disc);
-    // The stable form: q = −(b + sign(b)·√disc) / 2, roots q / a and c / q, so neither root cancels (sign at the base).
-    const half = div(add(b, mul(root, Math.sign(b.v) || 1)), -2);
-    if (Math.abs(half.v) < 1e-300) {
+    const candidates = crossings(math, [a, b, c], root);
+    if (!candidates) {
       return undefined;
     }
-    const candidates = [div(half, a), div(c, half)];
     const points = candidates.map((t) => vadd(x0, vmul(d, t)));
     const distance = (x: Vec): number => Math.hypot(x[0].v - base[0], x[1].v - base[1], x[2].v - base[2]);
     const pick = distance(points[0]!) <= distance(points[1]!) ? 0 : 1;

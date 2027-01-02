@@ -35,6 +35,8 @@ numbers; it never predicts topology.
 - **Every vertex at its own crossing.** Two arcs cross twice, and so do a line and an arc. A vertex on a corner of a
   profile is computed from that corner, so it is right however far a drag goes. Any other root is refused when it is
   not the crossing the base has.
+  Where a line meets a cylinder, a cone or a sphere, as at the seam of a circle, neither root is written as a
+  difference, wherever a drag moves the circle (`specs/lean/Line.lean`).
 - **A vertex follows its own shape.** Where its faces leave a vertex free, the extrusion or revolution that made one of
   them places it: by a point of its outline, or else by the diameter of its circle. Whatever else goes through the vertex
   at the base is then ignored. With neither, the planes that go through it at the base place it by chance, whichever

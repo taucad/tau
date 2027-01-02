@@ -1,6 +1,6 @@
 {
   "lean": {
-    "modules": ["VertexOwner", "Room", "Root"],
+    "modules": ["VertexOwner", "Room", "Root", "Line"],
     "axioms": ["propext", "Quot.sound", "Classical.choice"],
     "oracle": "LiftOracle.lean"
   }

@@ -286,5 +286,29 @@
     "find": "sub(rise, mul(length, 2e-7))",
     "replace": "rise",
     "test": "src/room.differential.test.ts"
+  },
+  {
+    "id": "crossing-by-the-sign-at-the-base",
+    "drift": "the sign of b is that of the base, so a crossing cancels once a circle has moved past the origin",
+    "file": "src/solve.ts",
+    "find": "const turned = mul(b, -side);",
+    "replace": "const turned = math.term(-1);",
+    "test": "src/line.differential.test.ts"
+  },
+  {
+    "id": "crossings-of-the-sign-now",
+    "drift": "the crossings change places where b changes sign, so a vertex jumps to the other one",
+    "file": "src/solve.ts",
+    "find": "[mul(sel(turned, near, neg(far)), side), mul(sel(turned, far, neg(near)), side)]",
+    "replace": "[mul(sel(turned, far, neg(far)), side), mul(sel(turned, near, neg(near)), side)]",
+    "test": "src/line.differential.test.ts"
+  },
+  {
+    "id": "crossings-by-a-difference",
+    "drift": "the far crossing is divided by a difference, which cancels",
+    "file": "src/solve.ts",
+    "find": "const sum = add(abs(b), root);",
+    "replace": "const sum = math.sub(abs(b), root);",
+    "test": "src/line.differential.test.ts"
   }
 ]

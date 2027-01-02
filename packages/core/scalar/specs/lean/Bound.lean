@@ -152,12 +152,15 @@ structure Library (R : Type) [Field R] [LE R] [LT R] [DecidableLE R] extends Fun
   turns_add : ∀ a b, turns a → turns b → turns (a + b)
   turns_neg : ∀ a, turns a → turns (-a)
   turns_far : ∀ a, turns a → a ≠ 0 → turn ≤ mag a
-  /-- Off the origin an angle turns by no more than its sine times a quarter turn, but for whole turns. -/
-  atan2_slope : ∀ y x y' x' d, mag (y - y') + mag (x - x') ≤ d → d < larger (mag y) (mag x) →
-    ∃ w, turns w ∧ mag (atan2 y x - atan2 y' x' - w) ≤ d / larger (mag y) (mag x) * quarterTurn
+  /-- Off the origin an angle turns by no more than its sine times a quarter turn, but for whole turns. The sine is the cross
+  product `c` of the two over their lengths, the one at least its larger part and the other that less `d`. -/
+  atan2_slope : ∀ y x y' x' d c, mag (y - y') + mag (x - x') ≤ d → 2 * d < larger (mag y) (mag x) →
+    mag x * mag (y - y') + mag y * mag (x - x') ≤ c →
+    ∃ w, turns w ∧ mag (atan2 y x - atan2 y' x' - w) ≤ c / larger (mag y) (mag x) / (larger (mag y) (mag x) - d) * quarterTurn
   /-- There are none where the way from one to the other does not cross the negative axis. -/
-  atan2_cut : ∀ y x y' x' d, mag (y - y') + mag (x - x') ≤ d → d < larger (mag y) (mag x) →
-    (0 ≤ x ∨ y = y' ∨ mag (y - y') < mag y) → mag (atan2 y x - atan2 y' x') ≤ d / larger (mag y) (mag x) * quarterTurn
+  atan2_cut : ∀ y x y' x' d c, mag (y - y') + mag (x - x') ≤ d → 2 * d < larger (mag y) (mag x) →
+    mag x * mag (y - y') + mag y * mag (x - x') ≤ c → (0 ≤ x ∨ y = y' ∨ mag (y - y') < mag y) →
+    mag (atan2 y x - atan2 y' x') ≤ c / larger (mag y) (mag x) / (larger (mag y) (mag x) - d) * quarterTurn
   atan2_range : ∀ y x y' x', mag (atan2 y x - atan2 y' x') ≤ turn
   /-- `|y ln |x||` may be off by `t`; of whole powers, the slope of `x^n`. -/
   pow_slope : ∀ x y x' y' ex ey t, (0 < x ∨ (ey = 0 ∧ powers x y)) → mag (x - x') ≤ ex → mag (y - y') ≤ ey → ex < mag x →
@@ -207,7 +210,8 @@ def loses : Code → R
 
 /-- The bound of an angle of two numbers, without the jump at the cut. -/
 def turnCore (lib : Functions R) (y x ey ex : R) : Option R :=
-  if ey + ex < larger (mag y) (mag x) then some ((ey + ex) / larger (mag y) (mag x) * lib.quarterTurn)
+  if 2 * (ey + ex) < larger (mag y) (mag x) then
+    some ((mag x * ey + mag y * ex) / larger (mag y) (mag x) / (larger (mag y) (mag x) - (ey + ex)) * lib.quarterTurn)
   else if ey + ex = 0 ∧ x = 0 then some 0 else none
 
 /-- With it. Across the negative axis the angle jumps by a turn. -/
@@ -631,6 +635,13 @@ theorem mod_off (lib : Library R) {u x y x' y' ex ey e : R} (hu : 0 ≤ u) (hx :
         rw [off_iff]; constructor <;> grind
     · cases he
 
+theorem cross_le {y x y' x' ey ex : R} (hy : Off y y' ey) (hx : Off x x' ex) :
+    mag x * mag (y - y') + mag y * mag (x - x') ≤ mag x * ey + mag y * ex := by
+  unfold Off at hx hy
+  have a := OrderedRing.mul_nonneg (mag_nonneg x) (show 0 ≤ ey - mag (y - y') by grind)
+  have b := OrderedRing.mul_nonneg (mag_nonneg y) (show 0 ≤ ex - mag (x - x') by grind)
+  grind
+
 /-- The angle of two numbers is within the bound of its turn, but for whole turns. -/
 theorem turn_off (lib : Library R) {y x y' x' ey ex e : R} (hy : Off y y' ey) (hx : Off x x' ex)
     (he : turnCore lib.toFunctions y x ey ex = some e) : ∃ w, lib.turns w ∧ Off (lib.atan2 y x) (lib.atan2 y' x' + w) e := by
@@ -638,7 +649,7 @@ theorem turn_off (lib : Library R) {y x y' x' ey ex e : R} (hy : Off y y' ey) (h
   split at he
   · rename_i room
     cases he
-    obtain ⟨w, h, k⟩ := lib.atan2_slope y x y' x' (ey + ex) (by unfold Off at hx hy; grind) room
+    obtain ⟨w, h, k⟩ := lib.atan2_slope y x y' x' (ey + ex) _ (by unfold Off at hx hy; grind) room (cross_le hy hx)
     exact ⟨w, h, by
       have e : lib.atan2 y x - (lib.atan2 y' x' + w) = lib.atan2 y x - lib.atan2 y' x' - w := by grind
       unfold Off; rw [e]; exact k⟩
@@ -667,7 +678,7 @@ theorem atan2_off (lib : Library R) {y x y' x' ey ex : R} (hy : Off y y' ey) (hx
       split at he
       · rename_i room
         cases he
-        refine lib.atan2_cut y x y' x' (ey + ex) (by unfold Off at hx hy; grind) room ?_
+        refine lib.atan2_cut y x y' x' (ey + ex) _ (by unfold Off at hx hy; grind) room (cross_le hy hx) ?_
         by_cases a : 0 ≤ x
         · exact Or.inl a
         · by_cases z : ey = 0
@@ -684,7 +695,8 @@ theorem atan2_off (lib : Library R) {y x y' x' ey ex : R} (hy : Off y y' ey) (hx
     · exact whole
 
 /-- Without the cut the rule is false: right beside the negative axis the angle jumps by almost a turn. -/
-theorem fault_cut (lib : Library R) {d : R} (pos : 0 < d) (near : 2 * d < 1) (slow : 2 * d * lib.quarterTurn < lib.turn / 2)
+theorem fault_cut (lib : Library R) {d : R} (pos : 0 < d) (near : 4 * d < 1)
+    (slow : 2 * d / (1 - 2 * d) * lib.quarterTurn < lib.turn / 2)
     (above : lib.turn / 4 ≤ lib.atan2 d (-1)) (below : lib.atan2 (-d) (-1) ≤ -(lib.turn / 4)) :
     ∃ e, turnCore lib.toFunctions d (-1) (2 * d) 0 = some e ∧ ¬ Off (lib.atan2 d (-1)) (lib.atan2 (-d) (-1)) e := by
   have a : larger (mag d) (mag (-1 : R)) = 1 := by
@@ -693,7 +705,8 @@ theorem fault_cut (lib : Library R) {d : R} (pos : 0 < d) (near : 2 * d < 1) (sl
     all_goals grind
   refine ⟨_, by unfold turnCore; rw [a, ite_eq_left (by grind)], ?_⟩
   rw [off_iff]
-  have one : (2 * d + 0) / 1 = 2 * d := by grind
+  have m1 : mag (-1 : R) = 1 := by unfold mag; split <;> grind
+  have one : (mag (-1 : R) * (2 * d) + mag d * 0) / 1 / (1 - (2 * d + 0)) = 2 * d / (1 - 2 * d) := by rw [m1]; grind
   rw [one]; grind
 
 theorem scaled_le {u t m w : R} (hu : 0 ≤ u) (ht : 0 ≤ t) (hw : 0 ≤ w) (h : m ≤ (1 + 2 * u) * w) :
@@ -1156,6 +1169,7 @@ end Rates
 #print axioms Rates.log_off
 #print axioms Rates.exp_off
 #print axioms Rates.mod_off
+#print axioms Rates.cross_le
 #print axioms Rates.turn_off
 #print axioms Rates.atan2_off
 #print axioms Rates.fault_cut

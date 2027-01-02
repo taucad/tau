@@ -34,7 +34,12 @@ const branchRoom = 0.3;
 const turnBound = (y: number, x: number, ey: number, ex: number): number => {
   const reach = Math.max(Math.abs(y), Math.abs(x));
   const moved = ey + ex;
-  return moved < reach ? (moved / reach) * quarterTurn : moved === 0 && Object.is(x, 0) ? 0 : Number.POSITIVE_INFINITY;
+  // The sine of the turn is the cross product of the two over their lengths.
+  return 2 * moved < reach
+    ? ((Math.abs(x) * ey + Math.abs(y) * ex) / reach / (reach - moved)) * quarterTurn
+    : moved === 0 && Object.is(x, 0)
+      ? 0
+      : Number.POSITIVE_INFINITY;
 };
 
 /** How far a power is off: `|y ln x|` by `off`, and `e^t - 1` is at most `2 t` up to 1. */

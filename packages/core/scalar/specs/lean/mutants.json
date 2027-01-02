@@ -128,10 +128,18 @@
     "test": "src/bound.differential.test.ts"
   },
   {
+    "id": "bound-atan2-turns-by-one-number",
+    "drift": "only the first number turns an angle",
+    "file": "src/bound.ts",
+    "find": "Math.abs(x) * ey + Math.abs(y) * ex",
+    "replace": "Math.abs(x) * ey",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
     "id": "bound-atan2-knows-the-origin",
     "drift": "an angle near the origin has a bound",
     "file": "src/bound.ts",
-    "find": "return moved < reach\n",
+    "find": "return 2 * moved < reach\n",
     "replace": "return reach > 0\n",
     "test": "src/bound.differential.test.ts"
   },

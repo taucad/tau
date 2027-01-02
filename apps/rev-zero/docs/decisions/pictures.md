@@ -22,7 +22,7 @@ The owner showed how it should look: a cross, beside it the name with "1 of 2" u
 
 Quick Look has bars of its own that no app can change, keeps its buttons at the foot, and says "Toy car 1" where a count is wanted. Since iOS 18 it also has no swipe down unless the app names a view for each picture.
 
-- **The system does the work**: `UIPageViewController` turns the pages, `UIScrollView` zooms, PencilKit draws with the system's pens, and its zoom transition brings a picture out of the small one and back, with the swipe down as part of it. Only the row at the top is ours.
+- **The system does the work**: `UIPageViewController` turns the pages, `UIScrollView` zooms, PencilKit draws with the system's pens. The row at the top is ours, and since D1450 the way in and out.
 - **What a finger does when** is `slide_step` in `core/src/protocol/slideshow.rs`, with proofs: a finger that draws turns no page and closes nothing, one that moves a zoomed picture does not close it, and what was drawn is handed over once.
 - **The name** is the project's. The number that Quick Look had to put into it is the count now, and one picture alone has none.
 - **It opens with the row at the top**, on the page's own ground, and a tap leaves the picture alone on black. Another tap brings the row back. While drawing a tap is a dot, so the row stays.
@@ -30,3 +30,14 @@ Quick Look has bars of its own that no app can change, keeps its buttons at the 
 - **A picture that is out of sight in its row** shrinks to the middle of the screen, because there is no small one to go to.
 
 A Mac keeps the system's panel, which has the arrow keys and Escape.
+
+## D1450: A picture flies out of its place and back, and a finger that pulls it decides by its way
+
+The owner asked that a picture grows out of the place it has in the conversation and shrinks back into it, and that a pull moves the picture itself: going away closes it, coming back restores it. This amends D580, which left both to the system's zoom transition. That moves the whole screen with its ground and bar, hides the page below, and closes by a rule of its own that no app can read or change.
+
+- **The picture flies, and nothing else** (`PictureFlight`). It is cut to what the small one shows (`slide_filling`), so the two are the same where they meet. Its place is empty meanwhile. The page below stays where it is and is seen through the ground.
+- **Under a finger** the spot that was touched stays under it while the picture gets smaller (`slide_held`, `slide_shift`). The row at the top goes first.
+- **The way at the end decides**, not how far it is (`slide_lets_go`): down and away closes, back up restores. For a finger that rested, it is the way it went last, and a tremble of 8 points is no turn. A picture that was moved less than 40 points stays unless it was flung.
+- **Only up and down count.** Somebody who flings a picture back often goes past its place, and by plain distance that would be away again.
+- **A picture on its way back can be caught** again. One that closes takes up the speed of the finger.
+- **With Reduce Motion** it fades in and out. Under a finger it still moves, because the finger moves it.

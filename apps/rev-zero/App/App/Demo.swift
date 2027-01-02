@@ -285,6 +285,7 @@ enum Demo {
         print("pictures: shown \(show.slides.place + 1) of \(show.slides.count)") // lint: allow read by CI
         guard view != "pictures-shown" else { return }
         guard view != "pictures-alone" else { return show.tap() }
+        guard view != "pictures-pulled" else { return try await pull(show, files: files, in: app) }
         // As with a finger. A Mac with much to do may take long to read the picture, and nobody can draw on it before.
         for _ in 0..<40 where !show.isThere { try await Task.sleep(for: .milliseconds(500)) }
         show.pencil()
@@ -297,6 +298,41 @@ enum Demo {
         // Time for a second one, which there must not be.
         try await Task.sleep(for: .seconds(2))
         print("pictures: in the message \(app.agent.draft.pictures.count), over it: \(app.drawer == nil ? "nothing" : "the drawer")") // lint: allow read by CI
+    }
+
+    /// A finger pulls a picture away and brings it back, which leaves it open, then lets go of it on the way out. The way
+    /// back into its place and out again is photographed, slowly enough to be seen. At the end a finger has hold of it.
+    private static func pull(_ show: Slideshow, files: [URL], in app: AppModel) async throws {
+        guard let window = show.view.window else { return }
+        let spot = CGPoint(x: window.bounds.midX + 40, y: window.bounds.midY)
+        func drag(_ show: Slideshow, through places: [CGFloat], speed: CGFloat) {
+            show.grab(at: spot)
+            for place in places { show.pull(by: CGVector(dx: place / 4, dy: place)) }
+            show.letGo(at: CGVector(dx: 0, dy: speed))
+        }
+        func photograph(_ name: String) async throws {
+            for number in 0..<6 {
+                let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }
+                try picture.jpegData(compressionQuality: 0.8)?.write(to: .documentsDirectory.appending(path: "picture-\(name)-\(number).jpg"))
+                try await Task.sleep(for: .milliseconds(500))
+            }
+            window.layer.speed = 1
+            try await Task.sleep(for: .seconds(2))
+        }
+        drag(show, through: [100, 300, 250], speed: 0)
+        try await Task.sleep(for: .seconds(1))
+        print("pictures: brought back it stays: \(AppModel.slideshow === show), as large as before: \(show.isAtRest)") // lint: allow read by CI
+        window.layer.speed = 0.1
+        drag(show, through: [100, 200], speed: 300)
+        try await photograph("closing")
+        print("pictures: pulled away it closes: \(AppModel.slideshow == nil), its place is filled: \(PicturesOut.shared.name == nil)") // lint: allow read by CI
+        window.layer.speed = 0.1
+        await app.show(files, from: files[1])
+        try await photograph("opening")
+        guard let again = AppModel.slideshow else { return }
+        print("pictures: open again: \(again.isAtRest)") // lint: allow read by CI
+        again.grab(at: spot)
+        again.pull(by: CGVector(dx: -60, dy: 180))
     }
 
     /// Turn the screen, or make the window as small as beside another app. The system tells an app nothing else then.
@@ -699,7 +735,7 @@ enum Demo {
                 app.agent.send("Which sliders are there?")
                 app.showReply()
                 try await Task.sleep(for: .seconds(2))
-            case "pictures", "pictures-shown", "pictures-alone", "pictures-drawing", "pictures-marked": try await lookThrough(in: app)
+            case "pictures", "pictures-shown", "pictures-alone", "pictures-pulled", "pictures-drawing", "pictures-marked": try await lookThrough(in: app)
             case "talk", "talk-working": try await talk(in: app)
             case "working", "working-conversation", "working-list", "working-parameters":
                 app.agent.send("Round every edge that a hand touches")

@@ -108,8 +108,8 @@ private struct PictureTile: View {
         }
         .frame(width: side, height: side)
         .clipShape(shape)
-        .opens(picture.id.uuidString, as: image, cornerRadius: radius)
         .overlay { shape.strokeBorder(Theme.line) }
+        .opens(picture.id.uuidString, as: image, cornerRadius: radius)
         // What is cut off would still take a finger, and lies on the pictures beside it.
         .contentShape(shape)
     }

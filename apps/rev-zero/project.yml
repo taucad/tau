@@ -130,6 +130,7 @@ targets:
           - Screens/CameraPicker.swift
           - Screens/HomeScreen.swift
           - Screens/PanelColumn.swift
+          - Screens/PictureFlight.swift
           - Screens/ProjectFlight.swift
           - Screens/ProjectList.swift
           - Screens/ProjectScreen.swift

@@ -238,6 +238,18 @@ The owner sent the projects page of an iPad. The field had the focus, the system
 
 Proved: a wide window with a composer always has every tool, whatever is said about the focus; whoever writes has them in any window; a list never moves the row that it was opened from; the hint keeps its room; more room never takes a tool away. A paused project and a spoken conversation have the card to themselves, as before.
 
+## D583: A tap outside the composer puts it back to rest
+
+The owner asked that a click outside the open composer returns it to its row at rest. Until then only a pull downwards, sending, or something else that took the focus did that. A tap on the model or on an empty place did nothing.
+
+- **A tap anywhere but on the card** puts the keyboard away. The draft stays. `composer_left` in `core/src/protocol/composer.rs` decides, and `PressWatch` tells it of every tap in the window while words are being written.
+- **What was tapped gets the tap too.** A button, a project or a part of the model needs no second one.
+- **A tap on a menu of the card** is not outside, though it lies beyond the card's edges. The keyboard is in a window of its own and is never asked.
+- **A drag is no tap**, so the model can be turned while a request about it is being written.
+- **Pictures that wait to be sent** keep the card open, because the row at rest has no place for them. The keyboard goes.
+
+Proved for every size of card, place of the press and state of the composer: a press outside gives back the very row that was there before, whichever of the app and the system said that somebody writes; one in the card or on a menu changes nothing; no press opens the card. That the system tells of each tap is not proved. The view `composer-left` checks what follows once it has, and the tour of the Mac clicks for real.
+
 ## D1100: The words of an answer fade in along their lines, and nothing stands under a bubble that is being written
 
 The owner asked for text that streams in smoothly, in every session alike, with a soft edge, a bubble that grows in harmony with it, no thinking line below it, and proofs of all that.

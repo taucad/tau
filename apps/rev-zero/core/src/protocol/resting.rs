@@ -31,10 +31,11 @@ pub fn takes_over(fault: AnswerFault, is_auto: bool, has_answer: bool) -> bool {
     is_auto && !has_answer && model_failed(fault)
 }
 
-/// Whether a model on the device is offered instead. None of them sees a picture.
+/// Whether a model on the device is offered instead. None of them sees a picture. `is_shown` is the person's switch in
+/// Feature flags, and while it is off nothing is offered.
 #[cfg_attr(not(kani), uniffi::export)]
-pub fn is_offered_here(fault: AnswerFault, is_auto: bool, has_answer: bool, has_pictures: bool) -> bool {
-    is_auto && !has_answer && !has_pictures && is_out_of_reach(fault)
+pub fn is_offered_here(is_shown: bool, fault: AnswerFault, is_auto: bool, has_answer: bool, has_pictures: bool) -> bool {
+    is_shown && is_auto && !has_answer && !has_pictures && is_out_of_reach(fault)
 }
 
 /// How a command that was misread is taken back, before the assistant gets the same words. `is_current` is whether the

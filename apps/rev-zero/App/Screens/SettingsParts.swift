@@ -10,7 +10,17 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     /// Without those that are behind a switch which is off.
     static func groups(in app: AppModel) -> [[SettingsPage]] {
-        groups.map { $0.filter { ($0 != .github || app.flags.contains(.github)) && ($0 != .signatures || app.flags.contains(.signatures)) } }
+        groups.map { $0.filter { page in page.flag.map { app.flags.contains($0) } ?? true } }
+    }
+
+    /// The switch it is behind.
+    private var flag: FeatureFlag? {
+        switch self {
+        case .github: .github
+        case .models: .deviceModels
+        case .signatures: .signatures
+        default: nil
+        }
     }
 
     var id: String { rawValue }

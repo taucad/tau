@@ -151,3 +151,12 @@ fn a_model_gets_an_effort_that_it_takes() {
         assert!(*step > wanted || *step <= accepted);
     }
 }
+
+/// While the switch is off, the only model on this device in a list is the one that is chosen. That one is always there.
+#[kani::proof]
+fn only_a_chosen_model_is_listed_while_they_are_hidden() {
+    let (is_shown, is_chosen): (bool, bool) = kani::any();
+    let listed = is_listed_here(is_shown, is_chosen);
+    assert!(is_shown || listed == is_chosen);
+    assert!(listed || !is_shown && !is_chosen);
+}

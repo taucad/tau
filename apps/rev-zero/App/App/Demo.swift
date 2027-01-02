@@ -527,6 +527,13 @@ enum Demo {
                 if view == "arm-broken" { try await breakOff(in: app) }
                 return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
             }
+            if view == "cords-hand", let example = Example.with(id: "elbow") {
+                try await app.open(example)
+                await app.document?.settled()
+                _ = await app.go(to: .model)
+                try await pullCords(in: app)
+                return print("demo ready: \(view) \(app.document?.summary(withSource: false) ?? "")") // lint: allow read by CI
+            }
             if view == "handle-parameters", let example = Example.with(id: "grab-handle") {
                 try await app.open(example)
                 await app.document?.settled()
@@ -1484,6 +1491,23 @@ enum Demo {
         canvas.hand.left()
         try await Task.sleep(for: .seconds(1))
         print("hand: a finger that passes turns the view: \(canvas.camera != before), changes nothing: \(document.project.overrides.isEmpty), and is told to hold: \(document.trial.teaches)") // lint: allow read by CI
+    }
+
+    /// Pull a part that muscles go to, and keep hold of it: they are drawn with it, and no build comes in between.
+    private static func pullCords(in app: AppModel) async throws {
+        try await Task.sleep(for: .seconds(1))
+        guard let document = app.document, let canvas = DemoTrial.canvas() else { return print("cords: no view") } // lint: allow read by CI
+        let places = canvas.hand.places()
+        guard !places.isEmpty else { return print("cords: found nothing that moves") } // lint: allow read by CI
+        let (start, built) = (places[places.count / 2], document.scene?.id)
+        canvas.landed(at: start)
+        for _ in 0..<40 where canvas.hand.control == nil { try await Task.sleep(for: .milliseconds(25)) }
+        for step in 1...12 {
+            canvas.hand.moved(to: CGPoint(x: start.x - CGFloat(step) * 3, y: start.y - CGFloat(step) * 5), at: CACurrentMediaTime())
+            try await Task.sleep(for: .milliseconds(16))
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        print("cords: \(canvas.bent) are drawn with the part, \(canvas.hand.lag.map { "\(Int($0.rounded())) points" } ?? "nothing held") behind the finger, and waited for a build: \(document.scene?.id != built)") // lint: allow read by CI
     }
 
     /// Take hold of the forearm and pull it, as a finger would, then undo and redo. The hand stays on it for the photograph.

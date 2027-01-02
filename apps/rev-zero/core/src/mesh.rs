@@ -171,7 +171,6 @@ fn feature_edges(mesh: &Mesh, faces: &Faces) -> Vec<[u32; 2]> {
 
 /// A mesh whose points move while its triangles stay. It gives the vertices of a [`PartMesh`] again, in the same order, so
 /// that the indices on the graphics card still fit.
-#[cfg(feature = "physics")]
 pub(crate) struct Supple {
     /// For each vertex, which point of the raw mesh it is.
     points: Vec<u32>,
@@ -182,7 +181,6 @@ pub(crate) struct Supple {
     creases: Vec<[u32; 2]>,
 }
 
-#[cfg(feature = "physics")]
 impl Supple {
     pub(crate) fn new(raw: &Mesh, crease_cosine: f64) -> Self {
         let mesh = raw.welded(1e-7);
@@ -208,6 +206,7 @@ impl Supple {
     }
 
     /// The same for a mesh that is drawn already, with its points: each place once.
+    #[cfg(feature = "physics")]
     pub(crate) fn of(part: &PartMesh) -> (Self, Vec<[f64; 3]>) {
         let floats = |bytes: &[u8]| -> Vec<[u32; 3]> {
             let number = |four: &[u8]| u32::from_le_bytes([four[0], four[1], four[2], four[3]]);

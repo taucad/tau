@@ -2,10 +2,13 @@ import Foundation
 import RevZeroCore
 import simd
 
-/// Where everything is at one moment of a trial.
+/// Where everything is at one moment of a trial, or while a hand works a joint (`PoseDesk`).
 nonisolated struct TrialFrame: Sendable {
     /// For each part of the drawing, in its order, where it stands: from its own millimetres to those of the scene.
     var places: [simd_float4x4]
+    /// The parts that a hand has moved by their joints. The others are the scene's own, and can be on a way there. A trial has
+    /// them all, and this is `nil`.
+    var only: Set<Int>?
     /// What is drawn instead of a part's own mesh, by its place in that list, where it is bent.
     var shapes: [Int: GPUMesh] = [:]
     /// How hard the finger pulls, in newtons.
@@ -22,6 +25,11 @@ nonisolated struct TrialFrame: Sendable {
     var hasMoved = false
     /// Why a board's servo does not move, or that its supply held it back.
     var says: String?
+
+    /// Where it has a part, if that is not for the scene to say.
+    func place(of part: Int) -> simd_float4x4? {
+        only?.contains(part) != false && places.indices.contains(part) ? places[part] : nil
+    }
 }
 
 /// A finger on a part.

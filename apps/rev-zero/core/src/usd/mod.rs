@@ -23,12 +23,11 @@ mod tendons;
 pub(crate) mod text;
 mod used;
 
-#[cfg(feature = "physics")]
-pub(crate) use tendons::Drawn as DrawnTendon;
 pub(crate) use jumpers::is_cord;
+pub(crate) use tendons::Drawn as DrawnTendon;
 
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{HashMap};
 use std::sync::Arc;
 
 use openrscad_geom::Mesh;
@@ -41,7 +40,7 @@ use crate::claims::exactly::Skin;
 #[cfg(feature = "physics")]
 use crate::electronics::driven::{Drives, driven};
 use crate::electronics::{self, BenchProblem, BenchReading, OpenCircuits};
-use crate::engine::{EngineError, ExportFormat, Finish, Handle, Picture, Texture};
+use crate::engine::{EngineError, ExportFormat, Finish, Picture, Texture};
 use crate::inspect::{Depth, Measured};
 use crate::kernel::{ExactShape, Identity, Input, Kernel, Part, Plan, Stop};
 use crate::materials::MadeOf;
@@ -49,6 +48,7 @@ use crate::protocol::PartWay;
 use crate::ways::unknown_way;
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
+use crate::posing;
 use crate::reads::{Files, Kernels, Planner, Recorder};
 use crate::values::ModelFacts;
 use crate::source::{Parameter, ParameterOverride};
@@ -459,10 +459,12 @@ impl Kernel for Usd {
         plan.errors.extend(used.iter().flat_map(|one| one.told()));
         // A part with a fault is not there, with all that is in it. The others are (D714).
         let is_missing = |prim: &Prim| used.iter().any(|one| !one.faults.is_empty() && is_at(&one.name, prim.path().as_str()));
-        let (grips, problems) = joints::pose(&stage)?;
+        let (mut linkage, problems) = joints::pose(&stage)?;
         plan.warnings.extend(problems);
         let space = Space::of(&stage)?;
         let millimetres = space.to_ours.determinant().abs().cbrt();
+        linkage.drawn = space.to_ours.then_inside(&Matrix::scale([1.0 / linkage.millimetres; 3]));
+        linkage.frame = linkage.drawn;
         let mut places = geom::XformCache::default();
         let density_unit = stuff::density_unit(&stage, space.to_ours.determinant().abs()).map_err(failed)?;
         if let Some(top) = controls::top(&stage) {
@@ -483,14 +485,14 @@ impl Kernel for Usd {
             }
             if tendons::is_one(&prim)? {
                 if shown(&prim)? {
-                    match tendons::recipe(&stage, &prim, &space.to_ours, millimetres, &mut places)? {
+                    match tendons::read(&stage, &prim, &space.to_ours, millimetres, &mut places, &|path| linkage.carrier(path.as_str()))? {
                         Ok(cord) => {
                             let look = look::of(&prim, input.files).map_err(failed)?;
                             plan.show(&look);
                             plan.parts.push(Part {
                                 name: Some(prim.path().to_string().into()),
                                 within: None,
-                                recipe: Arc::new(cord),
+                                recipe: Arc::new(tendons::shaped(&cord)),
                                 transform: Matrix::IDENTITY,
                                 color: look.color,
                                 finish: look.finish,
@@ -500,6 +502,7 @@ impl Kernel for Usd {
                                 given: None,
                                 span: None,
                             });
+                            linkage.cords.push(posing::Cord { name: prim.path().to_string(), drawn: cord });
                         }
                         Err(problem) => plan.warnings.push(format!("{}: {problem}", prim.path())),
                     }
@@ -559,10 +562,13 @@ impl Kernel for Usd {
                 },
             }
         }
-        jumpers::draw(&stage, &space, input, stop, &mut plan)?;
+        jumpers::draw(&stage, &space, input, stop, &mut plan, &mut linkage)?;
         scripts.tell(input.path, &mut plan)?;
         stuff::give(&stage, &mut plan.parts).map_err(failed)?;
-        plan.handles = handles(&stage, grips, &space, &plan.parts);
+        plan.handles = linkage.handles(plan.parts.iter().filter_map(|part| part.name.as_deref()));
+        // What is said of a circuit has the lengths of its jumpers.
+        linkage.only_moves = plan.circuits.is_empty();
+        plan.linkage = (!plan.handles.is_empty()).then(|| Arc::new(linkage));
         // That a part is not there has been told.
         let missing: Vec<_> = used.iter().filter(|one| one.faults.iter().any(|fault| fault.kind == Trouble::Missing)).map(|one| format!("/{}/{DATASHEET}", one.part)).collect();
         let errors = stage.composition_errors().iter().map(ToString::to_string).collect::<Vec<_>>();
@@ -587,40 +593,6 @@ impl Kernel for Usd {
     // Everything an assembly could keep is kept as plans.
     fn trim(&self, _bytes: usize) {}
     fn clear(&self) {}
-}
-
-/// The joints a hand can work, in millimetres with Z up. Each part goes to the joint nearest to it.
-fn handles(stage: &Stage, grips: Vec<joints::Grip>, space: &Space, parts: &[Part]) -> Vec<Handle> {
-    let Some(top) = controls::top(stage) else { return Vec::new() };
-    let mut names = vec![BTreeSet::new(); grips.len()];
-    for name in parts.iter().filter_map(|part| part.name.as_deref()) {
-        let holds = |body: &str| name.strip_prefix(body).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
-        let nearest = grips.iter().enumerate().filter(|(_, grip)| holds(grip.body.as_str()));
-        if let Some((index, _)) = nearest.max_by_key(|(_, grip)| grip.body.as_str().len()) {
-            names[index].insert(name.to_owned());
-        }
-    }
-    let millimetres = space.to_ours.determinant().abs().cbrt();
-    let origin = space.to_ours.apply([0.0; 3]);
-    grips
-        .into_iter()
-        .zip(names)
-        .filter(|(_, names)| !names.is_empty())
-        .filter_map(|(grip, names)| {
-            let axis = space.to_ours.apply(grip.axis.into());
-            Some(Handle {
-                parts: names.into_iter().collect(),
-                control: format!("{}.{}", controls::called(&grip.control, &top)?, controls::JOINT),
-                position: grip.position,
-                min: grip.min,
-                max: grip.max,
-                turns: grip.turns,
-                ratio: if grip.turns { grip.ratio } else { grip.ratio * millimetres },
-                pivot: space.to_ours.apply(grip.pivot.into()).to_vec(),
-                axis: std::array::from_fn::<f64, 3, _>(|i| (axis[i] - origin[i]) / millimetres).to_vec(),
-            })
-        })
-        .collect()
 }
 
 fn shown(prim: &Prim) -> Result<bool, EngineError> {

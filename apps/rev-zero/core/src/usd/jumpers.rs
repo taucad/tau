@@ -8,13 +8,14 @@ use std::sync::Arc;
 use openusd::usd::{Prim, Stage};
 use openusd_schemas::geom::XformCache;
 
-use super::tendons::{self, Cord};
+use super::tendons::{self, Cord, Drawn};
 use super::{Space, failed, look, matrix, shown, stuff};
 use crate::electronics::open::{self, Reading, Refused};
 use crate::engine::EngineError;
 use crate::kernel::{Input, Part, Plan, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
+use crate::posing::{self, Linkage};
 
 /// Half as thick as a jumper with its cover looks, in millimetres. No number of a circuit follows from it.
 const RADIUS: f64 = 0.7;
@@ -29,10 +30,17 @@ pub(super) fn shapes(stage: &Stage, to_ours: &Matrix) -> Result<Result<Vec<(Prim
     if !open::has_circuit(stage).map_err(failed)? {
         return Ok(Ok(Vec::new()));
     }
-    drawn(stage, to_ours, open::read(stage))
+    let all = drawn(stage, to_ours, open::read(stage), &|_| None)?;
+    Ok(all.map(|all| all.into_iter().map(|(prim, cord)| (prim, tendons::shaped(&cord))).collect()))
 }
 
-fn drawn(stage: &Stage, to_ours: &Matrix, read: Result<Reading, Refused>) -> Result<Result<Vec<(Prim, Cord)>, String>, EngineError> {
+/// `body` says which body carries what is at a path.
+fn drawn(
+    stage: &Stage,
+    to_ours: &Matrix,
+    read: Result<Reading, Refused>,
+    body: &dyn Fn(&str) -> Option<usize>,
+) -> Result<Result<Vec<(Prim, Drawn)>, String>, EngineError> {
     let reading = match read {
         Ok(reading) => reading,
         Err(refused) => return Ok(Err(refused.to_string())),
@@ -52,7 +60,7 @@ fn drawn(stage: &Stage, to_ours: &Matrix, read: Result<Reading, Refused>) -> Res
         for jumper in open::jumpers(circuit, &mut out)? {
             let prim = stage.prim(jumper.path.as_str()).map_err(failed)?;
             if shown(&prim)?
-                && let Some(cord) = tendons::along_line(&jumper.line, RADIUS)
+                && let Some(cord) = tendons::jumper(jumper.points, jumper.pins.each_ref().map(|pin| body(pin)), RADIUS)
             {
                 found.push((prim, cord));
             }
@@ -62,15 +70,15 @@ fn drawn(stage: &Stage, to_ours: &Matrix, read: Result<Reading, Refused>) -> Res
 }
 
 /// Puts the jumpers of a stage into the plan, each under the path of its prim, and its circuits for whoever tests them. A circuit
-/// that cannot be read is told.
-pub(super) fn draw(stage: &Stage, space: &Space, input: &Input<'_>, stop: &Stop, plan: &mut Plan) -> Result<(), EngineError> {
+/// that cannot be read is told. What the joints move of the jumpers goes to `linkage`.
+pub(super) fn draw(stage: &Stage, space: &Space, input: &Input<'_>, stop: &Stop, plan: &mut Plan, linkage: &mut Linkage) -> Result<(), EngineError> {
     stop.check()?;
     if !open::has_circuit(stage).map_err(failed)? {
         return Ok(());
     }
     let read = open::read(stage);
     plan.circuits.extend(open::texts(&read));
-    let found = match drawn(stage, &space.to_ours, read)? {
+    let found = match drawn(stage, &space.to_ours, read, &|pin| linkage.carrier(pin))? {
         Ok(found) => found,
         Err(problem) => {
             plan.warnings.push(problem);
@@ -83,7 +91,7 @@ pub(super) fn draw(stage: &Stage, space: &Space, input: &Input<'_>, stop: &Stop,
         plan.parts.push(Part {
             name: Some(prim.path().to_string().into()),
             within: None,
-            recipe: Arc::new(cord),
+            recipe: Arc::new(tendons::shaped(&cord)),
             transform: Matrix::IDENTITY,
             color: look.color,
             finish: look.finish,
@@ -94,6 +102,7 @@ pub(super) fn draw(stage: &Stage, space: &Space, input: &Input<'_>, stop: &Stop,
             given: None,
             span: None,
         });
+        linkage.cords.push(posing::Cord { name: prim.path().to_string(), drawn: cord });
     }
     Ok(())
 }

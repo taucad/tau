@@ -36,6 +36,7 @@ use crate::scene_draw::picture_path;
 use crate::saved::{
     color_in, finish_in, finish_out, given_in, given_out, handle_in, handle_out, made_in, made_out, mode_in, mode_out, picture_in, picture_out,
 };
+use crate::posing::Linkage;
 use crate::source::{Parameter, ParameterOverride};
 use crate::values::ModelFacts;
 use crate::store::{Kind, Store};
@@ -129,6 +130,8 @@ pub struct Model {
     /// Where the item stands while nobody has placed it.
     pub root: Option<Matrix>,
     pub handles: Vec<Handle>,
+    /// What the joints do with any other values. `None` where no hand can work one.
+    pub(crate) linkage: Option<Arc<Linkage>>,
     pub pictures: Vec<PartPicture>,
     pub warnings: Vec<String>,
     /// The parts that could not be worked out and are missing.
@@ -180,6 +183,7 @@ impl Model {
             parts: listed.collect(),
             root: placed.map(|(root, _)| root),
             handles: plan.handles.iter().map(|handle| moved(handle, &back)).collect(),
+            linkage: plan.linkage.as_ref().map(|linkage| Arc::new(linkage.moved(&back))),
             pictures: plan.pictures.clone(),
             warnings: plan.warnings.clone(),
             errors: plan.errors.clone(),
@@ -208,6 +212,7 @@ impl Model {
         });
         w.option(&self.root, matrix_out);
         w.list(&self.handles, handle_out);
+        w.option(&self.linkage, |w, linkage| linkage.encode(w));
         w.list(&self.pictures, picture_out);
         w.texts(&self.warnings);
         w.texts(&self.errors);
@@ -235,6 +240,7 @@ impl Model {
             })?,
             root: r.option(matrix_in)?,
             handles: r.list(80, handle_in)?,
+            linkage: r.option(Linkage::decode)?.map(Arc::new),
             pictures: r.list(9, picture_in)?,
             warnings: r.texts()?,
             errors: r.texts()?,
@@ -328,11 +334,11 @@ fn used_in(r: &mut Reader<'_>) -> Option<Used> {
     Some(Used { name, part, supply, chosen, resolved, faults, mass, made, card })
 }
 
-fn matrix_out(w: &mut Writer, matrix: &Matrix) {
+pub(crate) fn matrix_out(w: &mut Writer, matrix: &Matrix) {
     matrix.0[..3].iter().flatten().for_each(|value| w.f64(*value));
 }
 
-fn matrix_in(r: &mut Reader<'_>) -> Option<Matrix> {
+pub(crate) fn matrix_in(r: &mut Reader<'_>) -> Option<Matrix> {
     let mut matrix = Matrix::IDENTITY;
     for value in matrix.0[..3].iter_mut().flatten() {
         *value = r.f64()?;
@@ -1136,7 +1142,7 @@ impl SceneEngine {
 
     /// Names the facts about a key: one project's, made by this build of the app.
     fn key_of(&self, key: &Key) -> ShapeKey {
-        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "4" });
+        let mut hasher = KeyHasher::new(Identity { id: "scene fact", version: "6" });
         for kernel in self.planner.kernels.iter() {
             let identity = kernel.identity();
             (identity.id, identity.version).hash(&mut hasher);

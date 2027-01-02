@@ -318,18 +318,29 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
     /// Glide from what is on screen to a new scene. From one with too little in common, or none, it is simply shown.
     private func set(_ scene: ModelScene?, arrival: Arrival?, palette: Renderer.Palette) {
         let now = CACurrentMediaTime()
-        if let scene, let old = self.scene, let arrival {
+        // What a hand has moved by its joint is where it is, whichever build is in front. Physics keeps nothing of the old one.
+        let isPhysics = tried != nil && tried?.only == nil
+        let before = isPhysics ? nil : tried, next = trial?.frame(of: scene, after: 0)
+        // The marks that the picture has, for the parts of it that fade away.
+        let (held, answering) = (hand.held, hand.answering)
+        if let scene, let old = self.scene, let arrival, !isPhysics {
             let arrival = arrival.from == old.id ? arrival : Arrival(scene, instead: old)
             motion = Motion(
-                to: scene, from: old, arrival: arrival, last: motion, gap: now - lastScene,
+                to: scene, from: old, arrival: arrival, last: motion, before: before, now: next, gap: now - lastScene,
                 fadesOnly: Host.isCalm, palette: palette, device: renderer.device
             )
         } else {
             motion = nil
         }
         // A trial that is kept has the parts where this scene has them. After any other they start anew.
-        if tried != nil { (motion, tried) = (nil, nil) }
-        leaving = motion?.leaving.map { renderer.drawing(of: $0.scene, selection: nil, palette: palette, motion: $0.motion, only: $0.parts) }
+        tried = next
+        leaving = motion?.leaving.map {
+            var drawing = renderer.drawing(
+                of: $0.scene, selection: selection, parts: parts, held: held, answering: answering, palette: palette, motion: $0.motion, only: $0.parts
+            )
+            drawing.trial = before
+            return drawing
+        }
         lastScene = now
         hand.relocate(to: scene)
         self.scene = scene
@@ -346,6 +357,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         guard isGliding else { return }
         scene = waiting?.scene ?? scene
         (motion, leaving, waiting) = (nil, nil, nil)
+        if tried?.only != nil { tried = trial?.frame(of: scene, after: 0) }
         compose()
     }
 
@@ -355,16 +367,17 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
             // The next scene is on its way here. To go back in this one would be a jump on the way to it.
             guard trial?.isNewest(scene.id) != false else { return }
             tried = nil
-            motion = Host.isCalm ? nil : Motion(backTo: scene, from: last, palette: palette, device: renderer.device)
-            leaving = nil
+            let back = Host.isCalm ? nil : Motion(backTo: scene, from: last, palette: palette, device: renderer.device)
+            // The build has come that a hand asked for: nothing goes back, and whatever else glides goes on.
+            if last.only == nil || back != nil { (motion, leaving) = (back, nil) }
             compose()
             isStale = true
         } else if let now {
             // The way to the scene is cut short, because the trial began where it ends.
-            if motion != nil { arrive() }
+            if now.only == nil, motion != nil { arrive() }
             tried = now
             drawing.trial = now
-            hand.showNews()
+            if now.only == nil { hand.showNews() }
         }
     }
 
@@ -459,7 +472,7 @@ final class ModelCanvas: MTKView, MTKViewDelegate {
         }
         if isTouched { onLead?(goal) }
         shownCamera = shownCamera.isClose(to: goal) ? goal : shownCamera.moved(towards: goal, by: 1 - exp(-18 * elapsed))
-        follow(trial?.frame(of: scene?.id, after: passed))
+        follow(trial?.frame(of: scene, after: passed))
         rise = abs(goalRise - rise) < 0.002 ? goalRise : rise + (goalRise - rise) * (1 - exp(-12 * elapsed))
         lift = abs(goalLift - lift) < 0.002 ? goalLift : lift + (goalLift - lift) * (1 - exp(-12 * elapsed))
         let brightness = hand.brighten()

@@ -231,6 +231,7 @@ jobs:
           cargo run --release --example warehouse_list -- ../content/parts
           cargo run --release --example mechanisms
           cargo run --release --example moving -- "$RUNNER_TEMP/moving"
+          cargo run --release --example posing
           cargo run --release --example bill
           cargo run --release --example given_weights
       # From another project, from a link to GitHub and from one to Tau, with a stock Git in place of both servers.

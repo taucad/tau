@@ -44,11 +44,12 @@ final class RoomGlide {
     private var meshes: [ObjectIdentifier: Bent] = [:]
 
     /// `nil` when nothing would be seen to move, or the graphics cannot do it.
-    init?(to scene: ModelScene, from old: ModelScene, last: Motion?, gap: Double, fadesOnly: Bool) {
+    /// `before` and `now` are where a hand has parts of both.
+    init?(to scene: ModelScene, from old: ModelScene, last: Motion?, before: TrialFrame?, now: TrialFrame?, gap: Double, fadesOnly: Bool) {
         guard let tools = Self.tools else { return nil }
         let arrival = scene.handover.take().flatMap { $0.from == old.id ? $0 : nil } ?? Arrival(scene, instead: old)
         guard let motion = Motion(
-            to: scene, from: old, arrival: arrival, last: last, gap: gap, fadesOnly: fadesOnly, palette: .light, device: tools.queue.device
+            to: scene, from: old, arrival: arrival, last: last, before: before, now: now, gap: gap, fadesOnly: fadesOnly, palette: .light, device: tools.queue.device
         ) else { return nil }
         self.tools = tools
         self.motion = motion

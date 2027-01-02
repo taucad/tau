@@ -13,6 +13,11 @@ nonisolated struct ModelScene: Sendable {
     var excerpt: Excerpt?
     /// How it follows from the scene before, for whoever shows it first.
     var handover = Handover(nil)
+    /// What the joints of each thing do to its parts, for a hand that works them. Without those that have no joint to work.
+    var poses: [ItemPoses] = []
+
+    /// The same of one thing. `nil` is the project's own model.
+    func poses(of item: String?) -> Poses? { poses.first { $0.item == item }?.poses }
 }
 
 /// Runs the native engine off the main thread, one call at a time, and owns the GPU copies.

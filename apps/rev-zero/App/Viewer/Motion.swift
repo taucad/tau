@@ -255,17 +255,23 @@ final class Motion {
     private var footing: Float = 0
 
     /// `nil` when nothing would be seen to move. `last` is what the picture was doing, and `gap` the seconds since a scene arrived.
-    init?(to scene: ModelScene, from old: ModelScene, arrival: Arrival, last: Motion?, gap: Double, fadesOnly: Bool, palette: Renderer.Palette, device: any MTLDevice) {
+    /// `before` and `now` are where a hand has parts of the old scene and of the new one. Those are there already, and a build
+    /// that only says the same moves none of them.
+    init?(
+        to scene: ModelScene, from old: ModelScene, arrival: Arrival, last: Motion?, before held: TrialFrame? = nil, now: TrialFrame? = nil, gap: Double, fadesOnly: Bool,
+        palette: Renderer.Palette, device: any MTLDevice
+    ) {
         guard arrival.from == old.id, arrival.partners.count == scene.build.instances.count else { return nil }
         glide = glideStart(gap: UInt32(min(max(gap, 0), 10) * 1_000_000))
         shares = glideShares(glide: glide)
-        let now = last?.shares ?? glideShares(glide: glide)
+        let then = last?.shares ?? glideShares(glide: glide)
         let moment: Float = 0.001
         // Two scenes may arrive between two frames. The second starts from offsets that the first still has to get.
         steps = last?.steps ?? []
         struct Key: Hashable {
             var pair: Arrival.Pair
             var earlier: ObjectIdentifier?
+            var shape: ObjectIdentifier?
         }
         var made: [Key: Bend] = [:]
         var gone = Set(old.build.instances.indices)
@@ -278,43 +284,51 @@ final class Motion {
             let was = old.build.instances[partner]
             let pair = Arrival.Pair(new: instance.meshKey, old: was.meshKey)
             let earlier = last?.bends[partner]
-            let end = simd_float4x4(columnMajor: instance.transform)
-            let start = simd_float4x4(columnMajor: was.transform)
+            let end = now?.place(of: index) ?? simd_float4x4(columnMajor: instance.transform)
+            var start = held?.place(of: partner) ?? simd_float4x4(columnMajor: was.transform)
+            if now?.place(of: index) != nil || held?.place(of: partner) != nil && start.isNear(end) { start = end }
             let passage = arrival.passages[pair]
-            let changes = pair.new != pair.old || end != start
-            if (pair.new != pair.old && passage == nil) || (fadesOnly && changes) || instance.mode != was.mode {
+            // A cord that a hand has drawn with it goes on from there, and one that it has now is there already.
+            let shape = held?.shapes[partner].flatMap { $0.vertices.length == new.vertices.length ? $0 : nil }
+            let isDrawn = now?.shapes[index] != nil
+            let isReshaped = !isDrawn && (shape == nil ? pair.new != pair.old : !fadesOnly)
+            let changes = isReshaped || end != start
+            if (isReshaped && passage == nil && shape == nil) || (fadesOnly && changes) || instance.mode != was.mode {
                 arriving.insert(index)
                 continue
             }
             gone.remove(partner)
-            if pair.new != pair.old || earlier != nil {
-                let key = Key(pair: pair, earlier: earlier.map(ObjectIdentifier.init))
+            if isReshaped || (earlier != nil && !isDrawn && shape == nil) {
+                let (known, way): (Bend?, GPUPassage?) = shape == nil ? (earlier, passage) : (nil, nil)
+                let key = Key(pair: pair, earlier: known.map(ObjectIdentifier.init), shape: shape.map(ObjectIdentifier.init))
                 if made[key] == nil, let offsets = device.makeBuffer(length: new.vertices.length / GPUMesh.vertexStride * 36, options: .storageModePrivate) {
-                    let bend = Bend(offsets: offsets, passage: passage, edges: passage?.edges ?? earlier?.edges)
+                    let bend = Bend(offsets: offsets, passage: way, edges: way?.edges ?? known?.edges)
                     made[key] = bend
-                    steps.append(Step(bend: bend, new: new, old: before, earlier: earlier, shares: now))
+                    steps.append(Step(bend: bend, new: new, old: shape ?? before, earlier: known, shares: then))
                 }
                 bends[index] = made[key]
             }
-            let path = last?.paths[partner]
+            let path = held?.place(of: partner) == nil ? last?.paths[partner] : nil
             let (color, wasColor) = (Renderer.color(of: instance, palette: palette), Renderer.color(of: was, palette: palette))
             if path != nil || end != start || color != wasColor {
                 func drawn(_ ago: Float) -> simd_float4x4 {
-                    path?.transform(offset: now.offset - now.offsetChange * ago, speed: now.speed - now.speedChange * ago) ?? start
+                    path?.transform(offset: then.offset - then.offsetChange * ago, speed: then.speed - then.speedChange * ago) ?? start
                 }
                 paths[index] = GlidePath(
                     from: drawn(0), before: drawn(moment), seconds: moment, to: end,
-                    color: path?.color(wasColor, offset: now.offset) ?? wasColor, endColor: color
+                    color: path?.color(wasColor, offset: then.offset) ?? wasColor, endColor: color
                 )
             }
         }
         if !gone.isEmpty { leaving = Leaving(scene: old, motion: last, parts: gone) }
-        guard !paths.isEmpty || !bends.isEmpty || !arriving.isEmpty || leaving != nil else { return nil }
-        footing = old.foot + (last?.footing ?? 0) * now.offset - scene.foot
+        footing = old.foot + (last?.footing ?? 0) * then.offset - scene.foot
         if let box = Self.box(of: old), let new = Self.box(of: scene) {
-            low = box.low + (last?.low ?? .zero) * now.offset - new.low
-            high = box.high + (last?.high ?? .zero) * now.offset - new.high
+            low = box.low + (last?.low ?? .zero) * then.offset - new.low
+            high = box.high + (last?.high ?? .zero) * then.offset - new.high
         }
+        // Parts that a hand has moved are where they belong, and what goes by the size of the model still has to follow.
+        let isResized = held != nil && (footing != 0 || low != .zero || high != .zero)
+        guard !paths.isEmpty || !bends.isEmpty || !arriving.isEmpty || leaving != nil || isResized else { return nil }
     }
 
     /// Back to the scene from where a trial had its parts. `nil` when nothing was moved.
@@ -332,7 +346,7 @@ final class Motion {
                 bends[index] = bend
                 steps.append(Step(bend: bend, new: new, old: old, earlier: nil, shares: shares))
             }
-            guard places[index] != end else { continue }
+            guard trial.only == nil ? places[index] != end : !places[index].isNear(end) else { continue }
             let color = Renderer.color(of: instance, palette: palette)
             paths[index] = GlidePath(from: places[index], before: places[index], seconds: 1, to: end, color: color, endColor: color)
         }

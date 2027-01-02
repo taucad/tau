@@ -612,6 +612,11 @@ said() {
         && grep -Fxq 'tap: two quick taps leave what was: true' "$log" || return 1
       [[ "$1" == arm-tapped ]] || grep -Fxq 'tap: with the list open it is selected: true, and named: false' "$log"
       ;;
+    # What goes from part to part is drawn with the part, and waits for no build (D1460).
+    cords-hand)
+      grep '^cords: ' "$log" || true
+      grep -Eq '^cords: [1-9][0-9]* are drawn with the part, [01] points behind the finger, and waited for a build: false$' "$log"
+      ;;
     trial-still) grep -Fxq 'trial: it says that nothing falls: true' "$log" ;;
     trial-tendon-pulled) grep -Fxq 'trial: a finger pulls a tendon' "$log" ;;
     trial-tendons) grep -Eq '^trial: [1-9][0-9]* parts are bent' "$log" ;;
@@ -887,10 +892,12 @@ if wants work; then
   # A hand moves the forearm in one step that undo takes back.
   grep -Eq '^hand: pulled to (-?[0-9.]+), one undo is as written, redo is \1$' "$out/arm-hand-light.log" || failed=1
   grep -Fxq 'hand: how far it goes is drawn, with its stops: true' "$out/arm-hand-light.log" || failed=1
+  # The part is under the finger without a build, whatever a build takes (D1460).
+  grep -Eq '^hand: the picture is behind the finger by [01] points, and waited for a build: false$' "$out/arm-hand-light.log" || failed=1
   # The shared file, checked by the tool that comes with macOS. For the eye: a runner without it is no failure.
   cp "$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents/shared.usdz" "$out/" || failed=1
   usdchecker --arkit "$out/shared.usdz" 2>&1 | tee "$out/shared-check.txt" || true
-  views light trial-still trial-tendons trial-tendon-pulled trial-soft trial-touched arm-passed arm-tapped arm-tapped-list
+  views light trial-still trial-tendons trial-tendon-pulled trial-soft trial-touched cords-hand arm-passed arm-tapped arm-tapped-list
 fi
 if wants dark; then
   views dark welcome welcome-more projects preview sidebar examples examples-held model composer photos models effort kernels quick command away paused offer reply talk parameters parts assembly-parts alone conversation settings settings-usage project-setup project-setup-threads threads-usage permission credit no-credit teams threads-conversation threads-list threads-open threads-nested threads-tasks threads-work threads-base threads-several threads-resolved "${downloads[@]}"

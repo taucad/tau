@@ -16,7 +16,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::bulk::Bulk;
+use crate::bulk::{Bulk, Form};
 use crate::engine::Finish;
 use crate::lines::lines;
 use crate::matrix::Matrix;
@@ -54,8 +54,9 @@ pub(crate) struct Piece {
 struct Part {
     name: String,
     pieces: Vec<Piece>,
+    area: f64,
     /// All of it as one body, and what it has in each look. `None` when a piece has no bulk where it stands.
-    bulk: Option<(Bulk, Vec<(Look, Bulk)>)>,
+    bulk: Option<(Form, Vec<(Look, Form)>)>,
 }
 
 impl Part {
@@ -70,12 +71,13 @@ impl Part {
                 None => looks.push((piece.look, bulk)),
             }
         }
-        self.bulk = whole.map(|whole| (whole, looks));
+        self.area = whole.map_or(f64::INFINITY, |whole| whole.area);
+        self.bulk = whole.map(|whole| (whole.form(), looks.into_iter().map(|(look, bulk)| (look, bulk.form())).collect()));
     }
 
     /// Only for the order they are compared in.
     fn size(&self) -> f64 {
-        self.bulk.as_ref().map_or(f64::INFINITY, |(whole, _)| whole.area)
+        self.area
     }
 
     /// The same shapes in the same arrangement.
@@ -105,7 +107,7 @@ pub(crate) fn list(pieces: Vec<(&str, Piece)>) -> Vec<ListedPart> {
         let place = *places.entry(name).or_insert(parts.len());
         match parts.get_mut(place) {
             Some(part) => part.pieces.push(piece),
-            None => parts.push(Part { name: name.to_owned(), pieces: vec![piece], bulk: None }),
+            None => parts.push(Part { name: name.to_owned(), pieces: vec![piece], area: f64::INFINITY, bulk: None }),
         }
     }
     parts.iter_mut().for_each(Part::weigh);

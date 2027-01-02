@@ -8,6 +8,8 @@
 //! Two bulks are compared each in its own principal axes. That also tells a left hand from a right one, which are two
 //! parts to whoever makes or buys them.
 
+use std::cell::OnceCell;
+
 use openrscad_geom::Mesh;
 
 use crate::matrix::Matrix;
@@ -232,27 +234,12 @@ impl Bulk {
         (scale.is_finite() && is_even).then(|| Self { at: by.apply(self.at), ..self.turned(&q, scale) })
     }
 
-    /// Whether one is the other, turned and moved.
-    pub fn is_like(&self, other: &Self) -> bool {
-        // Lengths are compared as shares of the part, so a small part is held to the same standard as a large one.
-        if (self.area - other.area).abs() > TOLERANCE * self.area.max(other.area) {
-            return false;
-        }
+    /// What there is to compare of it. It costs a hundred times a comparison, so whoever compares one with many keeps it.
+    pub fn form(self) -> Form {
         let identity = square(|i, j| f64::from(u8::from(i == j)));
-        let [a, b] = [self, other].map(|bulk| bulk.turned(&identity, bulk.area.sqrt().recip()));
-        let ((p, along), (q, across)) = (axes(&a.spread), axes(&b.spread));
-        if !near(&p, &q) || (a.volume - b.volume).abs() > TOLERANCE {
-            return false;
-        }
-        let apart = |i: usize| p[i] - p[i + 1] > DISTINCT * p[0];
-        if apart(0) && apart(1) {
-            // The axes are known but not which way each points. Two turns of a half leave a right hand right.
-            let a = a.turned(&along, 1.0);
-            return [[1.0, 1.0, 1.0], [1.0, -1.0, -1.0], [-1.0, 1.0, -1.0], [-1.0, -1.0, 1.0]]
-                .iter()
-                .any(|flip| a.matches(&b.turned(&square(|i, j| flip[i] * across[i][j]), 1.0)));
-        }
-        near(&a.traits(), &b.traits())
+        let unit = self.turned(&identity, self.area.sqrt().recip());
+        let (lengths, along) = axes(&unit.spread);
+        Form { area: self.area, unit, lengths, along, traits: OnceCell::new() }
     }
 
     fn matches(&self, other: &Self) -> bool {
@@ -306,6 +293,43 @@ impl Bulk {
             dot(self.first, cross(lean, turn)),
             dot(lean, cross(times(&self.spread, lean), turn)),
         ]
+    }
+}
+
+/// A bulk as it is compared: as large as all others, with its principal axes.
+pub(crate) struct Form {
+    area: f64,
+    unit: Bulk,
+    lengths: V,
+    along: M,
+    /// Only for one whose axes are not all known.
+    traits: OnceCell<[f64; 21]>,
+}
+
+impl Form {
+    /// Whether one is the other, turned and moved.
+    pub fn is_like(&self, other: &Self) -> bool {
+        // Lengths are compared as shares of the part, so a small part is held to the same standard as a large one.
+        if (self.area - other.area).abs() > TOLERANCE * self.area.max(other.area) {
+            return false;
+        }
+        let p = self.lengths;
+        if !near(&p, &other.lengths) || (self.unit.volume - other.unit.volume).abs() > TOLERANCE {
+            return false;
+        }
+        let apart = |i: usize| p[i] - p[i + 1] > DISTINCT * p[0];
+        if apart(0) && apart(1) {
+            // The axes are known but not which way each points. Two turns of a half leave a right hand right.
+            let a = self.unit.turned(&self.along, 1.0);
+            return [[1.0, 1.0, 1.0], [1.0, -1.0, -1.0], [-1.0, 1.0, -1.0], [-1.0, -1.0, 1.0]]
+                .iter()
+                .any(|flip| a.matches(&other.unit.turned(&square(|i, j| flip[i] * other.along[i][j]), 1.0)));
+        }
+        near(self.traits(), other.traits())
+    }
+
+    fn traits(&self) -> &[f64; 21] {
+        self.traits.get_or_init(|| self.unit.traits())
     }
 }
 

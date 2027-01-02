@@ -31,7 +31,8 @@ use crate::ways::Ways;
 use crate::protocol::scene::*;
 use crate::reads::{folder, surface};
 use crate::scene_build::{Mended, Model, Reading, SceneEngine};
-use crate::scene_draw::{CardShape, compose, picture_content};
+use crate::posing::{ItemPoses, Poses};
+use crate::scene_draw::{CardShape, compose, picture_content, stands};
 use crate::scene_log::{Contents, Copied, Reply, SceneError, SceneLog, address_of};
 use crate::scene_view::{Done, Export, OnCard, SceneView, SurfaceName, Trouble, Work};
 use crate::source::{Parameter, ParameterOverride, is_same};
@@ -1475,6 +1476,16 @@ impl SceneHost {
         let page = owner.page_on(name);
         let building = unsettled.iter().filter_map(|item| page.map(|page| owner.called(page, *item))).collect();
         SceneDrawing { turn, build, troubles, older, building, settled: unsettled.is_empty() }
+    }
+
+    /// What the joints do of each thing that a surface draws now. A thing is left out where no hand can work one.
+    pub fn poses(&self, name: u32) -> Vec<ItemPoses> {
+        let of = |drawing: &crate::scene_view::Drawing| {
+            let model = drawing.draws.as_ref()?.look.model.as_ref().ok()?;
+            let poses = Poses::new(Arc::clone(model.linkage.as_ref()?), drawing.item, &stands(drawing, model))?;
+            Some(ItemPoses { item: (drawing.item != Item::FIRST).then(|| item_text(drawing.item)), poses: Arc::new(poses) })
+        };
+        self.owner().view.drawings(name).iter().filter_map(of).collect()
     }
 
     /// The surface's picture shows this drawing, and no older one can be seen in it any more.

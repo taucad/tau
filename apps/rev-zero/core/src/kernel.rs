@@ -26,6 +26,7 @@ use crate::engine::{EngineError, ExportFormat, Finish, GivenMass, Handle, Pictur
 use crate::contact::Looked;
 use crate::inspect::{Depth, MAXIMUM_TRIANGLES, Measured};
 use crate::materials::MadeOf;
+use crate::posing::Linkage;
 use crate::protocol::PartWay;
 use crate::matrix::Matrix;
 use crate::mesh::{CREASE_COSINE, PartMesh};
@@ -296,6 +297,8 @@ pub(crate) struct Plan {
     /// Where the file puts its own root. The parts and handles have it in them.
     pub root: Option<Matrix>,
     pub handles: Vec<Handle>,
+    /// What the joints do with any other values. `None` where no hand can work one.
+    pub linkage: Option<Arc<Linkage>>,
     pub pictures: Vec<Picture>,
     pub warnings: Vec<String>,
     /// Parts that could not be planned and are missing from the model.

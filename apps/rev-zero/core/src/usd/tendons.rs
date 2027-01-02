@@ -22,10 +22,14 @@ use super::skin::{self, SIDES};
 #[cfg(feature = "physics")]
 use super::Space;
 use super::{failed, matrix};
+use crate::codec::{Reader, Writer};
+use crate::electronics::open::hang;
 use crate::engine::EngineError;
 use crate::kernel::{Identity, KeyHasher, Recipe, Region, Shape, ShapeKey, Stop};
 use crate::matrix::Matrix;
 use crate::parts::DisplayMode;
+use crate::protocol::library::PIECES;
+use crate::saved::{point_in, point_out};
 
 const IDENTITY: Identity = Identity { id: "tendon", version: "3" };
 
@@ -81,6 +85,7 @@ fn meet([a, b]: [[f64; 2]; 2], [c, d]: [[f64; 2]; 2]) -> bool {
 }
 
 /// Something round that a cord runs over, in millimetres.
+#[derive(Clone, Debug, PartialEq)]
 struct Roller {
     middle: V3,
     axis: V3,
@@ -160,6 +165,7 @@ impl Roller {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
 enum Passes {
     Through(V3),
     Over(Roller),
@@ -205,6 +211,7 @@ fn course(path: &[Passes], thick: f64) -> Vec<V3> {
 }
 
 /// A muscle at the beginning of a cord: how much of it there is, and how long the tendon after it is.
+#[derive(Clone, Debug, PartialEq)]
 struct Muscle {
     volume: f64,
     cord: f64,
@@ -249,19 +256,23 @@ fn spread(line: &[V3], (from, to): (f64, f64), count: usize) -> Vec<(V3, f64)> {
 }
 
 /// A place on the path, and the bodies that carry it and the point beside it.
+#[derive(Clone, Debug, PartialEq)]
 struct Step {
     passes: Passes,
     on: Option<usize>,
     beside: Option<usize>,
 }
 
-/// A tendon as the drawing has it, in millimetres, for drawing it again when things have moved.
+/// A tendon or a jumper as the drawing has it, in millimetres, for drawing it again when things have moved.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Drawn {
     path: Vec<Step>,
     area: f64,
     muscle: Option<Muscle>,
     /// How it is wound, if it is a spring.
     coil: Option<Coil>,
+    /// It is a jumper, and its path is the four points that one hangs between.
+    hangs: bool,
     /// Where the first corner of its first ring is. It stays, so that the cord does not turn when it moves a little.
     across: V3,
 }
@@ -272,17 +283,25 @@ impl Drawn {
     /// The points of its shape, one list for each region, with the bodies where `moved` says: from where they are in the
     /// drawing to where they are now. There are always as many, in the same order, and with nothing moved they are those
     /// of the drawing. `stretch` is how much longer than at rest a force makes it, as a share.
-    #[cfg(feature = "physics")]
     pub(crate) fn follow(&self, moved: impl Fn(usize) -> Matrix, stretch: f64) -> Vec<Vec<V3>> {
         let (muscle, cord) = self.rings(&moved, stretch);
         muscle.into_iter().chain([cord]).map(|rings| rings.concat()).collect()
     }
 
     /// Its shape as the drawing has it, one mesh for each region.
-    #[cfg(feature = "physics")]
     pub(crate) fn at_rest(&self) -> Vec<Mesh> {
         let (muscle, cord) = self.rings(&|_| Matrix::IDENTITY, 0.0);
         muscle.iter().chain([&cord]).map(|rings| closed(rings)).collect()
+    }
+
+    /// How many regions its shape has.
+    pub(crate) fn regions(&self) -> usize {
+        if self.muscle.is_some() { 2 } else { 1 }
+    }
+
+    /// The bodies that carry something of its path.
+    pub(crate) fn bodies(&self) -> impl Iterator<Item = usize> + '_ {
+        self.path.iter().flat_map(|step| [step.on, step.beside]).flatten()
     }
 
     /// The line that it follows.
@@ -306,12 +325,19 @@ impl Drawn {
             .collect();
         match (&self.coil, &path[..]) {
             (Some(coil), [Passes::Through(from), Passes::Through(to)]) => coil.between(*from, *to),
+            (None, [Passes::Through(from), Passes::Through(out), Passes::Through(back), Passes::Through(to)]) if self.hangs => {
+                let line: Vec<Passes> = hang([*from, *out, *back, *to]).into_iter().map(Passes::Through).collect();
+                course(&line, (self.area / PI).sqrt())
+            }
             _ => course(&path, (self.area / PI).sqrt()),
         }
     }
 
     /// How many rings its cord has.
     fn count(&self) -> usize {
+        if self.hangs {
+            return 2 + (PIECES as usize - 1) * AT_A_POINT;
+        }
         let over = self.path.iter().filter(|step| matches!(step.passes, Passes::Over(_))).count();
         2 + (self.path.len() - over).saturating_sub(2) * AT_A_POINT + over * ON_A_ROLLER
     }
@@ -365,6 +391,55 @@ impl Drawn {
     }
 }
 
+impl Drawn {
+    pub(crate) fn encode(&self, w: &mut Writer) {
+        let body = |w: &mut Writer, body: &usize| w.u64(*body as u64);
+        w.list(&self.path, |w, step| {
+            w.option(&step.on, body);
+            w.option(&step.beside, body);
+            match &step.passes {
+                Passes::Through(point) => {
+                    w.u8(0);
+                    point_out(w, point);
+                }
+                Passes::Over(roller) => {
+                    w.u8(1);
+                    point_out(w, &roller.middle);
+                    point_out(w, &roller.axis);
+                    w.f64(roller.radius);
+                    w.option(&roller.side, |w, side| point_out(w, side));
+                }
+            }
+        });
+        w.f64(self.area);
+        w.option(&self.muscle, |w, muscle| {
+            w.f64(muscle.volume);
+            w.f64(muscle.cord);
+        });
+        w.option(&self.coil, |w, coil| [coil.turns, coil.radius, coil.rest, coil.wire].into_iter().for_each(|value| w.f64(value)));
+        w.u8(u8::from(self.hangs));
+        point_out(w, &self.across);
+    }
+
+    /// `bodies` is how many there are.
+    pub(crate) fn decode(r: &mut Reader<'_>, bodies: usize) -> Option<Self> {
+        let body = |r: &mut Reader<'_>| usize::try_from(r.u64()?).ok().filter(|body| *body < bodies);
+        let path = r.list(27, |r| {
+            let (on, beside) = (r.option(body)?, r.option(body)?);
+            let passes = match r.u8()? {
+                0 => Passes::Through(point_in(r)?),
+                1 => Passes::Over(Roller { middle: point_in(r)?, axis: point_in(r)?, radius: r.f64()?, side: r.option(point_in)? }),
+                _ => return None,
+            };
+            Some(Step { passes, on, beside })
+        })?;
+        let area = r.f64()?;
+        let muscle = r.option(|r| Some(Muscle { volume: r.f64()?, cord: r.f64()? }))?;
+        let coil = r.option(|r| Some(Coil { turns: r.f64()?, radius: r.f64()?, rest: r.f64()?, wire: r.f64()? }))?;
+        (path.len() >= 2).then_some(Self { path, area, muscle, coil, hangs: r.u8()? != 0, across: point_in(r)? })
+    }
+}
+
 /// The axis of the drawing that lies most across a direction, made square to it.
 fn least_along(ahead: V3) -> V3 {
     let least = (0..3).min_by(|a, b| ahead[*a].abs().total_cmp(&ahead[*b].abs())).unwrap_or(0);
@@ -398,15 +473,18 @@ impl Recipe for Cord {
     }
 }
 
-/// A cord of one thickness along a line of points, in millimetres, such as a jumper. `None` when the line has no length.
-pub(super) fn along_line(line: &[V3], radius: f64) -> Option<Cord> {
-    let ends = line.windows(2).find(|pair| pair[0] != pair[1])?;
-    let path = line.iter().map(|point| Step { passes: Passes::Through(*point), on: None, beside: None }).collect();
-    let drawn = Drawn { path, area: PI * radius * radius, muscle: None, coil: None, across: least_along(way(ends[0], ends[1])) };
-    Some(shaped(&drawn))
+/// A jumper, by the points of [`crate::electronics::open::Jumper`] and the bodies that its two seats are on. `None` when it has no length.
+pub(super) fn jumper(points: [V3; 4], on: [Option<usize>; 2], radius: f64) -> Option<Drawn> {
+    let steps = points.into_iter().zip([on[0], on[0], on[1], on[1]]);
+    let path = steps.map(|(point, on)| Step { passes: Passes::Through(point), on, beside: None }).collect();
+    let mut drawn = Drawn { path, area: PI * radius * radius, muscle: None, coil: None, hangs: true, across: [0.0; 3] };
+    let line = drawn.line(&|_| Matrix::IDENTITY);
+    let first = line.windows(2).find(|pair| pair[0] != pair[1])?;
+    drawn.across = least_along(way(first[0], first[1]));
+    Some(drawn)
 }
 
-fn shaped(drawn: &Drawn) -> Cord {
+pub(super) fn shaped(drawn: &Drawn) -> Cord {
     let (muscle, cord) = drawn.rings(&|_| Matrix::IDENTITY, 0.0);
     let (muscle, cord) = (muscle.map(|rings| closed(&rings)), closed(&cord));
     let mut hasher = KeyHasher::new(IDENTITY);
@@ -448,22 +526,6 @@ pub(crate) fn is_one(prim: &Prim) -> Result<bool, EngineError> {
     Ok(named && !fixed)
 }
 
-/// The shape of a tendon where the joints of the stage have put its path. `to_ours` leads from the stage to millimetres,
-/// and `millimetres` is the unit that its file measures itself in, which differs in a scene of files. The error is what is wrong with it, in words.
-pub(super) fn recipe(
-    stage: &Stage,
-    prim: &Prim,
-    to_ours: &Matrix,
-    millimetres: f64,
-    places: &mut XformCache,
-) -> Result<Result<Cord, String>, EngineError> {
-    let drawn = match read(stage, prim, to_ours, millimetres, places, &|_| None)? {
-        Ok(drawn) => drawn,
-        Err(problem) => return Ok(Err(problem)),
-    };
-    Ok(Ok(shaped(&drawn)))
-}
-
 /// All tendons that are shown, each under the path of its prim. `body` says which body carries what is at a path.
 #[cfg(feature = "physics")]
 pub(crate) fn drawn(
@@ -487,7 +549,10 @@ pub(crate) fn drawn(
     Ok(tendons)
 }
 
-fn read(
+/// A tendon where the joints of the stage have put its path. `to_ours` leads from the stage to millimetres, and `millimetres`
+/// is the unit that its file measures itself in, which differs in a scene of files. `body` says which body carries what is at a
+/// path. The error is what is wrong with it, in words.
+pub(super) fn read(
     stage: &Stage,
     prim: &Prim,
     to_ours: &Matrix,
@@ -564,7 +629,7 @@ fn read(
             Some(Coil { turns, radius: radius * millimetres, rest: rest.unwrap_or(long), wire: (area / PI).sqrt() })
         }
     };
-    let mut drawn = Drawn { path, area, muscle, coil, across: [0.0; 3] };
+    let mut drawn = Drawn { path, area, muscle, coil, hangs: false, across: [0.0; 3] };
     let line = drawn.line(&|_| Matrix::IDENTITY);
     if !line.as_flattened().iter().all(|c| c.is_finite()) || line.windows(2).all(|pair| pair[0] == pair[1]) {
         return Ok(Err("its path has no length".to_owned()));

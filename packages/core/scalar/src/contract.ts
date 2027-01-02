@@ -115,6 +115,30 @@ export type ScalarGuard = Readonly<{
   name?: string;
 }>;
 
+/**
+ * What a producer says of one register, so that its bound of rounding is not the one of its instruction.
+ *
+ * - `given`: a number of the script. The kernel gets the same double.
+ * - `turn`: an angle brought to its branch by whole turns from `angle`, an angle of two numbers or the sum or difference of
+ *   two such. `branch` is above zero while it is within nine tenths of half a turn of its base.
+ * - `solved`: a point that an iterated solve found. `residual` is the most it leaves of its `equations`, held under `limit`, and
+ *   `isolation` the root of a lower bound on the least eigenvalue of their gradients' sum of squares.
+ *
+ * A register without a name has the rule of its instruction: a name that is missing may refuse a step, and never draws one.
+ * @public
+ */
+export type ScalarName =
+  | Readonly<{ name: 'given'; reg: number }>
+  | Readonly<{ name: 'turn'; reg: number; angle: number; branch: number }>
+  | Readonly<{
+      name: 'solved';
+      point: readonly [number, number, number];
+      limit: number;
+      residual: number;
+      isolation: number;
+      equations: number;
+    }>;
+
 /** One register the host reads after evaluation (a table word or an instance transform component). @public */
 export type ScalarOutput = Readonly<{ reg: number }>;
 
@@ -129,4 +153,6 @@ export type ScalarPreviewSubject = Readonly<{
   program?: ScalarProgram;
   outputs?: readonly ScalarOutput[];
   guards?: readonly ScalarGuard[];
+  /** What bounds the rounding of `program`. A program without it is never drawn. */
+  names?: readonly ScalarName[];
 }>;

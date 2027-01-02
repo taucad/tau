@@ -1,4 +1,4 @@
-import type { ScalarGuard, ScalarReason } from '#contract.js';
+import type { ScalarGuard, ScalarName, ScalarReason } from '#contract.js';
 import { createScalarProgramBuilder } from '#program.js';
 import type { ScalarProgram, ScalarProgramBuilder } from '#program.js';
 import { isObject, isOpaque, leak } from '#tracer/boundary.js';
@@ -97,6 +97,8 @@ export type ScalarCompileInput = Readonly<{
   roots: ReadonlyArray<Scalar | number>;
   /** Also compile the trace's inequality guards as `script` guards. */
   guards?: boolean;
+  /** Numbers the kernel is given as the script made them: a register that the roots read one from is named `given`. */
+  given?: readonly Scalar[];
 }>;
 
 /**
@@ -109,6 +111,7 @@ export type ScalarCompilation = Readonly<{
   registers: readonly number[];
   slots: readonly string[];
   guards: readonly ScalarGuard[];
+  names: readonly ScalarName[];
 }>;
 
 /**
@@ -562,7 +565,7 @@ export function createScalarTracer(options: ScalarTracerOptions = {}): ScalarTra
           });
         }
       }
-      return { program: builder.build(), registers, slots, guards: compiled };
+      return { program: builder.build(), registers, slots, guards: compiled, names: namesOf(roots, memo, input.given) };
     },
   };
 }
@@ -599,6 +602,37 @@ const combined = (op: 'sub' | 'abs' | 'neg', a: ScalarNode | number, b: ScalarNo
   const value = { sub: x - y, abs: Math.abs(x), neg: -x }[op];
   return nodeOf(node(value, op, op === 'sub' ? [a, b] : [a]))!;
 };
+
+/**
+ * The registers of numbers that the kernel is given. What is computed on the way from them to the roots is rounded here
+ * alone: a register of both has no name. An operation without an instruction may be rounded otherwise than in the script.
+ */
+function namesOf(
+  roots: ReadonlyArray<ScalarNode | number>,
+  memo: ReadonlyMap<number, number>,
+  given: readonly Scalar[] = [],
+): ScalarName[] {
+  const top = new Set(given.map((value) => nodeOf(value)!));
+  const inputs = new Set<number>();
+  const own = new Set<number>();
+  const seen = new Set<ScalarNode>();
+  const open = [...roots];
+  for (let next = open.pop(); next !== undefined; next = open.pop()) {
+    if (typeof next === 'number' || next.op === 'parameter' || seen.has(next)) {
+      continue;
+    }
+    seen.add(next);
+    const isGiven = top.has(next) && next.exact;
+    (isGiven ? inputs : own).add(memo.get(next.id)!);
+    if (!isGiven) {
+      open.push(...next.operands);
+    }
+  }
+  return [...inputs]
+    .filter((reg) => !own.has(reg))
+    .toSorted((a, b) => a - b)
+    .map((reg) => ({ name: 'given', reg }));
+}
 
 /** Lower traced nodes into builder instructions; operations outside the instruction set are expressed through it. */
 function createLowering(

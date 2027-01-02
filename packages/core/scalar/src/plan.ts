@@ -1,4 +1,6 @@
 import type { ScalarGuardSource, ScalarPreviewSubject, ScalarReason, ScalarSlot } from '#contract.js';
+import { createScalarBounds } from '#bound.js';
+import type { ScalarBounds } from '#bound.js';
 import { createScalarEvaluator } from '#evaluate.js';
 import type { ScalarEvaluator } from '#evaluate.js';
 import { effectiveGuardMargin, passesScalarGuard } from '#guard.js';
@@ -11,6 +13,8 @@ import { effectiveGuardMargin, passesScalarGuard } from '#guard.js';
  * - `value`: the value cannot be written to the slot (unit-bearing text, a non-finite number, anything but a number).
  * - `guard`: guard `guard` failed after evaluation; `name` is the guard's when it has one.
  * - `non-finite`: output `output` evaluated to `NaN` or an infinity.
+ * - `rounding`: what rounding may do to output `output`, or to the value of guard `guard`, is too much, or nothing bounds it
+ *   (neither).
  * @public
  */
 export type ScalarKernelCause =
@@ -23,7 +27,15 @@ export type ScalarKernelCause =
       name?: string;
       source: ScalarGuardSource;
     }>
-  | Readonly<{ cause: 'non-finite'; output: number }>;
+  | Readonly<{ cause: 'non-finite'; output: number }>
+  | Readonly<{ cause: 'rounding'; output?: number; guard?: number; name?: string }>;
+
+/**
+ * The most an output may be off by rounding: this share of its size, or of 1 where it is smaller, and never more than
+ * `largestRounding`. The check at release allows an angle 1e-6.
+ */
+const roundingShare = 1e-6;
+const largestRounding = 1e-5;
 
 /**
  * What a host does for one preview step.
@@ -53,6 +65,8 @@ export type ScalarPreviewPlan =
 /** A subject's evaluator, and for each output the slots its cone holds (output-major, one byte a slot). */
 type Prepared = Readonly<{
   evaluator: ScalarEvaluator;
+  /** Undefined where no name was written: nothing bounds the rounding of such a program. */
+  rounding: ScalarBounds | undefined;
   outputSlots: Uint8Array<ArrayBuffer>;
 }>;
 
@@ -80,8 +94,8 @@ export function scalarSlotValue(slot: ScalarSlot, value: unknown): number | unde
  * parameter left out returns to its base value. It is keyed by JSON pointer, in each parameter's declared unit; a changed component of a
  * vector parameter is keyed by its own pointer (`/size/0`), as its slot is. The answer is the program lane when every
  * changed pointer has a `pose` or `exact` slot that can hold its value and, after the program is evaluated in 64-bit
- * floats, every guard is finite and above its margin (never less than its source's default) and every output is
- * finite; the anchors lane when some
+ * floats, every guard is finite and above its margin (never less than its source's default), every output is
+ * finite, and rounding can change neither by more than a step may be off (`specs/lean/Bound.lean`); the anchors lane when some
  * changed slot is `first-order` under the same conditions; the kernel lane otherwise. Unit-bearing text always takes
  * the kernel lane, so units are converted in one place.
  *
@@ -166,6 +180,9 @@ export function planPreview(
         moved.push(index);
       }
     }
+    if (causes.length === 0) {
+      causes.push(...roundingCauses(subject, prepare(subject)));
+    }
   }
   if (causes.length > 0) {
     return { lane: 'kernel', causes };
@@ -173,6 +190,31 @@ export function planPreview(
   return approximate.length > 0
     ? { lane: 'anchors', slots, outputs, moved, approximate }
     : { lane: 'program', slots, outputs, moved };
+}
+
+/** Where rounding may move an output too far, or a guard of a rule or of the topology to zero: the first of each. */
+function roundingCauses(subject: ScalarPreviewSubject, { evaluator, rounding }: Prepared): ScalarKernelCause[] {
+  if (!rounding) {
+    return [{ cause: 'rounding' }];
+  }
+  const { registers } = evaluator;
+  const { bounds } = rounding;
+  rounding.follow(registers);
+  const causes: ScalarKernelCause[] = [];
+  const guard = (subject.guards ?? []).findIndex(
+    ({ reg, source }) => (source === 'rule' || source === 'topology') && !(registers[reg]! - bounds[reg]! > 0),
+  );
+  if (guard !== -1) {
+    const { name } = subject.guards![guard]!;
+    causes.push({ cause: 'rounding', guard, ...(name === undefined ? {} : { name }) });
+  }
+  const output = (subject.outputs ?? []).findIndex(
+    ({ reg }) => !(bounds[reg]! <= Math.min(largestRounding, roundingShare * Math.max(1, Math.abs(registers[reg]!)))),
+  );
+  if (output !== -1) {
+    causes.push({ cause: 'rounding', output });
+  }
+  return causes;
 }
 
 function prepare(subject: ScalarPreviewSubject): Prepared {
@@ -190,7 +232,11 @@ function prepare(subject: ScalarPreviewSubject): Prepared {
         outputSlots[index * slotCount + slot] = evaluator.dependsOn(output.reg, slot) ? 1 : 0;
       }
     }
-    entry = { evaluator, outputSlots };
+    entry = {
+      evaluator,
+      rounding: subject.names && createScalarBounds(subject.program!, subject.names),
+      outputSlots,
+    };
     prepared.set(subject, entry);
   }
   return entry;

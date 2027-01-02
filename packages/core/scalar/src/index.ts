@@ -41,12 +41,14 @@ export type {
   ScalarIssue,
   ScalarIssueCode,
   ScalarLevel,
+  ScalarName,
   ScalarOutput,
   ScalarPreviewSubject,
   ScalarReason,
   ScalarSlot,
   ScalarStructural,
 } from '#contract.js';
+export { remapScalarNames, validateScalarNames } from '#bound.js';
 export { planPreview, scalarSlotValue } from '#plan.js';
 export type { ScalarKernelCause, ScalarPreviewPlan } from '#plan.js';
 export { pullScalarRates, scalarRates, scalarReach } from '#rates.js';

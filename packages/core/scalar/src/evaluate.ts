@@ -135,7 +135,8 @@ export function createScalarEvaluator(input: ScalarEvaluatorInput): ScalarEvalua
   };
 }
 
-type Compiled = Readonly<{
+/** A program with the arguments of its instructions in one array a position. */
+export type Compiled = Readonly<{
   count: number;
   codes: Uint8Array<ArrayBuffer>;
   first: Int32Array;
@@ -145,7 +146,7 @@ type Compiled = Readonly<{
 }>;
 
 /** Unpack the arguments into one array per position so the inner loop reads them without offsets. */
-function compile(program: ScalarProgram): Compiled {
+export function compile(program: ScalarProgram): Compiled {
   const count = program.ops.length;
   const offsets = argumentOffsets(program);
   const first = new Int32Array(count);

@@ -61,6 +61,7 @@ const plate = (): ScalarPreviewSubject => {
     program: builder.build(),
     outputs: [{ reg: half }, { reg: flat }],
     guards,
+    names: [],
   };
 };
 
@@ -297,11 +298,62 @@ describe('planPreview', () => {
       slots: [slot({ name: 'r', base: 4 })],
       program: builder.build(),
       outputs: [{ reg }],
+      names: [],
     };
     expect(planPreview(subject, { '/r': -1 })).toEqual({
       lane: 'kernel',
       causes: [{ cause: 'non-finite', output: 0 }],
     });
+  });
+
+  it('should take the kernel lane for a program whose producer wrote no names', () => {
+    const { names: _names, ...subject } = plate();
+    expect(planPreview(subject, { '/radius': 6 })).toEqual({ lane: 'kernel', causes: [{ cause: 'rounding' }] });
+  });
+
+  /** `width + large - large`, which keeps the digits that `large` leaves: a word, or what a guard reads. */
+  const lossy = (large: number, source?: ScalarGuard['source']): ScalarPreviewSubject => {
+    const builder = createScalarProgramBuilder();
+    const width = builder.slot(0);
+    const far = builder.constant(large);
+    const reg = builder.emit('sub', [builder.emit('add', [width, far]), far]);
+    return {
+      slots: [slot({ name: 'width', base: 1 })],
+      program: builder.build(),
+      outputs: [{ reg: source ? width : reg }],
+      guards: source ? [{ reg, margin: scalarGuardMargins[source], source, slots: [0], name: 'apart' }] : [],
+      names: [],
+    };
+  };
+
+  it.each([
+    // A bound of 2^-52 of `large`, and of the sum: 1e-6 is allowed of a width of 1, and 1e-5 of any.
+    { large: 2 ** 31, width: 1, lane: 'program' },
+    { large: 2 ** 33, width: 1, lane: 'kernel' },
+    { large: 2 ** 33, width: 8, lane: 'program' },
+    { large: 2 ** 36, width: 1000, lane: 'kernel' },
+  ])('should draw a word that lost the digits of $large at $width by the $lane lane', ({ large, width, lane }) => {
+    const plan = planPreview(lossy(large), { '/width': width });
+    expect(plan.lane).toBe(lane);
+    if (plan.lane === 'kernel') {
+      expect(plan.causes).toEqual([{ cause: 'rounding', output: 0 }]);
+    }
+  });
+
+  it('should take the kernel lane when rounding may bring a guard of a rule or the topology to zero', () => {
+    for (const source of ['rule', 'topology'] as const) {
+      expect(planPreview(lossy(2 ** 45, source), { '/width': 0.0078125 })).toEqual({
+        lane: 'kernel',
+        causes: [{ cause: 'rounding', guard: 0, name: 'apart' }],
+      });
+      expect(planPreview(lossy(2 ** 45, source), { '/width': 0.5 }).lane).toBe('program');
+    }
+  });
+
+  it('should leave the guards of a script and of a solve to their margins', () => {
+    for (const source of ['script', 'solve'] as const) {
+      expect(planPreview(lossy(2 ** 45, source), { '/width': 0.0078125 }).lane).toBe('program');
+    }
   });
 
   it('should evaluate the same registers whatever the order of calls', () => {

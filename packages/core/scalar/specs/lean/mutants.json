@@ -54,5 +54,253 @@
     "find": "return { held, failed };",
     "replace": "return { held: failed, failed: held };",
     "test": "src/rates.differential.test.ts"
+  },
+  {
+    "id": "bound-add-loses-an-operand",
+    "drift": "a sum forgets what its second operand is off by",
+    "file": "src/bound.ts",
+    "find": "off = ex + ey + unit * Math.abs(value);",
+    "replace": "off = ex + unit * Math.abs(value);",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-add-does-not-round",
+    "drift": "a sum is taken for exact",
+    "file": "src/bound.ts",
+    "find": "off = ex + ey + unit * Math.abs(value);",
+    "replace": "off = ex + ey;",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-mul-drops-a-cross",
+    "drift": "a product forgets the first factor's size",
+    "file": "src/bound.ts",
+    "find": "Math.abs(x) * ey + Math.abs(y) * ex + ex * ey",
+    "replace": "Math.abs(y) * ex + ex * ey",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-mul-hides-behind-zero",
+    "drift": "a factor that is zero but for rounding makes the product exact",
+    "file": "src/bound.ts",
+    "find": "(x === 0 && ex === 0) ||",
+    "replace": "x === 0 ||",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-div-trusts-the-divisor",
+    "drift": "a divisor is taken at its computed size",
+    "file": "src/bound.ts",
+    "find": "const room = Math.abs(y) - ey;\n      off = room > 0 ? (ex",
+    "replace": "const room = Math.abs(y);\n      off = room > 0 ? (ex",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-neg-is-exact",
+    "drift": "a negative number loses its operand's bound",
+    "file": "src/bound.ts",
+    "find": "case 10: {\n      return ex;",
+    "replace": "case 10: {\n      return 0;",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-sqrt-is-flat-at-zero",
+    "drift": "near zero a root is off by no more than its operand",
+    "file": "src/bound.ts",
+    "find": "Math.sqrt(ex)) + unit * value",
+    "replace": "ex) + unit * value",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-sin-is-exact",
+    "drift": "a sine rounds only",
+    "file": "src/bound.ts",
+    "find": "off = Math.min(2, ex) + libraryUnit",
+    "replace": "off = libraryUnit",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-atan2-forgets-the-cut",
+    "drift": "across the negative axis the angle is taken to turn a little, where it jumps by a turn",
+    "file": "src/bound.ts",
+    "find": "isOnCut ? wholeTurn : Math.min",
+    "replace": "Math.min",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-atan2-knows-the-origin",
+    "drift": "an angle near the origin has a bound",
+    "file": "src/bound.ts",
+    "find": "return moved < reach\n",
+    "replace": "return reach > 0\n",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-min-takes-the-smaller",
+    "drift": "a minimum takes the better of two bounds",
+    "file": "src/bound.ts",
+    "find": "return Math.max(ex, ey);",
+    "replace": "return Math.min(ex, ey);",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-sel-trusts-the-test",
+    "drift": "`sel` keeps its side where rounding may change the test",
+    "file": "src/bound.ts",
+    "find": "if (ex === 0 || Math.abs(x) > ex) {",
+    "replace": "if (ex < Number.POSITIVE_INFINITY) {",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-sel-forgets-the-jump",
+    "drift": "`sel` may change its side, and the distance of the two is left out",
+    "file": "src/bound.ts",
+    "find": "Math.abs(y - registers[third]!) + Math.max(ey, ez)",
+    "replace": "Math.max(ey, ez)",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-floor-never-jumps",
+    "drift": "`floor` is taken for exact",
+    "file": "src/bound.ts",
+    "find": "? 0 : 1 + ex;",
+    "replace": "? 0 : ex;",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-pow-has-no-slope",
+    "drift": "a power forgets its exponent's size",
+    "file": "src/bound.ts",
+    "find": "Math.abs(y) * slope +",
+    "replace": "slope +",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-tan-has-no-pole",
+    "drift": "a tangent is as steep as a sine",
+    "file": "src/bound.ts",
+    "find": "ex / (room * room)",
+    "replace": "ex",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-asin-is-steep-nowhere",
+    "drift": "an arc sine is as steep at 1 as at 0",
+    "file": "src/bound.ts",
+    "find": "ex / Math.sqrt(room)",
+    "replace": "ex",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-atan-is-flat",
+    "drift": "an arc tangent is flatter than it is",
+    "file": "src/bound.ts",
+    "find": "1 + least * least",
+    "replace": "1 + x * x + least",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-mod-never-jumps",
+    "drift": "a remainder is taken to stay in its period",
+    "file": "src/bound.ts",
+    "find": ": 2 * Math.abs(y) + ey;",
+    "replace": ": ex + Math.abs(Math.trunc(turns)) * ey;",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-exp-is-flat",
+    "drift": "an exponential is off by its operand's bound",
+    "file": "src/bound.ts",
+    "find": "grownBy(value, ex) +",
+    "replace": "ex +",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "bound-log-has-no-pole",
+    "drift": "a logarithm of a number near zero has a bound",
+    "file": "src/bound.ts",
+    "find": "x > ex ? ex / (x - ex)",
+    "replace": "x > ex ? ex / x",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "name-given-spreads",
+    "drift": "the name `given` is read as if nothing was named",
+    "file": "src/bound.ts",
+    "find": "case 'given': {\n        return 0;",
+    "replace": "case 'given': {\n        return plain;",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "name-turn-without-its-branch",
+    "drift": "an angle is brought to its branch where its guard fails",
+    "file": "src/bound.ts",
+    "find": "registers[branch]! > 0 && off < branchRoom",
+    "replace": "off < branchRoom",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "name-turn-without-room",
+    "drift": "an angle is brought to its branch where rounding may turn it past the next",
+    "file": "src/bound.ts",
+    "find": "registers[branch]! > 0 && off < branchRoom",
+    "replace": "registers[branch]! > 0 && off < wholeTurn",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "name-solved-without-its-limit",
+    "drift": "a solve that did not converge has a bound",
+    "file": "src/bound.ts",
+    "find": "registers[residual]! < registers[limit]! && apart > 0",
+    "replace": "apart > 0",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "name-solved-trusts-the-isolation",
+    "drift": "how far a point is from another is taken at its computed size",
+    "file": "src/bound.ts",
+    "find": "registers[isolation]! - bounds[isolation]!",
+    "replace": "registers[isolation]!",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "name-solved-counts-one-equation",
+    "drift": "a point is off by what one equation leaves",
+    "file": "src/bound.ts",
+    "find": "Math.sqrt(equations)",
+    "replace": "1",
+    "test": "src/bound.differential.test.ts"
+  },
+  {
+    "id": "rounding-allows-a-share-of-any-size",
+    "drift": "a large word may be off by a share of its size, however much that is",
+    "file": "src/plan.ts",
+    "find": "Math.min(largestRounding, ",
+    "replace": "Math.max(0, ",
+    "test": "src/plan.test.ts"
+  },
+  {
+    "id": "rounding-allows-ten-times-the-share",
+    "drift": "a word may be off by 1e-5 of its size",
+    "file": "src/plan.ts",
+    "find": "const roundingShare = 1e-6;",
+    "replace": "const roundingShare = 1e-5;",
+    "test": "src/plan.test.ts"
+  },
+  {
+    "id": "rounding-leaves-the-topology",
+    "drift": "a guard of the topology is not asked for its rounding",
+    "file": "src/plan.ts",
+    "find": "(source === 'rule' || source === 'topology')",
+    "replace": "source === 'rule'",
+    "test": "src/plan.test.ts"
+  },
+  {
+    "id": "rounding-draws-without-names",
+    "drift": "a program whose producer wrote no names is drawn",
+    "file": "src/plan.ts",
+    "find": "return [{ cause: 'rounding' }];",
+    "replace": "return [];",
+    "test": "src/plan.test.ts"
   }
 ]
